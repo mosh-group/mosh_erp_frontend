@@ -68,7 +68,9 @@
     session.list.replaceChildren(rows);
     session.list.scrollTop = 0;
     session.empty.hidden = session.matches.length > 0;
-    session.empty.textContent = session.options.length ? 'لا توجد نتائج.' : 'لا توجد خيارات متاحة.';
+    const emptyMessage = session.options.length ? 'لا توجد نتائج.' : 'لا توجد خيارات متاحة.';
+    if (window.MoshLanguage) window.MoshLanguage.setText(session.empty, emptyMessage, session.options.length ? 'No matching options.' : 'No options available.');
+    else session.empty.textContent = emptyMessage;
   }
 
   function closeSearch() {
@@ -126,9 +128,9 @@
   function openSearch(control, trigger) {
     if (!available(control) || !window.MoshUI19) return;
     trigger.focus({preventScroll: true});
-    const dialog = window.MoshUI19.dialog(dialogId, 'بحث في القائمة',
+    const dialog = window.MoshUI19.dialog(dialogId, (window.MoshLanguage?window.MoshLanguage.uiCaption('بحث في القائمة',"Search options"):('بحث في القائمة')),
       '<input type="search" class="mosh-dropdown-search-query" autocomplete="off" aria-label="' + searchLabel + '" placeholder="ابحث في الخيارات…">' +
-      '<ul class="mosh-dropdown-search-results" aria-label="خيارات القائمة"></ul>' +
+      '<ul class="mosh-dropdown-search-results" aria-label="خيارات القائمة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;خيارات القائمة&quot;,&quot;Existing options&quot;]}"></ul>' +
       '<p class="mosh-dropdown-search-empty" role="status" hidden></p>'
     );
     const session = {
@@ -137,6 +139,12 @@
       list: dialog.querySelector('.mosh-dropdown-search-results'),
       empty: dialog.querySelector('.mosh-dropdown-search-empty')
     };
+    const language = window.MoshLanguage;
+    if (language) {
+      language.setText(dialog.querySelector('.r19-dialog-head h2'), 'بحث في القائمة', 'Search options');
+      language.setAttribute(session.query, 'aria-label', searchLabel, 'Search list options');
+      language.setAttribute(session.query, 'placeholder', 'ابحث في الخيارات…', 'Search options…');
+    }
     active = session;
     trigger.setAttribute('aria-expanded', 'true');
     session.query.oninput = () => render(session);
@@ -158,6 +166,12 @@
     session.query.focus();
   }
 
+  document.addEventListener('mosh:interface-language', () => {
+    if (!active?.dialog.open) return;
+    active.options = readOptions(active.control);
+    render(active);
+  });
+
   function addSearch(control) {
     if (!control.isConnected || !control.matches(choices) || control.parentElement.classList.contains(fieldClass)) return;
     const focus = document.activeElement === control;
@@ -177,8 +191,14 @@
       };
     } else trigger.type = 'button';
     trigger.className = 'mosh-dropdown-search-trigger';
-    trigger.title = searchLabel;
-    trigger.setAttribute('aria-label', searchLabel);
+    const language = window.MoshLanguage;
+    if (language) {
+      language.setAttribute(trigger, 'title', searchLabel, 'Search list options');
+      language.setAttribute(trigger, 'aria-label', searchLabel, 'Search list options');
+    } else {
+      trigger.title = searchLabel;
+      trigger.setAttribute('aria-label', searchLabel);
+    }
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.setAttribute('aria-expanded', 'false');
     const icon = document.createElement('span');

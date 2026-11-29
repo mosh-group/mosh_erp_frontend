@@ -31,7 +31,8 @@
   const icon = key => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[key]+'</svg>';
   const records = new WeakMap(), foldStates = new Map();
   let mountedPortal = null, observer = null, queued = false, deferredRender = null, presence = null;
-  const text = (node,value) => { value = str(value); if (node && node.textContent !== value) node.textContent = value; };
+  const text = (node,value,translated) => { value = str(value); if (!node) return; if(window.MoshLanguage)window.MoshLanguage.setText(node,value,translated);else if(node.textContent!==value)node.textContent=value; };
+  const attr=(node,name,source)=>window.MoshLanguage ? window.MoshLanguage.setAttribute(node,name,source) : node.setAttribute(name,source);
   function profile() { try { return window.employeePortalCurrentProfile?.() || null; } catch (_) { return null; } }
   function identity() { const user = window.MoshApi?.user || {}; return str(user.id)+':'+str(user.employeeId || user.employee_id || profile()?.id); }
   function activeEditor(portal) {
@@ -51,12 +52,12 @@
       button.insertBefore(svg,button.firstChild);
     }
     const label = button.querySelector('b'), description = button.querySelector('small');
-    if (label && button.getAttribute('aria-label') !== label.textContent.trim()) button.setAttribute('aria-label',label.textContent.trim());
+    if (label) attr(button,'aria-label',label.textContent.trim());
     if (description) {
       if (!description.id) description.id = button.id+'-description';
       hide(description);
       if (button.getAttribute('aria-describedby') !== description.id) button.setAttribute('aria-describedby',description.id);
-      if (button.title !== description.textContent.trim()) button.title = description.textContent.trim();
+      attr(button,'title',description.textContent.trim());
     }
   }
 
@@ -66,7 +67,7 @@
     fold.className = 'r202-portal-section'; fold.dataset.r202Section = config.key;
     const summary = document.createElement('summary');
     summary.id = 'r202PortalSummary-'+config.key;
-    summary.innerHTML = icon(config.icon)+'<strong>'+config.title+'</strong><span class="r202-section-hint"></span><svg class="r202-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>';
+    summary.innerHTML = icon(config.icon)+'<strong>'+(window.MoshLanguage?.markup(config.title)??config.title)+'</strong><span class="r202-section-hint"></span><svg class="r202-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>';
     const body = document.createElement('div'); body.className = 'r202-section-body';
     body.id = 'r202PortalBody-'+config.key;
     const actions = document.createElement('div'); actions.className = 'employee-portal-services r202-portal-actions';
@@ -119,7 +120,7 @@
     const attendance = record.folds.attendance;
     if (!$('r202PortalPunches')) {
       const punches = document.createElement('div'); punches.id = 'r202PortalPunches'; punches.className = 'r202-portal-punches';
-      punches.innerHTML = '<div><span id="r203PortalPunchInLabel">بصمة الدخول</span><bdi id="r202PortalPunchIn" dir="ltr">—</bdi></div><div><span>بصمة الخروج</span><bdi id="r202PortalPunchOut" dir="ltr">—</bdi></div><div class="r202-punch-status"><span>حالة الحضور</span><b id="r202PortalPresenceState">جارٍ قراءة الحضور…</b></div>';
+      punches.innerHTML = '<div><span id="r203PortalPunchInLabel"><span data-mosh-language-label="Clock-in"><span data-mosh-arabic-source>بصمة الدخول</span></span></span><bdi id="r202PortalPunchIn" dir="ltr">—</bdi></div><div><span><span data-mosh-language-label="Clock-out"><span data-mosh-arabic-source>بصمة الخروج</span></span></span><bdi id="r202PortalPunchOut" dir="ltr">—</bdi></div><div class="r202-punch-status"><span><span data-mosh-language-label="Attendance Status"><span data-mosh-arabic-source>حالة الحضور</span></span></span><b id="r202PortalPresenceState"><span data-mosh-language-label="Loading attendance…"><span data-mosh-arabic-source>جارٍ قراءة الحضور…</span></span></b></div>';
       attendance.body.insertBefore(punches,attendance.body.firstChild);
     }
     for (const button of portal.querySelectorAll('button[onclick]')) {
@@ -132,7 +133,7 @@
       const day = document.createElement('button');
       day.id='r202SingleDayLeave';
       day.type='button';
-      day.innerHTML='<b>إجازة يوم واحد</b>';
+      day.innerHTML='<b><span data-mosh-language-label="One-Day Leave"><span data-mosh-arabic-source>إجازة يوم واحد</span></span></b>';
       day.addEventListener('click',()=>window.hrProOpenRequestForm('annual_leave','self',{singleDay:true}));
       annualLeave.insertAdjacentElement('afterend',day);
       styleAction(day,'calendar');
@@ -163,17 +164,17 @@
     let entry = $('r203EntryKpi');
     if (!entry) {
       entry = document.createElement('div'); entry.id = 'r203EntryKpi'; entry.className = 'employee-portal-kpi'; entry.dataset.r202Kpi = 'entry';
-      entry.innerHTML = '<span id="r203PortalEntryLabel">بصمة الدخول</span><bdi id="r203PortalEntry" dir="auto">—</bdi><small id="r203PortalEntryNote">جارٍ قراءة الحضور…</small>';
+      entry.innerHTML = '<span id="r203PortalEntryLabel"><span data-mosh-language-label="Clock-in"><span data-mosh-arabic-source>بصمة الدخول</span></span></span><bdi id="r203PortalEntry" dir="auto">—</bdi><small id="r203PortalEntryNote"><span data-mosh-language-label="Loading attendance…"><span data-mosh-arabic-source>جارٍ قراءة الحضور…</span></span></small>';
     }
     let duration = $('r202PresenceKpi');
     if (!duration) {
       duration = document.createElement('div'); duration.id = 'r202PresenceKpi'; duration.className = 'employee-portal-kpi'; duration.dataset.r202Kpi = 'presence';
-      duration.innerHTML = '<span>مدة وجودي في الشركة</span><bdi id="r20PortalDuration" dir="auto">—</bdi><small id="r202PortalDurationNote">جارٍ قراءة الحضور…</small>';
+      duration.innerHTML = '<span><span data-mosh-language-label="Time on Site"><span data-mosh-arabic-source>مدة وجودي في الشركة</span></span></span><bdi id="r20PortalDuration" dir="auto">—</bdi><small id="r202PortalDurationNote"><span data-mosh-language-label="Loading attendance…"><span data-mosh-arabic-source>جارٍ قراءة الحضور…</span></span></small>';
     }
     let open = pending.querySelector('#r202PendingRequestsOpen');
     if (!open) {
       open = document.createElement('button'); open.type = 'button'; open.id = 'r202PendingRequestsOpen'; open.className = 'r202-summary-link';
-      open.textContent = 'عرض الطلبات'; open.setAttribute('aria-controls','r202PortalSection-requests');
+      window.MoshLanguage ? window.MoshLanguage.setText(open,'عرض الطلبات') : (open.textContent='عرض الطلبات'); open.setAttribute('aria-controls','r202PortalSection-requests');
       open.addEventListener('click',() => openSection('requests'));
       pending.appendChild(open);
     }
@@ -208,11 +209,12 @@
   function updateHints(record) {
     const p = profile(); let requests = [];
     try { requests = window.employeePortalMyRequests?.(p) || []; } catch (_) {}
-    text(record.folds.leave.hint,($('r202PortalAnnual')?.textContent || '—')+' يوم سنوي متبقٍ');
+    const annual=$('r202PortalAnnual')?.textContent || '—';
+    text(record.folds.leave.hint,annual+' يوم سنوي متبقٍ',annual+' annual leave days remaining');
     const pending = requests.filter(request => request.status === 'pending').length;
-    text(record.folds.requests.hint,requests.length ? (pending ? pending+' قيد الإجراء' : 'عرض الطلبات السابقة') : 'لا توجد طلبات حالياً');
+    text(record.folds.requests.hint,requests.length ? (pending ? pending+' قيد الإجراء' : 'عرض الطلبات السابقة') : 'لا توجد طلبات حالياً',pending?pending+' pending':undefined);
     const documents = Array.isArray(p?.documents) ? p.documents.length : 0;
-    text(record.folds.documents.hint,documents ? documents+' وثيقة محفوظة' : 'لا توجد وثائق حالياً');
+    text(record.folds.documents.hint,documents ? documents+' وثيقة محفوظة' : 'لا توجد وثائق حالياً',documents?documents+(documents===1?' saved document':' saved documents'):undefined);
   }
   function mount() {
     const portal = $('employeePortalApp'); if (!portal) return false;

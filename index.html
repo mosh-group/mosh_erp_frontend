@@ -27,8 +27,12 @@ html[data-mosh-theme="light"].mosh-booting #moshBootScreen9 strong,html[data-mos
  let finished=false,failed=false,timeout;
  const el=id=>document.getElementById(id);
  function paintFailure(){
-  const message=el('moshBootMessage9');if(message)message.textContent='تعذر إكمال فتح التطبيق. أعد المحاولة؛ لم تُحذف بياناتك.';
-  const retry=el('moshBootRetry9');if(retry)retry.hidden=false;
+  const language=window.MoshLanguage;
+  let english=false;
+  try{english=localStorage.getItem('mosh.interfaceLanguage')==='en';}catch(_){}
+  const showText=(element,arabic,translation)=>{if(!element)return;if(language)language.setText(element,arabic,translation);else element.textContent=english?translation:arabic;};
+  showText(el('moshBootMessage9'),'تعذر إكمال فتح التطبيق. أعد المحاولة؛ لم تُحذف بياناتك.','Could not open the application. Try again. Your saved data is intact.');
+  const retry=el('moshBootRetry9');if(retry){showText(retry,'إعادة المحاولة','Retry');retry.hidden=false;}
   el('moshBootScreen9')?.setAttribute('role','alert');
  }
  window.MoshBoot9={
@@ -156,10 +160,11 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <link rel="stylesheet" href="css/task-workspace-08.css?v=d935da7d3b35" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/ui09.css?v=d55a05285cdc">
 <link rel="stylesheet" href="css/ui09-communication.css?v=0bc02576024c">
+<link rel="stylesheet" href="css/mosh-language.css?v=1acd40d493fa">
 </head>
 <body>
 <section id="moshEntry36" aria-label="تسجيل الدخول إلى موش" dir="rtl">
- <div class="entry36-card"><h1 dir="ltr">MOSH ERP</h1><h2>تسجيل الدخول</h2>
+ <div class="entry36-card"><button id="moshEntryLanguageSwitch" type="button" aria-label="Switch interface to English" lang="en">English</button><h1 dir="ltr">MOSH ERP</h1><h2>تسجيل الدخول</h2>
  <form id="entry36Form"><label for="entry36Username">اسم المستخدم</label><input id="entry36Username" name="username" autocomplete="username" maxlength="80" required>
  <label for="entry36Password">كلمة المرور</label><input id="entry36Password" name="password" type="password" autocomplete="current-password" maxlength="128" required>
  <button id="entry36Submit" type="submit" disabled>دخول</button></form>
@@ -217,6 +222,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <div class="breadcrumb" id="crumb"><b>قسم المبيعات</b> / عروض الأسعار</div>
 </div>
 <div class="top-actions">
+<button type="button" class="btn ghost" id="moshLanguageSwitch" aria-label="Switch interface to English" lang="en">English</button>
 <button class="btn ghost" id="moshRefreshPage" type="button" title="تحديث بيانات الصفحة" aria-label="تحديث بيانات الصفحة"><span aria-hidden="true">↻</span></button>
 <input id="homeTopSearch" class="search" placeholder="بحث، فلترة، تجميع..." hidden>
 <button class="btn ghost" onmousedown="event.preventDefault()" onclick="undoLastEdit()" title="تراجع عن آخر خطوة">↶</button>
@@ -835,10 +841,11 @@ placeholder="ابحث واختر العميل">
 
 
 
+<script src="js/mosh-language.js?v=c90b710f5217"></script>
 <script src="config.js"></script>
-<script src="js/api-client.js?v=ff76f7c29ec0"></script>
+<script src="js/api-client.js?v=ad5d2e17e693"></script>
 <script src="js/ui-auto-update.js?v=5ff89584053b"></script>
-<script src="js/page-loader.js?v=87a95fe8061f"></script>
-<script src="js/api-boot.js?v=8164def06cd1"></script>
+<script src="js/page-loader.js?v=033094aef209"></script>
+<script src="js/api-boot.js?v=a6a9b34f3e91"></script>
 </body>
 </html>

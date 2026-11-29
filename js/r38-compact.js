@@ -6,11 +6,11 @@ let frame=0,started=false;
 function compactHeaders(){
  for(const head of $$('.design-board-head')){
   if(head.dataset.r38Help)continue;const text=$('.muted',head),title=$('h2',head);if(!text||!title)continue;
-  const details=document.createElement('details');details.className='r38-help';details.innerHTML='<summary aria-label="عرض شرح الصفحة" title="عرض شرح الصفحة">ⓘ مساعدة</summary>';
+  const details=document.createElement('details');details.className='r38-help';details.innerHTML='<summary aria-label="عرض شرح الصفحة" title="عرض شرح الصفحة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;عرض شرح الصفحة&quot;,&quot;Show page guide&quot;],&quot;title&quot;:[&quot;عرض شرح الصفحة&quot;,&quot;Show page guide&quot;]}"><span data-mosh-language-label="ⓘ Help"><span data-mosh-arabic-source>ⓘ مساعدة</span></span></summary>';
   details.append(text);head.dataset.r38Help='1';title.insertAdjacentElement('afterend',details);
  }
  // Remove redundant explanation from overview, but leave filters and action buttons untouched.
- $$('.db9-note').forEach(note=>{if(note.dataset.r38Help)return;const d=document.createElement('details');d.className='r38-help';const summary=document.createElement('summary');summary.textContent='ⓘ شرح اللوحة';note.parentNode.insertBefore(d,note);d.append(summary,note);note.dataset.r38Help='1'});
+ $$('.db9-note').forEach(note=>{if(note.dataset.r38Help)return;const d=document.createElement('details');d.className='r38-help';const summary=document.createElement('summary');window.MoshLanguage ? window.MoshLanguage.setText(summary,'ⓘ شرح اللوحة') : (summary.textContent='ⓘ شرح اللوحة');note.parentNode.insertBefore(d,note);d.append(summary,note);note.dataset.r38Help='1'});
 }
 const statsState=new Map();
 function compactDepartmentStats(){
@@ -20,7 +20,7 @@ function compactDepartmentStats(){
   if(!kpi||!strip)continue;
   const key=board.dataset.department||'department';
   const details=document.createElement('details');details.className='r38-task-insights r38-db9-insights';
-  details.innerHTML='<summary>ملخص مؤشرات المهام وأحمال الفريق <span class="r38-chevron" aria-hidden="true">⌄</span></summary><div class="r38-insights-body"></div>';
+  details.innerHTML='<summary><span data-mosh-language-label="Task metrics and team workload"><span data-mosh-arabic-source>ملخص مؤشرات المهام وأحمال الفريق</span></span> <span class="r38-chevron" aria-hidden="true">⌄</span></summary><div class="r38-insights-body"></div>';
   details.open=statsState.get(key)===true;
   details.addEventListener('toggle',()=>statsState.set(key,details.open));
   const body=$('.r38-insights-body',details);
@@ -33,13 +33,13 @@ function compactDepartmentStats(){
   const intro=$('p',heading),title=$('h2',heading);
   if(!intro||!title)continue;
   const details=document.createElement('details');details.className='r38-help';
-  const summary=document.createElement('summary');summary.textContent='ⓘ مساعدة';
+  const summary=document.createElement('summary');window.MoshLanguage ? window.MoshLanguage.setText(summary,'ⓘ مساعدة') : (summary.textContent='ⓘ مساعدة');
   details.append(summary,intro);title.insertAdjacentElement('afterend',details);
   heading.dataset.r38Help='1';
  }
 }
 function compactActions(){
- for(const b of $$('[data-r24="refresh"],.db9 [data-action="refresh"]')){if(b.dataset.r38Compact)return;b.dataset.r38Compact='1';b.title='تحديث البيانات';b.setAttribute('aria-label','تحديث البيانات');b.textContent='↻';b.classList.add('r38-refresh');}
+ for(const b of $$('[data-r24="refresh"],.db9 [data-action="refresh"]')){if(b.dataset.r38Compact)return;b.dataset.r38Compact='1';if(window.MoshLanguage){window.MoshLanguage.setAttribute(b,'title','تحديث البيانات');window.MoshLanguage.setAttribute(b,'aria-label','تحديث البيانات');}else{b.title='تحديث البيانات';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('تحديث البيانات',"Refresh Data")):(b.setAttribute('aria-label','تحديث البيانات')));}b.textContent='↻';b.classList.add('r38-refresh');}
  const tools=$('#r23ManagerTools_design .r23-manager-tools-menu'),report=$('#designWorkReportTab');
  // Existing manager tools already includes "تقرير العمل". Do not duplicate or reroute its action.
  if(tools&&report&&tools.textContent.includes('تقرير العمل'))report.closest('.menu')?.classList.add('r23-manager-source-hidden');

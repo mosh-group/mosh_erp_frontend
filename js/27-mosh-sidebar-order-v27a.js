@@ -5,7 +5,7 @@
  function apply(){
   var nav=document.querySelector('.sidebar .nav')||document.querySelector('aside .nav');if(!nav)return;
   var anchors=Array.from(nav.querySelectorAll(':scope > a'));
-  anchors.forEach(function(a){if(label(a)==='منصة MOSH GROUP'){var l=a.querySelector('.nav-label');if(l)l.textContent='منصة MOSH MEDIA';a.title='منصة MOSH MEDIA';}});
+  anchors.forEach(function(a){if(label(a)==='منصة MOSH GROUP'){var l=a.querySelector('.nav-label');if(l)window.MoshLanguage ? window.MoshLanguage.setText(l,'منصة MOSH MEDIA') : (l.textContent='منصة MOSH MEDIA');if(window.MoshLanguage)window.MoshLanguage.setAttribute(a,'title','منصة MOSH MEDIA','MOSH Media Platform');else a.title='منصة MOSH MEDIA';}});
   anchors=Array.from(nav.querySelectorAll(':scope > a'));
   var wanted=['promotion','it','logistics','purchases','accounting','platform','warehouses','archive','instructions'];
   var map=new Map(anchors.map(function(a){return [appKey(a),a]}));

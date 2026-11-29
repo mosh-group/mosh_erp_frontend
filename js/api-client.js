@@ -28,11 +28,17 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   api.request = async function (path, options = {}, retryLogin = true) {
     const headers = new Headers(options.headers || {});
+    const translateError = text => (window.MoshLanguage?.englishError?.(text) ?? window.MoshLanguage?.english(text)) ?? text;
     headers.set('Accept', 'application/json');
     const method = options.method || 'GET';
     if (method !== 'GET' && method !== 'HEAD') headers.set('X-CSRF-TOKEN', csrf);
     let body = options.body;
-    if (body !== undefined && !(body instanceof FormData)) { headers.set('Content-Type', 'application/json'); body = JSON.stringify(body); }
+    if (typeof Blob !== 'undefined' && body instanceof Blob) {
+      headers.set('Content-Type', 'application/octet-stream');
+    } else if (body !== undefined && !(body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json');
+      body = JSON.stringify(body);
+    }
     // Bound both receiving headers and reading the response body, including existing callers' abort signals.
     const controller=new AbortController(),external=options.signal;
     const timeout=Number(options.timeoutMs)>0?Number(options.timeoutMs):(body instanceof FormData||path==='/bootstrap'?60000:30000);
@@ -44,22 +50,22 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     try {
     let response;
     try { response = await fetch(window.API_BASE_URL.replace(/\/$/, '') + path, {...requestOptions, signal:controller.signal, method, headers, body, credentials: 'include'}); }
-    catch (cause) { if(cause?.name==='AbortError')throw Object.assign(new Error(write?'انتهت مهلة انتظار رد الخادم. تعذر تأكيد الحفظ؛ تحقق من العملية قبل المحاولة مجدداً.':'انتهت مهلة الاتصال؛ أعد المحاولة.'),{name:'AbortError',network:true,aborted:true}); throw Object.assign(new Error('تعذر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.'), {network: true}); }
+    catch (cause) { if(cause?.name==='AbortError')throw Object.assign(new Error(translateError(write?'انتهت مهلة انتظار رد الخادم. تعذر تأكيد الحفظ؛ تحقق من العملية قبل المحاولة مجدداً.':'انتهت مهلة الاتصال؛ أعد المحاولة.')),{name:'AbortError',network:true,aborted:true}); throw Object.assign(new Error(translateError('تعذر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.')), {network: true}); }
     const serverDate=Date.parse(response.headers.get('Date')||'');
     if(Number.isFinite(serverDate)) { api.serverOffset=serverDate-Date.now(); api.serverClockConfirmed=true; }
     if (options.binary && response.ok) return await response.blob();
     let result; try { result = await response.json(); } catch (cause) {
-      if(cause?.name==='AbortError')throw Object.assign(new Error(write?'انتهت مهلة انتظار رد الخادم. تعذر تأكيد الحفظ؛ تحقق من العملية قبل المحاولة مجدداً.':'انتهت مهلة الاتصال؛ أعد المحاولة.'),{name:'AbortError',network:true,aborted:true});
-      if(response.ok)throw Object.assign(new Error('لم يكتمل استلام رد الخادم. أعد المحاولة.'),{network:true});
+      if(cause?.name==='AbortError')throw Object.assign(new Error(translateError(write?'انتهت مهلة انتظار رد الخادم. تعذر تأكيد الحفظ؛ تحقق من العملية قبل المحاولة مجدداً.':'انتهت مهلة الاتصال؛ أعد المحاولة.')),{name:'AbortError',network:true,aborted:true});
+      if(response.ok)throw Object.assign(new Error(translateError('لم يكتمل استلام رد الخادم. أعد المحاولة.')),{network:true});
       result = {};
     }
     if (!response.ok || result.success === false) {
       const details = Object.values(result.errors || {}).flat().join('\n');
       const retryAt = response.status === 429 ? retryDeadline(response) : 0;
       if (retryAt) api.retryUntil = Math.max(api.retryUntil, retryAt);
-      const error = Object.assign(new Error(details || result.message || 'تعذر إتمام الطلب.'), {status: response.status, errors: result.errors, retryAt, retryAfter: retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) : 0});
+      const error = Object.assign(new Error(details ? details.split('\n').map(translateError).join('\n') : translateError(result.message || 'تعذر إتمام الطلب.')), {status: response.status, errors: result.errors, retryAt, retryAfter: retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) : 0});
       if(error.errors&&method!=='GET'&&method!=='HEAD')document.dispatchEvent(new CustomEvent('mosh:validation-error',{detail:error}));
-      if (response.status === 429 && error.retryAfter) error.message += '\nأعد المحاولة بعد ' + error.retryAfter + ' ثانية.';
+      if (response.status === 429 && error.retryAfter) error.message += window.MoshLanguage?.locale() === 'en-GB' ? '\nRetry in ' + error.retryAfter + ' seconds.' : '\nأعد المحاولة بعد ' + error.retryAfter + ' ثانية.';
       if (response.status === 401 && !publicAuthPath(path)) {
         const reason = result.reason === 'frozen' ? 'frozen' : 'expired';
         document.dispatchEvent(new CustomEvent('mosh:session-expired', {detail: {reason}}));
@@ -69,7 +75,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         if (status?.csrfToken) return await api.request(path, {...options, signal:controller.signal}, false);
       }
       if (response.status === 419) {
-        error.message = 'انتهت صلاحية الجلسة. حدّث الصفحة وسجّل الدخول من جديد.';
+        error.message = translateError('انتهت صلاحية الجلسة. حدّث الصفحة وسجّل الدخول من جديد.');
         document.dispatchEvent(new CustomEvent('mosh:session-expired'));
       }
       throw error;
@@ -81,7 +87,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   api.serverNow = () => Date.now() + (Number(api.serverOffset)||0);
   api.showError = error => {
     console.error('MOSH API:', error);
-    const message = error?.message || String(error);
+    const source = error?.message || String(error);
+    const message = (window.MoshLanguage?.englishError?.(source) ?? window.MoshLanguage?.english(source)) ?? source;
     if (typeof window.toast === 'function') window.toast(message, true); else window.alert(message);
   };
   const readySections = new Set();

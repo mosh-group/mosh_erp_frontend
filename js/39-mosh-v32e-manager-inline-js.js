@@ -31,8 +31,8 @@
  function makeButton(d){
   const b=document.createElement('button');
   b.type='button';b.id='mgr32eApproval_'+d.key;b.className='mgr32e-approval-proxy';
-  b.innerHTML='<span>اعتماد المدير</span><span class="mgr28-badge" hidden>0</span>';
-  b.setAttribute('aria-label','اعتماد المدير');
+  b.innerHTML='<span><span data-mosh-language-label="Manager Approval"><span data-mosh-arabic-source>اعتماد المدير</span></span></span><span class="mgr28-badge" hidden>0</span>';
+  if(window.MoshLanguage)window.MoshLanguage.setAttribute(b,'aria-label','اعتماد المدير');else (window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('اعتماد المدير',"Manager Approval")):(b.setAttribute('aria-label','اعتماد المدير')));
   b.addEventListener('click',function(e){e.preventDefault();try{MoshManagerApprovals28.open(d.key)}catch(err){console.error('Manager approval open failed',d.key,err)}});
   return b;
  }

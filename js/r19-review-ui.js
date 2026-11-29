@@ -39,7 +39,7 @@
     // Restyle the existing button once; its id, onclick and portal action stay live.
     if (file.dataset.r19ClockButton !== '1') {
       file.dataset.r19ClockButton = '1';
-      file.innerHTML = '<span class="r19-file-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 13h8m-8 4h5"/></svg></span><span class="r19-file-label">ملفي الوظيفي</span><svg class="r19-file-chevron" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>';
+      file.innerHTML = '<span class="r19-file-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 13h8m-8 4h5"/></svg></span><span class="r19-file-label"><span data-mosh-language-label="My Employee Profile"><span data-mosh-arabic-source>ملفي الوظيفي</span></span></span><svg class="r19-file-chevron" aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg>';
     }
   }
   function applyDisclosure(summary) {
@@ -58,7 +58,7 @@
       button.type = 'button'; button.className = 'r19-time-toggle';
       button.setAttribute('aria-controls', 'r19TimeDetails');
       if (title) button.appendChild(title);
-      else { const label = document.createElement('b'); label.textContent = 'ملخص وقت عملي اليوم'; button.appendChild(label); }
+      else { const label = document.createElement('b'); window.MoshLanguage ? window.MoshLanguage.setText(label,'ملخص وقت عملي اليوم') : (label.textContent='ملخص وقت عملي اليوم'); button.appendChild(label); }
       button.insertAdjacentHTML('beforeend','<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 9 6 6 6-6"/></svg>');
       const body = document.createElement('div'); body.id = 'r19TimeDetails'; body.className = 'r19-time-details';
       body.setAttribute('role','region'); body.setAttribute('aria-labelledby','r19TimeToggle'); body.hidden = !timeExpanded;

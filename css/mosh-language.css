@@ -1,0 +1,45 @@
+#moshEntry36 #moshEntryLanguageSwitch {
+  display: block;
+  inline-size: max-content;
+  margin-inline-start: auto;
+  margin-block-start: 10px;
+}
+#moshLanguageSwitch {
+  min-inline-size: 63px;
+  white-space: nowrap;
+}
+[data-mosh-language-label], [data-mosh-arabic-source] {
+  display: contents;
+}
+html[lang="en"] [data-mosh-language-label] > [data-mosh-arabic-source] {
+  display: none !important;
+}
+html[lang="en"] [data-mosh-language-label]::after {
+  content: attr(data-mosh-language-label);
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+
+html[lang="en"] #systemSettingsModal[data-settings-mode="appearance"] .settings-account-panel::after {
+  content: "This account can change appearance settings only";
+}
+html[lang="en"] #systemSettingsModal[data-settings-mode="accounts"] .settings-account-panel::after {
+  content: "This account can manage accounts and permissions only";
+}
+html[lang="en"] .task-activities > summary::after { content: "Open ▾"; }
+html[lang="en"] .task-activities[open] > summary::after { content: "Close ▴"; }
+html[lang="en"] :is(#hrProNav,#m15SalesRail,#m16AdminRail,.o18-rail,.f21-rail,.admin-pure-nav)::before {
+  content: "Current Department" !important;
+}
+
+/* English assignment labels can be longer than the Arabic labels. */
+html[lang="en"] #standaloneTaskModal #createDistributionModes {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)) !important;
+}
+html[lang="en"] #standaloneTaskModal #createDistributionModes > button {
+  min-width: 0;
+  min-height: 38px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}

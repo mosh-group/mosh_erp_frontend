@@ -51,10 +51,10 @@
     tools.className = 'es11-card';
     tools.setAttribute('aria-labelledby','r19OwnerDashboardToolsTitle');
     tools.style.marginBlockEnd = '16px';
-    tools.innerHTML = '<div class="es11-card-head"><h3 id="r19OwnerDashboardToolsTitle">أدوات الحساب الأساسي</h3></div>'+
+    tools.innerHTML = '<div class="es11-card-head"><h3 id="r19OwnerDashboardToolsTitle"><span data-mosh-language-label="Primary Account Tools"><span data-mosh-arabic-source>أدوات الحساب الأساسي</span></span></h3></div>'+
       '<div class="r19-hr-report-tabs" style="padding-bottom:0;margin-bottom:0;border-bottom:0">'+
-      '<button type="button" id="auth37DashboardPasswordReset" class="btn">إعادة تعيين كلمة السر</button>'+
-      '<button type="button" id="ownerEmployeeTasks" class="btn">مهام الموظفين</button></div>';
+      '<button type="button" id="auth37DashboardPasswordReset" class="btn"><span data-mosh-language-label="Reset Password"><span data-mosh-arabic-source>إعادة تعيين كلمة السر</span></span></button>'+
+      '<button type="button" id="ownerEmployeeTasks" class="btn"><span data-mosh-language-label="Employee Tasks"><span data-mosh-arabic-source>مهام الموظفين</span></span></button></div>';
     tools.querySelector('#auth37DashboardPasswordReset').onclick = () => {
       if (dashboardOwner()) window.MoshAuth37?.openPasswordReset?.();
     };
@@ -85,10 +85,10 @@
       '</td><td>'+escape(taskStates[task.employeeState ?? 'new'])+'</td>'+
       '<td><button type="button" class="btn" data-owner-task-takeover="'+escape(task.id)+'">تولّي المهمة</button></td></tr>').join('');
     results.innerHTML = (listed ? '<div class="r19-hr-table-wrap"><table class="r19-hr-table"><thead><tr>'+
-      '<th scope="col">المهمة</th><th scope="col">القسم</th><th scope="col">الحالة</th><th scope="col">الإجراء</th></tr></thead><tbody>'+listed+'</tbody></table></div>'
+      '<th scope="col"><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th scope="col"><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span></th><th scope="col"><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th scope="col"><span data-mosh-language-label="Action"><span data-mosh-arabic-source>الإجراء</span></span></th></tr></thead><tbody>'+listed+'</tbody></table></div>'
       : '<div class="r19-hr-empty">'+(view.employee ? 'لا توجد مهام متاحة للتولّي في هذه الصفحة.' : 'اختر الموظف لعرض المهام المكلف بها.')+'</div>')+
-      (view.lastPage > 1 ? '<div class="r19-hr-footer"><button type="button" class="btn" data-owner-task-page="'+(view.page-1)+'"'+(view.page<=1?' disabled':'')+'>السابق</button>'+
-      '<span>صفحة '+view.page+' من '+view.lastPage+'</span><button type="button" class="btn" data-owner-task-page="'+(view.page+1)+'"'+(view.page>=view.lastPage?' disabled':'')+'>التالي</button></div>' : '');
+      (view.lastPage > 1 ? '<div class="r19-hr-footer"><button type="button" class="btn" data-owner-task-page="'+(view.page-1)+'"'+(view.page<=1?' disabled':'')+'><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button>'+
+      '<span><span data-mosh-language-label="Page"><span data-mosh-arabic-source>صفحة</span></span> '+view.page+' <span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '+view.lastPage+'</span><button type="button" class="btn" data-owner-task-page="'+(view.page+1)+'"'+(view.page>=view.lastPage?' disabled':'')+'><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div>' : '');
   }
 
   async function loadOwnerTasks(view,page=1) {
@@ -102,7 +102,7 @@
     if (!employeeId) { view.read = null; paintOwnerTasks(view); return; }
     const controller = new AbortController();
     view.read = controller;
-    list.innerHTML = '<div class="r19-hr-loading" role="status">جارٍ تحميل مهام الموظف…</div>';
+    list.innerHTML = '<div class="r19-hr-loading" role="status"><span data-mosh-language-label="Loading employee tasks…"><span data-mosh-arabic-source>جارٍ تحميل مهام الموظف…</span></span></div>';
     try {
       const query = new URLSearchParams({'filter[assigneeId]':employeeId,'filter[status]':'in_progress',perPage:'20',page:String(page)});
       const response = await MoshApi.request('/tasks?'+query,{envelope:true,cache:'no-store',signal:controller.signal});
@@ -184,7 +184,7 @@
       const uncertain = error.network || !Number.isFinite(error.status) || error.status >= 500;
       if (uncertain) {
         view.dialog.querySelector('[data-owner-task-results]').innerHTML =
-          '<button type="button" class="btn" data-owner-task-retry>التحقق وإعادة المحاولة</button>';
+          '<button type="button" class="btn" data-owner-task-retry><span data-mosh-language-label="Check and Try Again"><span data-mosh-arabic-source>التحقق وإعادة المحاولة</span></span></button>';
         ownerTaskNotice(view,'تعذّر تأكيد الحفظ. أعد المحاولة للتحقق من الطلب نفسه.',true);
       } else {
         view.attempt = null;
@@ -213,10 +213,10 @@
       .sort((a,b) => a.name.localeCompare(b.name,'ar'));
     const options = people.map(person => '<option value="'+escape(person.id)+'">'+escape([person.name,person.department,person.employeeNo].filter(Boolean).join(' · '))+'</option>').join('');
     const dialog = ui.dialog(OWNER_TASK_DIALOG,'مهام الموظفين',
-      '<div class="r19-hr"><div class="r19-hr-toolbar"><label>الموظف<select data-owner-task-employee'+(!people.length?' disabled':'')+'>'+
+      '<div class="r19-hr"><div class="r19-hr-toolbar"><label><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span><select data-owner-task-employee'+(!people.length?' disabled':'')+'>'+
       '<option value="">'+(people.length?'اختر الموظف':'لا يوجد موظفون للاختيار')+'</option>'+options+'</select></label></div>'+
       '<p data-owner-task-message hidden></p><div data-owner-task-results></div>'+
-      '<button type="button" class="btn primary" data-owner-task-open-retry hidden>فتح المهمة</button></div>',{wide:true});
+      '<button type="button" class="btn primary" data-owner-task-open-retry hidden><span data-mosh-language-label="Open Task"><span data-mosh-arabic-source>فتح المهمة</span></span></button></div>',{wide:true});
     const view = {dialog,owner:account.id,employee:'',page:1,lastPage:1,rows:[],read:null,hydrate:null,attempt:null,committed:'',writing:false};
     ownerTaskView = view;
     dialog.addEventListener('close',() => { if (ownerTaskView === view) clearOwnerTaskView(); },{once:true});
@@ -246,7 +246,7 @@
     const profile = home.querySelector('.es11-person');
     if (profile && !$('r19MyFile')) {
       const b = document.createElement('button'); b.type = 'button'; b.id = 'r19MyFile'; b.className = 'r19-my-file';
-      b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 13h8m-8 4h5"/></svg><span>ملفي الوظيفي</span><span aria-hidden="true">←</span>';
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 13h8m-8 4h5"/></svg><span><span data-mosh-language-label="My Employee Profile"><span data-mosh-arabic-source>ملفي الوظيفي</span></span></span><span aria-hidden="true">←</span>';
       b.onclick = () => { window.openEmployeePortal?.(); decoratePortal(); };
       profile.appendChild(b);
     }
@@ -256,19 +256,19 @@
   function decoratePortal() {
     const portal = $('employeePortalApp'); if (!portal) return;
     const h = portal.querySelector('.employee-portal-head h2');
-    if (h && h.textContent !== 'ملفي الوظيفي') h.textContent = 'ملفي الوظيفي';
+    if (h && h.textContent !== 'ملفي الوظيفي') window.MoshLanguage ? window.MoshLanguage.setText(h,'ملفي الوظيفي') : (h.textContent='ملفي الوظيفي');
     if (portal.classList.contains('active')) {
-      const crumb = $('crumb'); const text = '<b>اللوحة الرئيسية</b> / ملفي الوظيفي';
+      const crumb = $('crumb'); const text = '<b><span data-mosh-language-label="Home"><span data-mosh-arabic-source>اللوحة الرئيسية</span></span></b> / ' + (window.MoshLanguage?.markup('ملفي الوظيفي')??'ملفي الوظيفي');
       if (crumb && crumb.innerHTML !== text) crumb.innerHTML = text;
     }
     const services = portal.querySelector('.employee-portal-services');
     if (services && !$('r19MyAttendance')) {
       const b = document.createElement('button'); b.type = 'button'; b.id = 'r19MyAttendance';
-      b.innerHTML = '<b>سجل الدوام</b><small>الحضور والتأخير والأساسي والإضافي</small>'; b.onclick = () => window.MoshHR19?.openAttendance?.(); services.appendChild(b);
+      b.innerHTML = '<b><span data-mosh-language-label="Attendance Log"><span data-mosh-arabic-source>سجل الدوام</span></span></b><small><span data-mosh-language-label="Attendance, Lateness, Regular Hours, and Overtime"><span data-mosh-arabic-source>الحضور والتأخير والأساسي والإضافي</span></span></small>'; b.onclick = () => window.MoshHR19?.openAttendance?.(); services.appendChild(b);
     }
     if (services && !$('r19MyDecisions')) {
       const b = document.createElement('button'); b.type = 'button'; b.id = 'r19MyDecisions';
-      b.innerHTML = '<b>الإجراءات الوظيفية</b><small>قراراتك المعتمدة مع التفاصيل</small>'; b.setAttribute('data-r19-my-record', ''); services.appendChild(b);
+      b.innerHTML = '<b><span data-mosh-language-label="Employment Actions"><span data-mosh-arabic-source>الإجراءات الوظيفية</span></span></b><small><span data-mosh-language-label="Your Approved Decisions and Details"><span data-mosh-arabic-source>قراراتك المعتمدة مع التفاصيل</span></span></small>'; b.setAttribute('data-r19-my-record', ''); services.appendChild(b);
     }
   }
   if (typeof window.openEmployeePortal === 'function') {

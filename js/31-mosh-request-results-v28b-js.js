@@ -40,7 +40,7 @@ function finalNote(r){
  return clean(h?.note||'');
 }
 function requestLabel(r){try{return hrProTypeLabel(r.type)}catch(e){return clean(r.type||'طلب')}}
-function resultDate(r){const v=r.completedAt;if(!v)return '';try{return new Intl.DateTimeFormat('ar-SY',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v))}catch(e){return clean(v)}}
+function resultDate(r){const v=r.completedAt;if(!v)return '';try{return new Intl.DateTimeFormat((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{dateStyle:'medium',timeStyle:'short'}).format(new Date(v))}catch(e){return clean(v)}}
 function ensureEmployeeResultBox(){
  const space=document.getElementById('employeeSpaceV11');if(!space)return null;
  let box=document.getElementById('employeeRequestResult28b');
@@ -53,7 +53,7 @@ function renderEmployeeResult(){
  if(!unread.length){box.hidden=true;box.innerHTML='';return;}
  const r=unread[unread.length-1],ok=r.status==='approved',note=finalNote(r),more=unread.length>1?` · لديك ${unread.length} نتائج جديدة`:'';
  box.className='emp-result28b'+(ok?'':' rejected');box.hidden=false;
- box.innerHTML=`<div class="emp-result28b-main"><div class="emp-result28b-icon">${ok?'✓':'×'}</div><div class="emp-result28b-copy"><span>نتيجة طلبك${more}</span><b>${esc(requestLabel(r))} — ${ok?'تمت الموافقة النهائية':'لم تتم الموافقة'}</b><small>${esc(resultDate(r))}${note?' · '+esc(note):''}</small></div></div><div class="emp-result28b-actions"><button type="button" onclick="MoshRequestResults28B.openMyRequests()">عرض طلباتي</button><button type="button" class="primary" onclick="MoshRequestResults28B.seen('${esc(r.id)}')">تم الاطلاع</button></div>`;
+ box.innerHTML=`<div class="emp-result28b-main"><div class="emp-result28b-icon">${ok?'✓':'×'}</div><div class="emp-result28b-copy"><span><span data-mosh-language-label="The outcome of your request"><span data-mosh-arabic-source>نتيجة طلبك</span></span>${more}</span><b>${esc(requestLabel(r))} — ${(window.MoshLanguage?window.MoshLanguage.uiHtml(((ok)?(window.MoshLanguage.uiCaption('تمت الموافقة النهائية',"Final approval granted")):(window.MoshLanguage.uiCaption('لم تتم الموافقة',"Approval declined")))):(ok?'تمت الموافقة النهائية':'لم تتم الموافقة'))}</b><small>${esc(resultDate(r))}${note?' · '+esc(note):''}</small></div></div><div class="emp-result28b-actions"><button type="button" onclick="MoshRequestResults28B.openMyRequests()"><span data-mosh-language-label="Presentation of my requests"><span data-mosh-arabic-source>عرض طلباتي</span></span></button><button type="button" class="primary" onclick="MoshRequestResults28B.seen('${esc(r.id)}')"><span data-mosh-language-label="Acknowledged"><span data-mosh-arabic-source>تم الاطلاع</span></span></button></div>`;
 }
 function markFinal(id){
  const r=arr(state.hrProRequests).find(x=>String(x.id)===String(id));if(!r||!(r.status==='approved'||r.status==='rejected'))return false;

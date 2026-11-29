@@ -16,7 +16,7 @@ function isEditorControl(el){if(!el||isFilter(el)||el.disabled||el.readOnly||el.
 function ensureDialog(){
  let d=q('#r14UnsavedDialog');if(d)return d;
  d=document.createElement('dialog');d.id='r14UnsavedDialog';d.setAttribute('aria-labelledby','r40UnsavedTitle');d.setAttribute('aria-describedby','r40UnsavedDescription');
- d.innerHTML='<div class="r14-confirm-body"><div class="r40-exit-heading"><span class="r40-exit-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h6M14 2v6h6M14 2l6 6v4"/><circle cx="18" cy="18" r="4"/><path d="M18 16v2l1 1"/></svg></span><div><h3 id="r40UnsavedTitle">حفظ التعديلات قبل الخروج؟</h3><p id="r40UnsavedDescription">لديك تعديلات لم تُحفظ بعد.</p></div></div></div><footer><button type="button" class="btn" data-r14="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>حفظ والخروج</button><button type="button" class="btn" data-r14="discard">الخروج دون حفظ</button><button type="button" class="btn" data-r14="cancel" autofocus>متابعة التعديل</button></footer>';
+ d.innerHTML='<div class="r14-confirm-body"><div class="r40-exit-heading"><span class="r40-exit-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h6M14 2v6h6M14 2l6 6v4"/><circle cx="18" cy="18" r="4"/><path d="M18 16v2l1 1"/></svg></span><div><h3 id="r40UnsavedTitle"><span data-mosh-language-label="Save Changes Before Exiting?"><span data-mosh-arabic-source>حفظ التعديلات قبل الخروج؟</span></span></h3><p id="r40UnsavedDescription"><span data-mosh-language-label="You have unsaved changes."><span data-mosh-arabic-source>لديك تعديلات لم تُحفظ بعد.</span></span></p></div></div></div><footer><button type="button" class="btn" data-r14="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg><span data-mosh-language-label="Save and Exit"><span data-mosh-arabic-source>حفظ والخروج</span></span></button><button type="button" class="btn" data-r14="discard"><span data-mosh-language-label="Exit Without Saving"><span data-mosh-arabic-source>الخروج دون حفظ</span></span></button><button type="button" class="btn" data-r14="cancel" autofocus><span data-mosh-language-label="Continue Editing"><span data-mosh-arabic-source>متابعة التعديل</span></span></button></footer>';
  document.body.appendChild(d);d.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();d.querySelector('[data-r14="save"]')?.click();}else if(e.key==='Escape'){e.preventDefault();d.querySelector('[data-r14="cancel"]')?.click();}});return d;
 }
 function isSaveAction(button){
@@ -37,7 +37,7 @@ function requestUnsavedExit(exitAction){
  const promise=new Promise(resolve=>{resolveRequest=resolve;});activeExitRequest=promise;
  let status=q('[data-r36-exit-status]',d);if(!status){status=document.createElement('p');status.dataset.r36ExitStatus='';status.setAttribute('role','status');d.querySelector('.r14-confirm-body').append(status);}status.textContent='';
  const saveButton=d.querySelector('[data-r14="save"]');saveButton.disabled=!sourceSave;
- if(!sourceSave)status.textContent='لا يوجد نموذج قابل للحفظ في هذه النافذة. يمكنك متابعة التعديل أو الخروج دون حفظ.';
+ if(!sourceSave)window.MoshLanguage ? window.MoshLanguage.setText(status,'لا يوجد نموذج قابل للحفظ في هذه النافذة. يمكنك متابعة التعديل أو الخروج دون حفظ.') : (status.textContent='لا يوجد نموذج قابل للحفظ في هذه النافذة. يمكنك متابعة التعديل أو الخروج دون حفظ.');
  const notify=message=>{status.textContent=message;if(window.MoshUI19?.toast)window.MoshUI19.toast(message);else if(typeof window.toast==='function')window.toast(message);};
  const confirmed=()=>{if(armed&&saving)saveConfirmed=true;};
  const failed=e=>{if(armed&&saving)saveFailure=e.detail||new Error('تعذر الحفظ.');};
@@ -50,15 +50,15 @@ function requestUnsavedExit(exitAction){
   e.preventDefault();e.stopPropagation();
   if(action==='cancel')return done(false);
   if(action==='discard'){
-   if(window.MoshApi?.isSaving?.()){status.textContent='طلب الحفظ ما زال قيد التحقق. يمكنك العودة إلى النموذج؛ لم يصل تأكيد من الخادم بعد.';return;}
-   if(window.MoshApi?.discardUncommitted&&window.MoshApi.discardUncommitted()===false){status.textContent='تعذر تأكيد العملية السابقة. عُد إلى النموذج وتحقق منها قبل تجاهل التعديلات.';return;}setDirty(false);return leave();
+   if(window.MoshApi?.isSaving?.()){window.MoshLanguage ? window.MoshLanguage.setText(status,'طلب الحفظ ما زال قيد التحقق. يمكنك العودة إلى النموذج؛ لم يصل تأكيد من الخادم بعد.') : (status.textContent='طلب الحفظ ما زال قيد التحقق. يمكنك العودة إلى النموذج؛ لم يصل تأكيد من الخادم بعد.');return;}
+   if(window.MoshApi?.discardUncommitted&&window.MoshApi.discardUncommitted()===false){window.MoshLanguage ? window.MoshLanguage.setText(status,'تعذر تأكيد العملية السابقة. عُد إلى النموذج وتحقق منها قبل تجاهل التعديلات.') : (status.textContent='تعذر تأكيد العملية السابقة. عُد إلى النموذج وتحقق منها قبل تجاهل التعديلات.');return;}setDirty(false);return leave();
   }
   if(action!=='save'||saving)return;
   const save=sourceSave?.isConnected&&!sourceSave.disabled?sourceSave:findSaveButton(sourceSurface);
   if(!save)return fail('لم يتم الحفظ: لا يوجد زر حفظ متاح لهذا النموذج حسب الصلاحيات الحالية.');
   const form=save.form||save.closest?.('form');
   if(form?.reportValidity&&!form.reportValidity())return fail('لم يتم الحفظ. أكمل الحقول المطلوبة وصحّح القيم المعلّمة، ثم حاول مجدداً.');
-  saving=true;saveButton.disabled=true;status.textContent='جارٍ الحفظ…';saveConfirmed=false;saveFailure=null;armed=false;
+  saving=true;saveButton.disabled=true;window.MoshLanguage ? window.MoshLanguage.setText(status,'جارٍ الحفظ…') : (status.textContent='جارٍ الحفظ…');saveConfirmed=false;saveFailure=null;armed=false;
   // Includes the earlier-request drain; even a stalled earlier operation cannot trap this dialog forever.
   deadline=setTimeout(()=>{if(!closed)fail('تعذر تأكيد الحفظ خلال المهلة المحددة. احتفظنا بالتعديلات في النموذج؛ تحقق من الاتصال ومن نتيجة العملية قبل المحاولة مجدداً.');},90000);
   try{await window.MoshApi?.flush?.();if(closed)return;saveRevision=editRevision;armed=true;save.click();}catch(error){if(!closed)fail(error.message||'لم يتم الحفظ. حاول مجدداً.');return;}
@@ -69,7 +69,7 @@ function requestUnsavedExit(exitAction){
     done(false);notify('تم حفظ التعديلات السابقة. لديك تعديلات أحدث في النموذج تحتاج إلى الحفظ.');return;
    }
    if(Date.now()-started>=10000&&!window.MoshApi?.isSaving?.())return fail('لم يتم تأكيد الحفظ. راجع البيانات المطلوبة في النموذج ثم حاول مجدداً.');
-   if(Date.now()-started>=10000)status.textContent='جارٍ انتظار تأكيد الحفظ من الخادم…';
+   if(Date.now()-started>=10000)window.MoshLanguage ? window.MoshLanguage.setText(status,'جارٍ انتظار تأكيد الحفظ من الخادم…') : (status.textContent='جارٍ انتظار تأكيد الحفظ من الخادم…');
    timer=setTimeout(wait,120);
   };timer=setTimeout(wait,120);
  };
@@ -112,7 +112,7 @@ if(typeof window.toggleTaskChatVoice==='function'){
  const oldVoice=window.toggleTaskChatVoice;
  window.toggleTaskChatVoice=function(taskId){
    if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){
-     const input=document.getElementById('taskChatAttachment_'+taskId);if(!input)return alert('المرفقات غير متاحة هنا.');
+     const input=document.getElementById('taskChatAttachment_'+taskId);if(!input)return alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('المرفقات غير متاحة هنا.'))??(window.MoshLanguage.uiCaption('المرفقات غير متاحة هنا.',"Annexes are not available here.")))):(window.MoshLanguage?.english('المرفقات غير متاحة هنا.') ?? 'المرفقات غير متاحة هنا.'))));
      const old=input.getAttribute('accept');input.setAttribute('accept','audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm');
      const restore=()=>{if(old===null)input.removeAttribute('accept');else input.setAttribute('accept',old);input.removeEventListener('change',restore);};input.addEventListener('change',restore,{once:true});input.click();return;
    }
@@ -157,7 +157,7 @@ window.r14PickStaffPhoto=async function(input) {
   if(input.isConnected){
    const preview=q('#r14StaffPhotoPreview');if(preview)preview.hidden=true;
    q('#r14StaffPhotoPlaceholder')?.removeAttribute('hidden');
-   alert(error?.message||'تعذر تجهيز صورة الموظف.');
+   alert((window.MoshLanguage?window.MoshLanguage.uiPlain(((error?.message)||(((window.MoshLanguage?.english('تعذر تجهيز صورة الموظف.'))??(window.MoshLanguage.uiCaption('تعذر تجهيز صورة الموظف.',"Could not prepare the employee photo.")))))):(error?.message||(window.MoshLanguage?.english('تعذر تجهيز صورة الموظف.') ?? 'تعذر تجهيز صورة الموظف.'))));
   }
  }
 };
@@ -252,7 +252,7 @@ if(typeof window.hrEmployeeFormHtml==='function'){
  const oldForm=window.hrEmployeeFormHtml;
  window.hrEmployeeFormHtml=function(p,identity,status){let html=oldForm.apply(this,arguments);const box=document.createElement('div');box.innerHTML=html;const hero=box.querySelector('.hr-profile-hero');if(hero&&!box.querySelector('#r14StaffPhotoInput')){
    const av=hero.querySelector('.hr-profile-avatar');if(av){av.dataset.r14StaffId=String(p?.id||'');av.id='r14StaffPhotoPlaceholder';}
-   const tools=document.createElement('div');tools.className='r14-photo-tools';tools.innerHTML='<label class="btn" for="r14StaffPhotoInput">'+(p?.photoKey?'تغيير صورة الموظف':'إضافة صورة الموظف')+'</label><input id="r14StaffPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onchange="r14PickStaffPhoto(this)"><img id="r14StaffPhotoPreview" class="r14-photo-preview" hidden alt="معاينة الصورة">';
+   const tools=document.createElement('div');tools.className='r14-photo-tools';tools.innerHTML='<label class="btn" for="r14StaffPhotoInput">'+(p?.photoKey?'تغيير صورة الموظف':'إضافة صورة الموظف')+'</label><input id="r14StaffPhotoInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" hidden onchange="r14PickStaffPhoto(this)"><img id="r14StaffPhotoPreview" class="r14-photo-preview" hidden alt="معاينة الصورة" data-mosh-language-attributes="{&quot;alt&quot;:[&quot;معاينة الصورة&quot;,&quot;Video check&quot;]}">';
    hero.insertBefore(tools,hero.querySelector('.hr-status')||hero.lastElementChild);
  }
  setTimeout(()=>window.r14HydrateStaffPhotos?.(),0);return box.innerHTML;
@@ -320,7 +320,7 @@ function markKnownAvatars(){
 }
 
 /* Historical daily log: existing backend already supports arbitrary date; add quick previous/next navigation. */
-function enhanceWorkdayLog(){const date=q('#wd50LogDate');if(!date||q('[data-r14-day-prev]'))return;const prev=document.createElement('button'),next=document.createElement('button');prev.type=next.type='button';prev.className=next.className='btn';prev.dataset.r14DayPrev='';next.dataset.r14DayNext='';prev.textContent='اليوم السابق';next.textContent='اليوم التالي';date.parentElement?.after(next,prev);const move=delta=>{const d=new Date((date.value||new Date().toISOString().slice(0,10))+'T12:00:00');d.setDate(d.getDate()+delta);const v=d.toISOString().slice(0,10),today=new Date().toISOString().slice(0,10);if(v>today)return;date.value=v;date.dispatchEvent(new Event('change',{bubbles:true}));};prev.onclick=()=>move(-1);next.onclick=()=>move(1);}
+function enhanceWorkdayLog(){const date=q('#wd50LogDate');if(!date||q('[data-r14-day-prev]'))return;const prev=document.createElement('button'),next=document.createElement('button');prev.type=next.type='button';prev.className=next.className='btn';prev.dataset.r14DayPrev='';next.dataset.r14DayNext='';window.MoshLanguage ? window.MoshLanguage.setText(prev,'اليوم السابق') : (prev.textContent='اليوم السابق');window.MoshLanguage ? window.MoshLanguage.setText(next,'اليوم التالي') : (next.textContent='اليوم التالي');date.parentElement?.after(next,prev);const move=delta=>{const d=new Date((date.value||new Date().toISOString().slice(0,10))+'T12:00:00');d.setDate(d.getDate()+delta);const v=d.toISOString().slice(0,10),today=new Date().toISOString().slice(0,10);if(v>today)return;date.value=v;date.dispatchEvent(new Event('change',{bubbles:true}));};prev.onclick=()=>move(-1);next.onclick=()=>move(1);}
 
 /* Human-friendly chat timestamps: keep exact title, make date/time readable. */
 if(typeof window.taskChatSideMetaHtml==='function'){
@@ -328,7 +328,7 @@ if(typeof window.taskChatSideMetaHtml==='function'){
 }
 
 /* HR-owned handbook and unified comms labels. */
-function relocateHandbook(){const nav=q('#instructionsNavLink');if(nav)nav.style.display='none';const dash=q('#instructionsDashboardCard');if(dash)dash.style.display='none';const hrNav=q('#hrProNav');if(hrNav&&!q('#hrHandbookTab',hrNav)){const b=document.createElement('button');b.id='hrHandbookTab';b.type='button';b.textContent='دليل وسياسات الموارد البشرية';b.onclick=()=>{if(typeof goApp==='function')goApp('instructions',b)};const reports=hrNav.querySelector('[data-hr-view="reports"]');hrNav.insertBefore(b,reports||hrNav.lastElementChild);}const title=q('#instructionsApp .hb17-kicker');if(title&&title.textContent!=='MOSH GROUP / HR HANDBOOK')title.textContent='MOSH GROUP / HR HANDBOOK';const h=q('#instructionsApp .hb17-top h1');if(h&&h.textContent!=='دليل وسياسات الموارد البشرية')h.textContent='دليل وسياسات الموارد البشرية';}
+function relocateHandbook(){const nav=q('#instructionsNavLink');if(nav)nav.style.display='none';const dash=q('#instructionsDashboardCard');if(dash)dash.style.display='none';const hrNav=q('#hrProNav');if(hrNav&&!q('#hrHandbookTab',hrNav)){const b=document.createElement('button');b.id='hrHandbookTab';b.type='button';window.MoshLanguage ? window.MoshLanguage.setText(b,'دليل وسياسات الموارد البشرية') : (b.textContent='دليل وسياسات الموارد البشرية');b.onclick=()=>{if(typeof goApp==='function')goApp('instructions',b)};const reports=hrNav.querySelector('[data-hr-view="reports"]');hrNav.insertBefore(b,reports||hrNav.lastElementChild);}const title=q('#instructionsApp .hb17-kicker');if(title&&title.textContent!=='MOSH GROUP / HR HANDBOOK')title.textContent='MOSH GROUP / HR HANDBOOK';const h=q('#instructionsApp .hb17-top h1');if(h&&h.textContent!=='دليل وسياسات الموارد البشرية')window.MoshLanguage ? window.MoshLanguage.setText(h,'دليل وسياسات الموارد البشرية') : (h.textContent='دليل وسياسات الموارد البشرية');}
 
 /* Wisdom brand must use MOSH gold. */
 function fixWisdom(){qa('[class*="wisdom"]',document).forEach(box=>{qa('*',box).forEach(el=>{if(text(el)==='MOSH GROUP')el.style.color='var(--gold,#d4af37)'})})}
@@ -336,7 +336,7 @@ function fixWisdom(){qa('[class*="wisdom"]',document).forEach(box=>{qa('*',box).
 /* Shared official paper helper for all modules that choose to print through it. */
 window.MoshStationery={
  printCss:'.r14-stationery{position:relative;background:#fff;color:#111;min-height:270mm;padding:24mm 14mm 20mm;box-sizing:border-box}.r14-stationery:before{content:"MOSH GROUP";position:absolute;left:50%;top:48%;transform:translate(-50%,-50%) rotate(-25deg);font:900 50px Arial,sans-serif;letter-spacing:4px;color:rgba(190,150,45,.075);pointer-events:none;white-space:nowrap}.r14-stationery-header{position:absolute;top:7mm;left:14mm;right:14mm;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #c5a44e;padding-bottom:4mm}.r14-stationery-header div{display:grid;gap:2px}.r14-stationery-header b{font-size:18px;color:#a27d22}.r14-stationery-header span,.r14-stationery-footer{font-size:10px;color:#666}.r14-stationery-content{position:relative;z-index:1}.r14-stationery-footer{position:absolute;bottom:6mm;left:14mm;right:14mm;border-top:1px solid #c5a44e;padding-top:3mm;display:flex;justify-content:space-between;gap:10px}@media print{.r14-stationery,.r14-stationery:before,.r14-stationery-header,.r14-stationery-footer{-webkit-print-color-adjust:exact;print-color-adjust:exact}}',
- wrap(content,title='مستند رسمي'){return '<section class="r14-stationery"><header class="r14-stationery-header"><div><b>MOSH GROUP</b><span>'+title+'</span></div><span>'+new Date().toLocaleDateString('ar-SY')+'</span></header><div class="r14-stationery-content">'+content+'</div><footer class="r14-stationery-footer"><span>MOSH GROUP · مستند صادر من MOSH ERP</span><span>نسخة ملونة صالحة للطباعة الملونة، ومتوازنة للأبيض والأسود</span></footer></section>';}
+ wrap(content,title='مستند رسمي'){return '<section class="r14-stationery"><header class="r14-stationery-header"><div><b>MOSH GROUP</b><span>'+title+'</span></div><span>'+new Date().toLocaleDateString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'))+'</span></header><div class="r14-stationery-content">'+content+'</div><footer class="r14-stationery-footer"><span><span data-mosh-language-label="MOSH GROUP · Document issued by MOSH ERP"><span data-mosh-arabic-source>MOSH GROUP · مستند صادر من MOSH ERP</span></span></span><span><span data-mosh-language-label="Color version suitable for color and black-and-white printing"><span data-mosh-arabic-source>نسخة ملونة صالحة للطباعة الملونة، ومتوازنة للأبيض والأسود</span></span></span></footer></section>';}
 };
 
 function installStationeryWrappers(){

@@ -7,7 +7,7 @@ const $=(s,p=document)=>p?.querySelector(s),$$=(s,p=document)=>Array.from(p?.que
 const names={hr:'الموارد البشرية',sales:'المبيعات',marketing:'التسويق',social:'السوشال ميديا',it:'تكنولوجيا المعلومات',accounting:'المحاسبة',purchases:'المشتريات',logistics:'الخدمات الإدارية'};
 const roots={hr:'#hrProNav',sales:'#m15SalesRail',marketing:'.mk33-rail',it:'#it31Tabs',accounting:'#f21Rail',purchases:'#o18Rail_purchases',logistics:'#o18Rail_logistics'};
 const specs={
- hr:[['الموظفون والملفات','♙',/الموظفون$|ملفات الموظفين|التوظيف|شروط عقود/],['الدوام والإجازات','◷',/الدوام|الحضور|ساعات|الميداني/],['التقييم والسياسات','▤',/تقييم|سياسات|الحكمة/],['الطلبات والتقارير','▥',/.*/]],
+ hr:[['الموظفون والملفات','♙',/الموظفون$|ملفات الموظفين|التوظيف|شروط عقود|مؤثرين ومستقلين/],['الدوام والإجازات','◷',/الدوام|الحضور|ساعات|الميداني/],['التقييم والسياسات','▤',/تقييم|سياسات|الحكمة/],['الطلبات والتقارير','▥',/.*/]],
  sales:[['العروض والعقود','▤',/عروض|عقود|العروض/],['العملاء والخدمات','♙',/العملاء|الخدمات/],['التقارير والإعدادات','▥',/.*/]],
  marketing:[['العملاء والمتابعة','♙',/عملاء التسويق|العملاء|متابعة/],['ملف العميل والخطط','▤',/اكتشاف|دليل|الخطة|ملاحظات/],['مهام التسويق','▥',/.*/]],
  it:[['المعدات والعهد','▣',/المعدات/],['الحسابات والاشتراكات','▤',/حسابات|الاشتراكات/],['مهام القسم ولوحته','✓',/.*/]],
@@ -15,7 +15,8 @@ const specs={
  purchases:[['الطلبات والموافقات','▤',/طلبات|أوامر/],['الموردون','♙',/المورد/],['التقارير','▥',/.*/]],
  logistics:[['الطلبات والخدمات','▤',/طلبات|الطلبات/],['التنفيذ والمعدات','▣',/جدول|حجوزات/],['التقارير','▥',/.*/]]
 };
-const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+const make=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null){if(window.MoshLanguage&&/\bpv-menu-/.test(cls||''))window.MoshLanguage.setText(e,text);else e.textContent=text;}return e;};
+const menuCaption=section=>(window.MoshLanguage?.translation(names[section])??names[section])+' Menu';
 const active=()=>$('.view.active')?.id.replace(/App$/,'')||'';
 const owner=()=>String(window.MoshApi?.user?.id||'');
 function allowed(e){
@@ -55,7 +56,7 @@ function showGroup(g,b,toggle=false){if(!trigger||owner()!==session||active()!==
  position(sub,b.getBoundingClientRect(),true);if(innerWidth<700){sub.style.left='12px';sub.style.top=panel.style.top;}
 }
 function open(section,b){if(trigger===b&&!panel.hidden){close(true);return;}close();if(!window.MoshAuth37?.canModule(section,'view'))return;const available=groups(section);if(!available.length){message('لا توجد مداخل متاحة لحسابك في هذه الصفحة.');return;}
- trigger=b;app=section;session=owner();b.setAttribute('aria-expanded','true');panel.replaceChildren(make('div','pv-menu-caption','قائمة '+names[section]));
+ trigger=b;app=section;session=owner();b.setAttribute('aria-expanded','true');const heading=make('div','pv-menu-caption');if(window.MoshLanguage)window.MoshLanguage.setText(heading,'قائمة '+names[section],menuCaption(section));else heading.textContent='قائمة '+names[section];panel.replaceChildren(heading);
  for(const g of available){const row=make('button','pv-menu-row pv-menu-group r35-ui-navigation');row.type='button';row.setAttribute('role','menuitem');row.setAttribute('aria-haspopup','menu');row.setAttribute('aria-expanded','false');row.append(make('span','pv-menu-icon',g.icon),make('span','pv-menu-itemlabel',g.name),make('span','','‹'));row.onclick=()=>showGroup(g,row,section==='sales');if(section!=='sales')row.onpointerenter=()=>{if(innerWidth>=700&&matchMedia('(hover:hover)').matches)showGroup(g,row);};panel.append(row);}
  position(panel,b.getBoundingClientRect());$('button',panel)?.focus();
 }
@@ -64,7 +65,7 @@ function install(section){const v=$('#'+section+'App');if(!v||!v.classList.conta
  if(!bar)return;
  if(section==='it'&&bar.parentElement!==v)v.prepend(bar);
  if(!sources(section).length){v.classList.remove('pv-grouped');const host=$('.pv-menu-host',bar);if(host)host.hidden=true;return;}
- let host=$('.pv-menu-host',bar);if(!host){host=make('div','pv-menu-host');const b=make('button','pv-menu-trigger r35-ui-navigation');b.type='button';b.dataset.r35Menu=section;b.setAttribute('aria-label','قائمة '+names[section]);b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');b.append(make('span','','قائمة القسم'),make('span','','⌄'));b.onclick=()=>open(section,b);host.append(b);bar.append(host);}
+ let host=$('.pv-menu-host',bar);if(!host){host=make('div','pv-menu-host');const b=make('button','pv-menu-trigger r35-ui-navigation');b.type='button';b.dataset.r35Menu=section;if(window.MoshLanguage)window.MoshLanguage.setAttribute(b,'aria-label','قائمة '+names[section],menuCaption(section));else b.setAttribute('aria-label','قائمة '+names[section]);b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');b.append(make('span','pv-menu-trigger-label','قائمة القسم'),make('span','','⌄'));b.onclick=()=>open(section,b);host.append(b);bar.append(host);}
  host.hidden=false;
  const manager=$('.r23-manager-tools',bar)||Array.from(bar.children).find(n=>!n.classList.contains('pv-menu-host')&&n.textContent.includes('أدوات المدير'));
  if(manager&&manager.nextElementSibling!==host)manager.after(host);else if(!manager&&bar.lastElementChild!==host)bar.append(host);
@@ -73,14 +74,14 @@ function install(section){const v=$('#'+section+'App');if(!v||!v.classList.conta
 function taskDisclosure(){for(const grid of $$('.sales-task-card>.field-grid')){const card=grid.parentElement;if($('.pv-task-info',card))continue;const nameInput=$('input[id^="taskEditTitle_"]',grid);if(!nameInput)continue;
  const info=make('details','pv-task-info'),summary=make('summary','r35-ui-navigation'),title=make('span','pv-task-title',nameInput.value||'تفاصيل المهمة'),arrow=make('span','pv-task-chevron');
  arrow.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
- summary.append(title,arrow);summary.setAttribute('aria-label','فتح أو إغلاق تفاصيل '+nameInput.value);summary.setAttribute('aria-expanded','false');const inside=make('div','pv-task-inner'),notes=make('div','pv-task-notes');info.append(summary,inside);card.prepend(info);card.classList.add('pv-task-card');
+ summary.append(title,arrow);(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(summary,'aria-label',window.MoshLanguage.uiCaption("فتح أو إغلاق تفاصيل "+nameInput.value,"Toggle task details")):(summary.setAttribute('aria-label','فتح أو إغلاق تفاصيل '+nameInput.value)));summary.setAttribute('aria-expanded','false');const inside=make('div','pv-task-inner'),notes=make('div','pv-task-notes');info.append(summary,inside);card.prepend(info);card.classList.add('pv-task-card');
  inside.append(grid);nameInput.closest('.field').classList.add('r35-task-name-input');
  // Move existing controls, never clone inputs or replace their event handlers.
  const status=$(':scope>.r19-task-status-panel',card);if(status)inside.prepend(status);
  $$(':scope>.field',card).forEach(f=>notes.append(f));inside.append(notes);
  const guide=$(':scope>.mk29-task-guide',card);if(guide)inside.append(guide);
  const oldTitle=card.previousElementSibling?.querySelector('.mt54-task-name');if(oldTitle)oldTitle.hidden=true;
- nameInput.addEventListener('input',()=>{title.textContent=nameInput.value||'بدون اسم';});info.addEventListener('toggle',()=>summary.setAttribute('aria-expanded',String(info.open)));
+ nameInput.addEventListener('input',()=>{(window.MoshLanguage?window.MoshLanguage.writeUiText(title,((nameInput.value)||(window.MoshLanguage.uiCaption('بدون اسم',"Unnamed"))),"textContent"):(title.textContent=nameInput.value||'بدون اسم'));});info.addEventListener('toggle',()=>summary.setAttribute('aria-expanded',String(info.open)));
  }}
 function decorate(){frame=0;if(!owner())return;const section=active();if(roots[section])install(section);taskDisclosure();}
 function schedule(){if(!frame)frame=requestAnimationFrame(decorate);}

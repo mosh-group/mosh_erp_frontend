@@ -50,7 +50,7 @@
   const handle = box.querySelector('.mini19-resize');
   if (!handle) return;
   const r = box.getBoundingClientRect();
-  handle.setAttribute('aria-label', 'تعديل حجم لوحة MOSH MINI، العرض ' + Math.round(r.width) + ' والارتفاع ' + Math.round(r.height) + ' بكسل');
+  (window.MoshLanguage?window.MoshLanguage.writeUiAttribute(handle,'aria-label',window.MoshLanguage.uiTemplate(["تعديل حجم لوحة MOSH MINI، العرض "," والارتفاع "," بكسل"],"Resize MOSH MINI. Width [MOSH0], height [MOSH1] pixels",[(Math.round(r.width)),(Math.round(r.height))])):(handle.setAttribute('aria-label', 'تعديل حجم لوحة MOSH MINI، العرض ' + Math.round(r.width) + ' والارتفاع ' + Math.round(r.height) + ' بكسل')));
  }
  function applyLayout() {
   pending = 0;
@@ -78,12 +78,12 @@
  const resizeHandle = document.createElement('button');
  resizeHandle.type = 'button';
  resizeHandle.className = 'mini19-resize';
- resizeHandle.setAttribute('aria-label', 'تعديل حجم لوحة MOSH MINI');
- resizeHandle.title = 'اسحب لتعديل الحجم، أو استخدم مفاتيح الأسهم عند تحديد المقبض';
+ (window.MoshLanguage?window.MoshLanguage.writeUiAttribute(resizeHandle,'aria-label',window.MoshLanguage.uiCaption('تعديل حجم لوحة MOSH MINI',"Resize MOSH MINI")):(resizeHandle.setAttribute('aria-label', 'تعديل حجم لوحة MOSH MINI')));
+ (window.MoshLanguage?window.MoshLanguage.writeUiAttribute(resizeHandle,"title",window.MoshLanguage.uiCaption('اسحب لتعديل الحجم، أو استخدم مفاتيح الأسهم عند تحديد المقبض',"Drag to resize, or use the arrow keys when the handle is focused")):(resizeHandle.title = 'اسحب لتعديل الحجم، أو استخدم مفاتيح الأسهم عند تحديد المقبض'));
  resizeHandle.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M7 16 16 7M12 16l4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
  box.appendChild(resizeHandle);
  const hint = document.getElementById('mini18Hint');
- if (hint && mini.mode !== 'window') hint.textContent = 'اسحب اللوحة · غيّر حجمها من الزاوية';
+ if (hint && mini.mode !== 'window') window.MoshLanguage ? window.MoshLanguage.setText(hint,'اسحب اللوحة · غيّر حجمها من الزاوية') : (hint.textContent='اسحب اللوحة · غيّر حجمها من الزاوية');
 
  // Preserve the original independent-window control and all work actions.
  box.addEventListener('click', event => {

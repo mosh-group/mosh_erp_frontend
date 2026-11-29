@@ -4,7 +4,15 @@
  const $=(s,r=document)=>r.querySelector(s),all=(s,r=document)=>Array.from(r.querySelectorAll(s));
  const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const set=(n,value)=>{const v=String(value??'');if(n&&n.textContent!==v)n.textContent=v;};
- const button=(label,fn)=>{const b=make('button','btn r35-ui-navigation',label);b.type='button';b.addEventListener('click',fn);return b;};
+ const setUi=(n,value,english)=>{if(window.MoshLanguage)window.MoshLanguage.setText(n,value,english);else set(n,value);};
+ const nodeUi=(tag,cls,value)=>{const n=make(tag,cls);setUi(n,value);return n;};
+ const attrUi=(n,name,value,english)=>{if(window.MoshLanguage)window.MoshLanguage.setAttribute(n,name,value,english);else if(n.getAttribute(name)!==String(value))n.setAttribute(name,value);};
+ const e=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const uiLabel=(value,english)=>window.MoshLanguage?.markup(value,english)??e(value);
+ const englishLabel=value=>window.MoshLanguage?.translation(value)??value;
+ const assignmentReason='التنفيذ متاح للمسؤول عن المهمة: ';
+ const reasonEnglish=value=>String(value??'').startsWith(assignmentReason)?'Only the task assignee can perform the task: '+String(value).slice(assignmentReason.length):undefined;
+ const button=(label,fn)=>{const b=nodeUi('button','btn r35-ui-navigation',label);b.type='button';b.addEventListener('click',fn);return b;};
  const records=new WeakMap();let frame=0;
  const task=id=>{try{return (state.salesTasks||[]).find(t=>String(t.id)===String(id));}catch(_){return null;}};
  function permitted(el){
@@ -53,7 +61,7 @@
   }
   for(const kind of executionKinds){
    if(result.has(kind))continue;
-   const reason=!mine?(t.assignee?'التنفيذ متاح للمسؤول عن المهمة: '+t.assignee:'لازم تتوزّع المهمة قبل الاستلام.'):
+   const reason=!mine?(t.assignee?assignmentReason+t.assignee:'لازم تتوزّع المهمة قبل الاستلام.'):
     !canExecute?'صلاحية تنفيذ المهمة غير مفعّلة لهذا الحساب.':'';
    result.set(kind,{kind,label:labels[kind],primary:kind!=='pause',disabled:!!reason||busy||!inbox?.perform,reason});
   }
@@ -62,7 +70,8 @@
  function syncWorkflowActions(r){
   const items=workflowActions(r);r.workflowButtons=r.workflowButtons||new Map();
   const inbox=window.MoshTaskInbox49;
-  set(r.workflowFeedback,inbox?.isBusy?.(r.id)?'جارٍ حفظ إجراء المهمة…':inbox?.error?.(r.id)||inbox?.finishMessage?.(task(r.id))||items.find(item=>item.reason)?.reason||'');
+  const feedback=inbox?.isBusy?.(r.id)?'جارٍ حفظ إجراء المهمة…':inbox?.error?.(r.id)||inbox?.finishMessage?.(task(r.id))||items.find(item=>item.reason)?.reason||'';
+  setUi(r.workflowFeedback,feedback,reasonEnglish(feedback));
   r.workflowFeedback.hidden=!r.workflowFeedback.textContent;
   for(const [kind,b]of r.workflowButtons)if(!items.some(item=>item.kind===kind)){b.remove();r.workflowButtons.delete(kind);}
   for(const item of items){
@@ -79,21 +88,21 @@
     b.classList.add('mw08-workflow-button');b.dataset.workflowAction=item.kind;
     r.workflowButtons.set(item.kind,b);r.workflowActions.append(b);
    }
-   set(b,item.label);b.classList.toggle('mw08-workflow-primary',item.primary);b.classList.toggle('primary',item.primary);
-   if(b.title!==(item.reason||''))b.title=item.reason||'';
+   setUi(b,item.label);b.classList.toggle('mw08-workflow-primary',item.primary);b.classList.toggle('primary',item.primary);
+   attrUi(b,'title',item.reason||'',reasonEnglish(item.reason));
    if(b.disabled!==item.disabled)b.disabled=item.disabled;
   }
   // Keep the primary action first when pause/start changes without recreating the whole header.
   items.forEach((item,i)=>{const b=r.workflowButtons.get(item.kind);if(r.workflowActions.children[i]!==b)r.workflowActions.insertBefore(b,r.workflowActions.children[i]||null);});
   r.workflowActions.hidden=!items.length;
  }
- function disclosure(title,cls){const d=make('details',cls),s=make('summary','r35-ui-navigation',title);d.append(s);return d;}
+ function disclosure(title,cls){const d=make('details',cls),s=nodeUi('summary','r35-ui-navigation',title);d.append(s);return d;}
  function taskInput(card,prefix,id){return all('[id]',card).find(n=>n.id===prefix+id);}
  function updateTaskTabs(r,t,chat){
   if(!chat||!t)return;
   if(!r.taskTabs){
    const nav=make('nav','mw08-task-tabs'),files=make('section','mw08-task-files');
-   nav.setAttribute('aria-label','أقسام المهمة');files.setAttribute('aria-label','مرفقات المهمة');
+   attrUi(nav,'aria-label','أقسام المهمة');attrUi(files,'aria-label','مرفقات المهمة');
    for(const [key,label] of [['details','التفاصيل'],['messages','المحادثة'],['files','المرفقات']]){
     const b=button(label,()=>{r.root.dataset.taskTab=key;for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab===b));});
     b.dataset.panel=key;b.setAttribute('aria-pressed',String(key==='details'));nav.append(b);
@@ -110,7 +119,10 @@
    r.taskTabs.history.hidden=!history.length;
    r.taskTabs.events.replaceChildren(...history.map(h=>{
     const entry=make('article','mw08-event');
-    entry.append(make('small','',[h.by,h.time].filter(Boolean).join(' · ')),make('span','',window.MoshTaskUI?.historyText?.(h.text)||h.text||''));
+    const caption=make('span');
+    if(window.MoshTaskUI?.historyMarkup)caption.innerHTML=window.MoshTaskUI.historyMarkup(h.text);
+    else caption.textContent=h.text||'';
+    entry.append(make('small','',[h.by,h.time].filter(Boolean).join(' · ')),caption);
     return entry;
    }));
   }
@@ -124,11 +136,12 @@
    if(message.deletedAt)conversation.delete(key);
    else conversation.set(key,{...metadata,...message});
   }
-  set(nav.children[1],`المحادثة (${(t.workChat||[]).length})`);
-  set(nav.children[2],`المرفقات (${creation.size+conversation.size})`);
-  const section=(label,items,empty)=>`<section><h3>${label} (${items.size})</h3>${items.size
+  const messageCount=(t.workChat||[]).length,fileCount=creation.size+conversation.size;
+  setUi(nav.children[1],`المحادثة (${messageCount})`,`Conversation (${messageCount})`);
+  setUi(nav.children[2],`المرفقات (${fileCount})`,`Attachments (${fileCount})`);
+  const section=(label,items,empty)=>`<section><h3>${uiLabel(label+' ('+items.size+')',englishLabel(label)+' ('+items.size+')')}</h3>${items.size
    ?Array.from(items.values(),item=>'<div class="mw08-file-row">'+window.MoshChat34.attachmentHtml(item)+'</div>').join('')
-   :`<p class="muted">${empty}</p>`}</section>`;
+   :`<p class="muted">${uiLabel(empty)}</p>`}</section>`;
   const content=section('مرفقات إنشاء المهمة',creation,'لم تُرفق ملفات عند الإنشاء.')+
    section('مرفقات المحادثة',conversation,'لم تُرسل ملفات في المحادثة.');
   if(r.filesMarkup!==content){files.innerHTML=content;r.filesMarkup=content;}
@@ -140,20 +153,20 @@
   const id=name.id.slice('taskEditTitle_'.length),nativeBack=$('.toolbar-left>button',toolbar);
   if(!nativeBack)return null;
   const stage=card.parentElement,overlay=card.closest('#emp47TaskStage'),root=make('section','mw08-workspace');root.dataset.taskId=id;
-  const chrome=make('div','mw08-chrome'),crumb=make('span','','تفاصيل المهمة'),header=make('header','mw08-header'),identity=make('div','mw08-identity'),title=make('h2'),meta=make('p','mw08-meta'),status=make('span','mw08-status'),actions=make('div','mw08-head-actions');
+  const chrome=make('div','mw08-chrome'),crumb=nodeUi('span','','تفاصيل المهمة'),header=make('header','mw08-header'),identity=make('div','mw08-identity'),title=make('h2'),meta=make('p','mw08-meta'),status=make('span','mw08-status'),actions=make('div','mw08-head-actions');
   const parentTitle=make('h1','mw08-parent-title'),subtaskTitle=make('h3','mw08-subtask-title');
   parentTitle.hidden=subtaskTitle.hidden=true;
-  const workflowActions=make('div','mw08-workflow-actions');workflowActions.setAttribute('role','group');workflowActions.setAttribute('aria-label','إجراءات تنفيذ المهمة ومراجعتها');workflowActions.hidden=true;
+  const workflowActions=make('div','mw08-workflow-actions');workflowActions.setAttribute('role','group');attrUi(workflowActions,'aria-label','إجراءات تنفيذ المهمة ومراجعتها');workflowActions.hidden=true;
   const workflowFeedback=make('p','muted');workflowFeedback.setAttribute('role','status');workflowFeedback.hidden=true;
   identity.append(title,parentTitle,subtaskTitle,meta);header.append(identity,status,actions);
   const top=make('div','mw08-top'),info=make('section','mw08-info'),readHead=make('div','mw08-section-head'),brief=make('p','mw08-brief'),facts=make('dl','mw08-facts');
   const editor=disclosure('تعديل التفاصيل','mw08-editor'),editorBody=make('div','mw08-editor-body'),saveActions=make('div','mw08-save-actions');editor.append(editorBody,saveActions);
-  readHead.append(make('h3','','تفاصيل المهمة'));info.append(readHead,brief,facts,editor);top.append(info);
+  readHead.append(nodeUi('h3','','تفاصيل المهمة'));info.append(readHead,brief,facts,editor);top.append(info);
   const management=disclosure('إجراءات المهمة','mw08-management'),nativeActions=make('div','mw08-native-actions');management.append(nativeActions);
   const execution=make('div','mw08-execution');
   toolbar.before(root);root.append(chrome,header,workflowFeedback,execution,card);card.prepend(top);card.append(management);
-  if(overlay){overlay.closest('#emp47TaskOverlay').classList.add('mw08-overlay');const originalClose=document.getElementById('emp47TaskClose');const close=button('إغلاق',()=>originalClose?.click());close.setAttribute('aria-label','إغلاق صفحة المهمة');if(/openTaskDetails\(/.test(nativeBack.getAttribute('onclick')||'')){nativeBack.dataset.closeModal='';chrome.append(nativeBack,close);}else{chrome.append(crumb,close);nativeBack.classList.add('mw08-native-back');}}
-  else{const isParent=/openTaskDetails\(/.test(nativeBack.getAttribute('onclick')||'');if(isParent){chrome.append(nativeBack);const close=button('إغلاق',()=>{nativeBack.click();});close.setAttribute('aria-label','إغلاق المهمة الفرعية والرجوع للرئيسية');chrome.append(close);}else{nativeBack.textContent='إغلاق';nativeBack.setAttribute('aria-label','إغلاق صفحة المهمة والرجوع للقائمة');chrome.append(crumb,nativeBack);}}
+  if(overlay){overlay.closest('#emp47TaskOverlay').classList.add('mw08-overlay');const originalClose=document.getElementById('emp47TaskClose');const close=button('إغلاق',()=>originalClose?.click());attrUi(close,'aria-label','إغلاق صفحة المهمة');if(/openTaskDetails\(/.test(nativeBack.getAttribute('onclick')||'')){nativeBack.dataset.closeModal='';chrome.append(nativeBack,close);}else{chrome.append(crumb,close);nativeBack.classList.add('mw08-native-back');}}
+  else{const isParent=/openTaskDetails\(/.test(nativeBack.getAttribute('onclick')||'');if(isParent){chrome.append(nativeBack);const close=button('إغلاق',()=>{nativeBack.click();});attrUi(close,'aria-label','إغلاق المهمة الفرعية والرجوع للرئيسية');chrome.append(close);}else{window.MoshLanguage ? window.MoshLanguage.setText(nativeBack,'إغلاق') : (nativeBack.textContent='إغلاق');attrUi(nativeBack,'aria-label','إغلاق صفحة المهمة والرجوع للقائمة');chrome.append(crumb,nativeBack);}}
   chrome.insertBefore(workflowActions,chrome.lastElementChild);
   all('button',toolbar).forEach(b=>{if(b===nativeBack)return;if(b.matches('.save-btn,.cancel-edit-btn'))saveActions.append(b);else nativeActions.append(b);});
   toolbar.classList.add('mw08-original-toolbar');root.append(toolbar);
@@ -178,7 +191,7 @@
   const shared=$('.sd32-root-panel,.sd32-child-context',card);if(shared&&shared.parentElement!==top){shared.classList.add('mw08-children');top.append(shared);}
   const childPanel=all('.panel',card).find(p=>!p.closest('.mw08-management')&&($('button[onclick*="openSubTaskModal"]',p)||$('h3',p)?.textContent.trim()==='المهام الفرعية'));
   if(childPanel&&childPanel.parentElement!==top){childPanel.classList.add('mw08-children');top.append(childPanel);}
-  if(childPanel){const packageInfo=all(':scope>div',card).find(n=>n!==top&&n.textContent.trim().startsWith('تقدم الباقة:'));if(packageInfo){packageInfo.classList.add('mw08-package-info');childPanel.append(packageInfo);}const table=$('table',childPanel),headers=table?all('th',table).map(n=>n.textContent.trim()):[];if(table)all('tr.data',table).forEach(row=>all('td',row).forEach((cell,i)=>{if(headers[i]&&cell.dataset.mw08Label!==headers[i])cell.dataset.mw08Label=headers[i];}));}
+  if(childPanel){const packageInfo=all(':scope>div',card).find(n=>n!==top&&n.textContent.trim().startsWith('تقدم الباقة:'));if(packageInfo){packageInfo.classList.add('mw08-package-info');childPanel.append(packageInfo);}const table=$('table',childPanel),headers=table?all('th',table).map(n=>n.textContent.trim()):[];if(table)all('tr.data',table).forEach(row=>all('td',row).forEach((cell,i)=>{if(headers[i])attrUi(cell,'data-mw08-label',headers[i]);}));}
   let chat=$('.r34-chat',card);const sourceTask=task(r.id);
   if(!chat&&sourceTask&&window.MoshAlerts19?.canViewTask(sourceTask)&&window.MoshChat34){card.insertAdjacentHTML('beforeend',window.MoshChat34.html(sourceTask));chat=$('.r34-chat',card);}
   if(chat&&chat.parentElement!==card)card.append(chat);
@@ -196,7 +209,7 @@
    r.saveActions.hidden=true;
   }
   const editable=!marketingEmployee&&all('input,textarea,select',editorBody).some(n=>!n.disabled&&!n.readOnly&&!n.hidden&&!n.closest('[hidden]'));
-  set($('summary',r.editor),editable?'تعديل التفاصيل':'عرض التفاصيل');
+  setUi($('summary',r.editor),editable?'تعديل التفاصيل':'عرض التفاصيل');
   const target=$('[id^="managerTransferDept_"]',card)||taskInput(card,'taskEditDepartment_',r.id);
   const transferAction=$('button[onclick*="managerTransferTask"]',card),t=task(r.id);
   const canTransfer=!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild;
@@ -215,12 +228,15 @@
   if(r.title.hidden!==hasParentTitle)r.title.hidden=hasParentTitle;
   if(r.parentTitle.hidden===hasParentTitle)r.parentTitle.hidden=!hasParentTitle;
   if(r.subtaskTitle.hidden===hasParentTitle)r.subtaskTitle.hidden=!hasParentTitle;
-  set(r.title,hasParentTitle?'':name);
+  if(hasParentTitle||String(t.title||t.name||'').trim())set(r.title,hasParentTitle?'':name);else setUi(r.title,name);
   set(r.parentTitle,hasParentTitle?parentName:'');
-  set(r.subtaskTitle,hasParentTitle?name:'');
-  set(r.meta,[t.customer,t.sharedDepartment||t.department].filter(Boolean).join(' · '));
-  set(r.status,typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status);set(r.brief,t.description||'');r.brief.hidden=!t.description;
-  r.facts.replaceChildren();for(const [key,value]of [['العميل',t.customer],['القسم',t.sharedDepartment||t.department],['المسؤول',t.assignee||'بانتظار التوزيع'],['التسليم',t.dueDate||'غير محدد']]){const item=make('div');item.append(make('dt','',key),make('dd','',value||'—'));r.facts.append(item);}
+  if(!hasParentTitle||String(t.title||t.name||'').trim())set(r.subtaskTitle,hasParentTitle?name:'');else setUi(r.subtaskTitle,name);
+  const department=t.sharedDepartment||t.department,englishDepartment=englishLabel(department);
+  const meta=[t.customer,department].filter(Boolean).join(' · ');
+  if(englishDepartment!==department)setUi(r.meta,meta,[t.customer,englishDepartment].filter(Boolean).join(' · '));else set(r.meta,meta);
+  setUi(r.status,typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status);set(r.brief,t.description||'');r.brief.hidden=!t.description;
+  const facts=[['العميل',t.customer,false],['القسم',department,true],['المسؤول',t.assignee||'بانتظار التوزيع',!t.assignee],['التسليم',t.dueDate||'غير محدد',!t.dueDate]];
+  r.facts.replaceChildren();for(const [key,value,systemLabel] of facts){const item=make('div');item.append(nodeUi('dt','',key),systemLabel?nodeUi('dd','',value||'—'):make('dd','',value||'—'));r.facts.append(item);}
   let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}set($('p',note),t.notes||'');note.hidden=!t.notes;
  }
  function decorate(){frame=0;all('.sales-task-card').forEach(card=>{const r=ensure(card);if(r){arrange(r);refresh(r);syncWorkflowActions(r);}});}

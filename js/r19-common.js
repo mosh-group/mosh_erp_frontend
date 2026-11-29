@@ -70,13 +70,13 @@
   function toast(message) {
     let box = $('r19Toast');
     if (!box) { box = document.createElement('div'); box.id = 'r19Toast'; box.className = 'r19-toast'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
-    box.textContent = message; box.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.hidden = true; }, 5200);
+    if (window.MoshLanguage) window.MoshLanguage.setText(box, message); else box.textContent = message; box.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.hidden = true; }, 5200);
   }
   function guard(d, next) {
     if (!isDirty(d)) { next(); return; }
     d._r19AfterSave = null;
     const confirmId = 'r19Unsaved';
-    const c = dialog(confirmId, 'لديك تعديلات غير محفوظة', '<p>هل تريد حفظ التعديلات قبل الخروج؟</p><footer class="r19-dialog-actions"><button type="button" data-r19-exit="keep">متابعة التعديل</button><button type="button" data-r19-exit="discard">خروج دون حفظ</button><button type="button" class="primary" data-r19-exit="save">حفظ ومتابعة</button></footer>');
+    const c = dialog(confirmId, 'لديك تعديلات غير محفوظة', '<p><span data-mosh-language-label="Save your changes before leaving?"><span data-mosh-arabic-source>هل تريد حفظ التعديلات قبل الخروج؟</span></span></p><footer class="r19-dialog-actions"><button type="button" data-r19-exit="keep"><span data-mosh-language-label="Continue Editing"><span data-mosh-arabic-source>متابعة التعديل</span></span></button><button type="button" data-r19-exit="discard"><span data-mosh-language-label="Exit Without Saving"><span data-mosh-arabic-source>خروج دون حفظ</span></span></button><button type="button" class="primary" data-r19-exit="save"><span data-mosh-language-label="Save and continue"><span data-mosh-arabic-source>حفظ ومتابعة</span></span></button></footer>');
     const findSave = () => primaryAction(d);
     c.querySelector('[data-r19-exit="save"]').hidden = !findSave();
     c.onclose = () => { c.onclick = null; };
@@ -103,7 +103,15 @@
     }
     d.classList.toggle('r19-dialog-wide', !!options.wide);
     d._r19AfterSave = null;
-    d.innerHTML = '<header class="r19-dialog-head"><h2 id="' + esc(id) + '-title">' + esc(title) + '</h2><button type="button" class="r19-dialog-close" aria-label="إغلاق" data-r19-close="' + esc(id) + '">×</button></header><div class="r19-dialog-body">' + body + '</div>';
+    const language = window.MoshLanguage;
+    d.innerHTML = '<header class="r19-dialog-head"><h2 id="' + esc(id) + '-title">' + esc(language?.sourceUi(title) ?? title) + '</h2><button type="button" class="r19-dialog-close" aria-label="إغلاق" data-r19-close="' + esc(id) + '">×</button></header><div class="r19-dialog-body">' + body + '</div>';
+    if (language) {
+      language.writeUiText($(id+'-title'), title);
+      language.setAttribute(d.querySelector('.r19-dialog-close'),'aria-label','إغلاق');
+    }
+    if (language && language.sourceUi(title) === title && ['r19Alerts','r19Unsaved','c09Communication','c09Compose','r19CircularComposer'].includes(id)) {
+      window.MoshLanguage.setText($(id + '-title'), title);
+    }
     d.setAttribute('aria-labelledby', id + '-title'); d._r19TrackDirty = !!options.dirty; d._r19Initial = snapshot(d);
     if (!d.open) { d._r19ReturnFocus = document.activeElement; d.showModal(); }
     d.querySelector('input:not([type=hidden]),select,textarea,button')?.focus();

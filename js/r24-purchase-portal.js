@@ -7,6 +7,7 @@
  if (window.MoshPurchasing24) return;
  const $ = id => document.getElementById(id);
  const html = x => String(x == null ? '' : x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const caption = (text,english) => window.MoshLanguage?.markup(text,english) ?? html(text);
  const id = () => 'R24-'+Date.now()+'-'+Math.random().toString(36).slice(2,13);
  const api = (p,o) => window.MoshApi.request('/r24/purchasing'+p,o);
  const myself = () => String(window.MoshApi?.user?.id||'');
@@ -14,13 +15,14 @@
  const canCreate = () => !!(user().isRoot||user().effectivePermissions?.modules?.purchases?.create);
  let modalData = null; let toolbarCheckedAt = 0, toolbarCheckedUser = "", toolbarEligible=false, toolbarAssigned=0, toolbarPending=false;
  function notice(message,bad=false){
+  message=window.MoshLanguage?.english(message)??message;
   if(bad) window.MoshApi?.showError?.(new Error(message));
   else if(typeof window.toast==='function') window.toast(message);
   else if(typeof window.note==='function') window.note(message);
  }
  function mount(){if($('r24PurchaseShade'))return;
   const host=document.createElement('div');host.id='r24PurchaseShade';host.dir='rtl';host.hidden=true;
-  host.innerHTML='<section class="r24p-dialog" role="dialog" aria-modal="true" aria-labelledby="r24p-title"><header class="r24p-header"><h2 id="r24p-title"></h2><button type="button" data-r24p="close" aria-label="إغلاق">×</button></header><div id="r24p-content"></div></section>';
+  host.innerHTML='<section class="r24p-dialog" role="dialog" aria-modal="true" aria-labelledby="r24p-title"><header class="r24p-header"><h2 id="r24p-title"></h2><button type="button" data-r24p="close" aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}">×</button></header><div id="r24p-content"></div></section>';
   document.body.append(host);
   host.addEventListener('click',event=>{const btn=event.target.closest('[data-r24p]');if(!btn)return;
    event.preventDefault();const action=btn.dataset.r24p;
@@ -32,11 +34,11 @@
   });
   host.addEventListener('submit',event=>{const form=event.target.closest('form[data-r24p-form]');if(!form)return;event.preventDefault();void submitCreate(form)});
  }
- function show(title,content){mount();$('r24p-title').textContent=title;$('r24p-content').innerHTML=content;
+ function show(title,content){mount();const heading=$('r24p-title');if(window.MoshLanguage)window.MoshLanguage.setText(heading,title);else heading.textContent=title;$('r24p-content').innerHTML=content;
    $('r24PurchaseShade').hidden=false;$('r24PurchaseShade').querySelector('input:not([type="hidden"]),select,textarea')?.focus();}
  function close(){if(modalData?.busy)return;$('r24PurchaseShade').hidden=true;modalData=null;}
- function field(label,markup){return `<label class="r24p-label"><span>${label}</span>${markup}</label>`}
- function line(){return `<div class="r24p-line" data-r24p-line>${field('المادة أو الخدمة','<input name="lineName" required maxlength="500" placeholder="اسم المادة أو الخدمة">')}${field('الكمية','<input name="lineQty" type="number" min="0.0001" step="any" value="1" required>')}${field('الوحدة','<input name="lineUnit" value="قطعة" maxlength="80" required>')}${field('النوع','<select name="lineKind"><option value="goods">مواد</option><option value="service">خدمة</option></select>')}<button type="button" class="r24p-remove" aria-label="حذف البند" data-r24p="remove-line">حذف</button></div>`}
+ function field(label,markup){return `<label class="r24p-label"><span>${caption(label)}</span>${markup}</label>`}
+ function line(){return `<div class="r24p-line" data-r24p-line>${field('المادة أو الخدمة','<input name="lineName" required maxlength="500" placeholder="اسم المادة أو الخدمة" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;اسم المادة أو الخدمة&quot;,&quot;Material or service name&quot;]}">')}${field('الكمية','<input name="lineQty" type="number" min="0.0001" step="any" value="1" required>')}${field('الوحدة','<input name="lineUnit" value="قطعة" maxlength="80" required>')}${field('النوع','<select name="lineKind"><option value="goods" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Materials&quot;]}">مواد</option><option value="service" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Service&quot;]}">خدمة</option></select>')}<button type="button" class="r24p-remove" aria-label="حذف البند" data-r24p="remove-line" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;حذف البند&quot;,&quot;Remove line item&quot;]}"><span data-mosh-language-label="Delete"><span data-mosh-arabic-source>حذف</span></span></button></div>`}
  function addLine(){$('r24pLines')?.insertAdjacentHTML('beforeend',line());}
  async function open(source={}){
   if(!$('r24PurchaseShade'))mount();
@@ -52,13 +54,13 @@
   if(source.parentLogId){notice('ربط طلب الشراء بالمهمة اللوجستية يحتاج اعتماد الربط قبل التنفيذ. افتح طلباً مستقلاً حالياً.',true);return;}
   modalData={busy:false,source};
   show('طلب شراء جديد',`<form id="r24pCreate" data-r24p-form="create" class="r24p-form">
-   <p class="r24p-hint">يمر الطلب بتسلسل اعتماد عروض الأسعار، وبعد التسعير بتسلسل اعتماد الشراء حسب نوعه.</p>
+   <p class="r24p-hint"><span data-mosh-language-label="The request follows the RFQ approvals. After pricing, it follows the purchase approvals for its type."><span data-mosh-arabic-source>يمر الطلب بتسلسل اعتماد عروض الأسعار، وبعد التسعير بتسلسل اعتماد الشراء حسب نوعه.</span></span></p>
    ${field('نوع الشراء',`<select name="categoryId" required>${categories.map(c=>`<option value="${html(c.id)}">${html(c.name)}</option>`).join('')}</select>`)}
-   ${field('عنوان الطلب','<input name="title" maxlength="200" required placeholder="عنوان واضح">')}
+   ${field('عنوان الطلب','<input name="title" maxlength="200" required placeholder="عنوان واضح" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;عنوان واضح&quot;,&quot;Clear title&quot;]}">')}
    ${field('سبب الحاجة والتفاصيل','<textarea name="details" maxlength="10000" rows="3" required></textarea>')}
    ${field('الموعد المطلوب (اختياري)','<input name="neededDate" type="date">')}
-   <section class="r24p-lines"><div class="r24p-line-head"><b>بنود الشراء</b><button type="button" data-r24p="add-line">+ إضافة بند</button></div><div id="r24pLines">${line()}</div></section>
-   <footer class="r24p-footer"><button type="submit" class="r24p-main">إرسال الطلب</button><button type="button" data-r24p="close">إلغاء</button></footer>
+   <section class="r24p-lines"><div class="r24p-line-head"><b><span data-mosh-language-label="Purchase lines"><span data-mosh-arabic-source>بنود الشراء</span></span></b><button type="button" data-r24p="add-line"><span data-mosh-language-label="+ Add line item"><span data-mosh-arabic-source>+ إضافة بند</span></span></button></div><div id="r24pLines">${line()}</div></section>
+   <footer class="r24p-footer"><button type="submit" class="r24p-main"><span data-mosh-language-label="Submit Request"><span data-mosh-arabic-source>إرسال الطلب</span></span></button><button type="button" data-r24p="close"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء</span></span></button></footer>
   </form>`);
  }
  async function submitCreate(form){if(!modalData||modalData.busy)return;
@@ -73,7 +75,7 @@
   modalData.busy=true;form.querySelector('button[type="submit"]').disabled=true;
   try{const result=await api('/requests',{method:'POST',body:payload});modalData.busy=false;
    const code=result.requestNo||result.id||'';
-   show('تم إرسال طلب الشراء',`<div class="r24p-hint"><b>تم تسجيل الطلب ${html(code)}</b><p>بانتظار أول موافقة في تسلسل اعتماد عروض الأسعار. بعد إتمامها، قسم المشتريات بيتابع تسعير المواد.</p><button type="button" data-r24p="mine">عرض طلباتي وموافقاتي</button><button type="button" data-r24p="close">إغلاق</button></div>`);
+   show('تم إرسال طلب الشراء',`<div class="r24p-hint"><b><span data-mosh-language-label="Request recorded"><span data-mosh-arabic-source>تم تسجيل الطلب</span></span> ${html(code)}</b><p><span data-mosh-language-label="Awaiting the first RFQ approval. Purchases can price the items after it is approved."><span data-mosh-arabic-source>بانتظار أول موافقة في تسلسل اعتماد عروض الأسعار. بعد إتمامها، قسم المشتريات بيتابع تسعير المواد.</span></span></p><button type="button" data-r24p="mine"><span data-mosh-language-label="View my requests and approvals"><span data-mosh-arabic-source>عرض طلباتي وموافقاتي</span></span></button><button type="button" data-r24p="close"><span data-mosh-language-label="Close"><span data-mosh-arabic-source>إغلاق</span></span></button></div>`);
    try{await window.MoshApi?.refresh?.()}catch(_){/* the server request is already saved; don't claim it failed */}
   }catch(err){modalData.busy=false;form.querySelector('button[type="submit"]').disabled=false;notice(err.message||'تعذر حفظ الطلب.',true)}
  }
@@ -83,20 +85,20 @@
    const items=queued; // filtered by the authenticated server; never widen records locally
    const records=items.map(x=>{
     const isApprover=x.approverId===mine && ['quotation_pending','purchase_pending'].includes(x.stage);
-    return `<article class="r24p-item"><div><b>${html(x.title||'طلب شراء')}</b><small>${html(x.policyName)} · ${html(stages[x.stage]||x.stage)}</small><small>رقم الطلب: ${html(x.requestNo||x.id)}</small></div>${isApprover?`<button type="button" data-r24p="decision" data-action="${html(x.id)}">مراجعة واعتماد</button>`:''}${x.stage==='returned' && (canCreate()||x.ownerId===mine)?`<button type="button" data-r24p="resubmit" data-action="${html(x.id)}">إعادة تقديم الطلب</button>`:''}</article>`;
-   });modalData={busy:false};show('طلبات وموافقات الشراء',records.join('')||'<p class="r24p-hint">لا توجد طلبات أو موافقات حالياً.</p>');
+    return `<article class="r24p-item"><div><b>${x.title?html(x.title):caption('طلب شراء')}</b><small>${html(x.policyName)} · ${stages[x.stage]?caption(stages[x.stage]):html(x.stage)}</small><small><span data-mosh-language-label="Request number:"><span data-mosh-arabic-source>رقم الطلب:</span></span> ${html(x.requestNo||x.id)}</small></div>${isApprover?`<button type="button" data-r24p="decision" data-action="${html(x.id)}">${caption('مراجعة واعتماد','Review and Approve')}</button>`:''}${x.stage==='returned' && (canCreate()||x.ownerId===mine)?`<button type="button" data-r24p="resubmit" data-action="${html(x.id)}">${caption('إعادة تقديم الطلب','Resubmit Request')}</button>`:''}</article>`;
+   });modalData={busy:false};show('طلبات وموافقات الشراء',records.join('')||'<p class="r24p-hint"><span data-mosh-language-label="There are no requests or approvals right now."><span data-mosh-arabic-source>لا توجد طلبات أو موافقات حالياً.</span></span></p>');
   }catch(err){notice(err.message||'تعذر قراءة الطلبات.',true)} }
  async function resubmit(requestId){const x=queued.find(x=>x.id===requestId);if(!x)return;
-  if(!window.confirm('إعادة تقديم الطلب بعد تعديل بياناته؟ سيبدأ تسلسل الاعتمادات من المرحلة الأولى.'))return;
+  if(!window.confirm((window.MoshLanguage?.english('إعادة تقديم الطلب بعد تعديل بياناته؟ سيبدأ تسلسل الاعتمادات من المرحلة الأولى.') ?? 'إعادة تقديم الطلب بعد تعديل بياناته؟ سيبدأ تسلسل الاعتمادات من المرحلة الأولى.')))return;
   try{await api('/requests/'+encodeURIComponent(requestId)+'/resubmit',{method:'POST',body:{version:x._version,requestId:id()}});await queue()}
   catch(err){notice(err.message||'تعذرت إعادة تقديم الطلب.',true)}
  }
  async function decide(requestId){const x=queued.find(x=>x.id===requestId);if(!x)return;
   const isFinal=x.stage==='purchase_pending' && x.requiresQuoteSelection;
-  const chooser=isFinal?field('العرض المعتمد',`<select id="r24pQuoteId" required><option value="">اختر عرض المورد</option>${(x.quotes||[]).map(q=>`<option value="${html(q.id)}">${html(q.supplierName||q.supplierId)} · ${html(q.reference||q.id)}</option>`).join('')}</select>`):'';
-  modalData={busy:false,approval:x};show('مراجعة طلب الشراء',`<div class="r24p-hint"><b>${html(x.title)}</b><p>${html(stages[x.stage]||x.stage)} · ${html(x.policyName)}</p><p>السبب والتفاصيل: ${html(x.details||'—')}</p>${(x.lines||[]).map(l=>`<div>${html(l.name)} × ${html(l.qty)} ${html(l.unit)}</div>`).join('')}</div>
+  const chooser=isFinal?field('العرض المعتمد',`<select id="r24pQuoteId" required><option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Select a supplier quotation&quot;]}">اختر عرض المورد</option>${(x.quotes||[]).map(q=>`<option value="${html(q.id)}">${html(q.supplierName||q.supplierId)} · ${html(q.reference||q.id)}</option>`).join('')}</select>`):'';
+  modalData={busy:false,approval:x};show('مراجعة طلب الشراء',`<div class="r24p-hint"><b>${html(x.title)}</b><p>${stages[x.stage]?caption(stages[x.stage]):html(x.stage)} · ${html(x.policyName)}</p><p><span data-mosh-language-label="Reason and details:"><span data-mosh-arabic-source>السبب والتفاصيل:</span></span> ${html(x.details||'—')}</p>${(x.lines||[]).map(l=>`<div>${html(l.name)} × ${html(l.qty)} ${html(l.unit)}</div>`).join('')}</div>
    ${chooser}${field('ملاحظة الاعتماد أو سبب الإعادة / الرفض','<textarea id="r24pNote" rows="3"></textarea>')}
-   <div class="r24p-footer"><button type="button" data-r24p="send-decision" data-choice="approve" class="r24p-main">موافقة</button><button type="button" data-r24p="send-decision" data-choice="return">إعادة للتعديل</button><button type="button" data-r24p="send-decision" data-choice="reject">رفض نهائي</button></div>`);
+   <div class="r24p-footer"><button type="button" data-r24p="send-decision" data-choice="approve" class="r24p-main"><span data-mosh-language-label="Approve"><span data-mosh-arabic-source>موافقة</span></span></button><button type="button" data-r24p="send-decision" data-choice="return"><span data-mosh-language-label="Return for revision"><span data-mosh-arabic-source>إعادة للتعديل</span></span></button><button type="button" data-r24p="send-decision" data-choice="reject"><span data-mosh-language-label="Reject permanently"><span data-mosh-arabic-source>رفض نهائي</span></span></button></div>`);
   $('r24p-content').addEventListener('click',async e=>{
    const b=e.target.closest('[data-r24p="send-decision"]');if(!b||modalData?.busy)return;
    const choice=b.dataset.choice,version=modalData.approval._version,notes=$('r24pNote')?.value||'';
@@ -111,7 +113,7 @@
  // The old purchase action is intercepted by MoshOps18 only for *new* requests,
  // and the existing interface remains intact for historical requests/receipts.
  const inboxIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8m-8 4h5"/></svg>';
- function inboxState(){return {visible:!!myself()&&toolbarCheckedUser===myself()&&toolbarEligible,label:toolbarAssigned?`طلبات واعتمادات الشراء (${toolbarAssigned})`:'طلبات واعتمادات الشراء'};}
+ function inboxState(){return {visible:!!myself()&&toolbarCheckedUser===myself()&&toolbarEligible,label:toolbarAssigned?`طلبات واعتمادات الشراء (${toolbarAssigned})`:'طلبات واعتمادات الشراء',englishLabel:'Purchase Requests and Approvals'+(toolbarAssigned?' ('+toolbarAssigned+')':'')};}
  function renderEntries(){
   const status=inboxState();
   const targets=[['o18Rail_purchases','r24PurchasingInbox','rail'],['o18Rail_logistics','r30PurchasingInbox_logistics','rail'],['employeePortalRequests','r30PurchasingInbox_own','portal'],['r24ToolsMenu','r30PurchasingInbox_admin','menu']];
@@ -123,8 +125,9 @@
     const before=kind==='rail'?parent.querySelector('[data-o18="nav"][data-value$="|orders"], [data-o18="nav"][data-value$="|schedule"]'):kind==='portal'?parent.firstChild:null;
     parent.insertBefore(button,before);
    }
-   const label=button.querySelector('span');if(label.textContent!==status.label)label.textContent=status.label;
-   if(button.title!==status.label)button.title=status.label;
+   const label=button.querySelector('span'), L=window.MoshLanguage;
+   if(L){L.setText(label,status.label,status.englishLabel);L.setAttribute(button,'title',status.label,status.englishLabel);}
+   else{if(label.textContent!==status.label)label.textContent=status.label;if(button.title!==status.label)button.title=status.label;}
   }
  }
  function toolbar(){

@@ -5,14 +5,14 @@ if(window.MoshCalm19)return;
 const doc=document, _17=new Map();let _19=false,_18=0,_2;
 const text=e=>(e?.textContent||'').trim();
 const _1=(e,s)=>Array.from(e.children).filter(x=>x.matches(s));
-function _0(d,value){const e=d.querySelector(':scope>summary>.c19-context');if(e&&e.textContent!==value)e.textContent=value;}
+function _0(d,value){const e=d.querySelector(':scope>summary>.c19-context');if(e&&e.textContent!==value){if(window.MoshLanguage)window.MoshLanguage.setText(e,value);else e.textContent=value;}}
 function fold(_f,key,_11,_10,_4='',cls=''){
 _10=_10.filter(Boolean);if(!_10.length)return null;
 let f=_1(_f,'details.c19-fold').find(e=>e.dataset.c19Key===key);
 if(!f){
 f=doc.createElement('details');f.className='c19-fold '+cls;f.dataset.c19Key=key;
 const s=doc.createElement('summary'),t=doc.createElement('span'),c=doc.createElement('span'),body=doc.createElement('div');
-t.className='c19-title';t.textContent=_11;c.className='c19-context';c.textContent=_4;body.className='c19-body';
+t.className='c19-title';if(window.MoshLanguage)window.MoshLanguage.setText(t,_11);else t.textContent=_11;c.className='c19-context';if(window.MoshLanguage)window.MoshLanguage.setText(c,_4);else c.textContent=_4;body.className='c19-body';
 s.append(t,c);f.append(s,body);f.open=_17.get(key)===true;
 _10[0].before(f);body.append(..._10);
 f.addEventListener('toggle',()=>_17.set(key,f.open));
@@ -24,7 +24,7 @@ const dept=root.dataset.department||root.closest('section.view')?.id||'dept',key
 if(root.dataset.c19Ready)return;
 root.dataset.c19Ready='1';
 root.querySelector('.db9-head-actions [data-action=running]')?.classList.add('c19-duplicate');
-const _5=root.querySelector('.db9-heading p');if(_5){_5.textContent='ابدأ بما يحتاج إجراء، وافتح التفاصيل عند الحاجة.';}
+const _5=root.querySelector('.db9-heading p');if(_5){window.MoshLanguage ? window.MoshLanguage.setText(_5,'ابدأ بما يحتاج إجراء، وافتح التفاصيل عند الحاجة.') : (_5.textContent='ابدأ بما يحتاج إجراء، وافتح التفاصيل عند الحاجة.');}
 const _4=_1(root,'.db9-controls')[0];
 if(_4){
 const v=Array.from(_4.querySelectorAll('select')).map(s=>s.options[s.selectedIndex]?.text||'').filter(Boolean).join(' · ');
@@ -50,7 +50,7 @@ if(f)root.append(f);
 }
 const _9=_1(root,'.db9-follow')[0];
 if(_9){
-const header=_9.querySelector('header p');if(header)header.textContent='المهام التي تحتاج قرارًا أو متابعة.';
+const header=_9.querySelector('header p');if(header)window.MoshLanguage ? window.MoshLanguage.setText(header,'المهام التي تحتاج قرارًا أو متابعة.') : (header.textContent='المهام التي تحتاج قرارًا أو متابعة.');
 const _a=_1(_9,'.db9-controls')[0];
 if(_a){
 const _12=_a.querySelector('[data-field=filter]'),search=_a.querySelector('input[name=search]');
@@ -65,7 +65,7 @@ const title=text(_c.querySelector('h3'));
 if(_c.querySelector('.db9-team'))fold(root,key+'team',title||'أحمال الموظفين',[_c],text(_c.querySelector('header>span')));
 else if(_c.querySelector('.db9-departments'))fold(root,key+'departments',title||'متابعة الأقسام',[_c],'عرض حالة كل قسم');
 else if(_c.querySelector('.db9-special-grid')){
-_c.querySelectorAll('.db9-special').forEach(c=>{c.title=text(c.querySelector('small'));});
+_c.querySelectorAll('.db9-special').forEach(c=>{const label=text(c.querySelector('small'));if(window.MoshLanguage)window.MoshLanguage.setAttribute(c,'title',label);else c.title=label;});
 fold(root,key+'overview',title,[_c],'تفاصيل إضافية');
 _c.querySelector('header')?.classList.add('c19-duplicate');
 }

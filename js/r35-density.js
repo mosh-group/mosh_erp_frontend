@@ -24,11 +24,11 @@ function enhanceHR(){
  const filters=$('#h13EmployeesBody .h13-filters');
  if(filters&&!$('.mv-list-count',filters)){
   const count=document.createElement('div');count.className='mv-list-count';
-  count.innerHTML='<strong>0</strong><span>موظف في القائمة</span>';filters.append(count);
+  count.innerHTML='<strong>0</strong><span><span data-mosh-language-label="Employee in the list"><span data-mosh-arabic-source>موظف في القائمة</span></span></span>';filters.append(count);
  }
  const table=$('#h13EmployeeRows table');
  if(table){
-  const tr=$('thead tr',table);if(tr&&!$('.mv-serial',tr)){const th=document.createElement('th');th.className='mv-serial';th.textContent='م';th.scope='col';tr.prepend(th);}
+  const tr=$('thead tr',table);if(tr&&!$('.mv-serial',tr)){const th=document.createElement('th');th.className='mv-serial';(window.MoshLanguage?window.MoshLanguage.writeUiText(th,window.MoshLanguage.uiCaption('م',"No."),"textContent"):(th.textContent='م'));window.MoshLanguage?.setText(th,'م','#');th.scope='col';tr.prepend(th);}
   $$('tbody tr',table).filter(row=>row.querySelector('[data-h13="profile"]')).forEach((row,i)=>{
    if(!$('.mv-serial',row)){const td=document.createElement('td');td.className='mv-serial';row.prepend(td);}
    const n=$('.mv-serial',row);if(n.textContent!==String(i+1))n.textContent=String(i+1);
@@ -37,7 +37,7 @@ function enhanceHR(){
     if(b&&small){const group=document.createElement('div');group.className='mv-person';group.append(b,small);person.append(group);}
    }
   });
-  const actions=$('thead th:last-child',table);if(actions&&!actions.textContent.trim())actions.textContent='الإجراءات';
+  const actions=$('thead th:last-child',table);if(actions&&!actions.textContent.trim())window.MoshLanguage ? window.MoshLanguage.setText(actions,'الإجراءات') : (actions.textContent='الإجراءات');
  }
  countRows();
 }
@@ -48,7 +48,7 @@ function enhanceTask(){
  const priority=inner.querySelector(':scope>.r19-task-status-panel');
  if(priority){
   const field=document.createElement('div');field.className='field mv-task-priority';
-  const label=document.createElement('label');label.textContent='الأولوية';
+  const label=document.createElement('label');window.MoshLanguage ? window.MoshLanguage.setText(label,'الأولوية') : (label.textContent='الأولوية');
   field.append(label,priority);grid.append(field);
  }
 }
@@ -64,7 +64,7 @@ function start(){
  if(window.MoshDensity35)return;
  document.documentElement.classList.add('mosh-meta');
  const toolbar=document.querySelector('#appShell .topbar');
- if(toolbar&&!toolbar.querySelector('.mv-mobile-nav')){const nav=document.createElement('button');nav.type='button';nav.className='btn mv-mobile-nav r35-ui-navigation';nav.textContent='☰ الأقسام';nav.setAttribute('aria-expanded','false');nav.onclick=()=>{const open=document.documentElement.classList.toggle('mv-mobile-sidebar');nav.setAttribute('aria-expanded',String(open));};toolbar.prepend(nav);
+ if(toolbar&&!toolbar.querySelector('.mv-mobile-nav')){const nav=document.createElement('button');nav.type='button';nav.className='btn mv-mobile-nav r35-ui-navigation';window.MoshLanguage ? window.MoshLanguage.setText(nav,'☰ الأقسام') : (nav.textContent='☰ الأقسام');nav.setAttribute('aria-expanded','false');nav.onclick=()=>{const open=document.documentElement.classList.toggle('mv-mobile-sidebar');nav.setAttribute('aria-expanded',String(open));};toolbar.prepend(nav);
  document.addEventListener('click',e=>{if(e.target.closest('#appSidebar .nav a')){document.documentElement.classList.remove('mv-mobile-sidebar');nav.setAttribute('aria-expanded','false');}},true);
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.documentElement.classList.contains('mv-mobile-sidebar')){document.documentElement.classList.remove('mv-mobile-sidebar');nav.setAttribute('aria-expanded','false');}});
  }

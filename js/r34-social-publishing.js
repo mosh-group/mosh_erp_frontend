@@ -3,6 +3,13 @@
   'use strict';
   const ui = window.Mosh34;
   const {$, $$, E} = ui;
+  const caption = (value, english) => window.MoshLanguage?.uiCaption(value, english) ?? value;
+  const display = (value, english) => window.MoshLanguage?.markup(value, english) ?? E(value);
+  const english = value => window.MoshLanguage?.translation(value) ?? value;
+  function feedbackCaption(element, original, translated) {
+    if (window.MoshLanguage) window.MoshLanguage.setText(element, original, translated);
+    else element.textContent = original;
+  }
   const platforms = {
     facebook: {label:'فيسبوك', info:'/social/facebook', endpoint:'/social/facebook/posts'},
     instagram: {label:'إنستغرام', info:'/social/instagram', endpoint:'/social/posts'}
@@ -19,12 +26,12 @@
   function destinationFields(platform, info, checked) {
     const {label} = platforms[platform];
     const accounts = (info.accounts || []).filter(account => account.status === 'connected');
-    const options = accounts.map(account => [account.id, account.name || account.username || label]);
+    const options = accounts.map(account => [account.id, account.name || account.username || caption(label)]);
     return `<section class="r34-card" data-social-destination="${platform}">
-      <label style="flex-direction:row;align-items:center"><input type="checkbox" name="platform" value="${platform}" ${checked?'checked':''}>${label}</label>
+      <label style="flex-direction:row;align-items:center"><input type="checkbox" name="platform" value="${platform}" ${checked?'checked':''}>${display(label)}</label>
       <div data-social-destination-options>
-        ${ui.select('طريقة النشر',platform+'Method',[...(options.length?[['meta','عبر Meta']]:[]),['manual','يدوي']])}
-        ${options.length ? ui.select('الحساب المرتبط',platform+'Account',[['','اختر الحساب'],...options],options.length===1?options[0][0]:'') : '<p class="r34-muted">لا يوجد حساب متصل لهذا العميل.</p>'}
+        ${ui.select(caption('طريقة النشر'),platform+'Method',[...(options.length?[['meta',caption('عبر Meta')]]:[]),['manual',caption('يدوي')]])}
+        ${options.length ? ui.select(caption('الحساب المرتبط'),platform+'Account',[['',caption('اختر الحساب')],...options],options.length===1?options[0][0]:'') : '<p class="r34-muted"><span data-mosh-language-label="No account is connected for this customer."><span data-mosh-arabic-source>لا يوجد حساب متصل لهذا العميل.</span></span></p>'}
       </div>
     </section>`;
   }
@@ -101,7 +108,7 @@
     if (file && !holder.upload?.saved) {
       holder.upload ??= {key:'social/'+ui.uid(),name:file.name,size:file.size,blob:file,type:file.type,kind:'social-media'};
       holder.upload.onProgress = progress => {
-        $('[data-social-progress]',form).textContent = 'رفع المرفق '+progress.percent+'٪';
+        (window.MoshLanguage?window.MoshLanguage.writeUiText($('[data-social-progress]',form),window.MoshLanguage.uiTemplate(["رفع المرفق ","٪"],"Uploading attachment [MOSH0]%",[(progress.percent)]),"textContent"):($('[data-social-progress]',form).textContent = 'رفع المرفق '+progress.percent+'٪'));
       };
       await window.MoshUpload31.upload(holder.upload);
       ui.guard(session);
@@ -113,20 +120,25 @@
       const target = holder.targets[job.platform] ??= {};
       if (target.post) continue;
       const label = platforms[job.platform].label;
-      feedback.textContent = 'جارٍ حفظ طلب '+label+'…';
+      (window.MoshLanguage?window.MoshLanguage.writeUiText(feedback,window.MoshLanguage.uiTemplate(["جارٍ حفظ طلب ","…"],"Saving [MOSH0] request…",[caption(label)]),"textContent"):(feedback.textContent = 'جارٍ حفظ طلب '+label+'…'));
       try {
         target.post = await ui.commit(target,job.endpoint,{...job.body,attachmentKey:holder.upload?.key||null},'POST',session);
       } catch (error) {
         ui.guard(session);
-        errors.push(label+' — '+error.message);
+        errors.push({label,message:error.message});
       }
     }
     const result = jobs.flatMap(job => {
       const post = holder.targets[job.platform].post;
       return post ? [{platform:job.platform,post}] : [];
     });
-    feedback.textContent = result.map(({platform,post}) => platforms[platform].label+' — '+statusText(post)).join(' · ');
-    if (errors.length) throw new Error(errors.join('\n'));
+    const original = result.map(({platform,post}) => platforms[platform].label+' — '+statusText(post)).join(' · ');
+    const translated = result.map(({platform,post}) => english(platforms[platform].label)+' — '+english(statusText(post))).join(' · ');
+    feedbackCaption(feedback, original, translated);
+    if (errors.length) {
+      throw new Error(errors.map(({label,message}) =>
+        (window.MoshLanguage?.english(label) ?? label)+' — '+(window.MoshLanguage?.english(message) ?? message)).join('\n'));
+    }
     return result;
   }
 
@@ -138,24 +150,24 @@
     const options = entries.filter(([,info]) => info.capabilities?.compose);
     if (!options.length) throw new Error('لا تملك صلاحية إنشاء محتوى لهذا العميل.');
     const initial = options.some(([key])=>key===currentPlatform)?currentPlatform:options[0][0];
-    const dialog = ui.form('r36SocialComposer','إنشاء منشور',`
-      <p>اختَر المنصات وطريقة النشر لكل وحدة. المحتوى اليدوي يُحفظ للمتابعة.</p>
+    const dialog = ui.form('r36SocialComposer',caption('إنشاء منشور'),`
+      <p><span data-mosh-language-label="Choose platforms and a publishing method for each item. Manual posts are saved for follow-up."><span data-mosh-arabic-source>اختَر المنصات وطريقة النشر لكل وحدة. المحتوى اليدوي يُحفظ للمتابعة.</span></span></p>
       <div class="r34-grid">${options.map(([platform,info])=>destinationFields(platform,info,platform===initial)).join('')}</div>
-      ${ui.area('نص المنشور','caption','','maxlength="60000"')}
-      <label>المرفق<input name="media" type="file" accept="image/jpeg,image/png,video/mp4"><small data-social-file-name></small></label>
-      <div class="r34-grid">${ui.select('إجراء الحسابات المرتبطة','mode',[['draft','حفظ مسودة'],['publish','طلب النشر الآن'],['schedule','طلب الجدولة']],'draft')}
-      ${ui.field('موعد الجدولة','scheduledAt','','datetime-local')}</div>
+      ${ui.area(caption('نص المنشور'),'caption','','maxlength="60000"')}
+      <label><span data-mosh-language-label="Attachment"><span data-mosh-arabic-source>المرفق</span></span><input name="media" type="file" accept="image/jpeg,image/png,video/mp4"><small data-social-file-name></small></label>
+      <div class="r34-grid">${ui.select(caption('إجراء الحسابات المرتبطة'),'mode',[['draft',caption('حفظ مسودة')],['publish',caption('طلب النشر الآن')],['schedule',caption('طلب الجدولة')]],'draft')}
+      ${ui.field(caption('موعد الجدولة'),'scheduledAt','','datetime-local')}</div>
       <p role="status" data-social-progress></p>`,
       (fd,form,holder,s)=>submit(fd,form,holder,s,customerId),
       results=>{
-        ui.dialog('r36SocialResults','حالة المنشور',results.map(({platform,post})=>
-          `<p><strong>${E(platforms[platform].label)}</strong> · ${E(statusText(post))}</p>`).join('')+
-          (results.some(({post})=>post.status==='pending_manual')?ui.B('فتح قائمة النشر اليدوي','social-manual-results',customerId):''));
+        ui.dialog('r36SocialResults',caption('حالة المنشور'),results.map(({platform,post})=>
+          `<p><strong>${display(platforms[platform].label)}</strong> · ${display(statusText(post))}</p>`).join('')+
+          (results.some(({post})=>post.status==='pending_manual')?ui.B(caption('فتح قائمة النشر اليدوي'),'social-manual-results',customerId):''));
         const current = window.MoshSocial34.inspect();
         if (current.platform !== currentPlatform || current.customerId !== customerId) return;
         if (currentPlatform==='facebook')void window.MoshSocial34.refresh();
         else if (currentPlatform==='instagram')void window.MoshInstagram28.refresh(customerId);
-      },'حفظ / إرسال');
+      },caption('حفظ / إرسال'));
     const form = $('form',dialog);
     form.addEventListener('change',()=>syncFields(form));
     syncFields(form);
@@ -176,14 +188,14 @@
   async function manualQueue(customerId) {
     if (!customerId) throw new Error('اختر عميلاً أولاً.');
     const {posts} = await ui.request('/social/manual/posts?customerId='+encodeURIComponent(customerId));
-    const dialog = ui.dialog('r36ManualSocial','متابعة النشر اليدوي',posts.map(post=>
+    const dialog = ui.dialog('r36ManualSocial',caption('متابعة النشر اليدوي'),posts.map(post=>
       `<article class="r34-card">
-        <strong>${E(platforms[post.platform]?.label)}</strong> · ${E(statusText(post))}
+        <strong>${display(platforms[post.platform]?.label)}</strong> · ${display(statusText(post))}
         <p style="white-space:pre-wrap">${E(post.caption)}</p>
-        ${post.attachmentKey?ui.B('تحميل المرفق','social-manual-file',post.attachmentKey):''}
-        ${post.url?`<a href="${E(post.url)}" rel="noopener noreferrer" target="_blank">عرض المنشور</a>`:''}
-        ${post.canMark?ui.B('تم النشر','social-manual-mark',post.id,true):''}
-      </article>`).join('')||ui.empty('لا توجد منشورات يدوية لهذا العميل.'));
+        ${post.attachmentKey?ui.B(caption('تحميل المرفق'),'social-manual-file',post.attachmentKey):''}
+        ${post.url?`<a href="${E(post.url)}" rel="noopener noreferrer" target="_blank">${display('عرض المنشور')}</a>`:''}
+        ${post.canMark?ui.B(caption('تم النشر'),'social-manual-mark',post.id,true):''}
+      </article>`).join('')||ui.empty(caption('لا توجد منشورات يدوية لهذا العميل.')));
     dialog.onclick=event=>{
       const button = event.target.closest('button[data-r34]');
       if (!button) return;
@@ -191,11 +203,11 @@
       if (button.dataset.r34==='social-manual-mark') {
         const post = posts.find(row=>row.id===button.dataset.id);
         if (!post?.canMark) return;
-        ui.form('r36ManualSocialMark','تسجيل النشر اليدوي',
-          ui.field('رابط المنشور (اختياري)','url','','url'),
+        ui.form('r36ManualSocialMark',caption('تسجيل النشر اليدوي'),
+          ui.field(caption('رابط المنشور (اختياري)'),'url','','url'),
           (fd,form,holder,s)=>ui.commit(holder,'/social/manual/posts/'+encodeURIComponent(post.id)+'/published',
             {_version:post._version,url:fd.get('url')||null},'POST',s),
-          ()=>manualQueue(customerId),'تم النشر');
+          ()=>manualQueue(customerId),caption('تم النشر'));
       }
     };
   }

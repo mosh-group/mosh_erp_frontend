@@ -73,14 +73,58 @@
     const idx=((slot+(Number(data.offset)||0))%items.length+items.length)%items.length;
     return {item:items[idx],index:idx,nextAt};
   }
+  const ENGLISH_DEFAULT_WISDOMS = [
+    "Set your priorities and open your tasks to start the day with a clear plan.",
+    "Finish your most important task before opening ten new ones.",
+    "Clarity comes before speed. When you know what is needed, the work gets easier.",
+    "Without a clear deadline, a task is more of an idea than a commitment.",
+    "Following up without a clear outcome only adds noise.",
+    "Write what you need to do in one sentence before you begin.",
+    "Organized work takes less time to explain and less time to correct.",
+    "Do not put off a two-minute decision that is holding up an entire team.",
+    "A task without a clear owner often has no clear finish.",
+    "Before handing over the work, review it from the customer’s perspective.",
+    "A meeting without a decision or a next step only postpones the work.",
+    "If you get stuck, identify the obstacle before trying the same thing again.",
+    "Quality begins with understanding what is needed before you start.",
+    "Give feedback on the work itself.",
+    "Complete big tasks in small, clear steps.",
+    "Keep important messages from getting lost in less important details.",
+    "Every productive day starts with three clear priorities.",
+    "Document it today to save a long discussion tomorrow.",
+    "Speed helps when you are moving in the right direction.",
+    "If the requirements change, update the task before you keep working.",
+    "Clear ownership is half the work.",
+    "Review what is done before adding new work.",
+    "A good decision needs clear information more than a long discussion.",
+    "Give each task a result you can deliver and measure.",
+    "Start with a sound approach and improve as you go.",
+    "One good question beats three wrong attempts.",
+    "Time saved through organization gives you more time to get work done.",
+    "Pay attention to the details and keep the bigger picture in view.",
+    "For shared tasks, first agree on who does what and when.",
+    "Good follow-up resolves the issue and keeps messages to a minimum.",
+    "Start with the hardest task while you still have the most energy."
+  ];
+  function defaultWisdomEnglish(item) {
+    const match = /^W-DEFAULT-([1-9][0-9]*)(?:-[0-9]+)?$/.exec(item?.id ?? '');
+    const index = match ? Number(match[1]) - 1 : -1;
+    return item?.text === DEFAULT_WISDOMS[index] ? ENGLISH_DEFAULT_WISDOMS[index] : undefined;
+  }
+  function wisdomDisplayMarkup(item) {
+    const translated = defaultWisdomEnglish(item);
+    return (translated && window.MoshLanguage?.markup(item.text, translated)) || esc(item?.text);
+  }
   function applyBanner(){
     const p=bannerParagraph();if(!p)return;
     const title=document.querySelector('.dashboard-mood-panel .dashboard-mood-copy h3');
-    if(title&&title.textContent!=='حكمة اليوم')title.textContent='حكمة اليوم';
+    if(title&&title.textContent!=='حكمة اليوم')window.MoshLanguage ? window.MoshLanguage.setText(title,'حكمة اليوم') : (title.textContent='حكمة اليوم');
     const s=selection();
-    p.textContent=s.item?s.item.text:'';
+    const translated = defaultWisdomEnglish(s.item);
+    if (translated && window.MoshLanguage) window.MoshLanguage.setText(p, s.item.text, translated);
+    else p.textContent = s.item?.text ?? '';
   }
-  function dateTime(ts){if(!ts)return '—';try{return new Intl.DateTimeFormat('ar-SY',{dateStyle:'medium',timeStyle:'short'}).format(new Date(ts));}catch(e){return new Date(ts).toLocaleString();}}
+  function dateTime(ts){if(!ts)return '—';try{return new Intl.DateTimeFormat((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{dateStyle:'medium',timeStyle:'short'}).format(new Date(ts));}catch(e){return new Date(ts).toLocaleString();}}
   function queueRender(delay=0){clearTimeout(renderTimer);renderTimer=setTimeout(()=>{renderTimer=0;render();},delay);}
   function notify(text,tone='ok'){ui.message=text;queueRender();setTimeout(()=>{if(ui.message===text){ui.message='';queueRender();}},2400);}
 
@@ -93,7 +137,7 @@
     const host=document.getElementById('hrWisdomContent');if(host)host.style.display='block';
     document.querySelectorAll('#hrProNav button').forEach(b=>b.classList.remove('active'));
     document.getElementById('hrWisdomTab')?.classList.add('active');
-    const crumb=document.getElementById('crumb');if(crumb)crumb.innerHTML='<b>قسم الموارد البشرية</b> / الحكمة اليومية';
+    const crumb=document.getElementById('crumb');if(crumb)crumb.innerHTML='<b><span data-mosh-language-label="Human Resources"><span data-mosh-arabic-source>قسم الموارد البشرية</span></span></b> / الحكمة اليومية';
     render();
   }
   function ensureUI(){
@@ -101,7 +145,7 @@
     if(!document.getElementById('hrWisdomTab')){
       const b=document.createElement('button');
       b.id='hrWisdomTab';b.type='button';b.dataset.hrView='wisdom';
-      b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5c0 2.4-1.8 4.4-4 4.4S8 11.4 8 9V4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 17h4M12 13.4V17M6 6H4v2a4 4 0 0 0 4 4M18 6h2v2a4 4 0 0 1-4 4M8 20h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>الحكمة اليومية</span>';
+      b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5c0 2.4-1.8 4.4-4 4.4S8 11.4 8 9V4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 17h4M12 13.4V17M6 6H4v2a4 4 0 0 0 4 4M18 6h2v2a4 4 0 0 1-4 4M8 20h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><span data-mosh-language-label="Daily wisdom"><span data-mosh-arabic-source>الحكمة اليومية</span></span></span>';
       b.onclick=showWisdom;
       const reports=nav.querySelector('[data-hr-view="reports"]');
       if(reports)nav.insertBefore(b,reports);else nav.appendChild(b);
@@ -115,21 +159,21 @@
 
   function scheduleBlock(data){
     const s=selection(data);const n=activeItems(data).length;
-    return `<section class="w26-card w26-schedule"><div class="w26-card-head"><div><span class="w26-eyebrow">إدارة الظهور</span><h3>متى تتغيّر الحكمة؟</h3><p>الاختيار يغيّر النص فقط داخل بانر «حكمة اليوم» بدون أي تغيير بالشكل.</p></div><button type="button" class="btn" onclick="MoshWisdom26.nextNow()">تغيير الآن</button></div>
+    return `<section class="w26-card w26-schedule"><div class="w26-card-head"><div><span class="w26-eyebrow"><span data-mosh-language-label="Surface management"><span data-mosh-arabic-source>إدارة الظهور</span></span></span><h3><span data-mosh-language-label="When does wisdom change?"><span data-mosh-arabic-source>متى تتغيّر الحكمة؟</span></span></h3><p><span data-mosh-language-label="The choice changes the text only within Banner &amp;quot; today &amp;apos; s wisdom &amp;quot; , without any change in form."><span data-mosh-arabic-source>الاختيار يغيّر النص فقط داخل بانر «حكمة اليوم» بدون أي تغيير بالشكل.</span></span></p></div><button type="button" class="btn" onclick="MoshWisdom26.nextNow()"><span data-mosh-language-label="Change now"><span data-mosh-arabic-source>تغيير الآن</span></span></button></div>
       <div class="w26-settings">
-        <label><span>نمط التغيير</span><select id="w26Mode" onchange="MoshWisdom26.changeMode(this.value)"><option value="daily" ${data.mode==='daily'?'selected':''}>حكمة جديدة كل يوم</option><option value="hours" ${data.mode==='hours'?'selected':''}>حكمة جديدة كل عدد ساعات</option></select></label>
-        <label id="w26HoursWrap" ${data.mode==='hours'?'':'hidden'}><span>كل كم ساعة؟</span><input id="w26Hours" type="number" min="1" max="168" step="1" value="${data.hours}" onchange="MoshWisdom26.changeHours(this.value)"></label>
-        <div class="w26-stat"><span>الحكم المفعّلة</span><b>${n}</b></div>
-        <div class="w26-stat"><span>التغيير القادم</span><b>${esc(dateTime(s.nextAt))}</b></div>
+        <label><span><span data-mosh-language-label="Change pattern"><span data-mosh-arabic-source>نمط التغيير</span></span></span><select id="w26Mode" onchange="MoshWisdom26.changeMode(this.value)"><option value="daily" ${data.mode==='daily'?'selected':''}>حكمة جديدة كل يوم</option><option value="hours" ${data.mode==='hours'?'selected':''}>حكمة جديدة كل عدد ساعات</option></select></label>
+        <label id="w26HoursWrap" ${data.mode==='hours'?'':'hidden'}><span><span data-mosh-language-label="Every hour?"><span data-mosh-arabic-source>كل كم ساعة؟</span></span></span><input id="w26Hours" type="number" min="1" max="168" step="1" value="${data.hours}" onchange="MoshWisdom26.changeHours(this.value)"></label>
+        <div class="w26-stat"><span><span data-mosh-language-label="Effective provision"><span data-mosh-arabic-source>الحكم المفعّلة</span></span></span><b>${n}</b></div>
+        <div class="w26-stat"><span><span data-mosh-language-label="Next change"><span data-mosh-arabic-source>التغيير القادم</span></span></span><b>${esc(dateTime(s.nextAt))}</b></div>
       </div>
-      <div class="w26-current"><span>الحكمة الظاهرة الآن</span><strong>${esc(s.item?.text||originalWisdom())}</strong></div>
+      <div class="w26-current"><span><span data-mosh-language-label="The wisdom is now apparent"><span data-mosh-arabic-source>الحكمة الظاهرة الآن</span></span></span><strong>${wisdomDisplayMarkup(s.item ?? {id:'W-DEFAULT-1',text:originalWisdom()})}</strong></div>
     </section>`;
   }
   function addBlock(){
-    return `<section class="w26-card"><div class="w26-card-head"><div><span class="w26-eyebrow">إضافة الحكم</span><h3>أضف حكمة أو مئات الحكم دفعة واحدة</h3><p>لإضافة 300 حكمة بسرعة: الصق كل حكمة بسطر مستقل في مربع الإضافة الجماعية.</p></div></div>
+    return `<section class="w26-card"><div class="w26-card-head"><div><span class="w26-eyebrow"><span data-mosh-language-label="Addendum to the provision"><span data-mosh-arabic-source>إضافة الحكم</span></span></span><h3><span data-mosh-language-label="Add wisdom or hundreds of judgment at once"><span data-mosh-arabic-source>أضف حكمة أو مئات الحكم دفعة واحدة</span></span></h3><p><span data-mosh-language-label="To add 300 wisdom quickly: each wisdom is sealed with a separate line in the mass additive box."><span data-mosh-arabic-source>لإضافة 300 حكمة بسرعة: الصق كل حكمة بسطر مستقل في مربع الإضافة الجماعية.</span></span></p></div></div>
       <div class="w26-add-grid">
-        <div><label class="w26-label">حكمة واحدة</label><textarea id="w26Single" rows="4" placeholder="اكتب الحكمة هنا..."></textarea><button type="button" class="btn primary" onclick="MoshWisdom26.addOne()">+ إضافة الحكمة</button></div>
-        <div><label class="w26-label">إضافة جماعية — حكمة بكل سطر</label><textarea id="w26Bulk" rows="4" placeholder="الحكمة الأولى&#10;الحكمة الثانية&#10;الحكمة الثالثة..."></textarea><button type="button" class="btn" onclick="MoshWisdom26.addBulk()">إضافة جميع الأسطر</button></div>
+        <div><label class="w26-label"><span data-mosh-language-label="One wisdom"><span data-mosh-arabic-source>حكمة واحدة</span></span></label><textarea id="w26Single" rows="4" placeholder="اكتب الحكمة هنا..."></textarea><button type="button" class="btn primary" onclick="MoshWisdom26.addOne()"><span data-mosh-language-label="+ Adding wisdom"><span data-mosh-arabic-source>+ إضافة الحكمة</span></span></button></div>
+        <div><label class="w26-label"><span data-mosh-language-label="A collective addition — wisdom in each line"><span data-mosh-arabic-source>إضافة جماعية — حكمة بكل سطر</span></span></label><textarea id="w26Bulk" rows="4" placeholder="الحكمة الأولى&#10;الحكمة الثانية&#10;الحكمة الثالثة..."></textarea><button type="button" class="btn" onclick="MoshWisdom26.addBulk()"><span data-mosh-language-label="Adding all lines"><span data-mosh-arabic-source>إضافة جميع الأسطر</span></span></button></div>
       </div>
     </section>`;
   }
@@ -143,22 +187,22 @@
       const edit=ui.editId===x.id;
       return `<div class="w26-row ${x.enabled?'':'is-off'}" data-id="${esc(x.id)}">
         <div class="w26-order"><button type="button" title="للأعلى" onclick="MoshWisdom26.move('${esc(x.id)}',-1)">↑</button><button type="button" title="للأسفل" onclick="MoshWisdom26.move('${esc(x.id)}',1)">↓</button><span>${x._i+1}</span></div>
-        <div class="w26-text">${edit?`<textarea id="w26EditText" rows="3">${esc(x.text)}</textarea>`:`<b>${esc(x.text)}</b>`}<small>${x.enabled?'مفعّلة وتدخل في التدوير':'موقوفة — لا تظهر في التطبيق'}</small></div>
+        <div class="w26-text">${edit?`<textarea id="w26EditText" rows="3">${esc(x.text)}</textarea>`:`<b>${wisdomDisplayMarkup(x)}</b>`}<small>${(window.MoshLanguage?window.MoshLanguage.uiHtml(((x.enabled)?(window.MoshLanguage.uiCaption('مفعّلة وتدخل في التدوير',"Enabled and included in rotation")):(window.MoshLanguage.uiCaption('موقوفة — لا تظهر في التطبيق',"Disabled and hidden in the app")))):(x.enabled?'مفعّلة وتدخل في التدوير':'موقوفة — لا تظهر في التطبيق'))}</small></div>
         <div class="w26-row-actions">
-          ${edit?`<button type="button" class="btn primary" onclick="MoshWisdom26.saveEdit('${esc(x.id)}')">حفظ</button><button type="button" class="btn" onclick="MoshWisdom26.cancelEdit()">إلغاء</button>`:`<button type="button" class="btn" onclick="MoshWisdom26.startEdit('${esc(x.id)}')">تعديل</button><button type="button" class="btn" onclick="MoshWisdom26.toggle('${esc(x.id)}')">${x.enabled?'إيقاف':'تفعيل'}</button>`}
-          ${del?`<button type="button" class="btn danger" onclick="MoshWisdom26.confirmDelete('${esc(x.id)}')">تأكيد الحذف</button><button type="button" class="btn" onclick="MoshWisdom26.cancelDelete()">تراجع</button>`:`<button type="button" class="btn" onclick="MoshWisdom26.askDelete('${esc(x.id)}')">حذف</button>`}
+          ${edit?`<button type="button" class="btn primary" onclick="MoshWisdom26.saveEdit('${esc(x.id)}')"><span data-mosh-language-label="Save"><span data-mosh-arabic-source>حفظ</span></span></button><button type="button" class="btn" onclick="MoshWisdom26.cancelEdit()"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء</span></span></button>`:`<button type="button" class="btn" onclick="MoshWisdom26.startEdit('${esc(x.id)}')"><span data-mosh-language-label="Edit"><span data-mosh-arabic-source>تعديل</span></span></button><button type="button" class="btn" onclick="MoshWisdom26.toggle('${esc(x.id)}')">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((x.enabled)?(window.MoshLanguage.uiCaption('إيقاف',"Disable")):(window.MoshLanguage.uiCaption('تفعيل',"Enable")))):(x.enabled?'إيقاف':'تفعيل'))}</button>`}
+          ${del?`<button type="button" class="btn danger" onclick="MoshWisdom26.confirmDelete('${esc(x.id)}')"><span data-mosh-language-label="Confirm Deletion"><span data-mosh-arabic-source>تأكيد الحذف</span></span></button><button type="button" class="btn" onclick="MoshWisdom26.cancelDelete()"><span data-mosh-language-label="Undo"><span data-mosh-arabic-source>تراجع</span></span></button>`:`<button type="button" class="btn" onclick="MoshWisdom26.askDelete('${esc(x.id)}')">حذف</button>`}
         </div>
       </div>`;
-    }).join('')||'<div class="w26-empty">لا توجد حكم مطابقة للبحث.</div>';
-    return `<section class="w26-card"><div class="w26-card-head"><div><span class="w26-eyebrow">مكتبة الحكم</span><h3>${data.items.length} حكمة مسجلة</h3><p>يمكنك ترتيبها أو تعديلها أو إيقاف أي حكمة بدون حذفها.</p></div><div class="w26-search"><input type="search" value="${esc(ui.search)}" placeholder="بحث داخل الحكم..." oninput="MoshWisdom26.search(this.value)"></div></div>
+    }).join('')||'<div class="w26-empty"><span data-mosh-language-label="There&#39;s no matching judgment to search."><span data-mosh-arabic-source>لا توجد حكم مطابقة للبحث.</span></span></div>';
+    return `<section class="w26-card"><div class="w26-card-head"><div><span class="w26-eyebrow"><span data-mosh-language-label="Library of Government"><span data-mosh-arabic-source>مكتبة الحكم</span></span></span><h3>${data.items.length} <span data-mosh-language-label="Recorded wisdom"><span data-mosh-arabic-source>حكمة مسجلة</span></span></h3><p><span data-mosh-language-label="You can arrange, modify or suspend any wisdom without deleting it."><span data-mosh-arabic-source>يمكنك ترتيبها أو تعديلها أو إيقاف أي حكمة بدون حذفها.</span></span></p></div><div class="w26-search"><input type="search" value="${esc(ui.search)}" placeholder="بحث داخل الحكم..." oninput="MoshWisdom26.search(this.value)"></div></div>
       <div class="w26-list">${body}</div>
-      <div class="w26-pager"><span>${rows.length} نتيجة · صفحة ${ui.page} من ${pages}</span><div><button class="btn" ${ui.page<=1?'disabled':''} onclick="MoshWisdom26.page(-1)">السابق</button><button class="btn" ${ui.page>=pages?'disabled':''} onclick="MoshWisdom26.page(1)">التالي</button></div></div>
+      <div class="w26-pager"><span>${rows.length} <span data-mosh-language-label="Outcome: page"><span data-mosh-arabic-source>نتيجة · صفحة</span></span> ${ui.page} <span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> ${pages}</span><div><button class="btn" ${ui.page<=1?'disabled':''} onclick="MoshWisdom26.page(-1)"><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button><button class="btn" ${ui.page>=pages?'disabled':''} onclick="MoshWisdom26.page(1)"><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div></div>
     </section>`;
   }
   function render(){
     const host=document.getElementById('hrWisdomContent');if(!host||host.style.display==='none')return;
     const data=load();
-    host.innerHTML=`<div class="w26" dir="rtl"><div class="w26-hero"><div><span class="w26-eyebrow">الموارد البشرية · التواصل الداخلي</span><h2>إدارة الحكمة اليومية</h2><p>مكتبة مركزية للحِكم التي تظهر في الصفحة الرئيسية. تستطيع إضافة عدد كبير منها وتحديد وقت التغيير التلقائي.</p></div><div class="w26-hero-count"><b>${activeItems(data).length}</b><span>حكمة مفعّلة</span></div></div>${ui.message?`<div class="w26-toast ${ui.message.includes('تعذر')?'bad':''}">${esc(ui.message)}</div>`:''}${scheduleBlock(data)}${addBlock()}${listBlock(data)}</div>`;
+    host.innerHTML=`<div class="w26" dir="rtl"><div class="w26-hero"><div><span class="w26-eyebrow"><span data-mosh-language-label="Human resources: internal communication"><span data-mosh-arabic-source>الموارد البشرية · التواصل الداخلي</span></span></span><h2><span data-mosh-language-label="Daily wisdom management"><span data-mosh-arabic-source>إدارة الحكمة اليومية</span></span></h2><p><span data-mosh-language-label="A central library of judgements on the main page can add a large number of them and determine the time for automatic change."><span data-mosh-arabic-source>مكتبة مركزية للحِكم التي تظهر في الصفحة الرئيسية. تستطيع إضافة عدد كبير منها وتحديد وقت التغيير التلقائي.</span></span></p></div><div class="w26-hero-count"><b>${activeItems(data).length}</b><span><span data-mosh-language-label="Effective wisdom"><span data-mosh-arabic-source>حكمة مفعّلة</span></span></span></div></div>${ui.message?`<div class="w26-toast ${ui.message.includes('تعذر')?'bad':''}">${esc(ui.message)}</div>`:''}${scheduleBlock(data)}${addBlock()}${listBlock(data)}</div>`;
   }
 
   async function update(mutator,msg){const d=load();mutator(d);try{await save(d);applyBanner();if(msg)notify(msg);else queueRender();return true;}catch(error){notify(error?.message||'تعذر الحفظ.','bad');return false;}}

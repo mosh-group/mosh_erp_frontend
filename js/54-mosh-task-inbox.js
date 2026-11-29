@@ -27,7 +27,7 @@
   const allowed=(t,action)=>!!user()&&!!app(t)&&!!window.MoshAuth37?.canModule?.(app(t),action);
   function myRows(){return list(state.salesTasks).filter(t=>mine(t)&&['new','active','review'].includes(model.category(t)));}
   function groups(){return model.group(myRows());}
-  function fmtDate(value){if(!value)return '—';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString('ar-SY',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):text(value);}
+  function fmtDate(value){if(!value)return '—';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):text(value);}
   function setStatusError(id,value){if(value)errors.set(String(id),value);else errors.delete(String(id));}
   function finishMessage(t){
     if(t?.department==='المهمات'&&t.employeeState==='finished')return 'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.';
@@ -41,28 +41,28 @@
   }
   function cyclePanel(t){
     const evs=model.events(t),cycle=model.currentCycle(t),reason=model.reason(t);
-    const returned=t.returnedForRevision?'<div class="mr49-return-note"><b>↩ مُعادة من المدير'+(model.category(t)==='new'?' — يلزم استلامها مجدداً':'')+'</b><p>'+esc(reason||'تعديلات مطلوبة. راجع ملاحظات المدير في سجل المهمة.')+'</p></div>':'';
+    const returned=t.returnedForRevision?'<div class="mr49-return-note"><b><span data-mosh-language-label="↩ Returned by Manager"><span data-mosh-arabic-source>↩ مُعادة من المدير</span></span>'+(model.category(t)==='new'?' — يلزم استلامها مجدداً':'')+'</b><p>'+esc(reason||'تعديلات مطلوبة. راجع ملاحظات المدير في سجل المهمة.')+'</p></div>':'';
     const labels={return:'إعادة من المدير',receive:'تم استلام المهمة',start:'بدء التنفيذ',pause:'إيقاف مؤقت',submit:'إرسال للمراجعة'};
     const rows=evs.map(e=>'<li><div><b>'+labels[e.kind]+'</b><span>'+esc(e.message.by||'')+'</span></div><time>'+esc(fmtDate(e.message.time))+'</time>'+(e.kind==='return'?'<p>'+esc(text(e.message.text).split('المطلوب تعديله:').slice(1).join('المطلوب تعديله:').trim())+'</p>':'')+'</li>').join('');
-    return returned+'<div class="mr49-cycle-hint">دورة الاستلام '+cycle.number+' · الاستلام لا يبدأ مؤقّت التنفيذ.</div>'+(evs.length?'<details class="mr49-history"><summary>سجل الاستلام والتعديلات ('+evs.length+')</summary><ol>'+rows+'</ol><small>الأوقات والأسماء المعروضة هي القيم المحفوظة التي أعادها الخادم. السجل السابق للمهمة محفوظ أيضاً.</small></details>':'');
+    return returned+'<div class="mr49-cycle-hint"><span data-mosh-language-label="Receiving cycle"><span data-mosh-arabic-source>دورة الاستلام</span></span> '+cycle.number+' <span data-mosh-language-label="· Acknowledging receipt does not start the work timer."><span data-mosh-arabic-source>· الاستلام لا يبدأ مؤقّت التنفيذ.</span></span></div>'+(evs.length?'<details class="mr49-history"><summary><span data-mosh-language-label="Receiving and alteration log"><span data-mosh-arabic-source>سجل الاستلام والتعديلات (</span></span>'+evs.length+')</summary><ol>'+rows+'</ol><small><span data-mosh-language-label="Times and names reflect the values saved by the server. The task&#39;s previous history is also retained."><span data-mosh-arabic-source>الأوقات والأسماء المعروضة هي القيم المحفوظة التي أعادها الخادم. السجل السابق للمهمة محفوظ أيضاً.</span></span></small></details>':'');
   }
   function actionHtml(t){
     const id=String(t.id), group=model.category(t), st=text(t.employeeState)||'new';
     let html='';
-    if(!mine(t)) html='<p class="emp48-note warn">تنفيذ المهمة متاح للموظف المسندة إليه فقط.</p>';
-    else if(!allowed(t,'status'))html='<p class="emp48-note warn">صلاحية تغيير الحالة غير مفعّلة لهذا الحساب.</p>';
-    else if(t.status!=='in_progress')html='<p class="emp48-note">المهمة ليست متاحة للتنفيذ حالياً.</p>';
-    else if(busy.has(id)) html='<p class="emp48-note" role="status">جارٍ الحفظ على الخادم…</p>';
-    else if(group==='new')html='<button type="button" class="emp48-btn primary" data-emp48-action="receive">✓ تم استلام المهمة</button>';
-    else if(group==='review')html='<p class="emp48-wait">أرسلت المهمة للمراجعة؛ ليست ضمن مهامك الجارية. إذا أُعيدت لك ستظهر في «مهام جديدة».</p>';
+    if(!mine(t)) html='<p class="emp48-note warn"><span data-mosh-language-label="Only the assigned employee can perform this task."><span data-mosh-arabic-source>تنفيذ المهمة متاح للموظف المسندة إليه فقط.</span></span></p>';
+    else if(!allowed(t,'status'))html='<p class="emp48-note warn"><span data-mosh-language-label="This account cannot change the status."><span data-mosh-arabic-source>صلاحية تغيير الحالة غير مفعّلة لهذا الحساب.</span></span></p>';
+    else if(t.status!=='in_progress')html='<p class="emp48-note"><span data-mosh-language-label="This task is currently unavailable."><span data-mosh-arabic-source>المهمة ليست متاحة للتنفيذ حالياً.</span></span></p>';
+    else if(busy.has(id)) html='<p class="emp48-note" role="status"><span data-mosh-language-label="Saving to the server…"><span data-mosh-arabic-source>جارٍ الحفظ على الخادم…</span></span></p>';
+    else if(group==='new')html='<button type="button" class="emp48-btn primary" data-emp48-action="receive"><span data-mosh-language-label="✓ Task Received"><span data-mosh-arabic-source>✓ تم استلام المهمة</span></span></button>';
+    else if(group==='review')html='<p class="emp48-wait"><span data-mosh-language-label="The task was submitted for review and removed from your active tasks. If it is returned, it will appear under New Tasks."><span data-mosh-arabic-source>أرسلت المهمة للمراجعة؛ ليست ضمن مهامك الجارية. إذا أُعيدت لك ستظهر في «مهام جديدة».</span></span></p>';
     else if(group==='active') {
-      if(st==='working')html='<button type="button" class="emp48-btn pause" data-emp48-action="pause">إيقاف مؤقت</button><button type="button" class="emp48-btn finish" data-emp48-action="finish">إنهاء المهمة</button>';
+      if(st==='working')html='<button type="button" class="emp48-btn pause" data-emp48-action="pause"><span data-mosh-language-label="Pause"><span data-mosh-arabic-source>إيقاف مؤقت</span></span></button><button type="button" class="emp48-btn finish" data-emp48-action="finish"><span data-mosh-language-label="Finish Task"><span data-mosh-arabic-source>إنهاء المهمة</span></span></button>';
       else {
         const first=model.label(t).includes('بانتظار البدء');
         html='<button type="button" class="emp48-btn primary" data-emp48-action="start">'+(first?'بدء المهمة':'استئناف المهمة')+'</button>';
-        if(st==='paused'&&!first)html+='<button type="button" class="emp48-btn finish" data-emp48-action="finish">إنهاء المهمة</button>';
+        if(st==='paused'&&!first)html+='<button type="button" class="emp48-btn finish" data-emp48-action="finish"><span data-mosh-language-label="Finish Task"><span data-mosh-arabic-source>إنهاء المهمة</span></span></button>';
       }
-    } else html='<p class="emp48-note">انتهت مرحلة تنفيذ هذه المهمة.</p>';
+    } else html='<p class="emp48-note"><span data-mosh-language-label="This task&#39;s work phase has ended."><span data-mosh-arabic-source>انتهت مرحلة تنفيذ هذه المهمة.</span></span></p>';
     const error=errors.get(id);
     return (error?'<div class="mr49-error" role="alert">'+esc(error)+'</div>':'')+html;
   }
@@ -79,8 +79,8 @@
     let saved;
     try{
       validateOwn(t);
-      if(action==='submit'&&!confirm('تأكيد إنهاء تنفيذ المهمة؟'))return false;
-      if(action==='pause'){const answer=prompt('سبب الإيقاف المؤقت (اختياري):','');if(answer===null)return false;detail=text(answer);}
+      if(action==='submit'&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟'))??(window.MoshLanguage.uiCaption('تأكيد إنهاء تنفيذ المهمة؟',"Finish this task?")))):(window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟') ?? 'تأكيد إنهاء تنفيذ المهمة؟')))))return false;
+      if(action==='pause'){const answer=prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('سبب الإيقاف المؤقت (اختياري):'))??(window.MoshLanguage.uiCaption('سبب الإيقاف المؤقت (اختياري):',"Reason for pausing (optional):")))):(window.MoshLanguage?.english('سبب الإيقاف المؤقت (اختياري):') ?? 'سبب الإيقاف المؤقت (اختياري):'))),'');if(answer===null)return false;detail=text(answer);}
       busy.add(id);setStatusError(id,'');window.MoshTaskWorkspace08?.schedule();window.MoshEmployeeTaskWorkflow48?.render?.(true);
       saved=await MoshApi.commitTask(id, fresh=>{
         validateOwn(fresh);
@@ -135,13 +135,15 @@
   function returnSnapshot(d){
     return JSON.stringify(Array.from(d.querySelectorAll('input:not([type=search]),textarea,select,[contenteditable=true]')).map(el=>[el.name||el.id,el.type==='checkbox'||el.type==='radio'?el.checked:el.type==='file'?Array.from(el.files||[]).map(f=>[f.name,f.size]):el.value??el.textContent]));
   }
-  function returnError(message){const box=$('mr49ReturnError');if(box){box.textContent=message||'';box.hidden=!message;}}
-  function returnProgress(message){const box=$('mr49ReturnProgress');if(box){box.textContent=message||'';box.hidden=!message;}}
+  function returnLabel(text,english){return window.MoshLanguage?.markup(text,english)??esc(text);}
+  function returnCaption(box,message,english){if(!box)return;if(window.MoshLanguage)window.MoshLanguage.setText(box,message||'',english);else box.textContent=message||'';}
+  function returnError(message,english){const box=$('mr49ReturnError');if(box){returnCaption(box,message,english);box.hidden=!message;}}
+  function returnProgress(message,english){const box=$('mr49ReturnProgress');if(box){returnCaption(box,message,english);box.hidden=!message;}}
   function fileSize(bytes){return typeof formatAttachmentSize==='function'?formatAttachmentSize(bytes):(Number(bytes)/1024/1024).toFixed(1)+' MB';}
   function renderReturnFiles(){
     const d=$('mr49ReturnDialog'),box=$('mr49ReturnFileList');if(!d||!box)return;
     const locked=busy.has(d.dataset.taskId)||!!returnAttempt?.uncertain,t=task(d.dataset.taskId),canAttach=!!t&&allowed(t,'attachments');
-    box.innerHTML=returnFiles.length?returnFiles.map(entry=>'<li><div><b>'+esc(entry.file.name)+'</b><small>'+esc(fileSize(entry.file.size))+' · '+(entry.uploadedKey?'جاهز للإرسال مع الإعادة':entry.uploading?'جارٍ رفع الملف…':'بانتظار الإرسال')+'</small></div><button type="button" data-mr49-return-remove="'+esc(entry.id)+'" '+(locked?'disabled':'')+' aria-label="إزالة '+esc(entry.file.name)+'">إزالة</button></li>').join(''):'<li class="mr49-return-files-empty">لا توجد مرفقات محددة.</li>';
+    box.innerHTML=returnFiles.length?returnFiles.map(entry=>'<li><div><b>'+esc(entry.file.name)+'</b><small>'+esc(fileSize(entry.file.size))+' · '+returnLabel(entry.uploadedKey?'جاهز للإرسال مع الإعادة':entry.uploading?'جارٍ رفع الملف…':'بانتظار الإرسال')+'</small></div><button type="button" data-mr49-return-remove="'+esc(entry.id)+'" '+(locked?'disabled':'')+' aria-label="إزالة '+esc(entry.file.name)+'"'+(window.MoshLanguage?.translatedAttributes('aria-label','إزالة '+entry.file.name,'إزالة '+entry.file.name,'Remove '+entry.file.name)??'')+'>'+returnLabel('إزالة')+'</button></li>').join(''):'<li class="mr49-return-files-empty"><span data-mosh-language-label="No attachments selected."><span data-mosh-arabic-source>لا توجد مرفقات محددة.</span></span></li>';
     const marker=$('mr49ReturnFileState');if(marker)marker.value=JSON.stringify(returnFiles.map(entry=>[entry.id,entry.file.name,entry.file.size]));
     const count=$('mr49ReturnFileCount');if(count)count.textContent=returnFiles.length+' / '+RETURN_FILE_LIMIT;
     const pick=$('mr49ReturnFilePick');if(pick)pick.disabled=locked||!canAttach||returnFiles.length>=RETURN_FILE_LIMIT;
@@ -154,7 +156,7 @@
     if(!canReturn(t)||String(user()?.id||'')!==returnOwner||!allowed(t,'attachments')){returnError('لا تملك صلاحية إضافة مرفقات إلى إعادة هذه المهمة.');return false;}
     const seen=new Set(returnFiles.map(entry=>returnFileFingerprint(entry.file)));
     const selected=Array.from(files||[]).filter(file=>{const k=returnFileFingerprint(file);if(seen.has(k))return false;seen.add(k);return true;});
-    if(returnFiles.length+selected.length>RETURN_FILE_LIMIT){returnError('يمكن إرفاق 5 ملفات كحد أقصى مع الإعادة. لديك '+returnFiles.length+' مرفقات محددة.');return false;}
+    if(returnFiles.length+selected.length>RETURN_FILE_LIMIT){returnError('يمكن إرفاق 5 ملفات كحد أقصى مع الإعادة. لديك '+returnFiles.length+' مرفقات محددة.','You can attach up to 5 files to a returned task. Selected: '+returnFiles.length+'.');return false;}
     const errors=selected.map(file=>{const issue=returnFileIssue(file);return issue?(file.name||'مرفق')+': '+issue:'';}).filter(Boolean);
     if(errors.length){returnError(errors.join('\n'));return false;}
     selected.forEach(file=>returnFiles.push({id:returnUid(),file,uploadedKey:'',uploadKey:'',uploadAttempted:false,uploading:false}));
@@ -188,7 +190,7 @@
     const d=$('mr49ReturnDialog');if(!d||busy.has(d.dataset.taskId))return;
     if(window.MoshPreview19?.close){MoshPreview19.close(d.id);return;}
     const dirty=text($('mr49ReturnReason')?.value)||returnFiles.length;
-    if(dirty&&!confirm('الخروج دون إرسال سبب الإعادة والمرفقات المحددة؟'))return;
+    if(dirty&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('الخروج دون إرسال سبب الإعادة والمرفقات المحددة؟'))??(window.MoshLanguage.uiCaption('الخروج دون إرسال سبب الإعادة والمرفقات المحددة؟',"Leave without sending the return reason and selected attachments?")))):(window.MoshLanguage?.english('الخروج دون إرسال سبب الإعادة والمرفقات المحددة؟') ?? 'الخروج دون إرسال سبب الإعادة والمرفقات المحددة؟')))))return;
     d.close();
   }
   function setReturnBusy(locked){
@@ -196,13 +198,13 @@
     d.setAttribute('aria-busy',String(locked));
     $('mr49ReturnSave').disabled=locked;$('mr49ReturnReason').disabled=locked||!!returnAttempt?.uncertain;
     d.querySelectorAll('[data-mr49-return-close]').forEach(button=>{button.disabled=locked;});
-    if(!locked)$('mr49ReturnSave').textContent=returnAttempt?.uncertain?'التحقق وإعادة المحاولة':'إعادة للموظف';
+    if(!locked)(window.MoshLanguage?window.MoshLanguage.writeUiText($('mr49ReturnSave'),((returnAttempt?.uncertain)?(window.MoshLanguage.uiCaption('التحقق وإعادة المحاولة',"Check and Try Again")):(window.MoshLanguage.uiCaption('إعادة للموظف',"Return to Employee"))),"textContent"):($('mr49ReturnSave').textContent=returnAttempt?.uncertain?'التحقق وإعادة المحاولة':'إعادة للموظف'));
     renderReturnFiles();
   }
   function ensureReturn(){
     let d=$('mr49ReturnDialog');if(d)return d;
     d=document.createElement('dialog');d.id='mr49ReturnDialog';d.className='mr49-dialog';d.dir='rtl';
-    d.innerHTML='<form id="mr49ReturnForm"><header><div><small>مراجعة مدير القسم</small><h3>إعادة المهمة للموظف</h3></div><button type="button" data-mr49-return-close aria-label="إغلاق">×</button></header><div class="mr49-dialog-content"><p id="mr49ReturnMeta"></p><label for="mr49ReturnReason">ما المطلوب تعديله؟ <b>*</b></label><textarea id="mr49ReturnReason" rows="5" required maxlength="2000" placeholder="اكتب التعديلات المطلوبة بوضوح…"></textarea><section class="mr49-return-files"><div class="mr49-return-files-head"><div><b>مرفقات الإعادة</b><span id="mr49ReturnFileCount">0 / 5</span></div><button type="button" id="mr49ReturnFilePick">+ إضافة مرفقات</button></div><p class="mr49-return-files-help">صور، فيديو، صوت، مستندات وملفات تصميم · حتى 5 ملفات. لا سقف 25 ميغابايت؛ السعة الفعلية بحسب الخادم.</p><input id="mr49ReturnFiles" type="file" multiple hidden><input id="mr49ReturnFileState" type="hidden" value="[]"><ul id="mr49ReturnFileList"></ul><p id="mr49ReturnFilePermission" class="mr49-help" hidden>صلاحية إضافة المرفقات غير مفعّلة لهذا الحساب.</p></section><p class="mr49-help">سترجع إلى «مهام جديدة»، وعلى الموظف تأكيد استلامها مجدداً. ستظهر المرفقات مع سبب الإعادة في محادثة المهمة، ويبقى سجل التنفيذ السابق محفوظاً.</p><p id="mr49ReturnProgress" class="mr49-return-progress" role="status" aria-live="polite" hidden></p><p id="mr49ReturnError" class="mr49-error" role="alert" hidden></p></div><footer><button type="button" data-mr49-return-close>إلغاء</button><button class="mr49-primary" type="submit" id="mr49ReturnSave">إعادة للموظف</button></footer></form>';
+    d.innerHTML='<form id="mr49ReturnForm"><header><div><small><span data-mosh-language-label="Department Manager Review"><span data-mosh-arabic-source>مراجعة مدير القسم</span></span></small><h3><span data-mosh-language-label="Return the Task to the Employee"><span data-mosh-arabic-source>إعادة المهمة للموظف</span></span></h3></div><button type="button" data-mr49-return-close aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}">×</button></header><div class="mr49-dialog-content"><p id="mr49ReturnMeta"></p><label for="mr49ReturnReason"><span data-mosh-language-label="What needs to change?"><span data-mosh-arabic-source>ما المطلوب تعديله؟</span></span> <b>*</b></label><textarea id="mr49ReturnReason" rows="5" required maxlength="2000" placeholder="اكتب التعديلات المطلوبة بوضوح…"></textarea><section class="mr49-return-files"><div class="mr49-return-files-head"><div><b><span data-mosh-language-label="Return Attachments"><span data-mosh-arabic-source>مرفقات الإعادة</span></span></b><span id="mr49ReturnFileCount">0 / 5</span></div><button type="button" id="mr49ReturnFilePick"><span data-mosh-language-label="+ Add Attachments"><span data-mosh-arabic-source>+ إضافة مرفقات</span></span></button></div><p class="mr49-return-files-help"><span data-mosh-language-label="Images, video, audio, documents, and design files · Up to 5 files. There is no 25 MB cap. The actual limit depends on the server."><span data-mosh-arabic-source>صور، فيديو، صوت، مستندات وملفات تصميم · حتى 5 ملفات. لا سقف 25 ميغابايت؛ السعة الفعلية بحسب الخادم.</span></span></p><input id="mr49ReturnFiles" type="file" multiple hidden><input id="mr49ReturnFileState" type="hidden" value="[]"><ul id="mr49ReturnFileList"></ul><p id="mr49ReturnFilePermission" class="mr49-help" hidden><span data-mosh-language-label="This account cannot add attachments."><span data-mosh-arabic-source>صلاحية إضافة المرفقات غير مفعّلة لهذا الحساب.</span></span></p></section><p class="mr49-help"><span data-mosh-language-label="The task returns to New Tasks and the employee must acknowledge it again. The attachments and return reason appear in the task chat. Previous work history is retained."><span data-mosh-arabic-source>سترجع إلى «مهام جديدة»، وعلى الموظف تأكيد استلامها مجدداً. ستظهر المرفقات مع سبب الإعادة في محادثة المهمة، ويبقى سجل التنفيذ السابق محفوظاً.</span></span></p><p id="mr49ReturnProgress" class="mr49-return-progress" role="status" aria-live="polite" hidden></p><p id="mr49ReturnError" class="mr49-error" role="alert" hidden></p></div><footer><button type="button" data-mr49-return-close><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء</span></span></button><button class="mr49-primary" type="submit" id="mr49ReturnSave"><span data-mosh-language-label="Return to Employee"><span data-mosh-arabic-source>إعادة للموظف</span></span></button></footer></form>';
     document.body.appendChild(d);
     d.querySelector('form').addEventListener('submit',saveReturn);
     $('mr49ReturnFilePick').addEventListener('click',()=>{if(!busy.has(d.dataset.taskId)&&!returnAttempt?.uncertain)$('mr49ReturnFiles').click();});
@@ -246,7 +248,7 @@
       if(returnFiles.length)releaseReturnFiles(returnFiles);
       returnFiles=[];returnDraftId=returnUid();returnOwner=String(user()?.id||'');returnCommitted=false;returnAttempt=null;
       d.dataset.taskId=String(id);d.dataset.container=containerId||'';d.dataset.department=department||t.department||'';
-      $('mr49ReturnMeta').textContent=(t.title||'مهمة')+' · '+(t.customer||'')+' · الموظف: '+t.assignee;
+      returnCaption($('mr49ReturnMeta'),(t.title||'مهمة')+' · '+(t.customer||'')+' · الموظف: '+t.assignee,(t.title||'Task')+' · '+(t.customer||'')+' · Employee: '+t.assignee);
       $('mr49ReturnReason').value='';$('mr49ReturnFiles').value='';returnError('');returnProgress('');setReturnBusy(false);
       d._r19TrackDirty=true;d._r19Initial=returnSnapshot(d);
       if(!d.open)d.showModal();$('mr49ReturnReason').focus();
@@ -344,7 +346,7 @@
     let attempt=returnAttempt?.uncertain?returnAttempt:null;
     if(!attempt){
       const reason=text($('mr49ReturnReason').value),current=task(id);
-      if(!reason||reason.length>2000){$('mr49ReturnReason').setCustomValidity(!reason?'اكتب سبب الإعادة والتعديلات المطلوبة.':'سبب الإعادة يجب ألا يتجاوز 2000 حرف.');$('mr49ReturnReason').reportValidity();return false;}
+      if(!reason||reason.length>2000){const issue=!reason?'اكتب سبب الإعادة والتعديلات المطلوبة.':'سبب الإعادة يجب ألا يتجاوز 2000 حرف.';$('mr49ReturnReason').setCustomValidity(window.MoshLanguage?.english(issue)??issue);$('mr49ReturnReason').reportValidity();return false;}
       $('mr49ReturnReason').setCustomValidity('');
       if(!canReturn(current)){returnError('حالة المهمة أو حساب المراجعة تغيّر. حدّث المهمة قبل الإعادة.');return false;}
       if(returnFiles.length&&!allowed(current,'attachments')){returnError('لا تملك صلاحية رفع المرفقات لهذه المهمة.');return false;}
@@ -358,7 +360,7 @@
     busy.add(id);returnError('');returnProgress('');setReturnBusy(true);
     try{
       if(attempt.uncertain){
-        $('mr49ReturnSave').textContent='جارٍ التحقق من الإعادة…';returnProgress('التحقق من نتيجة الإعادة السابقة على الخادم…');
+        window.MoshLanguage ? window.MoshLanguage.setText($('mr49ReturnSave'),'جارٍ التحقق من الإعادة…') : ($('mr49ReturnSave').textContent='جارٍ التحقق من الإعادة…');returnProgress('التحقق من نتيجة الإعادة السابقة على الخادم…');
         const verification=await verifyReturn(attempt);
         if(verification.confirmed)return finishReturn(attempt,verification.synced);
         if(!canReturn(verification.task)||returnTarget(verification.task)!==attempt.target){
@@ -371,12 +373,12 @@
       for(let i=0;i<selected.length;i++){
         const entry=selected[i];if(entry.uploadedKey)continue;
         if(!sameReturnIdentity(attempt)||!canReturn(task(id))||returnTarget(task(id))!==attempt.target||!allowed(task(id),'attachments'))throw new Error('تغيّرت صلاحيات الإعادة أثناء تجهيز المرفقات.');
-        entry.uploading=true;renderReturnFiles();$('mr49ReturnSave').textContent='جارٍ رفع المرفقات…';returnProgress('رفع المرفق '+(i+1)+' من '+selected.length+': '+entry.file.name);
+        entry.uploading=true;renderReturnFiles();window.MoshLanguage ? window.MoshLanguage.setText($('mr49ReturnSave'),'جارٍ رفع المرفقات…') : ($('mr49ReturnSave').textContent='جارٍ رفع المرفقات…');returnProgress('رفع المرفق '+(i+1)+' من '+selected.length+': '+entry.file.name,'Uploading attachment '+(i+1)+' of '+selected.length+': '+entry.file.name);
         try{await uploadReturnFile(entry,attempt);}
         catch(error){throw Object.assign(new Error('تعذر رفع «'+entry.file.name+'»: '+(error?.message||'أعد المحاولة.')),{status:error.status,network:error.network,returnUploadFailure:true});}
         finally{entry.uploading=false;renderReturnFiles();}
       }
-      $('mr49ReturnSave').textContent='جارٍ إعادة المهمة…';returnProgress(selected.length?'جارٍ إرسال الإعادة مع '+selected.length+' مرفقات…':'جارٍ إرسال الإعادة…');
+      window.MoshLanguage ? window.MoshLanguage.setText($('mr49ReturnSave'),'جارٍ إعادة المهمة…') : ($('mr49ReturnSave').textContent='جارٍ إعادة المهمة…');returnProgress(selected.length?'جارٍ إرسال الإعادة مع '+selected.length+' مرفقات…':'جارٍ إرسال الإعادة…',selected.length?'Returning task with '+selected.length+' attachments…':'Returning task…');
       const saved=await MoshApi.commitTask(id,t=>{
         if(!sameReturnIdentity(attempt))throw new Error('حساب المراجعة تغيّر. افتح المهمة من الحساب المختص.');
         if(attempt.message&&matchingReturn(t,attempt)!=='absent')throw Object.assign(new Error('جارٍ التحقق من حدث الإعادة المحفوظ.'),{returnNeedsVerification:true});
@@ -434,12 +436,12 @@
   function taskRow(t){
     const returned=model.category(t)==='new'&&t.returnedForRevision;
     const disabled=!allowed(t,'view')||!allowed(t,'details');
-    return '<div class="mr49-task-row'+(returned?' mr49-returned':'')+'"><div class="mr49-task-copy">'+(returned?'<span class="mr49-return-badge">↩ مُعادة من المدير</span>':'')+'<b>'+esc(t.title||'مهمة بلا عنوان')+'</b><small class="wd53-task-client">'+esc(t.customer||'لم يُحدَّد عميل')+'</small>'+(t.dueDate?'<small class="wd53-task-due">الموعد: '+esc(t.dueDate)+'</small>':'')+''+(returned&&model.reason(t)?'<p>'+esc(model.reason(t))+'</p>':'')+'</div><div class="mr49-task-actions"><button type="button" data-mr49-open="'+esc(t.id)+'" '+(disabled?'disabled title="لا توجد صلاحية فتح التفاصيل"':'aria-label="فتح '+esc(t.title||'المهمة')+'"')+'>فتح ←</button>'+(model.category(t)!=='review'?'<button type="button" data-wd50-select="'+esc(t.id)+'" '+(disabled?'disabled':'')+'>لوحة عملي</button>':'')+'</div></div>';
+    return '<div class="mr49-task-row'+(returned?' mr49-returned':'')+'"><div class="mr49-task-copy">'+(returned?'<span class="mr49-return-badge"><span data-mosh-language-label="↩ Returned by Manager"><span data-mosh-arabic-source>↩ مُعادة من المدير</span></span></span>':'')+'<b>'+esc(t.title||'مهمة بلا عنوان')+'</b><small class="wd53-task-client">'+esc(t.customer||'لم يُحدَّد عميل')+'</small>'+(t.dueDate?'<small class="wd53-task-due"><span data-mosh-language-label="Due:"><span data-mosh-arabic-source>الموعد:</span></span> '+esc(t.dueDate)+'</small>':'')+''+(returned&&model.reason(t)?'<p>'+esc(model.reason(t))+'</p>':'')+'</div><div class="mr49-task-actions"><button type="button" data-mr49-open="'+esc(t.id)+'" '+(disabled?'disabled title="لا توجد صلاحية فتح التفاصيل"':'aria-label="فتح '+esc(t.title||'المهمة')+'"')+'>فتح ←</button>'+(model.category(t)!=='review'?'<button type="button" data-wd50-select="'+esc(t.id)+'" '+(disabled?'disabled':'')+'>لوحة عملي</button>':'')+'</div></div>';
   }
   function approvalRow(row){
     const ref=esc(row.resource+'|'+row.id);
     const person=[row.employeeName,row.department].filter(Boolean).map(esc).join(' · ');
-    return '<article class="wd51-home-task" data-wd51-approval-id="'+esc(row.id)+'"><div><button type="button" class="wd51-task-title" data-r34="hr-review" data-id="'+ref+'">'+esc(row.title)+'</button>'+(person?'<small class="wd53-task-client">'+person+'</small>':'')+'</div><div class="wd06-row-footer"><span class="wd51-task-tag">طلب اعتماد</span><button type="button" class="wd51-task-pick" data-r34="hr-review" data-id="'+ref+'">مراجعة الطلب ←</button></div></article>';
+    return '<article class="wd51-home-task" data-wd51-approval-id="'+esc(row.id)+'"><div><button type="button" class="wd51-task-title" data-r34="hr-review" data-id="'+ref+'">'+esc(row.title)+'</button>'+(person?'<small class="wd53-task-client">'+person+'</small>':'')+'</div><div class="wd06-row-footer"><span class="wd51-task-tag"><span data-mosh-language-label="Approval Request"><span data-mosh-arabic-source>طلب اعتماد</span></span></span><button type="button" class="wd51-task-pick" data-r34="hr-review" data-id="'+ref+'"><span data-mosh-language-label="Review Request →"><span data-mosh-arabic-source>مراجعة الطلب ←</span></span></button></div></article>';
   }
 
   function renderHome(){
@@ -461,7 +463,7 @@
     if(!homeTab)homeTab=g.new.length?'new':g.active.length?'active':'review';
     if(!card.querySelector('#mr49Inbox')){
       card.classList.add('mr49-home-card','wd51-inbox');
-      card.innerHTML='<div id="mr49Inbox" dir="rtl"><div class="es11-card-head"><h3>مهامي</h3><span id="wd07TaskCount" class="wd07-inbox-count"></span></div><div id="wd51HomeTabs" class="wd51-home-tabs" role="group" aria-label="تصنيف مهامي"></div><label class="wd51-home-search"><span class="wd51-sr-only">البحث في مهامي</span><input id="wd51HomeSearch" type="search" autocomplete="off" placeholder="ابحث باسم المهمة أو العميل…"></label><div id="wd51HomeRows" class="wd51-home-rows"></div><div class="mr49-home-footer"><button type="button" id="wd51HomeAll" class="mr49-all" data-mr49-list="all">عرض جميع مهامي ←</button></div><p id="wd51HomeError" class="mr49-error" role="status" hidden></p></div>';
+      card.innerHTML='<div id="mr49Inbox" dir="rtl"><div class="es11-card-head"><h3><span data-mosh-language-label="My Tasks"><span data-mosh-arabic-source>مهامي</span></span></h3><span id="wd07TaskCount" class="wd07-inbox-count"></span></div><div id="wd51HomeTabs" class="wd51-home-tabs" role="group" aria-label="تصنيف مهامي" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;تصنيف مهامي&quot;,&quot;Filter My Tasks&quot;]}"></div><label class="wd51-home-search"><span class="wd51-sr-only"><span data-mosh-language-label="Search My Tasks"><span data-mosh-arabic-source>البحث في مهامي</span></span></span><input id="wd51HomeSearch" type="search" autocomplete="off" placeholder="ابحث باسم المهمة أو العميل…" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;ابحث باسم المهمة أو العميل…&quot;,&quot;Search by task name or customer…&quot;]}"></label><div id="wd51HomeRows" class="wd51-home-rows"></div><div class="mr49-home-footer"><button type="button" id="wd51HomeAll" class="mr49-all" data-mr49-list="all"><span data-mosh-language-label="View All My Tasks ←"><span data-mosh-arabic-source>عرض جميع مهامي ←</span></span></button></div><p id="wd51HomeError" class="mr49-error" role="status" hidden></p></div>';
       $('wd51HomeSearch').addEventListener('input',e=>{homeQuery=e.target.value;renderHome();});
     }
     const approvals=(window.MoshGovernance34?.pendingHrApprovals?.()||[]).map(row=>({
@@ -470,7 +472,7 @@
     const all=[...g.new,...g.active,...g.review],selectedId=window.MoshWorkdesk50?.selectedTaskId?.()||'';
     const sig=JSON.stringify([uid,homeTab,homeQuery,selectedId,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.employeeState,t.returnedForRevision,model.reason(t),allowed(t,'details')]),approvals,refreshError]);
     if(sig===cardSignature)return;cardSignature=sig;
-    $('wd51HomeTabs').innerHTML=[['new','جديدة',g.new.length,'mr49NewCount'],['active','جارية',g.active.length,'mr49ActiveCount'],['review','بانتظار المراجعة',g.review.length+approvals.length,'wd51ReviewCount']].map(([k,label,n,id])=>'<button type="button" data-wd51-home-tab="'+k+'" aria-pressed="'+(homeTab===k)+'" class="'+(homeTab===k?'active ':'')+(k==='new'&&n?'has-new':'')+'"><span>'+label+'</span><b id="'+id+'">'+n+'</b></button>').join('');
+    $('wd51HomeTabs').innerHTML=[['new','جديدة',g.new.length,'mr49NewCount'],['active','جارية',g.active.length,'mr49ActiveCount'],['review','بانتظار المراجعة',g.review.length+approvals.length,'wd51ReviewCount']].map(([k,label,n,id])=>'<button type="button" data-wd51-home-tab="'+k+'" aria-pressed="'+(homeTab===k)+'" class="'+(homeTab===k?'active ':'')+(k==='new'&&n?'has-new':'')+'"><span>'+(window.MoshLanguage?.markup(label)??esc(label))+'</span><b id="'+id+'">'+n+'</b></button>').join('');
     const q=text(homeQuery).toLocaleLowerCase('ar');
     const rows=g[homeTab].filter(t=>!q||[t.title,t.customer,t.taskNo,t.number].some(v=>text(v).toLocaleLowerCase('ar').includes(q)));
     const taskPreview=rows.slice(0,1).map(t=>{
@@ -481,12 +483,16 @@
     const reviewRows=homeTab==='review'?approvals.filter(row=>!q||[row.title,row.employeeName,row.department].some(value=>text(value).toLocaleLowerCase('ar').includes(q))):[];
     const approvalsPreview=reviewRows.slice(0,3).map(approvalRow).join('');
     const noRows=q?'لا توجد نتائج مطابقة للبحث.':homeTab==='new'?'لا توجد مهام جديدة بانتظار الاستلام.':homeTab==='active'?'لا توجد مهام جارية حالياً.':'لا توجد عناصر بانتظار المراجعة.';
-    const moreApprovals=reviewRows.length>3?'<button type="button" class="mr49-more" data-r34="inbox-hr">عرض طلبات الاعتماد ('+reviewRows.length+') ←</button>':'';
-    $('wd51HomeRows').innerHTML=(approvalsPreview+taskPreview+moreApprovals)||'<div class="wd51-home-empty">'+noRows+'</div>';
+    const moreApprovals=reviewRows.length>3?'<button type="button" class="mr49-more" data-r34="inbox-hr"><span data-mosh-language-label="Presentation of requests for accreditation"><span data-mosh-arabic-source>عرض طلبات الاعتماد (</span></span>'+reviewRows.length+') ←</button>':'';
+    $('wd51HomeRows').innerHTML=(approvalsPreview+taskPreview+moreApprovals)||'<div class="wd51-home-empty">'+(window.MoshLanguage?.markup(noRows)??esc(noRows))+'</div>';
     if(rows.length>4)$('wd51HomeRows').insertAdjacentHTML('beforeend','<button type="button" class="mr49-more" data-mr49-list="'+homeTab+'">عرض '+(rows.length-4)+' مهام أخرى ←</button>');
-    $('wd51HomeAll').textContent='عرض جميع مهامي ('+all.length+') ←';
-    $('wd07TaskCount').textContent=approvals.length?all.length+' مهمة · '+approvals.length+' طلب اعتماد':all.length===1?'مهمة واحدة':'المجموع: '+all.length;
-    $('wd51HomeSearch').placeholder=homeTab==='review'?'ابحث بالمهمة أو العميل أو الموظف…':'ابحث باسم المهمة أو العميل…';
+    const L=window.MoshLanguage;
+    const show=(id,source,translated)=>{const node=$(id);if(L)L.setText(node,source,translated);else node.textContent=source;};
+    show('wd51HomeAll','عرض جميع مهامي ('+all.length+') ←','View All My Tasks ('+all.length+') ←');
+    show('wd07TaskCount',approvals.length?all.length+' مهمة · '+approvals.length+' طلب اعتماد':all.length===1?'مهمة واحدة':'المجموع: '+all.length,
+      approvals.length?all.length+' '+(all.length===1?'task':'tasks')+' · '+approvals.length+' '+(approvals.length===1?'approval request':'approval requests'):all.length===1?'One Task':'Total: '+all.length);
+    const placeholder=homeTab==='review'?'ابحث بالمهمة أو العميل أو الموظف…':'ابحث باسم المهمة أو العميل…';
+    if(L)L.setAttribute($('wd51HomeSearch'),'placeholder',placeholder);else (window.MoshLanguage?window.MoshLanguage.writeUiAttribute($('wd51HomeSearch'),"placeholder",window.MoshLanguage.uiCaption(placeholder)):($('wd51HomeSearch').placeholder=placeholder));
     $('wd51HomeError').hidden=!refreshError;$('wd51HomeError').textContent=refreshError;
   }
   window.addEventListener('click',e=>{
@@ -498,7 +504,7 @@
   function ensureList(){
     let d=$('mr49ListDialog');if(d)return d;
     d=document.createElement('dialog');d.id='mr49ListDialog';d.className='mr49-dialog mr49-list-dialog';d.dir='rtl';
-    d.innerHTML='<header><div><small>مساحة الموظف</small><h3>مهامي</h3></div><button type="button" data-mr49-list-close aria-label="إغلاق">×</button></header><div class="mr49-dialog-content"><div id="mr49ListTabs" class="mr49-tabs"></div><label class="mr49-search"><span>البحث في مهامي</span><input id="mr49ListSearch" type="search" placeholder="اسم المهمة أو العميل…" autocomplete="off"></label><div id="mr49ListRows"></div></div><footer><span id="mr49ListPage"></span><button type="button" data-mr49-page="-1">السابق</button><button type="button" data-mr49-page="1">التالي</button><button type="button" data-mr49-list-close>إغلاق</button></footer>';
+    d.innerHTML='<header><div><small><span data-mosh-language-label="Employee Workspace"><span data-mosh-arabic-source>مساحة الموظف</span></span></small><h3><span data-mosh-language-label="My Tasks"><span data-mosh-arabic-source>مهامي</span></span></h3></div><button type="button" data-mr49-list-close aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}">×</button></header><div class="mr49-dialog-content"><div id="mr49ListTabs" class="mr49-tabs"></div><label class="mr49-search"><span><span data-mosh-language-label="Search My Tasks"><span data-mosh-arabic-source>البحث في مهامي</span></span></span><input id="mr49ListSearch" type="search" placeholder="اسم المهمة أو العميل…" autocomplete="off" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;اسم المهمة أو العميل…&quot;,&quot;Task or client name…&quot;]}"></label><div id="mr49ListRows"></div></div><footer><span id="mr49ListPage"></span><button type="button" data-mr49-page="-1"><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button><button type="button" data-mr49-page="1"><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button><button type="button" data-mr49-list-close><span data-mosh-language-label="Close"><span data-mosh-arabic-source>إغلاق</span></span></button></footer>';
     document.body.appendChild(d);$('mr49ListSearch').addEventListener('input',e=>{listQuery=e.target.value;listPage=1;renderList();});
     d.addEventListener('close',()=>{listSignature='';previousFocus?.focus?.();});return d;
   }
@@ -526,10 +532,10 @@
     const feedback=tracking.loading?'جارٍ تحديث متابعة المهام…':tracking.error;
     const cards=rows.map((t,index)=>{
       const label=labels[t.status]||(t.employeeState==='finished'?'منتهية في القسم الحالي':model.label(t));
-      const number=(numberFrom+index).toLocaleString('ar-SY',{numberingSystem:'arab'})+'. ';
-      return '<article class="mr49-list-item"><div class="mr49-task-copy"><b>'+number+esc(t.title||'مهمة بلا عنوان')+'</b><small>القسم الحالي: '+esc(t.department||'غير محدد')+' · '+esc(label)+'</small></div></article>';
+      const number=(numberFrom+index).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{numberingSystem:window.MoshLanguage?.locale('ar-SY')==='en-GB'?'latn':'arab'})+'. ';
+      return '<article class="mr49-list-item"><div class="mr49-task-copy"><b>'+number+esc(t.title||'مهمة بلا عنوان')+'</b><small><span data-mosh-language-label="Current department:"><span data-mosh-arabic-source>القسم الحالي:</span></span> '+esc(t.department||'غير محدد')+' · '+esc(label)+'</small></div></article>';
     }).join('');
-    return (feedback?'<p role="status">'+esc(feedback)+'</p>':'')+(cards||(!feedback?'<p class="mr49-list-empty">لا توجد مهام تسويق مطابقة.</p>':''));
+    return (feedback?'<p role="status">'+esc(feedback)+'</p>':'')+(cards||(!feedback?'<p class="mr49-list-empty"><span data-mosh-language-label="No marketing tasks match the filters."><span data-mosh-arabic-source>لا توجد مهام تسويق مطابقة.</span></span></p>':''));
   }
   function renderList(force=false){
     const d=$('mr49ListDialog');if(!d||(!d.open&&!force))return;
@@ -548,8 +554,8 @@
     $('mr49ListTabs').innerHTML=tabs.map(([k,label,n])=>'<button type="button" data-mr49-tab="'+k+'" aria-pressed="'+String(listTab===k)+'" class="'+(listTab===k?'active':'')+'">'+label+(n===null?'':' <b>'+n+'</b>')+'</button>').join('')
       +(trackingTab?'<button type="button" data-mr49-track-refresh '+(tracking.loading?'disabled':'')+'>تحديث المتابعة</button>':'');
     const visibleRows=rows.slice((listPage-1)*20,listPage*20);
-    $('mr49ListRows').innerHTML=trackingTab?renderTrackingRows(visibleRows,(listPage-1)*20+1):visibleRows.map(t=>'<article class="mr49-list-item">'+taskRow(t)+'<small class="mr49-list-state">'+esc(t.sharedDepartment||t.department)+' · '+esc(model.label(t))+'</small></article>').join('')||'<p class="mr49-list-empty">لا توجد مهام ضمن هذا العرض.</p>';
-    $('mr49ListPage').textContent=rows.length+' مهمة · صفحة '+listPage+' من '+pages;
+    $('mr49ListRows').innerHTML=trackingTab?renderTrackingRows(visibleRows,(listPage-1)*20+1):visibleRows.map(t=>'<article class="mr49-list-item">'+taskRow(t)+'<small class="mr49-list-state">'+esc(t.sharedDepartment||t.department)+' · '+esc(model.label(t))+'</small></article>').join('')||'<p class="mr49-list-empty"><span data-mosh-language-label="No tasks in this view."><span data-mosh-arabic-source>لا توجد مهام ضمن هذا العرض.</span></span></p>';
+    returnCaption($('mr49ListPage'),rows.length+' مهمة · صفحة '+listPage+' من '+pages,rows.length+' tasks · Page '+listPage+' of '+pages);
     d.querySelector('[data-mr49-page="-1"]').disabled=listPage<=1;d.querySelector('[data-mr49-page="1"]').disabled=listPage>=pages;
   }
   async function refreshTasks(manual=false){
@@ -590,11 +596,11 @@
       const statuses={awaiting_invoice:'بانتظار الفوترة',invoiced:'تمت الفوترة',completed:'منتهية',archived_invoiced:'مؤرشفة بعد الفوترة',archived_no_invoice:'مؤرشفة دون فوترة',cancelled:'ملغاة'};
       const lines=page.items.map((t,i)=>{
         const status=statuses[t.status]||(t.employeeState==='finished'&&t.department==='المهمات'?'بانتظار المتابعة':model.label(t));
-        return '<tr>'+[(page.start+i+1).toLocaleString('ar-SY',{numberingSystem:'arab'}),t.title,t.customer,t.department,t.assignee,status].map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>';
+        return '<tr>'+[(page.start+i+1).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{numberingSystem:window.MoshLanguage?.locale('ar-SY')==='en-GB'?'latn':'arab'}),t.title,t.customer,t.department,t.assignee,status].map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>';
       });
-      box.innerHTML='<div style="overflow-x:auto"><table class="list-table" aria-label="مهام المتابعة"><thead><tr>'+
+      box.innerHTML='<div style="overflow-x:auto"><table class="list-table" aria-label="مهام المتابعة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;مهام المتابعة&quot;,&quot;Follow-up Tasks&quot;]}"><thead><tr>'+
         ['تسلسل','عنوان المهمة','العميل','القسم الحالي','الموظف','الحالة'].map(label=>'<th scope="col">'+label+'</th>').join('')+
-        '</tr></thead><tbody>'+(lines.join('')||'<tr><td colspan="6">لا توجد مهام مطابقة.</td></tr>')+'</tbody></table></div>'+
+        '</tr></thead><tbody>'+(lines.join('')||'<tr><td colspan="6"><span data-mosh-language-label="No matching tasks."><span data-mosh-arabic-source>لا توجد مهام مطابقة.</span></span></td></tr>')+'</tbody></table></div>'+
         appListPagerHtml(pageKey,page,{placeholder:'بحث بالمهمة أو العميل أو القسم أو الموظف'});
       if(activeSearch)box.querySelector('.app-list-search')?.focus({preventScroll:true});
     }
@@ -607,13 +613,13 @@
       if(!visible)toggle.setAttribute('aria-expanded','false');
       panel.hidden=!visible||toggle.getAttribute('aria-expanded')!=='true';
       if(panel.hidden){loadedRows=null;box.replaceChildren();return;}
-      box.textContent='جارٍ تحميل المهام…';
+      window.MoshLanguage ? window.MoshLanguage.setText(box,'جارٍ تحميل المهام…') : (box.textContent='جارٍ تحميل المهام…');
       try{
         const response=await MoshApi.request('/marketing/task-tracking?followUp=1');
         if(request!==requestNumber||actor.id!==user()?.id)return;
         loadedRows=list(response.tasks);
         renderFollowUpTable();
-      }catch(_){if(request===requestNumber)box.textContent='تعذّر تحميل مهام المتابعة.';}
+      }catch(_){if(request===requestNumber)window.MoshLanguage ? window.MoshLanguage.setText(box,'تعذّر تحميل مهام المتابعة.') : (box.textContent='تعذّر تحميل مهام المتابعة.');}
     }
     toggle.addEventListener('click',()=>{
       toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));

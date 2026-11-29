@@ -11,7 +11,7 @@
   for(const heading of $$('.db9-heading')){
    const board=heading.closest('.db9'),section=board?.dataset?.department;
    const title=$('h2',heading);if(!section||!title||!DEPARTMENTS[section])continue;
-   if(!title.dataset.r39Title){title.textContent='قسم '+DEPARTMENTS[section];title.dataset.r39Title='1';}
+   if(!title.dataset.r39Title){if(window.MoshLanguage)window.MoshLanguage.setText(title,'قسم '+DEPARTMENTS[section]);else (window.MoshLanguage?window.MoshLanguage.writeUiText(title,window.MoshLanguage.uiTemplate(["قسم ",""],"[MOSH0] Department",[(DEPARTMENTS[section])]),"textContent"):(title.textContent='قسم '+DEPARTMENTS[section]));title.dataset.r39Title='1';}
    $('.db9-eyebrow',heading)?.remove();
    const help=$('details.r38-help',heading),meta=$('.db9-head-actions > small',heading);
    if(meta&&help&&meta.parentElement!==help){meta.classList.add('r39-meta');help.append(meta);}

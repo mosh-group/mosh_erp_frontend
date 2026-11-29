@@ -8,7 +8,7 @@ function clean(v){return String(v==null?'':v).trim()}
 function esc(v){return clean(v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function norm(v){return clean(v).toLocaleLowerCase('ar').replace(/[\s\u0640]+/g,' ').trim()}
 function dayKey(v){var d=v?new Date(v):new Date();if(isNaN(d.getTime()))d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function timeText(v){if(!v)return '—';try{return new Date(v).toLocaleTimeString('ar-SY',{hour:'2-digit',minute:'2-digit'})}catch(e){return '—'}}
+function timeText(v){if(!v)return '—';try{return new Date(v).toLocaleTimeString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{hour:'2-digit',minute:'2-digit'})}catch(e){return '—'}}
 function profiles(){try{return arr(state.staffProfiles)}catch(e){return []}}
 function settings(){try{return state.fieldWorkSettingsV30B||{templates:[]}}catch(e){return {templates:[]}}}
 function fieldData(){try{return state.fieldWorkV30B&&state.fieldWorkV30B.employees?state.fieldWorkV30B.employees:{}}catch(e){return {}}}
@@ -42,7 +42,7 @@ function patchRow(row,p,s){
  var td=row.querySelectorAll('td');if(td.length<3)return;
  if(s.category==='working'){
   row.dataset.fw30cCategory='working';
-  if(td[1])td[1].innerHTML='<span class="fw30c-field-badge">عمل ميداني</span>';
+  if(td[1])td[1].innerHTML='<span class="fw30c-field-badge"><span data-mosh-language-label="Field work"><span data-mosh-arabic-source>عمل ميداني</span></span></span>';
   if(td[2]){
    var main=s.status||s.activity||'عمل ميداني',sub=[];
    if(s.activity&&s.activity!==main)sub.push('آخر نشاط: '+s.activity);
@@ -51,14 +51,14 @@ function patchRow(row,p,s){
    td[2].innerHTML='<div class="fw30c-field-current"><b>'+esc(main)+'</b>'+(sub.length?'<small>'+esc(sub.join(' · '))+'</small>':'')+'</div>';
   }
   if(td[3]&&s.record.shiftStartAt)td[3].textContent=timeText(s.record.shiftStartAt)+' بدء العمل';
-  if(td[4]&&s.latestAt)td[4].textContent='منذ الآن · '+timeText(s.latestAt);
+  if(td[4]&&s.latestAt)(window.MoshLanguage?window.MoshLanguage.writeUiText(td[4],window.MoshLanguage.uiTemplate(["منذ الآن · ",""],"From now · [MOSH0]",[(timeText(s.latestAt))]),"textContent"):(td[4].textContent='منذ الآن · '+timeText(s.latestAt)));
  }else if(s.category==='break'){
   row.dataset.fw30cCategory='break';
-  if(td[1])td[1].innerHTML='<span class="fw30c-field-badge" style="color:#d7c990;border-color:#655d3c;background:#262418">استراحة</span>';
-  if(td[2])td[2].innerHTML='<div class="fw30c-field-current"><b>'+(s.status?esc(s.status):'عمل ميداني')+'</b><small>آخر نشاط: '+esc(s.activity||'بدء استراحة')+'</small></div>';
+  if(td[1])td[1].innerHTML='<span class="fw30c-field-badge" style="color:#d7c990;border-color:#655d3c;background:#262418"><span data-mosh-language-label="Break"><span data-mosh-arabic-source>استراحة</span></span></span>';
+  if(td[2])td[2].innerHTML='<div class="fw30c-field-current"><b>'+(s.status?esc(s.status):'عمل ميداني')+'</b><small><span data-mosh-language-label="Last activity:"><span data-mosh-arabic-source>آخر نشاط:</span></span> '+esc(s.activity||'بدء استراحة')+'</small></div>';
  }else if(s.category==='no_work'){
   row.dataset.fw30cCategory='no_work';
-  if(td[1])td[1].textContent='لا يوجد عمل لديهم';
+  if(td[1])window.MoshLanguage ? window.MoshLanguage.setText(td[1],'لا يوجد عمل لديهم') : (td[1].textContent='لا يوجد عمل لديهم');
  }else if(s.category==='off'){
   row.dataset.fw30cCategory='off';
  }

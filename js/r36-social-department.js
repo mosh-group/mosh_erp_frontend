@@ -17,15 +17,15 @@
   const customers=(state.customers||[]).filter(c=>c&&!c.deletedAt&&c.active!==false);
   const tabs={discovery:'مرحلة اكتشاف العميل',guide:'دليل العميل',plans:'الخطة',notes:'الملاحظات',tasks:'المهمات',interactions:'المتابعة'};
   function list(){
-   $('#crumb').textContent='قسم السوشال ميديا / عملاء القسم';
-   host.innerHTML='<section class="mk33-panel"><h2>عملاء قسم السوشال ميديا</h2><label>العميل <select class="mk33-select" data-customer><option value="">'+(customers.length?'اختر العميل':'لا يوجد عملاء متاحون')+'</option>'+customers.map((c,i)=>'<option value="'+i+'">'+esc(c.name)+'</option>').join('')+'</select></label></section><div data-summary></div>';
+   window.MoshLanguage ? window.MoshLanguage.setText($('#crumb'),'قسم السوشال ميديا / عملاء القسم') : ($('#crumb').textContent='قسم السوشال ميديا / عملاء القسم');
+   host.innerHTML='<section class="mk33-panel"><h2><span data-mosh-language-label="Social Media Customers"><span data-mosh-arabic-source>عملاء قسم السوشال ميديا</span></span></h2><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل </span></span><select class="mk33-select" data-customer><option value="">'+(customers.length?'اختر العميل':'لا يوجد عملاء متاحون')+'</option>'+customers.map((c,i)=>'<option value="'+i+'">'+esc(c.name)+'</option>').join('')+'</select></label></section><div data-summary></div>';
    const select=host.querySelector('[data-customer]'), summary=host.querySelector('[data-summary]');
    select.onchange=()=>{
     const c=customers[select.value];
     if(!c){summary.replaceChildren();return;}
     const tasks=customerTasks(c);
-    summary.innerHTML='<section class="mk33-panel"><div class="mk33-client-top"><h2>'+esc(c.name)+'</h2><button type="button" class="mk33-btn" aria-expanded="false" data-details>تفاصيل العميل</button></div>'+
-     (window.MoshAuth37.canModule('social','running')?'<h3>المهمات</h3>'+(tasks.length?tasks.map(t=>'<p>'+esc(t.title||'—')+'</p>').join(''):'لا توجد مهام ظاهرة لهذا العميل.'):'')+'</section><div data-profile></div>';
+    summary.innerHTML='<section class="mk33-panel"><div class="mk33-client-top"><h2>'+esc(c.name)+'</h2><button type="button" class="mk33-btn" aria-expanded="false" data-details><span data-mosh-language-label="Customer Details"><span data-mosh-arabic-source>تفاصيل العميل</span></span></button></div>'+
+     (window.MoshAuth37.canModule('social','running')?'<h3><span data-mosh-language-label="Tasks"><span data-mosh-arabic-source>المهمات</span></span></h3>'+(tasks.length?tasks.map(t=>'<p>'+esc(t.title||'—')+'</p>').join(''):'لا توجد مهام ظاهرة لهذا العميل.'):'')+'</section><div data-profile></div>';
     const button=summary.querySelector('[data-details]'),panel=summary.querySelector('[data-profile]');
     button.onclick=()=>{
      const open=button.getAttribute('aria-expanded')!=='true';

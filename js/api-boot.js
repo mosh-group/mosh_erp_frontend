@@ -11,7 +11,7 @@
  for(const link of styles){stylesheetState.set(link,link.sheet?'ready':'loading');link.addEventListener('load',()=>stylesheetState.set(link,'ready'),{once:true});link.addEventListener('error',()=>stylesheetState.set(link,'error'),{once:true});}
  async function loadStyles(){await Promise.all(styles.map(link=>new Promise((resolve,reject)=>{link.media='all';if(link.sheet||stylesheetState.get(link)==='ready')return resolve();if(stylesheetState.get(link)==='error')return reject(new Error('تعذر تحميل تنسيق الواجهة.'));const timer=setTimeout(()=>reject(new Error('تأخر تحميل تنسيق الواجهة.')),20000);link.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});link.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('تعذر تحميل تنسيق الواجهة.'));},{once:true});})));}
 
- const say=(text,error=false)=>{if(status){status.textContent=text;status.setAttribute('role',error?'alert':'status');}};
+ const say=(text,error=false,english)=>{if(status){if(window.MoshLanguage)window.MoshLanguage.setText(status,text,english);else status.textContent=text;status.setAttribute('role',error?'alert':'status');}};
  performance.mark('mosh36-login-visible');window.MoshBoot9?.waitForLogin?.();
  async function request(path,options={}){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),20000);try{return await api.request(path,{...options,signal:ac.signal});}finally{clearTimeout(timer);}}
 
@@ -43,7 +43,8 @@
      dialog.close();
      resolve();
     } catch(error) {
-     message.textContent=error?.message||'تعذّر الاتصال. أعد المحاولة.';
+     const text=error?.message||'تعذّر الاتصال. أعد المحاولة.';
+     if(window.MoshLanguage)window.MoshLanguage.setText(message,text);else message.textContent=text;
      message.hidden=false;
      if([401,409,419].includes(error?.status)){
       button.hidden=true;signIn.hidden=false;signIn.focus();
@@ -62,7 +63,7 @@
  async function loadApplication(){
   if(modulesStarted)return;modulesStarted=true;window.MoshBoot9?.loading?.();if(form)form.hidden=true;if(retry)retry.hidden=true;say('تم التحقق بنجاح. جارٍ تحميل مساحة العمل…');performance.mark('mosh36-startup-attempt');
   const manifestAbort=new AbortController(),manifestTimeout=setTimeout(()=>manifestAbort.abort(),20000);let manifest;
-  try{const response=await fetch('api-map.json?v=r40-1',{cache:'no-cache',signal:manifestAbort.signal});if(!response.ok)throw new Error('تعذر تحميل قائمة ملفات التطبيق.');manifest=await response.json();}
+  try{const response=await fetch('api-map.json?v=r40-language',{cache:'no-cache',signal:manifestAbort.signal});if(!response.ok)throw new Error('تعذر تحميل قائمة ملفات التطبيق.');manifest=await response.json();}
   catch(error){throw new Error(error.name==='AbortError'?'تأخر تحميل قائمة ملفات التطبيق. أعد المحاولة.':error.message);}
   finally{clearTimeout(manifestTimeout);}
   if(!manifest.resources||!manifest.settings||!Array.isArray(manifest.scripts)||!manifest.scripts.length)throw new Error('قائمة ملفات التطبيق غير مكتملة.');
@@ -87,9 +88,9 @@
   let scriptFailure=false;
   await Promise.all(scripts.map(source=>new Promise((resolve,reject)=>{
    const script=document.createElement('script');script.src=source;script.async=false;let settled=false;
-   const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);script.onload=script.onerror=null;if(error){scriptFailure=true;reject(error);return;}loaded++;if(!scriptFailure)say('جارٍ تجهيز مساحة العمل… '+Math.round(loaded/scripts.length*100)+'٪');resolve();};
+   const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);script.onload=script.onerror=null;if(error){scriptFailure=true;reject(error);return;}loaded++;if(!scriptFailure){const percent=Math.round(loaded/scripts.length*100);say('جارٍ تجهيز مساحة العمل… '+percent+'٪',false,'Preparing workspace… '+percent+'%');}resolve();};
    const timer=setTimeout(()=>finish(new Error('تأخر تحميل أحد ملفات الواجهة. اضغط إعادة المحاولة.')),60000);
-   script.onload=()=>finish();script.onerror=()=>finish(new Error('تعذر تحميل '+source));document.body.append(script);
+   script.onload=()=>finish();script.onerror=()=>finish(Object.assign(new Error('تعذر تحميل '+source),{interfaceEnglish:'Could not load '+source}));document.body.append(script);
   }))); 
   window.MoshPages.installNavigation();
   api.initialize();document.dispatchEvent(new CustomEvent('mosh:r19-ready'));
@@ -203,7 +204,7 @@
   if(entry&&form&&retry){
    form.hidden=true;
    retry.hidden=false;
-   retry.textContent='العودة لتسجيل الدخول';
+   (window.MoshLanguage?window.MoshLanguage.writeUiText(retry,window.MoshLanguage.uiCaption('العودة لتسجيل الدخول',"Back to sign in"),"textContent"):(retry.textContent='العودة لتسجيل الدخول'));
    document.body.append(entry);
    say(frozen?'تم تجميد حسابك. تواصل مع الموارد البشرية.':'انتهت جلسة الدخول. أعد تسجيل الدخول.',true);
    retry.focus();
@@ -247,7 +248,7 @@
   window.addEventListener('pageshow',event=>{if(event.persisted)void check();},options);
   schedule();
  }
- function failed(error){window.MoshBoot9?.waitForLogin?.();say(error?.message||'تعذر الاتصال. أعد المحاولة.',true);if(retry)retry.hidden=false;if(submit)submit.disabled=!sessionReady;}
+ function failed(error){window.MoshBoot9?.waitForLogin?.();say(error?.message||'تعذر الاتصال. أعد المحاولة.',true,error?.interfaceEnglish);if(retry)retry.hidden=false;if(submit)submit.disabled=!sessionReady;}
  function updateLoginRetry(){
   clearTimeout(loginRetryTimer);
   const seconds=Math.ceil((loginRetryAt-Date.now())/1000);
@@ -259,7 +260,7 @@
   }
   if(submit)submit.disabled=true;
   if(retry)retry.hidden=true;
-  say('تم إيقاف محاولات الدخول مؤقتاً. يمكنك المحاولة بعد '+seconds+' ثانية.');
+  say('تم إيقاف محاولات الدخول مؤقتاً. يمكنك المحاولة بعد '+seconds+' ثانية.',false,'Sign-in attempts are paused. Try again in '+seconds+(seconds===1?' second.':' seconds.'));
   loginRetryTimer=setTimeout(updateLoginRetry,Math.min(1000,loginRetryAt-Date.now()));
  }
  async function checkSession(){if(running)return;running=true;sessionReady=false;if(submit)submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ التحقق من الجلسة…');

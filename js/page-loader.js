@@ -74,6 +74,7 @@
       throw new Error('محتوى القسم غير صالح.');
     }
 
+    window.MoshLanguage?.prepareStatic(source);
     await loadStyle(page);
     const nodes = Array.from(source.childNodes);
     page.shell.prepend(...nodes);
@@ -107,7 +108,8 @@
 
   function message(text = '', error = false) {
     status.setAttribute('role', error ? 'alert' : 'status');
-    status.textContent = text;
+    if (window.MoshLanguage) window.MoshLanguage.setText(status, text);
+    else status.textContent = text;
     status.hidden = !text;
   }
 

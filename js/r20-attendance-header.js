@@ -105,8 +105,8 @@
     let group = document.getElementById(ID);
     if (!group) {
       group = document.createElement('div'); group.id = ID; group.className = 'r20-presence-strip'; group.dir = 'rtl';
-      group.setAttribute('role','group'); group.setAttribute('aria-label','بصمة الدخول');
-      group.innerHTML = '<div class="r20-presence-fact">'+icon('<path d="M9 3H5v18h4M14 8l4 4-4 4M8 12h10"/>')+'<div class="r20-presence-copy"><span class="r20-presence-label"><span id="r20PresenceEntryLabel">بصمة الدخول</span><span id="r20PresenceState" class="r20-presence-state" aria-label="جارٍ قراءة سجل الحضور"></span></span><bdi id="r20PresenceEntry" class="r20-presence-value" dir="auto">—</bdi></div></div>';
+      group.setAttribute('role','group'); (window.MoshLanguage?window.MoshLanguage.writeUiAttribute(group,'aria-label',window.MoshLanguage.uiCaption('بصمة الدخول',"Clock-in")):(group.setAttribute('aria-label','بصمة الدخول')));
+      group.innerHTML = '<div class="r20-presence-fact">'+icon('<path d="M9 3H5v18h4M14 8l4 4-4 4M8 12h10"/>')+'<div class="r20-presence-copy"><span class="r20-presence-label"><span id="r20PresenceEntryLabel"><span data-mosh-language-label="Clock-in"><span data-mosh-arabic-source>بصمة الدخول</span></span></span><span id="r20PresenceState" class="r20-presence-state" aria-label="جارٍ قراءة سجل الحضور" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;جارٍ قراءة سجل الحضور&quot;,&quot;Loading attendance&quot;]}"></span></span><bdi id="r20PresenceEntry" class="r20-presence-value" dir="auto">—</bdi></div></div>';
       tools.insertBefore(group,tools.firstChild);
     }
     if (group.parentElement !== tools || tools.firstElementChild !== group) tools.insertBefore(group,tools.firstChild);
@@ -121,21 +121,36 @@
     }
     return context;
   }
-  function setText(id,value) { const element = document.getElementById(id); if (element && element.textContent !== value) element.textContent = value; }
+  function setText(id,value) { const element = document.getElementById(id); if(!element)return; if(window.MoshLanguage)window.MoshLanguage.setText(element,value);else if(element.textContent!==value)element.textContent=value; }
   function render(force) {
     const group = mount(), ctx = readContext(force);
     const result = {...derive(ctx,window.MoshApi?.serverNow?.() || ctx?.now || Date.now()),userId:text(ctx?.userId),employeeId:text(ctx?.employeeId)};
     currentResult = copyResult(result);
     if (group) {
       const hidden = result.state === 'signed-out'; if (group.hidden !== hidden) group.hidden = hidden;
-      setText('r20PresenceEntryLabel',result.entryLabel); setText('r20PresenceEntry',result.entry);
+      setText('r20PresenceEntryLabel',result.entryLabel);
+      const entryText = document.getElementById('r20PresenceEntry');
+      let englishEntry;
+      if (window.MoshLanguage && Number.isFinite(result.firstAt)) {
+        const timeZone = ctx?.snapshot?.timeZone || ctx?.timeZone || 'Asia/Damascus';
+        try { englishEntry = new Intl.DateTimeFormat('en-GB',{timeZone,hour:'2-digit',minute:'2-digit',hour12:true}).format(new Date(result.firstAt)); }
+        catch (_) { englishEntry = result.entry; }
+        window.MoshLanguage.setText(entryText,result.entry,englishEntry);
+      } else setText('r20PresenceEntry',result.entry);
       if (group.dataset.state !== result.state) group.dataset.state = result.state;
       const note = [result.status,...result.issues].join(' · ');
-      if (group.title !== note) group.title = note;
       const dot = document.getElementById('r20PresenceState');
-      if (dot && dot.getAttribute('aria-label') !== result.status) dot.setAttribute('aria-label',result.status);
       const accessible = result.entryLabel+': '+result.entry+'، '+result.status;
-      if (group.getAttribute('aria-label') !== accessible) group.setAttribute('aria-label',accessible);
+      const L=window.MoshLanguage;
+      if(L){
+        L.setAttribute(group,'title',note,[result.status,...result.issues].map(L.translation).join(' · '));
+        L.setAttribute(dot,'aria-label',result.status);
+        L.setAttribute(group,'aria-label',accessible,L.translation(result.entryLabel)+': '+(englishEntry ?? L.translation(result.entry))+', '+L.translation(result.status));
+      }else{
+        group.title=note;
+        if(dot)dot.setAttribute('aria-label',result.status);
+        group.setAttribute('aria-label',accessible);
+      }
     }
     const signature = JSON.stringify([result.userId,result.employeeId,result.entry,result.entryLabel,result.duration,result.state,result.status,result.issues]);
     if (signature !== publishedSignature) {

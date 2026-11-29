@@ -29,7 +29,7 @@
   if(document.getElementById('r21ThemeSelect')){sync();return;}
   const grid=section.querySelector('.v25-control-grid');if(!grid)return;
   const label=document.createElement('label');label.className='v25-control r21-theme-setting';
-  label.innerHTML='<span>مظهر التطبيق</span><small>الوضع الفاتح يغيّر كامل الواجهة: الخلفيات والنصوص والجداول والنوافذ والحقول.</small><select id="r21ThemeSelect"><option value="dark">داكن</option><option value="light">فاتح</option></select>';
+  label.innerHTML='<span><span data-mosh-language-label="App appearance"><span data-mosh-arabic-source>مظهر التطبيق</span></span></span><small><span data-mosh-language-label="Light mode changes backgrounds, text, tables, dialogs, and fields throughout the interface."><span data-mosh-arabic-source>الوضع الفاتح يغيّر كامل الواجهة: الخلفيات والنصوص والجداول والنوافذ والحقول.</span></span></small><select id="r21ThemeSelect"><option value="dark" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Dark&quot;]}">داكن</option><option value="light" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Light&quot;]}">فاتح</option></select>';
   grid.prepend(label);label.querySelector('select').addEventListener('change',e=>apply(e.target.value));sync();
  }
  function install(){apply(read(),{save:false,emit:false});installSettings();sync()}

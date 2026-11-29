@@ -21,13 +21,13 @@
   out.push(['تقرير حضور القسم',sourceButton($('r19HRAtt-'+k))]);
   out.push(['إرسال تقرير للمدير التنفيذي',execSource(k)]);
   if(window.MoshR29&&managerContext())out.push(['تقييمات وملفات فريقي',null,()=>window.MoshR29.openHR()]);
-  if(window.MoshPurchasing24?.inboxState?.().visible)out.push([window.MoshPurchasing24.inboxState().label,null,()=>window.MoshPurchasing24.openQueue()]);
+  const purchases=window.MoshPurchasing24?.inboxState?.();if(purchases?.visible)out.push([purchases.label,null,()=>window.MoshPurchasing24.openQueue(),purchases.englishLabel]);
   return out.filter(([,s,action])=>!!s||!!action);
  }
  function ensureHost(k,bar){
   let host=$('r23ManagerTools_'+k);if(host)return host;
   host=document.createElement('div');host.id='r23ManagerTools_'+k;host.className='r23-manager-tools';
-  host.innerHTML='<button type="button" class="r23-manager-tools-toggle" aria-haspopup="menu" aria-expanded="false">أدوات المدير <span aria-hidden="true">⌄</span></button><div class="r23-manager-tools-menu" role="menu" hidden></div>';
+  host.innerHTML='<button type="button" class="r23-manager-tools-toggle" aria-haspopup="menu" aria-expanded="false"><span data-mosh-language-label="Manager Tools"><span data-mosh-arabic-source>أدوات المدير </span></span><span aria-hidden="true">⌄</span></button><div class="r23-manager-tools-menu" role="menu" hidden></div>';
   const label=bar.querySelector(':scope > span');bar.insertBefore(host,label||null);
   host.querySelector('.r23-manager-tools-toggle').addEventListener('click',e=>{e.preventDefault();e.stopPropagation();const m=host.querySelector('.r23-manager-tools-menu'),open=m.hidden;closeAll(host);m.hidden=!open;host.querySelector('.r23-manager-tools-toggle').setAttribute('aria-expanded',String(open));});
   return host;
@@ -39,7 +39,7 @@
   const host=ensureHost(k,bar),menu=host.querySelector('.r23-manager-tools-menu'),list=specs(k);
   list.forEach(([,s])=>hideOriginal(s));
   menu.replaceChildren();
-  list.forEach(([label,src,action])=>{const b=document.createElement('button');b.type='button';b.className='r23-manager-tool';b.role='menuitem';b.textContent=label;b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();menu.hidden=true;host.querySelector('.r23-manager-tools-toggle').setAttribute('aria-expanded','false');setTimeout(()=>action?action():src.click(),0)});menu.append(b)});
+  list.forEach(([label,src,action,english])=>{const b=document.createElement('button');b.type='button';b.className='r23-manager-tool';b.role='menuitem';if(window.MoshLanguage)window.MoshLanguage.setText(b,label,english);else b.textContent=label;b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();menu.hidden=true;host.querySelector('.r23-manager-tools-toggle').setAttribute('aria-expanded','false');setTimeout(()=>action?action():src.click(),0)});menu.append(b)});
   const primary=[bar.querySelector(':scope > button[data-mode="distribution"]'),bar.querySelector(':scope > button[data-mode="running"]'),$('mgr32eApproval_'+k),host];
   primary.forEach((n,i)=>{if(n){n.classList.add('r23-manager-primary-item');n.style.order=String(i+1)}});const label=bar.querySelector(':scope > span');if(label)label.style.order='99';
   host.hidden=!managerContext()||!list.length;

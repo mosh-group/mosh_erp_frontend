@@ -13,6 +13,10 @@
   const str = value => String(value == null ? '' : value);
   const esc = value => str(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const e = esc;
+  const caption = (value,english) => window.MoshLanguage?.markup(value,english) ?? e(value);
+  const languageText = value => window.MoshLanguage?.translation(value) ?? value;
+  const optionCaption = value => window.MoshLanguage?.translatedAttributes('label',value,null) ?? '';
+  const attributeCaption = (attr,value,english) => window.MoshLanguage?.translatedAttributes(attr,value,value,english) ?? '';
   const user = () => window.MoshApi?.user || P()?.user?.() || {};
   const userId = () => str(user().id || user().userId);
   const employeeId = () => str(user().employeeId || user().employee_id || user().staffId);
@@ -50,26 +54,26 @@
   };
   function dateLabel(value) {
     const date = new Date(value);
-    return Number.isFinite(date.getTime()) ? date.toLocaleString('ar-SY',{timeZone:timeZone(),year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : str(value || '—');
+    return Number.isFinite(date.getTime()) ? date.toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{timeZone:timeZone(),year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}) : str(value || '—');
   }
-  function money(record) { return record.type === 'deduction' ? Number(record.amount || 0).toLocaleString('ar-SY') + ' ' + e(record.currency || 'SYP') : '—'; }
-  function tag(record) { return '<span class="r19-hr-tag '+e(record.status)+'">'+e(STATUS[record.status] || record.status)+'</span>'; }
-  function btn(label, action, id, cls) { return '<button type="button" class="btn r19-hr-button '+(cls || '')+'" data-r19-hr-action="'+e(action)+'" data-id="'+e(id || '')+'">'+label+'</button>'; }
-  function empty(text) { return '<div class="r19-hr-empty">'+e(text)+'</div>'; }
-  function note(text) { return '<p class="r19-hr-note">'+e(text)+'</p>'; }
-  function loading() { return '<div class="r19-hr-loading" role="status">جارٍ تحميل البيانات من النظام…</div>'; }
-  function setError(element, error) { if (element) { element.textContent = error?.message || str(error) || 'تعذر إتمام العملية.'; element.hidden = false; } }
+  function money(record) { return record.type === 'deduction' ? Number(record.amount || 0).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY')) + ' ' + e(record.currency || 'SYP') : '—'; }
+  function tag(record) { return '<span class="r19-hr-tag '+e(record.status)+'">'+caption(STATUS[record.status] || record.status)+'</span>'; }
+  function btn(label, action, id, cls) { return '<button type="button" class="btn r19-hr-button '+(cls || '')+'" data-r19-hr-action="'+e(action)+'" data-id="'+e(id || '')+'">'+(action==='attachment'?label:caption(label))+'</button>'; }
+  function empty(text) { return '<div class="r19-hr-empty">'+caption(text)+'</div>'; }
+  function note(text,english) { return '<p class="r19-hr-note">'+caption(text,english)+'</p>'; }
+  function loading() { return '<div class="r19-hr-loading" role="status"><span data-mosh-language-label="Loading system data…"><span data-mosh-arabic-source>جارٍ تحميل البيانات من النظام…</span></span></div>'; }
+  function setError(element, error) { if (element) { const text=error?.message || str(error) || 'تعذر إتمام العملية.'; if(window.MoshLanguage)window.MoshLanguage.setText(element,text);else element.textContent=text; element.hidden = false; } }
   function dialogCurrent(dialog, token) { return !!dialog?.open && dialog._r19HRView === token; }
   function createDialog(id, title, html, options) {
     if (!P()?.dialog) { message('انتظر اكتمال تحميل الواجهة.'); return null; }
-    const dialog = P().dialog(id,title,'<div class="r19-hr" dir="rtl">'+html+'</div>',Object.assign({wide:true},options || {}));
+    const dialog = P().dialog(id,window.MoshLanguage?.uiCaption(title)??title,'<div class="r19-hr" dir="rtl">'+html+'</div>',Object.assign({wide:true},options || {}));
     dialog._r19HRView = ++viewSequence;
     return dialog;
   }
   function content(dialog, html) { const host = dialog?.querySelector('.r19-hr'); if (host) host.innerHTML = html; }
   function readError(dialog, token, error, retry) {
     if (!dialogCurrent(dialog,token)) return;
-    content(dialog,'<div class="r19-hr-error" role="alert">'+e(error?.message || 'تعذر تحميل البيانات.')+'</div><div class="r19-hr-footer"><button type="button" class="btn" data-r19-hr-retry>إعادة المحاولة</button></div>');
+    content(dialog,'<div class="r19-hr-error" role="alert">'+caption(error?.message || 'تعذر تحميل البيانات.')+'</div><div class="r19-hr-footer"><button type="button" class="btn" data-r19-hr-retry><span data-mosh-language-label="Try again"><span data-mosh-arabic-source>إعادة المحاولة</span></span></button></div>');
     dialog.querySelector('[data-r19-hr-retry]').onclick = retry;
   }
   function resetForIdentity() {
@@ -128,12 +132,12 @@
       form._r19Disabled = Array.from(dialog.querySelectorAll('input,select,textarea,button')).map(element => [element,element.disabled]);
       form._r19Disabled.forEach(([element]) => { element.disabled = true; });
       const submit = form.querySelector('[type="submit"]');
-      if (submit) { form._r19SubmitLabel = submit.textContent; submit.textContent = label || 'جارٍ الحفظ…'; }
+      if (submit) { form._r19SubmitLabel = submit.textContent; (window.MoshLanguage?window.MoshLanguage.writeUiText(submit,((label)||(window.MoshLanguage.uiCaption('جارٍ الحفظ…',"Saving…"))),"textContent"):(submit.textContent = label || 'جارٍ الحفظ…')); }
     } else {
       dialog.removeAttribute('aria-busy');
       arr(form._r19Disabled).forEach(([element,disabled]) => { element.disabled = disabled; });
       form._r19Disabled = [];
-      const submit = form.querySelector('[type="submit"]'); if (submit && form._r19SubmitLabel) submit.textContent = form._r19SubmitLabel;
+      const submit = form.querySelector('[type="submit"]'); if (submit && form._r19SubmitLabel) { if(window.MoshLanguage)window.MoshLanguage.setText(submit,form._r19SubmitLabel);else submit.textContent = form._r19SubmitLabel; }
       form._r19AfterBusy?.();
     }
   }
@@ -174,7 +178,7 @@
       operation.uncertain = sent && (error?.network === true || !Number.isFinite(error?.status) || error.status >= 500);
       if (operation.uncertain) {
         lockRetryFields(form,operation);
-        const submit = form.querySelector('[type="submit"]'); if (submit) submit.textContent = 'التحقق وإعادة المحاولة';
+        const submit = form.querySelector('[type="submit"]'); if (submit) window.MoshLanguage ? window.MoshLanguage.setText(submit,'التحقق وإعادة المحاولة') : (submit.textContent='التحقق وإعادة المحاولة');
         setError(errorBox,(error?.message || 'تعذر الاتصال بالنظام.')+' لم يصل تأكيد الحفظ. أعد المحاولة للتحقق من العملية نفسها.');
       } else {
         operation.body = null;
@@ -185,17 +189,17 @@
   }
 
   function requestTable(list) {
-    return '<div class="r19-hr-table-wrap"><table class="r19-hr-table"><thead><tr><th>الموظف والقسم</th><th>الطلب والسبب</th><th>المبلغ</th><th>الحالة</th><th></th></tr></thead><tbody>'+list.map(record => '<tr><td><b>'+e(record.employeeName)+'</b><small>'+e(record.department)+'</small></td><td><b>'+e(TYPE[record.type] || record.type)+'</b><small>'+e(record.reason)+'</small></td><td>'+money(record)+'</td><td>'+tag(record)+'</td><td>'+btn('التفاصيل','details',record.id)+'</td></tr>').join('')+'</tbody></table></div>';
+    return '<div class="r19-hr-table-wrap"><table class="r19-hr-table"><thead><tr><th><span data-mosh-language-label="Employee and Department"><span data-mosh-arabic-source>الموظف والقسم</span></span></th><th><span data-mosh-language-label="Request and Reason"><span data-mosh-arabic-source>الطلب والسبب</span></span></th><th><span data-mosh-language-label="Amount"><span data-mosh-arabic-source>المبلغ</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th></th></tr></thead><tbody>'+list.map(record => '<tr><td><b>'+e(record.employeeName)+'</b><small>'+caption(record.department)+'</small></td><td><b>'+caption(TYPE[record.type] || record.type)+'</b><small>'+e(record.reason)+'</small></td><td>'+money(record)+'</td><td>'+tag(record)+'</td><td>'+btn('التفاصيل','details',record.id)+'</td></tr>').join('')+'</tbody></table></div>';
   }
   function attachmentHtml(record) {
-    return arr(record.attachments).length ? '<div class="r19-hr-file-list">'+record.attachments.map(file => btn(e(file.name || 'مرفق'),'attachment',record.id+'|'+file.key)).join('')+'</div>' : '<span class="r19-hr-muted">لا توجد مرفقات</span>';
+    return arr(record.attachments).length ? '<div class="r19-hr-file-list">'+record.attachments.map(file => btn(e(file.name || 'مرفق'),'attachment',record.id+'|'+file.key)).join('')+'</div>' : '<span class="r19-hr-muted"><span data-mosh-language-label="No attachments"><span data-mosh-arabic-source>لا توجد مرفقات</span></span></span>';
   }
   function detailsHtml(record) {
-    return '<div class="r19-hr-detail-head"><div><h3>'+e(TYPE[record.type] || record.type)+' · '+e(record.employeeName)+'</h3><p>'+e(record.department)+' · '+e(dateLabel(record.createdAt))+'</p></div>'+tag(record)+'</div>'+
-      '<div class="r19-hr-summary"><div><span>مقدّم الطلب</span><b>'+e(record.submittedByName)+'</b></div><div><span>المبلغ والعملة</span><b>'+money(record)+'</b></div></div>'+
-      '<section class="r19-hr-section"><h4>السبب</h4><p>'+e(record.reason)+'</p><h4>التفاصيل</h4><p class="r19-hr-pre">'+e(record.details)+'</p><h4>المرفقات</h4>'+attachmentHtml(record)+'</section>'+
-      (record.rejectionReason ? '<div class="r19-hr-rejection"><b>سبب الرفض</b><p>'+e(record.rejectionReason)+'</p></div>' : '')+
-      '<section class="r19-hr-section"><h4>سجل الإجراء</h4><ol class="r19-hr-timeline">'+arr(record.history).map(entry => '<li><b>'+e(entry.action)+'</b><small>'+e(entry.by)+' · '+e(ROLE[entry.role] || entry.role)+' · '+e(dateLabel(entry.at))+'</small>'+(entry.note ? '<p>'+e(entry.note)+'</p>' : '')+'</li>').join('')+'</ol></section>';
+    return '<div class="r19-hr-detail-head"><div><h3>'+caption(TYPE[record.type] || record.type)+' · '+e(record.employeeName)+'</h3><p>'+caption(record.department)+' · '+e(dateLabel(record.createdAt))+'</p></div>'+tag(record)+'</div>'+
+      '<div class="r19-hr-summary"><div><span><span data-mosh-language-label="Requester"><span data-mosh-arabic-source>مقدّم الطلب</span></span></span><b>'+e(record.submittedByName)+'</b></div><div><span><span data-mosh-language-label="Amount and Currency"><span data-mosh-arabic-source>المبلغ والعملة</span></span></span><b>'+money(record)+'</b></div></div>'+
+      '<section class="r19-hr-section"><h4><span data-mosh-language-label="Reason"><span data-mosh-arabic-source>السبب</span></span></h4><p>'+e(record.reason)+'</p><h4><span data-mosh-language-label="Details"><span data-mosh-arabic-source>التفاصيل</span></span></h4><p class="r19-hr-pre">'+e(record.details)+'</p><h4><span data-mosh-language-label="Attachments"><span data-mosh-arabic-source>المرفقات</span></span></h4>'+attachmentHtml(record)+'</section>'+
+      (record.rejectionReason ? '<div class="r19-hr-rejection"><b><span data-mosh-language-label="Rejection Reason"><span data-mosh-arabic-source>سبب الرفض</span></span></b><p>'+e(record.rejectionReason)+'</p></div>' : '')+
+      '<section class="r19-hr-section"><h4><span data-mosh-language-label="Action History"><span data-mosh-arabic-source>سجل الإجراء</span></span></h4><ol class="r19-hr-timeline">'+arr(record.history).map(entry => '<li><b>'+e(entry.action)+'</b><small>'+e(entry.by)+' · '+caption(ROLE[entry.role] || entry.role)+' · '+e(dateLabel(entry.at))+'</small>'+(entry.note ? '<p>'+e(entry.note)+'</p>' : '')+'</li>').join('')+'</ol></section>';
   }
 
   function validateFile(file) {
@@ -244,21 +248,21 @@
       if (target && !allowed.includes(target)) { content(dialog,empty('يمكنك إرسال طلب لموظفي الأقسام التي تديرها فقط.')); return; }
       const candidates = people().filter(person => canRequest(person));
       content(dialog,note('يرسل الطلب إلى الإدارة أولاً، ثم إلى الموارد البشرية للاعتماد النهائي.')+
-        '<form id="r19HRRequestForm" class="r19-hr-form"><div class="r19-hr-grid"><label>القسم<select name="department" required>'+allowed.map(name => '<option '+(name === target ? 'selected' : '')+'>'+e(name)+'</option>').join('')+'</select></label>'+
-        '<label>الموظف<select name="employeeId" required></select></label><label>نوع الطلب<select name="type" required><option value="deduction">خصم</option><option value="penalty">عقوبة</option></select></label>'+
-        '<label class="r19-hr-deduction">المبلغ<input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="أدخل مبلغ الخصم" required></label><label class="r19-hr-deduction">العملة<select name="currency"><option value="SYP">ليرة سورية — SYP</option><option value="USD">دولار أمريكي — USD</option><option value="AED">درهم إماراتي — AED</option><option value="EUR">يورو — EUR</option></select></label>'+
-        '<label class="r19-hr-wide">السبب<input name="reason" maxlength="220" placeholder="اكتب سبب الطلب بوضوح" required></label><label class="r19-hr-wide">التفاصيل والعقوبة المقترحة<textarea name="details" rows="4" maxlength="6000" placeholder="التفاصيل التي تحتاج الإدارة والموارد البشرية للاطلاع عليها" required></textarea></label>'+
-        '<label class="r19-hr-wide">المرفقات<input name="attachments" type="file" multiple><small>حتى 5 مرفقات، بحد 25 ميغابايت لكل ملف.</small></label></div><input name="attachmentSelection" type="hidden" value="[]"><div id="r19HRFileList" class="r19-hr-file-list"></div><div id="r19HRRequestError" class="r19-hr-error" role="alert" hidden></div>'+
-        '<footer class="r19-hr-footer"><button type="submit" class="btn primary">إرسال إلى الإدارة</button>'+btn('إلغاء','close','r19-hr-request')+'</footer></form>');
+        '<form id="r19HRRequestForm" class="r19-hr-form"><div class="r19-hr-grid"><label><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span><select name="department" required>'+allowed.map(name => '<option value="'+e(name)+'"'+optionCaption(name)+(name === target ? ' selected' : '')+'>'+e(name)+'</option>').join('')+'</select></label>'+
+        '<label><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span><select name="employeeId" required></select></label><label><span data-mosh-language-label="Request Type"><span data-mosh-arabic-source>نوع الطلب</span></span><select name="type" required><option value="deduction" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Deduction&quot;]}">خصم</option><option value="penalty" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Penalty&quot;]}">عقوبة</option></select></label>'+
+        '<label class="r19-hr-deduction"><span data-mosh-language-label="Amount"><span data-mosh-arabic-source>المبلغ</span></span><input name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="أدخل مبلغ الخصم" required data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;أدخل مبلغ الخصم&quot;,&quot;Enter the deduction amount&quot;]}"></label><label class="r19-hr-deduction"><span data-mosh-language-label="Currency"><span data-mosh-arabic-source>العملة</span></span><select name="currency"><option value="SYP" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Syrian Pound — SYP&quot;]}">ليرة سورية — SYP</option><option value="USD" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;US Dollar — USD&quot;]}">دولار أمريكي — USD</option><option value="AED" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;UAE Dirham — AED&quot;]}">درهم إماراتي — AED</option><option value="EUR" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Euro — EUR&quot;]}">يورو — EUR</option></select></label>'+
+        '<label class="r19-hr-wide"><span data-mosh-language-label="Reason"><span data-mosh-arabic-source>السبب</span></span><input name="reason" maxlength="220" placeholder="اكتب سبب الطلب بوضوح" required data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;اكتب سبب الطلب بوضوح&quot;,&quot;Enter the reason for the request&quot;]}"></label><label class="r19-hr-wide"><span data-mosh-language-label="Details and Proposed Disciplinary Action"><span data-mosh-arabic-source>التفاصيل والعقوبة المقترحة</span></span><textarea name="details" rows="4" maxlength="6000" placeholder="التفاصيل التي تحتاج الإدارة والموارد البشرية للاطلاع عليها"'+attributeCaption('placeholder','التفاصيل التي تحتاج الإدارة والموارد البشرية للاطلاع عليها')+' required></textarea></label>'+
+        '<label class="r19-hr-wide"><span data-mosh-language-label="Attachments"><span data-mosh-arabic-source>المرفقات</span></span><input name="attachments" type="file" multiple><small><span data-mosh-language-label="Up to 5 attachments, 25 MB per file."><span data-mosh-arabic-source>حتى 5 مرفقات، بحد 25 ميغابايت لكل ملف.</span></span></small></label></div><input name="attachmentSelection" type="hidden" value="[]"><div id="r19HRFileList" class="r19-hr-file-list"></div><div id="r19HRRequestError" class="r19-hr-error" role="alert" hidden></div>'+
+        '<footer class="r19-hr-footer"><button type="submit" class="btn primary"><span data-mosh-language-label="Send to Administration"><span data-mosh-arabic-source>إرسال إلى الإدارة</span></span></button>'+btn('إلغاء','close','r19-hr-request')+'</footer></form>');
       const form = dialog.querySelector('form'), errorBox = dialog.querySelector('#r19HRRequestError');
       const owner = userId(), drafts = [];
       dialog._r19HRCommitted = false;
-      const fillEmployees = () => { form.elements.employeeId.innerHTML = '<option value="">اختر الموظف</option>'+candidates.filter(person => dep(person.department) === form.elements.department.value).map(person => '<option value="'+e(person.id)+'">'+e(person.name)+'</option>').join(''); };
+      const fillEmployees = () => { form.elements.employeeId.innerHTML = '<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose an employee&quot;]}">اختر الموظف</option>'+candidates.filter(person => dep(person.department) === form.elements.department.value).map(person => '<option value="'+e(person.id)+'">'+e(person.name)+'</option>').join(''); };
       fillEmployees(); form.elements.department.addEventListener('change',fillEmployees);
       form.elements.type.addEventListener('change',() => { const deduction = form.elements.type.value === 'deduction'; form.querySelectorAll('.r19-hr-deduction').forEach(element => { element.hidden = !deduction; }); form.elements.amount.required = deduction; });
       const renderFiles = () => {
         form.elements.attachmentSelection.value = JSON.stringify(drafts.map(draft => draft.key));
-        dialog.querySelector('#r19HRFileList').innerHTML = drafts.map(draft => '<span class="r19-hr-file-item"><span>'+e(draft.file.name)+'<small>'+Math.ceil(draft.file.size/1024)+' KB · '+(draft.metadata ? 'تم الرفع' : draft.uploading ? 'جارٍ الرفع…' : draft.error ? e(draft.error) : 'بانتظار الإرسال')+'</small></span><button type="button" class="btn" data-r19-file-remove="'+e(draft.key)+'" aria-label="إزالة '+e(draft.file.name)+'" '+(form._r19Save?.busy || form._r19Save?.uncertain ? 'disabled' : '')+'>×</button></span>').join('');
+        dialog.querySelector('#r19HRFileList').innerHTML = drafts.map(draft => '<span class="r19-hr-file-item"><span>'+e(draft.file.name)+'<small>'+Math.ceil(draft.file.size/1024)+' KB · '+caption(draft.metadata ? 'تم الرفع' : draft.uploading ? 'جارٍ الرفع…' : draft.error || 'بانتظار الإرسال')+'</small></span><button type="button" class="btn" data-r19-file-remove="'+e(draft.key)+'" aria-label="إزالة '+e(draft.file.name)+'"'+attributeCaption('aria-label','إزالة '+draft.file.name,'Remove '+draft.file.name)+' '+(form._r19Save?.busy || form._r19Save?.uncertain ? 'disabled' : '')+'>×</button></span>').join('');
       };
       form._r19AfterBusy = renderFiles;
       form.elements.attachments.addEventListener('change',() => {
@@ -323,7 +327,7 @@
       const options = [['all','كل الطلبات'],['pending_admin','بانتظار الإدارة'],['pending_hr','بانتظار الموارد البشرية'],['approved','المعتمدة'],['rejected','المرفوضة'],['archive','الأرشيف']];
       const selected = options.some(option => option[0] === filter) ? filter : 'all';
       content(dialog,note('المسار المعتمد: مدير القسم ← موافقة الإدارة ← اعتماد الموارد البشرية ← إشعار الموظف وحفظ الإجراء في ملفه.')+
-        '<div class="r19-hr-toolbar"><label>الحالة<select id="r19HRFilter">'+options.map(([value,title]) => '<option value="'+value+'" '+(value === selected ? 'selected' : '')+'>'+title+'</option>').join('')+'</select></label><label>بحث<input id="r19HRSearch" type="search" placeholder="اسم الموظف أو سبب الطلب"></label>'+(data.capabilities?.requestDisciplinary ? btn('+ طلب جديد','new','','primary') : '')+btn('تحديث','inbox-refresh')+'</div><div id="r19HRList"></div>');
+        '<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span><select id="r19HRFilter">'+options.map(([value,title]) => '<option value="'+e(value)+'"'+optionCaption(title)+(value === selected ? ' selected' : '')+'>'+e(title)+'</option>').join('')+'</select></label><label><span data-mosh-language-label="Search"><span data-mosh-arabic-source>بحث</span></span><input id="r19HRSearch" type="search" placeholder="اسم الموظف أو سبب الطلب" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;اسم الموظف أو سبب الطلب&quot;,&quot;Employee name or request reason&quot;]}"></label>'+(data.capabilities?.requestDisciplinary ? btn('+ طلب جديد','new','','primary') : '')+btn('تحديث','inbox-refresh')+'</div><div id="r19HRList"></div>');
       const render = () => {
         const state = dialog.querySelector('#r19HRFilter').value, query = dialog.querySelector('#r19HRSearch').value.trim();
         const list = arr(data.disciplinary).filter(record => state === 'all' || (state === 'archive' ? ['approved','rejected'].includes(record.status) : record.status === state)).filter(record => !query || [record.employeeName,record.department,record.reason,record.details].join(' ').includes(query));
@@ -380,7 +384,7 @@
       const person = arr(data.employees).find(item => str(item.id) === id);
       if (!id || !canViewProfile(person)) { content(dialog,empty(id ? 'هذا الملف غير متاح لهذا الحساب.' : 'لا يوجد ملف موظف مرتبط بهذا الحساب.')); return; }
       const list = arr(data.disciplinary).filter(record => str(record.employeeId) === id);
-      content(dialog,'<div class="r19-hr-detail-head"><div><h3>'+e(person.name)+'</h3><p>'+e(person.department)+'</p></div><span class="r19-hr-tag">السجل الوظيفي</span></div>'+note('تظهر تفاصيل كل إجراء ومسار الموافقات والمرفقات ضمن السجل المحفوظ.')+(list.length ? requestTable(list) : empty('لا توجد إجراءات محفوظة متاحة في هذا الملف.')));
+      content(dialog,'<div class="r19-hr-detail-head"><div><h3>'+e(person.name)+'</h3><p>'+e(person.department)+'</p></div><span class="r19-hr-tag"><span data-mosh-language-label="Employment History"><span data-mosh-arabic-source>السجل الوظيفي</span></span></span></div>'+note('تظهر تفاصيل كل إجراء ومسار الموافقات والمرفقات ضمن السجل المحفوظ.')+(list.length ? requestTable(list) : empty('لا توجد إجراءات محفوظة متاحة في هذا الملف.')));
     } catch (error) { readError(dialog,token,error,() => openMyRecord(id)); }
   }
 
@@ -397,12 +401,12 @@
   function reportTabs(active) { return '<div class="r19-hr-report-tabs">'+[['daily','التقرير اليومي'],['monthly','التسوية الشهرية'],...(capabilities().editPolicy ? [['policy','سياسة الدوام']] : [])].map(([key,title]) => btn(title,'attendance-view',key,active === key ? 'active' : '')).join('')+'</div>'; }
   function attendanceTable(list) {
     if (!list.length) return empty('لا توجد سجلات حضور في التاريخ المختار.');
-    return '<div class="r19-hr-table-wrap"><table class="r19-hr-table r19-hr-attendance-table"><thead><tr><th>الموظف</th><th>الدخول / الخروج</th><th>التأخير</th><th>أساسي</th><th>زائد فعلي</th><th>موافقة المدير</th><th>معتمد نهائياً من HR</th><th>إجمالي الحضور</th><th>حالة الإضافي</th></tr></thead><tbody>'+list.map(record => '<tr><td><b>'+e(record.name)+'</b><small>'+e(record.department)+'</small></td><td class="r19-hr-clock"><span>'+e(record.inTime || '—')+'</span><small>'+e(record.outTime || '—')+'</small></td><td>'+(record.delay == null ? '—' : e(record.delay)+' دقيقة')+'</td><td class="r19-hr-clock">'+hours(record.basic)+'</td><td class="r19-hr-clock r19-hr-gold">'+hours(record.extra)+'</td><td class="r19-hr-clock">'+hours(record.managerApproved)+'</td><td class="r19-hr-clock">'+hours(record.finalApproved)+'</td><td class="r19-hr-clock"><b>'+hours(record.total)+'</b>'+(!record.complete ? '<small>'+(record.date === today() ? 'سجل قيد الاكتمال' : 'سجل غير مكتمل')+'</small>' : '')+(arr(record.issues).length ? '<small>'+e(record.issues.map(issue => typeof issue === 'string' ? issue : issue.message || '').filter(Boolean).join(' · '))+'</small>' : '')+'</td><td><span class="r19-hr-tag '+overtimeClass(record)+'">'+overtimeStatus(record)+'</span>'+(record.extra > 0 ? '<div class="r19-hr-small-action">'+btn(record.canResubmit ? 'توضيح وإعادة الإرسال' : record.canReviewOvertime ? 'مراجعة الإضافي' : 'التفاصيل','overtime',record.date+'|'+record.id)+'</div>' : '')+'</td></tr>').join('')+'</tbody></table></div>'+note('المدد ساعة:دقيقة. الخام هو الوقت المسجل فوق 8 ساعات؛ موافقة المدير والاعتماد النهائي يعرضان منفصلين. بنهاية الشهر، يعوض المعتمد نهائياً نقص الأساسي أولاً ثم يظهر صافي الإضافي.');
+    return '<div class="r19-hr-table-wrap"><table class="r19-hr-table r19-hr-attendance-table"><thead><tr><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Check-In / Check-Out"><span data-mosh-arabic-source>الدخول / الخروج</span></span></th><th><span data-mosh-language-label="Late Arrival"><span data-mosh-arabic-source>التأخير</span></span></th><th><span data-mosh-language-label="Regular Hours"><span data-mosh-arabic-source>أساسي</span></span></th><th><span data-mosh-language-label="Actual Overtime"><span data-mosh-arabic-source>زائد فعلي</span></span></th><th><span data-mosh-language-label="Manager Approval"><span data-mosh-arabic-source>موافقة المدير</span></span></th><th><span data-mosh-language-label="Final Approval by HR"><span data-mosh-arabic-source>معتمد نهائياً من HR</span></span></th><th><span data-mosh-language-label="Total Attendance"><span data-mosh-arabic-source>إجمالي الحضور</span></span></th><th><span data-mosh-language-label="Overtime Status"><span data-mosh-arabic-source>حالة الإضافي</span></span></th></tr></thead><tbody>'+list.map(record => '<tr><td><b>'+e(record.name)+'</b><small>'+caption(record.department)+'</small></td><td class="r19-hr-clock"><span>'+e(record.inTime || '—')+'</span><small>'+e(record.outTime || '—')+'</small></td><td>'+(record.delay == null ? '—' : caption(record.delay+' دقيقة',record.delay+' min'))+'</td><td class="r19-hr-clock">'+hours(record.basic)+'</td><td class="r19-hr-clock r19-hr-gold">'+hours(record.extra)+'</td><td class="r19-hr-clock">'+hours(record.managerApproved)+'</td><td class="r19-hr-clock">'+hours(record.finalApproved)+'</td><td class="r19-hr-clock"><b>'+hours(record.total)+'</b>'+(!record.complete ? '<small>'+caption(record.date === today() ? 'سجل قيد الاكتمال' : 'سجل غير مكتمل')+'</small>' : '')+(arr(record.issues).length ? '<small>'+e(record.issues.map(issue => typeof issue === 'string' ? issue : issue.message || '').filter(Boolean).join(' · '))+'</small>' : '')+'</td><td><span class="r19-hr-tag '+overtimeClass(record)+'">'+caption(overtimeStatus(record))+'</span>'+(record.extra > 0 ? '<div class="r19-hr-small-action">'+btn(record.canResubmit ? 'توضيح وإعادة الإرسال' : record.canReviewOvertime ? 'مراجعة الإضافي' : 'التفاصيل','overtime',record.date+'|'+record.id)+'</div>' : '')+'</td></tr>').join('')+'</tbody></table></div>'+note('المدد ساعة:دقيقة. الخام هو الوقت المسجل فوق 8 ساعات؛ موافقة المدير والاعتماد النهائي يعرضان منفصلين. بنهاية الشهر، يعوض المعتمد نهائياً نقص الأساسي أولاً ثم يظهر صافي الإضافي.');
   }
   async function openAttendance(selectedDate) {
     const date = validDate(selectedDate) ? selectedDate : today();
     const title = role() === 'employee' ? 'تقرير حضوري اليومي' : role() === 'manager' ? 'تقرير حضور القسم' : 'تقرير الحضور اليومي';
-    const dialog = createDialog('r19-hr-attendance',title,reportTabs('daily')+'<div class="r19-hr-toolbar"><label>اليوم<input id="r19HRAttendanceDate" type="date" value="'+e(date)+'"></label>'+btn('تصدير CSV','csv')+btn('تحديث','attendance-refresh')+'</div>'+note('الأساسي حتى 8 ساعات في اليوم. الساعات التي تزيد عن 8 تحتاج موافقة المدير المباشر ثم اعتماد الموارد البشرية النهائي.')+'<div id="r19HRAttendanceTable"></div>'); if (!dialog) return;
+    const dialog = createDialog('r19-hr-attendance',title,reportTabs('daily')+'<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Today"><span data-mosh-arabic-source>اليوم</span></span><input id="r19HRAttendanceDate" type="date" value="'+e(date)+'"></label>'+btn('تصدير CSV','csv')+btn('تحديث','attendance-refresh')+'</div>'+note('الأساسي حتى 8 ساعات في اليوم. الساعات التي تزيد عن 8 تحتاج موافقة المدير المباشر ثم اعتماد الموارد البشرية النهائي.')+'<div id="r19HRAttendanceTable"></div>'); if (!dialog) return;
     const token = dialog._r19HRView; let rendering = 0;
     const render = async () => {
       const stamp = ++rendering, selected = dialog.querySelector('#r19HRAttendanceDate').value;
@@ -415,7 +419,7 @@
         if (!dialogCurrent(dialog,token) || stamp !== rendering) return;
         target.innerHTML = attendanceTable(arr(data.attendance)); dialog._r19HRReport = {type:'daily',period:selected,rows:arr(data.attendance)}; exportButton.disabled = false;
         dialog.querySelector('.r19-hr-report-tabs').outerHTML = reportTabs('daily');
-      } catch (error) { if (dialogCurrent(dialog,token) && stamp === rendering) target.innerHTML = '<div class="r19-hr-error" role="alert">'+e(error.message)+'</div>'+note('استخدم «تحديث» لإعادة تحميل اليوم المختار.'); }
+      } catch (error) { if (dialogCurrent(dialog,token) && stamp === rendering) target.innerHTML = '<div class="r19-hr-error" role="alert">'+caption(error.message)+'</div>'+note('استخدم «تحديث» لإعادة تحميل اليوم المختار.'); }
     };
     dialog._r19HRRefresh = render; dialog.querySelector('#r19HRAttendanceDate').addEventListener('change',render); await render();
   }
@@ -431,13 +435,13 @@
       if (!record) { content(dialog,empty('سجل الإضافي غير متاح لهذا الحساب.')); return; }
       const manager = record.decisionStage === 'manager', hr = record.decisionStage === 'hr', resubmit = record.canResubmit === true && record.decisionStage === 'employee';
       const editable = resubmit || (record.canReviewOvertime === true && (manager || hr));
-      const summary = '<div class="r19-hr-detail-head"><div><h3>'+e(record.name)+'</h3><p>'+e(record.department)+' · '+e(record.date)+'</p></div><span class="r19-hr-tag '+overtimeClass(record)+'">'+overtimeStatus(record)+'</span></div>'+
-        '<div class="r19-hr-overtime-values"><div><span>الزائد الفعلي</span><b>'+hours(record.extra)+'</b></div><div><span>موافقة المدير</span><b>'+hours(record.managerApproved)+'</b></div><div><span>اعتماد HR النهائي</span><b>'+hours(record.finalApproved)+'</b></div></div>'+
-        (record.returnedReason ? '<div class="r19-hr-rejection"><b>سبب الإعادة</b><p>'+e(record.returnedReason)+'</p></div>' : '')+
+      const summary = '<div class="r19-hr-detail-head"><div><h3>'+e(record.name)+'</h3><p>'+caption(record.department)+' · '+e(record.date)+'</p></div><span class="r19-hr-tag '+overtimeClass(record)+'">'+caption(overtimeStatus(record))+'</span></div>'+
+        '<div class="r19-hr-overtime-values"><div><span><span data-mosh-language-label="Actual Overtime"><span data-mosh-arabic-source>الزائد الفعلي</span></span></span><b>'+hours(record.extra)+'</b></div><div><span><span data-mosh-language-label="Manager Approval"><span data-mosh-arabic-source>موافقة المدير</span></span></span><b>'+hours(record.managerApproved)+'</b></div><div><span><span data-mosh-language-label="Final HR Approval"><span data-mosh-arabic-source>اعتماد HR النهائي</span></span></span><b>'+hours(record.finalApproved)+'</b></div></div>'+
+        (record.returnedReason ? '<div class="r19-hr-rejection"><b><span data-mosh-language-label="Reason for Returning"><span data-mosh-arabic-source>سبب الإعادة</span></span></b><p>'+e(record.returnedReason)+'</p></div>' : '')+
         note(!record.complete ? 'يكتمل سجل الحضور أولاً حتى يمكن مراجعة ساعات الإضافي.' : 'اعتماد الساعات لا ينشئ مبلغاً مالياً أو خصماً من الراتب. يدخل المعتمد نهائياً في تسوية الساعات بنهاية الشهر.');
-      const history = arr(record.approvalHistory).length ? '<section class="r19-hr-section"><h4>سجل الموافقات</h4><ol class="r19-hr-timeline">'+record.approvalHistory.map(entry => '<li><b>'+e(entry.action)+'</b><small>'+e(entry.by)+' · '+e(dateLabel(entry.at))+'</small>'+(entry.note ? '<p>'+e(entry.note)+'</p>' : '')+'</li>').join('')+'</ol></section>' : '';
-      const choices = resubmit ? '<option value="resubmit">إرسال التوضيح إلى المدير المباشر</option>' : manager ? '<option value="full">اعتماد كامل الساعات الزائدة وإحالة إلى HR</option><option value="partial">اعتماد جزء من الساعات وإحالة إلى HR</option><option value="return">إعادة إلى الموظف مع ذكر السبب</option>' : '<option value="final">اعتماد نهائي للساعات التي وافق عليها المدير</option><option value="return">إعادة إلى المدير مع ذكر السبب</option>';
-      const formHtml = editable ? '<form id="r19HROvertimeForm" class="r19-hr-form"><label>القرار<select name="decision">'+choices+'</select></label><div class="r19-hr-partial-hours" hidden><label>ساعات<input name="hours" type="number" min="0" max="48" step="1" value="'+Math.floor(Number(record.extra || 0)/60)+'"></label><label>دقائق<input name="minutes" type="number" min="0" max="59" step="1" value="'+(Number(record.extra || 0)%60)+'"></label></div><label class="r19-hr-top-gap">'+(resubmit ? 'التوضيح للمدير المباشر' : 'الملاحظات / سبب الإعادة')+'<textarea name="note" rows="3" maxlength="3000" '+(resubmit ? 'required' : '')+' placeholder="'+(resubmit ? 'أضف التوضيح المطلوب لإعادة مراجعة الساعات' : 'سبب الإعادة إلزامي عند إعادة الساعات للمراجعة')+'"></textarea></label><div id="r19HROvertimeError" class="r19-hr-error" hidden role="alert"></div><footer class="r19-hr-footer"><button class="btn primary" type="submit">'+(resubmit ? 'إعادة الإرسال إلى المدير' : 'حفظ القرار')+'</button>'+btn('إلغاء','close','r19-hr-overtime')+'</footer></form>' : '';
+      const history = arr(record.approvalHistory).length ? '<section class="r19-hr-section"><h4><span data-mosh-language-label="Approval History"><span data-mosh-arabic-source>سجل الموافقات</span></span></h4><ol class="r19-hr-timeline">'+record.approvalHistory.map(entry => '<li><b>'+e(entry.action)+'</b><small>'+e(entry.by)+' · '+e(dateLabel(entry.at))+'</small>'+(entry.note ? '<p>'+e(entry.note)+'</p>' : '')+'</li>').join('')+'</ol></section>' : '';
+      const choices = resubmit ? '<option value="resubmit" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Send Clarification to Direct Manager&quot;]}">إرسال التوضيح إلى المدير المباشر</option>' : manager ? '<option value="full" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Approve All Overtime and Send to HR&quot;]}">اعتماد كامل الساعات الزائدة وإحالة إلى HR</option><option value="partial" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Approve Some Hours and Send to HR&quot;]}">اعتماد جزء من الساعات وإحالة إلى HR</option><option value="return" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Return to Employee With Reason&quot;]}">إعادة إلى الموظف مع ذكر السبب</option>' : '<option value="final" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Finalize Hours Approved by the Manager&quot;]}">اعتماد نهائي للساعات التي وافق عليها المدير</option><option value="return" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Return to Manager With Reason&quot;]}">إعادة إلى المدير مع ذكر السبب</option>';
+      const formHtml = editable ? '<form id="r19HROvertimeForm" class="r19-hr-form"><label><span data-mosh-language-label="Decision"><span data-mosh-arabic-source>القرار</span></span><select name="decision">'+choices+'</select></label><div class="r19-hr-partial-hours" hidden><label><span data-mosh-language-label="Hours"><span data-mosh-arabic-source>ساعات</span></span><input name="hours" type="number" min="0" max="48" step="1" value="'+Math.floor(Number(record.extra || 0)/60)+'"></label><label><span data-mosh-language-label="Minutes"><span data-mosh-arabic-source>دقائق</span></span><input name="minutes" type="number" min="0" max="59" step="1" value="'+(Number(record.extra || 0)%60)+'"></label></div><label class="r19-hr-top-gap">'+caption(resubmit ? 'التوضيح للمدير المباشر' : 'الملاحظات / سبب الإعادة')+'<textarea name="note" rows="3" maxlength="3000" '+(resubmit ? 'required' : '')+' placeholder="'+(resubmit ? 'أضف التوضيح المطلوب لإعادة مراجعة الساعات' : 'سبب الإعادة إلزامي عند إعادة الساعات للمراجعة')+'"'+attributeCaption('placeholder',resubmit ? 'أضف التوضيح المطلوب لإعادة مراجعة الساعات' : 'سبب الإعادة إلزامي عند إعادة الساعات للمراجعة')+'></textarea></label><div id="r19HROvertimeError" class="r19-hr-error" hidden role="alert"></div><footer class="r19-hr-footer"><button class="btn primary" type="submit">'+caption(resubmit ? 'إعادة الإرسال إلى المدير' : 'حفظ القرار')+'</button>'+btn('إلغاء','close','r19-hr-overtime')+'</footer></form>' : '';
       content(dialog,summary+formHtml+history); if (!editable) return;
       const form = dialog.querySelector('form'), errorBox = dialog.querySelector('#r19HROvertimeError'); trackForm(dialog);
       form.elements.decision.addEventListener('change',() => { form.querySelector('.r19-hr-partial-hours').hidden = form.elements.decision.value !== 'partial'; form.elements.note.required = ['return','resubmit'].includes(form.elements.decision.value); });
@@ -461,11 +465,11 @@
 
   function monthlyTable(data) {
     const duration = value => value == null ? '—' : hours(value);
-    return '<div class="r19-hr-table-wrap"><table class="r19-hr-table r19-hr-monthly-table"><thead><tr><th>الموظف / السجلات</th><th>أساسي فعلي</th><th>أساسي مطلوب</th><th>فرق الأساسي</th><th>زائد فعلي</th><th>موافقة المدير</th><th>اعتماد HR النهائي</th><th>يعوّض النقص أولاً</th><th>صافي الإضافي</th><th>حالة التسوية</th></tr></thead><tbody>'+data.map(record => '<tr><td><b>'+e(record.name)+'</b><small>'+e(record.department)+' · '+e(record.recordDays)+' أيام مسجلة</small></td><td class="r19-hr-clock">'+hours(record.basic)+'</td><td class="r19-hr-clock">'+duration(record.required)+'</td><td class="r19-hr-clock">'+duration(record.deficit)+'</td><td class="r19-hr-clock">'+hours(record.raw)+'</td><td class="r19-hr-clock">'+hours(record.managerApproved)+'</td><td class="r19-hr-clock">'+hours(record.finalApproved)+'</td><td class="r19-hr-clock">'+duration(record.compensation)+'</td><td class="r19-hr-clock r19-hr-gold"><b>'+duration(record.netExtra)+'</b>'+(!record.complete ? '<small>تقديري</small>' : '')+'</td><td><span class="r19-hr-tag '+(record.complete ? 'approved' : 'pending_hr')+'">'+(record.required == null ? 'بانتظار تحديد الأساسي المطلوب' : !record.complete ? 'حساب أولي للسجلات المتاحة' : 'الشهر والسجلات مكتملان')+'</span>'+(record.pending ? '<small>'+hours(record.pending)+' من الخام غير معتمد نهائياً</small>' : '')+'</td></tr>').join('')+'</tbody></table></div>';
+    return '<div class="r19-hr-table-wrap"><table class="r19-hr-table r19-hr-monthly-table"><thead><tr><th><span data-mosh-language-label="Employee / Records"><span data-mosh-arabic-source>الموظف / السجلات</span></span></th><th><span data-mosh-language-label="Actual Regular Hours"><span data-mosh-arabic-source>أساسي فعلي</span></span></th><th><span data-mosh-language-label="Required Regular Hours"><span data-mosh-arabic-source>أساسي مطلوب</span></span></th><th><span data-mosh-language-label="Regular Hours Difference"><span data-mosh-arabic-source>فرق الأساسي</span></span></th><th><span data-mosh-language-label="Actual Overtime"><span data-mosh-arabic-source>زائد فعلي</span></span></th><th><span data-mosh-language-label="Manager Approval"><span data-mosh-arabic-source>موافقة المدير</span></span></th><th><span data-mosh-language-label="Final HR Approval"><span data-mosh-arabic-source>اعتماد HR النهائي</span></span></th><th><span data-mosh-language-label="Offset Shortfall First"><span data-mosh-arabic-source>يعوّض النقص أولاً</span></span></th><th><span data-mosh-language-label="Net Overtime"><span data-mosh-arabic-source>صافي الإضافي</span></span></th><th><span data-mosh-language-label="Settlement Status"><span data-mosh-arabic-source>حالة التسوية</span></span></th></tr></thead><tbody>'+data.map(record => '<tr><td><b>'+e(record.name)+'</b><small>'+caption(record.department)+' · '+e(record.recordDays)+' <span data-mosh-language-label="Recorded Days"><span data-mosh-arabic-source>أيام مسجلة</span></span></small></td><td class="r19-hr-clock">'+hours(record.basic)+'</td><td class="r19-hr-clock">'+duration(record.required)+'</td><td class="r19-hr-clock">'+duration(record.deficit)+'</td><td class="r19-hr-clock">'+hours(record.raw)+'</td><td class="r19-hr-clock">'+hours(record.managerApproved)+'</td><td class="r19-hr-clock">'+hours(record.finalApproved)+'</td><td class="r19-hr-clock">'+duration(record.compensation)+'</td><td class="r19-hr-clock r19-hr-gold"><b>'+duration(record.netExtra)+'</b>'+(!record.complete ? '<small><span data-mosh-language-label="Estimated"><span data-mosh-arabic-source>تقديري</span></span></small>' : '')+'</td><td><span class="r19-hr-tag '+(record.complete ? 'approved' : 'pending_hr')+'">'+caption(record.required == null ? 'بانتظار تحديد الأساسي المطلوب' : !record.complete ? 'حساب أولي للسجلات المتاحة' : 'الشهر والسجلات مكتملان')+'</span>'+(record.pending ? '<small>'+caption(hours(record.pending)+' من الخام غير معتمد نهائياً',hours(record.pending)+' actual overtime awaiting final approval')+'</small>' : '')+'</td></tr>').join('')+'</tbody></table></div>';
   }
   async function openMonthly(selectedMonth) {
     const month = validMonth(selectedMonth) ? selectedMonth : today().slice(0,7);
-    const dialog = createDialog('r19-hr-attendance','تقرير الساعات والتسوية الشهرية',reportTabs('monthly')+'<div class="r19-hr-toolbar"><label>الشهر<input id="r19HRMonth" type="month" value="'+e(month)+'"></label>'+btn('تصدير CSV','csv')+btn('تحديث','attendance-refresh')+'<span id="r19HRPolicyShortcut"></span></div><div id="r19HRMonthlyReport"></div>'); if (!dialog) return;
+    const dialog = createDialog('r19-hr-attendance','تقرير الساعات والتسوية الشهرية',reportTabs('monthly')+'<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Month"><span data-mosh-arabic-source>الشهر</span></span><input id="r19HRMonth" type="month" value="'+e(month)+'"></label>'+btn('تصدير CSV','csv')+btn('تحديث','attendance-refresh')+'<span id="r19HRPolicyShortcut"></span></div><div id="r19HRMonthlyReport"></div>'); if (!dialog) return;
     const token = dialog._r19HRView; let rendering = 0;
     const render = async () => {
       const stamp = ++rendering, selected = dialog.querySelector('#r19HRMonth').value, target = dialog.querySelector('#r19HRMonthlyReport'), exportButton = dialog.querySelector('[data-r19-hr-action="csv"]');
@@ -477,12 +481,14 @@
         const configured = Object.prototype.hasOwnProperty.call(data.policy?.workdaysByMonth || {},selected);
         const policyText = configured ? 'الأساسي المطلوب لهذا الشهر: '+data.policy.workdaysByMonth[selected]+' أيام × 8 ساعات.' : 'لم تحدد الموارد البشرية أيام العمل المطلوبة لهذا الشهر بعد.';
         const list = arr(data.monthly);
-        target.innerHTML = note(policyText+' التسوية تتم بنهاية الشهر: يعوض الزائد المعتمد نهائياً نقص الأساسي أولاً، والباقي صافي إضافي.')+
-          '<div class="r19-hr-provisional"><b>الحساب حسب سجلات الحضور المتاحة</b><p>فرق الأساسي لا يثبت غياباً أو نقص دوام نهائياً عند قلة السجلات. تحتاج التسوية اكتمال الشهر والسجلات وتحديد الأساسي المطلوب، ولا ينشئ هذا التقرير خصومات أو أجوراً.</p></div>'+(list.length ? monthlyTable(list) : empty('لا توجد سجلات في هذا الشهر.'));
+        const guide='التسوية تتم بنهاية الشهر: يعوض الزائد المعتمد نهائياً نقص الأساسي أولاً، والباقي صافي إضافي.';
+        const policyEnglish=configured?'Required regular hours for this month: '+data.policy.workdaysByMonth[selected]+' days × 8 hours.':languageText(policyText);
+        target.innerHTML = note(policyText+' '+guide,policyEnglish+' '+languageText(guide))+
+          '<div class="r19-hr-provisional"><b><span data-mosh-language-label="Based on Available Attendance Records"><span data-mosh-arabic-source>الحساب حسب سجلات الحضور المتاحة</span></span></b><p><span data-mosh-language-label="With incomplete records, the regular-hours difference cannot confirm absence or a shortfall. Settlement requires a complete month, complete records, and required regular hours. This report creates no deductions or pay entries."><span data-mosh-arabic-source>فرق الأساسي لا يثبت غياباً أو نقص دوام نهائياً عند قلة السجلات. تحتاج التسوية اكتمال الشهر والسجلات وتحديد الأساسي المطلوب، ولا ينشئ هذا التقرير خصومات أو أجوراً.</span></span></p></div>'+(list.length ? monthlyTable(list) : empty('لا توجد سجلات في هذا الشهر.'));
         dialog.querySelector('#r19HRPolicyShortcut').innerHTML = data.capabilities?.editPolicy ? btn('تحديد أيام العمل المطلوبة','policy',selected) : '';
         dialog.querySelector('.r19-hr-report-tabs').outerHTML = reportTabs('monthly');
         dialog._r19HRReport = {type:'monthly',period:selected,rows:list}; exportButton.disabled = false;
-      } catch (error) { if (dialogCurrent(dialog,token) && stamp === rendering) target.innerHTML = '<div class="r19-hr-error" role="alert">'+e(error.message)+'</div>'+note('استخدم «تحديث» لإعادة تحميل الشهر المختار.'); }
+      } catch (error) { if (dialogCurrent(dialog,token) && stamp === rendering) target.innerHTML = '<div class="r19-hr-error" role="alert">'+caption(error.message)+'</div>'+note('استخدم «تحديث» لإعادة تحميل الشهر المختار.'); }
     };
     dialog._r19HRRefresh = render; dialog.querySelector('#r19HRMonth').addEventListener('change',render); await render();
   }
@@ -497,7 +503,7 @@
       if (!data.capabilities?.editPolicy) { content(dialog,empty('تعديل سياسة الدوام متاح للموارد البشرية.')); return; }
       const policy = data.policy, days = policy.workdaysByMonth?.[month];
       content(dialog,reportTabs('policy')+note('الموارد البشرية تحدد أيام العمل المطلوبة لكل شهر. حد اليوم المعتمد 8 ساعات؛ الزائد المعتمد نهائياً يعوض نقص الأساسي أولاً عند التسوية الشهرية.')+
-        '<form id="r19HRPolicyForm" class="r19-hr-form"><div class="r19-hr-grid"><label>الشهر<input name="month" type="month" value="'+e(month)+'" required></label><label>أيام العمل المطلوبة للشهر<input name="workdays" type="number" min="0" max="31" step="1" value="'+(days === undefined ? '' : e(days))+'" placeholder="تحددها الموارد البشرية" required></label><label>ساعات اليوم الأساسي<input value="8 ساعات" readonly aria-readonly="true"></label><label>سياسة التسوية<input value="تعويض نقص الأساسي أولاً" readonly aria-readonly="true"></label></div><p class="r19-hr-note r19-hr-top-gap">تدخل أيام العمل الفعلية المطلوبة حسب سياسة الشركة. لا توجد قيمة افتراضية مفترضة لعدد الأيام.</p><div id="r19HRPolicyError" class="r19-hr-error" hidden role="alert"></div><footer class="r19-hr-footer"><button class="btn primary" type="submit">حفظ سياسة الشهر</button>'+btn('إلغاء','close','r19-hr-policy')+'</footer></form>');
+        '<form id="r19HRPolicyForm" class="r19-hr-form"><div class="r19-hr-grid"><label><span data-mosh-language-label="Month"><span data-mosh-arabic-source>الشهر</span></span><input name="month" type="month" value="'+e(month)+'" required></label><label><span data-mosh-language-label="Required Workdays for the Month"><span data-mosh-arabic-source>أيام العمل المطلوبة للشهر</span></span><input name="workdays" type="number" min="0" max="31" step="1" value="'+(days === undefined ? '' : e(days))+'" placeholder="تحددها الموارد البشرية" required></label><label><span data-mosh-language-label="Regular Daily Hours"><span data-mosh-arabic-source>ساعات اليوم الأساسي</span></span><input value="8 ساعات" readonly aria-readonly="true"></label><label><span data-mosh-language-label="Settlement Policy"><span data-mosh-arabic-source>سياسة التسوية</span></span><input value="تعويض نقص الأساسي أولاً" readonly aria-readonly="true"></label></div><p class="r19-hr-note r19-hr-top-gap"><span data-mosh-language-label="Enter the required workdays under company policy. There is no default number of days."><span data-mosh-arabic-source>تدخل أيام العمل الفعلية المطلوبة حسب سياسة الشركة. لا توجد قيمة افتراضية مفترضة لعدد الأيام.</span></span></p><div id="r19HRPolicyError" class="r19-hr-error" hidden role="alert"></div><footer class="r19-hr-footer"><button class="btn primary" type="submit"><span data-mosh-language-label="Save Monthly Policy"><span data-mosh-arabic-source>حفظ سياسة الشهر</span></span></button>'+btn('إلغاء','close','r19-hr-policy')+'</footer></form>');
       const form = dialog.querySelector('form'), errorBox = dialog.querySelector('#r19HRPolicyError'); trackForm(dialog);
       form.elements.month.addEventListener('change',() => { const value = policy.workdaysByMonth?.[form.elements.month.value]; form.elements.workdays.value = value === undefined ? '' : value; });
       form.addEventListener('submit',event => {
@@ -570,19 +576,20 @@
 
   function presenceTable(rows, formatter, day) {
     if (!rows.length) return empty('لا يوجد موظفون ضمن هذه الحالة.');
-    const timeCell = (value,date) => '<td><bdi>'+e(presenceTime(value,formatter))+'</bdi>'+
+    const englishClock = new Intl.DateTimeFormat('en-GB',{timeZone:formatter.resolvedOptions().timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    const timeCell = (value,date) => '<td><bdi>'+(window.MoshLanguage?.markup(presenceTime(value,formatter),presenceTime(value,englishClock)) ?? e(presenceTime(value,formatter)))+'</bdi>'+
       (validDate(date) && date !== day ? '<small><bdi>'+e(date)+'</bdi></small>' : '')+'</td>';
     const columns = ['الموظف','القسم','الحالة','بداية الدوام','الدخول','الخروج','التأخير'];
     const list = rows.map(row => {
       const [label,color] = Object.hasOwn(PRESENCE_STATUSES,row.status) ? PRESENCE_STATUSES[row.status] : PRESENCE_STATUSES.review;
       const delay = row.delayMinutes;
-      const delayText = Number.isFinite(delay) ? '<span'+(delay > 0 ? ' class="r19-hr-gold"' : '')+'>'+delay.toLocaleString('ar-SY')+' د</span>' : '—';
-      const detail = ['waiting','absent','review'].includes(row.status) && row.reason ? '<small>'+e(row.reason)+'</small>' : '';
-      return '<tr data-hr-presence-row="'+e(row.employeeId)+'" data-status="'+e(row.status)+'"><td><b>'+e(row.name)+'</b></td><td>'+e(row.department || '—')+'</td><td><span class="r19-hr-tag '+color+'">'+label+'</span>'+detail+'</td>'+
+      const delayText = Number.isFinite(delay) ? '<span'+(delay > 0 ? ' class="r19-hr-gold"' : '')+'>'+(window.MoshLanguage?.markup(delay.toLocaleString('ar-SY')+' د',delay.toLocaleString('en-GB')+' min') ?? (delay.toLocaleString('ar-SY')+' د'))+'</span>' : '—';
+      const detail = ['waiting','absent','review'].includes(row.status) && row.reason ? '<small>'+caption(row.reason)+'</small>' : '';
+      return '<tr data-hr-presence-row="'+e(row.employeeId)+'" data-status="'+e(row.status)+'"><td><b>'+e(row.name)+'</b></td><td>'+caption(row.department || '—')+'</td><td><span class="r19-hr-tag '+color+'">'+caption(label)+'</span>'+detail+'</td>'+
         timeCell(row.scheduledStart)+timeCell(row.inTime,row.inDate)+timeCell(row.outTime,row.outDate)+'<td>'+delayText+'</td></tr>';
     });
-    return '<div class="h13-table-wrap"><table class="h13-table" aria-label="حالات دوام الموظفين"><thead><tr>'+
-      columns.map(label => '<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+list.join('')+'</tbody></table></div>';
+    return '<div class="h13-table-wrap"><table class="h13-table" aria-label="حالات دوام الموظفين" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;حالات دوام الموظفين&quot;,&quot;Employee Attendance Statuses&quot;]}"><thead><tr>'+
+      columns.map(label => '<th scope="col">'+caption(label)+'</th>').join('')+'</tr></thead><tbody>'+list.join('')+'</tbody></table></div>';
   }
 
   function showPresenceRows(view) {
@@ -602,12 +609,14 @@
       button.setAttribute('aria-pressed',String(key === presenceFilter));
       button.classList.toggle('active',key === presenceFilter);
       const total = key === 'all' ? count('total') : key === 'away' ? PRESENCE_AWAY.reduce((sum,status) => sum + count(status),0) : count(key);
-      button.querySelector('[data-hr-presence-count]').textContent = total.toLocaleString('ar-SY');
+      const counter = button.querySelector('[data-hr-presence-count]');
+      if (window.MoshLanguage) window.MoshLanguage.setText(counter,total.toLocaleString('ar-SY'),total.toLocaleString('en-GB'));
+      else counter.textContent = total.toLocaleString('ar-SY');
     });
     const notices = [];
     if (all.length && !hasAttendance) notices.push('لم تُسجّل حركات حضور مؤكدة لليوم حتى الآن.');
     if (count('unscheduled')) notices.push('احتساب الغياب والتأخير يتطلّب جدول دوام محدداً للموظف.');
-    view.host.querySelector('[data-hr-presence-notes]').innerHTML = notices.length ? note(notices.join(' ')) : '';
+    view.host.querySelector('[data-hr-presence-notes]').innerHTML = notices.length ? note(notices.join(' '),notices.map(languageText).join(' ')) : '';
     view.host.querySelector('[data-hr-presence-results]').innerHTML = all.length ? presenceTable(list,view.clock,data.date) : empty('لا يوجد موظفون ضمن لوحة الحضور.');
   }
 
@@ -633,7 +642,12 @@
       view.clock = new Intl.DateTimeFormat('ar-SY',{...formatterOptions,timeZone:zone});
       const calendar = new Intl.DateTimeFormat('ar-SY',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'});
       const day = calendar.format(new Date(data.date+'T12:00:00Z'));
-      stamp.textContent = day + (data.asOf ? ' · آخر تحديث '+presenceTime(data.asOf,view.clock) : '');
+      const stampText = day + (data.asOf ? ' · آخر تحديث '+presenceTime(data.asOf,view.clock) : '');
+      if (window.MoshLanguage) {
+        const englishDay = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'long',year:'numeric'}).format(new Date(data.date+'T12:00:00Z'));
+        const englishClock = new Intl.DateTimeFormat('en-GB',{...formatterOptions,timeZone:zone});
+        window.MoshLanguage.setText(stamp,stampText,englishDay + (data.asOf ? ' · Last updated '+presenceTime(data.asOf,englishClock) : ''));
+      } else stamp.textContent = stampText;
       view.host.hidden = false;
       showPresenceRows(view);
       if (view.disclosure.open) {
@@ -652,7 +666,7 @@
         results.replaceChildren();
         return;
       }
-      results.innerHTML = '<div role="alert" class="r19-hr-error">تعذّر تحميل حالة الدوام. اضغط على زر التحديث لإعادة المحاولة.</div>';
+      results.innerHTML = '<div role="alert" class="r19-hr-error"><span data-mosh-language-label="Could not load attendance status. Select Refresh to try again."><span data-mosh-arabic-source>تعذّر تحميل حالة الدوام. اضغط على زر التحديث لإعادة المحاولة.</span></span></div>';
     } finally {
       view.controller = null;
       if (currentPresence(view)) {
@@ -674,13 +688,13 @@
     closePresence();
     if (presenceOwner !== identity) { presenceOwner = identity; presenceFilter = 'all'; }
     const filters = PRESENCE_FILTERS.map(([key,label]) =>
-      '<button type="button" class="btn r19-hr-button" data-hr-presence-filter="'+key+'" aria-pressed="false">'+label+' <b data-hr-presence-count></b></button>'
+      '<button type="button" class="btn r19-hr-button" data-hr-presence-filter="'+key+'" aria-pressed="false">'+caption(label)+' <b data-hr-presence-count></b></button>'
     ).join('');
-    host.innerHTML = '<details data-hr-presence-disclosure><summary style="cursor:pointer"><strong>حالة دوام الموظفين اليوم</strong></summary>'+
+    host.innerHTML = '<details data-hr-presence-disclosure><summary style="cursor:pointer"><strong><span data-mosh-language-label="Today&#39;s Attendance Status"><span data-mosh-arabic-source>حالة دوام الموظفين اليوم</span></span></strong></summary>'+
       '<header style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-block:12px">'+
       '<small class="r19-hr-muted" data-hr-presence-updated></small>'+
-      '<button type="button" class="h13-btn" aria-label="تحديث حالة الدوام" title="تحديث حالة الدوام" data-hr-presence-refresh><span aria-hidden="true">↻</span></button></header>'+
-      '<div data-hr-presence-notes></div><div class="r19-hr-report-tabs" aria-label="حالات الدوام" role="group" data-hr-presence-filters hidden>'+filters+'</div>'+
+      '<button type="button" class="h13-btn" aria-label="تحديث حالة الدوام" title="تحديث حالة الدوام" data-hr-presence-refresh data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;تحديث حالة الدوام&quot;,&quot;Refresh Attendance Status&quot;],&quot;title&quot;:[&quot;تحديث حالة الدوام&quot;,&quot;Refresh Attendance Status&quot;]}"><span aria-hidden="true">↻</span></button></header>'+
+      '<div data-hr-presence-notes></div><div class="r19-hr-report-tabs" aria-label="حالات الدوام" role="group" data-hr-presence-filters hidden data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;حالات الدوام&quot;,&quot;Attendance Statuses&quot;]}">'+filters+'</div>'+
       '<div data-hr-presence-results></div></details>';
     const disclosure = host.querySelector('[data-hr-presence-disclosure]');
     const view = {host,identity,disclosure,data:null,controller:null,timer:null,loadedAt:0};
@@ -700,7 +714,7 @@
     if (expanded) disclosure.open = true;
   }
 
-  function navButton(parent,id,label,action,requestDepartment,show,rail) {
+  function navButton(parent,id,label,action,requestDepartment,show,rail,english) {
     if (!parent) return;
     let container = document.getElementById(id), button;
     if (!container) {
@@ -708,7 +722,7 @@
       if (rail) { container.type = 'button'; button = container; } else { button = document.createElement('button'); button.type = 'button'; button.className = 'design-menu-btn'; container.append(button); }
       button.dataset.r19HrAction = action; button.dataset.id = requestDepartment || ''; parent.append(container);
     }
-    button = rail ? container : container.querySelector('button'); if (button.textContent !== label) button.textContent = label;
+    button = rail ? container : container.querySelector('button'); if(window.MoshLanguage)window.MoshLanguage.setText(button,label,english);else if(button.textContent!==label)button.textContent=label;
     // Avoid retriggering department navigation observers when visibility is unchanged.
     if (container.hidden !== !show) container.hidden = !show;
     const display = show ? '' : 'none';
@@ -731,12 +745,14 @@
     });
     const count = status => rows().filter(record => record.status === status && record.canReview).length;
     const hr = document.getElementById('hrProNav');
-    navButton(hr,'r19HRInbox','طلبات الخصم والعقوبات'+(count('pending_hr') ? ' · '+count('pending_hr') : ''),'inbox','',!!(caps.reviewHr || caps.reviewAdministration),true);
+    const hrSuffix = count('pending_hr') ? ' · '+count('pending_hr') : '';
+    navButton(hr,'r19HRInbox','طلبات الخصم والعقوبات'+hrSuffix,'inbox','',!!(caps.reviewHr || caps.reviewAdministration),true,'Deduction and Disciplinary Requests'+hrSuffix);
     navButton(hr,'r19HRAttendance','تقرير الحضور اليومي','attendance','',!!(caps.reviewHr || caps.reviewAdministration),true);
     const admin = document.querySelector('#adminApp .admin-pure-nav');
-    navButton(admin,'r19AdminHRInbox','خصومات وعقوبات'+(count('pending_admin') ? ' · '+count('pending_admin') : ''),'inbox','',!!caps.reviewAdministration,true);
+    const adminSuffix = count('pending_admin') ? ' · '+count('pending_admin') : '';
+    navButton(admin,'r19AdminHRInbox','خصومات وعقوبات'+adminSuffix,'inbox','',!!caps.reviewAdministration,true,'Deductions and Disciplinary Actions'+adminSuffix);
     const actions = document.querySelector('#hrApp .hr-v209-profile-actions');
-    if (actions && !actions.querySelector('[data-r19-hr-action="profile"]')) { const button = document.createElement('button'); button.type = 'button'; button.className = 'btn'; button.dataset.r19HrAction = 'profile'; button.textContent = 'الإجراءات الوظيفية والأرشيف'; actions.append(button); }
+    if (actions && !actions.querySelector('[data-r19-hr-action="profile"]')) { const button = document.createElement('button'); button.type = 'button'; button.className = 'btn'; button.dataset.r19HrAction = 'profile'; window.MoshLanguage ? window.MoshLanguage.setText(button,'الإجراءات الوظيفية والأرشيف') : (button.textContent='الإجراءات الوظيفية والأرشيف'); actions.append(button); }
     document.querySelectorAll('[data-r19-my-record]').forEach(element => { if (!element.dataset.r19HrAction) element.dataset.r19HrAction = 'record'; });
   }
   function guarded(dialog, next) {
