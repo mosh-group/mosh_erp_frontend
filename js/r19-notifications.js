@@ -428,13 +428,26 @@
       });
     } catch (_) { /* The browser may suspend audio when it loses foreground. */ }
   }
-  function notifyDesktop(n) {
-    if (!options().desktop || !window.Notification || Notification.permission !== 'granted') return;
+  function desktopPopup(id, title, body, onClick) {
+    if (!options().desktop || !window.Notification || Notification.permission !== 'granted') return false;
     const who = identity();
     try {
-      const popup = new Notification('MOSH · ' + noticeTitle(n,'',true), {body:noticeBody(n,'',true), tag:'mosh-' + n.id, silent:true});
-      popup.onclick = () => { window.focus(); popup.close(); if (identity() === who) open(n.id); };
-    } catch (_) { /* Device/browser permissions may prevent desktop delivery. */ }
+      const popup = new Notification('MOSH · ' + title, {body, tag:'mosh-' + id, silent:true});
+      popup.onclick = () => { window.focus(); popup.close(); if (identity() === who) onClick?.(); };
+      return true;
+    } catch (_) { return false; }
+  }
+  function notifyDesktop(n) {
+    return desktopPopup(n.id,noticeTitle(n,'',true),noticeBody(n,'',true),()=>open(n.id));
+  }
+  function notifyLocalReminder(id, message, english) {
+    if (!user() || user().mustChange) return false;
+    const content=document.documentElement.lang==='en'?english:message;
+    const desktop=desktopPopup('prayer-'+id,content,'');
+    if (document.visibilityState === 'hidden') return desktop;
+    P.toast(message,english);
+    chime();
+    return true;
   }
   async function enableDesktop() {
     if (!window.Notification) { P.toast('إشعارات سطح المكتب غير مدعومة في هذا المتصفح.'); return false; }
@@ -829,7 +842,7 @@
   document.addEventListener('close', schedule, true);
   new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
   window.openEmployeeAnnouncements = open;
-  window.MoshAlerts19 = {version:'19.1.0',push,refresh,open,mount,unread,rows,isRead,acknowledge,canViewTask};
+  window.MoshAlerts19 = {version:'19.1.0',push,refresh,open,mount,unread,rows,isRead,acknowledge,canViewTask,notifyLocalReminder};
   window.MoshTaskFlags19 = {version:'19.0.0',canManage:canManageUrgency,isUrgent,needsRevision,badgesHtml:taskBadges,setUrgent,mount:mountTaskFlags};
   mount();
   setInterval(mount,3000);

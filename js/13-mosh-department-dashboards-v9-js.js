@@ -20,6 +20,12 @@ const platformProgramsPath='/platform/programs';
 const platformProgramMaxCount=1000000;
 const platformProgramMaxTasks=250;
 const programNumber=value=>Number(value||0).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'));
+function renderPlatformSelectionCount(form,count){
+ const label=form.querySelector('[data-platform-program-selected]');
+ const arabic=count.toLocaleString('ar-SY')+' مهمة مختارة';
+ const english=count.toLocaleString('en-GB')+(count===1?' selected task':' selected tasks');
+ if(window.MoshLanguage)window.MoshLanguage.setText(label,arabic,english);else label.textContent=arabic;
+}
 let platformProgramsView=null;
 
 function platformProgramsHost(){
@@ -39,8 +45,11 @@ function closePlatformPrograms(){
   platformProgramsView=null;
 }
 
-function programMessage(node,message,error=false){
-  node.textContent=message;
+const programCaption=(text,english)=>window.MoshLanguage?.markup(text,english)??E(text);
+
+function programMessage(node,message,error=false,english){
+  if(window.MoshLanguage)window.MoshLanguage.setText(node,message,english);
+  else node.textContent=message;
   node.hidden=!message;
   node.setAttribute('role',error?'alert':'status');
   node.classList.toggle('db9-notice',error);
@@ -62,7 +71,7 @@ function renderPlatformProgramList(view){
   list.innerHTML=programs.map(program=>{
     const id=E(program.id);
     const tasks=arr(program.tasks);
-    const rows=tasks.map(task=>'<tr><td>'+E(task.title||'—')+'</td><td><span class="db9-tag">'+E(programTaskStatus(task))+'</span></td><td>'+E(task.assignee||'غير معيّن')+'</td></tr>').join('');
+    const rows=tasks.map(task=>'<tr><td>'+E(task.title||'—')+'</td><td><span class="db9-tag">'+programCaption(programTaskStatus(task))+'</span></td><td>'+(task.assignee?E(task.assignee):programCaption('غير معيّن'))+'</td></tr>').join('');
     const linked=rows
       ? '<div class="db9-table-wrap"><table class="db9-table" aria-label="مهام البرنامج" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;مهام البرنامج&quot;,&quot;Program Tasks&quot;]}"><thead><tr><th scope="col"><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th scope="col"><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th scope="col"><span data-mosh-language-label="Assignee"><span data-mosh-arabic-source>المكلّف</span></span></th></tr></thead><tbody>'+rows+'</tbody></table></div>'
       : '<div class="db9-empty"><span data-mosh-language-label="No tasks are linked to this program."><span data-mosh-arabic-source>لا توجد مهام مرتبطة بهذا البرنامج.</span></span></div>';
@@ -71,7 +80,7 @@ function renderPlatformProgramList(view){
       '<span><span data-mosh-language-label="Participants"><span data-mosh-arabic-source>المشاركون </span></span><b data-platform-program-participants>'+programNumber(program.participantCount)+'</b></span>'+
       '<span><span data-mosh-language-label="Completed Episodes"><span data-mosh-arabic-source>الحلقات المكتملة</span></span> <b data-platform-program-episodes>'+programNumber(program.completedEpisodeCount)+'</b></span>'+
       '<span class="platform-program-task-count"><span data-mosh-language-label="Program Tasks"><span data-mosh-arabic-source>مهام البرنامج</span></span> <b>'+programNumber(program.taskCount??tasks.length)+'</b></span></summary>'+linked+'</details>'+
-      (view.data.canEdit?'<button type="button" class="db9-button" data-platform-program-edit="'+id+'">تعديل</button>':'')+'</article>';
+      (view.data.canEdit?'<button type="button" class="db9-button" data-platform-program-edit="'+id+'">'+programCaption('تعديل','Edit')+'</button>':'')+'</article>';
   }).join('');
 }
 
@@ -128,9 +137,9 @@ function showPlatformTaskOptions(editor){
   editor.selected.forEach((task,id)=>{if(!choices.has(id))choices.set(id,task);});
   area.innerHTML=choices.size
     ? [...choices].map(([id,task])=>'<label class="platform-program-task-option"><input type="checkbox" value="'+E(id)+'" data-platform-program-task'+(editor.selected.has(id)?' checked':'')+'>'+
-      '<span><b>'+E(task.title||'—')+'</b><small>'+E(programTaskStatus(task))+' · '+E(task.assignee||'غير معيّن')+'</small></span></label>').join('')
+      '<span><b>'+E(task.title||'—')+'</b><small>'+programCaption(programTaskStatus(task))+' · '+(task.assignee?E(task.assignee):programCaption('غير معيّن'))+'</small></span></label>').join('')
     : '<div class="db9-empty"><span data-mosh-language-label="No tasks match the search."><span data-mosh-arabic-source>لا توجد مهام متاحة ضمن البحث.</span></span></div>';
-  editor.form.querySelector('[data-platform-program-selected]').textContent=programNumber(editor.selected.size)+' مهمة مختارة';
+  renderPlatformSelectionCount(editor.form,editor.selected.size);
   editor.form.querySelector('[data-platform-program-task-prev]').disabled=editor.page<=1||editor.busy||!!editor.body;
   editor.form.querySelector('[data-platform-program-task-next]').disabled=!editor.hasMore||editor.busy||!!editor.body;
   if(editor.busy||editor.body)area.querySelectorAll('input').forEach(input=>input.disabled=true);
@@ -172,7 +181,7 @@ function openPlatformProgramEditor(view,program=null){
   closePlatformProgramEditor(view);
   const host=view.host.querySelector('[data-platform-program-editor]');
   host.innerHTML='<form data-platform-program-form class="platform-program-form">'+
-    '<h4>'+(program?'تعديل البرنامج':'إضافة برنامج')+'</h4><div class="platform-program-fields">'+
+    '<h4>'+programCaption(program?'تعديل البرنامج':'إضافة برنامج')+'</h4><div class="platform-program-fields">'+
     '<label><span data-mosh-language-label="Program Name"><span data-mosh-arabic-source>اسم البرنامج</span></span><input name="name" value="'+E(program?.name||'')+'" required maxlength="160" autocomplete="off"></label>'+
     '<label><span data-mosh-language-label="Number of Participants"><span data-mosh-arabic-source>عدد المشاركين</span></span><input name="participantCount" type="number" min="0" max="'+platformProgramMaxCount+'" step="1" value="'+E(program?.participantCount??0)+'" required></label>'+
     '<label><span data-mosh-language-label="Number of Completed Episodes"><span data-mosh-arabic-source>عدد الحلقات المكتملة</span></span><input name="completedEpisodeCount" type="number" min="0" max="'+platformProgramMaxCount+'" step="1" value="'+E(program?.completedEpisodeCount??0)+'" required></label></div>'+
@@ -183,7 +192,7 @@ function openPlatformProgramEditor(view,program=null){
     '<div class="platform-program-actions"><button type="button" class="db9-button" data-platform-program-task-prev><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button>'+
     '<button type="button" class="db9-button" data-platform-program-task-next><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div></fieldset>'+
     '<p data-platform-program-save-message hidden></p><div class="platform-program-actions">'+
-    '<button type="submit" class="db9-button gold" data-platform-program-save>'+(program?'حفظ البرنامج':'إضافة البرنامج')+'</button>'+
+    '<button type="submit" class="db9-button gold" data-platform-program-save>'+programCaption(program?'حفظ البرنامج':'إضافة البرنامج',program?'Save Program':'Add Program')+'</button>'+
     '<button type="button" class="db9-button" data-platform-program-cancel><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء</span></span></button></div></form>';
   const form=host.querySelector('form');
   const editor={form,program,selected:new Map(arr(program?.tasks).map(task=>[String(task.id),task])),options:[],query:'',page:1,hasMore:false,request:null,busy:false,body:null};
@@ -202,13 +211,13 @@ function openPlatformProgramEditor(view,program=null){
     if(input.checked){
       if(editor.selected.size>=platformProgramMaxTasks&&!editor.selected.has(input.value)){
         input.checked=false;
-        programMessage(form.querySelector('[data-platform-program-task-message]'),'يمكن ربط '+programNumber(platformProgramMaxTasks)+' مهمة كحد أقصى.',true);
+        programMessage(form.querySelector('[data-platform-program-task-message]'),'يمكن ربط '+programNumber(platformProgramMaxTasks)+' مهمة كحد أقصى.',true,'Link up to '+platformProgramMaxTasks+' tasks.');
         return;
       }
       const task=editor.options.find(item=>String(item.id)===input.value)||editor.selected.get(input.value);
       if(task)editor.selected.set(input.value,task);
     }else editor.selected.delete(input.value);
-    form.querySelector('[data-platform-program-selected]').textContent=programNumber(editor.selected.size)+' مهمة مختارة';
+    renderPlatformSelectionCount(form,editor.selected.size);
   });
   form.addEventListener('submit',event=>{
     event.preventDefault();

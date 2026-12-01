@@ -14,7 +14,7 @@
   const model = () => window.MoshWorkdayModel50;
   let override = null, context = null, contextReadAt = 0, timer = 0, observer = null, scheduled = false;
   let currentResult = null, publishedSignature = '';
-  const copyResult = value => value == null ? null : {...value,issues:[...(value.issues || [])],windows:(value.windows || []).map(row => ({...row}))};
+  const copyResult = value => value == null ? null : {...value,issues:[...(value.issues || [])],windows:(value.windows || []).map(row => ({...row})),attendanceToday:value.attendanceToday ? {...value.attendanceToday} : null};
 
   function derive(input, at) {
     const M = model(), ctx = input || {}, snap = ctx.snapshot;
@@ -30,6 +30,7 @@
     if (!synchronized || ctx.online === false) now = Math.min(now,stamp);
     const date = M.dateKey(now,zone), begin = M.wallTime(date,'00:00',zone), finish = M.wallTime(M.nextDate(date),'00:00',zone);
     if (snap.date !== date || !Number.isFinite(begin) || !Number.isFinite(finish)) return {...blank,status:'جارٍ تحديث حضور اليوم'};
+    blank.attendanceToday = snap.attendanceToday || null;
     const intervals = [], issues = [], seen = new Set();
     let firstAt = null, lastOut = null, live = false, reviewRecord = false;
     for (const row of list(snap.attendance)) {
@@ -95,7 +96,7 @@
     let status = uniqueIssues.length ? 'الحضور بحاجة إلى مراجعة' : live ? 'داخل الشركة' : 'انتهى الحضور';
     if (!synchronized || ctx.online === false) { state = 'unconfirmed'; status = ctx.online === false ? 'آخر حضور مؤكد · بانتظار الاتصال' : 'بانتظار مزامنة ساعة النظام'; live = false; }
     const dayLabel = M.dateKey(firstAt,zone) !== date ? ' · أمس' : '';
-    return {entry,entryLabel:'بصمة الدخول'+dayLabel,duration:String(hours).padStart(2,'0')+' س '+String(minutes % 60).padStart(2,'0')+' د',state,status,firstAt,lastOut,totalMs,live,issues:uniqueIssues,windows};
+    return {...blank,entry,entryLabel:'بصمة الدخول'+dayLabel,duration:String(hours).padStart(2,'0')+' س '+String(minutes % 60).padStart(2,'0')+' د',state,status,firstAt,lastOut,totalMs,live,issues:uniqueIssues,windows};
   }
 
   const icon = paths => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths+'</svg>';
@@ -152,7 +153,7 @@
         group.setAttribute('aria-label',accessible);
       }
     }
-    const signature = JSON.stringify([result.userId,result.employeeId,result.entry,result.entryLabel,result.duration,result.state,result.status,result.issues]);
+    const signature = JSON.stringify([result.userId,result.employeeId,result.entry,result.entryLabel,result.duration,result.state,result.status,result.lastOut,result.issues,result.attendanceToday]);
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       document.dispatchEvent(new CustomEvent('mosh:r20-presence-updated',{detail:copyResult(result)}));

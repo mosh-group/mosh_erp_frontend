@@ -14,6 +14,10 @@
   const api = () => window.MoshApi;
   const ui = () => window.MoshUI19;
   const esc = value => ui().esc(value);
+  const caption = value => window.MoshLanguage?.uiCaption(value) ?? value;
+  const label = value => window.MoshLanguage?.markup(value) ?? esc(value);
+  const optionLabel = value => window.MoshLanguage?.translatedAttributes('label', value, null) ?? '';
+  const photoTitle = name => window.MoshLanguage?.uiTemplate(['صورة ', ''], 'Photo of [MOSH0]', [name]) ?? ('صورة ' + name);
   const owner = () => String(api()?.user?.id || '');
   const allowed = () => !!owner() && api()?.user?.manageExternalContacts === true;
   const uid = () => crypto.randomUUID();
@@ -27,14 +31,14 @@
   }
 
   function show(id, heading, html, dirty = false) {
-    const dialog = ui().dialog(id, heading, '<div class="r29">' + html + '</div>', {wide: true, dirty});
+    const dialog = ui().dialog(id, caption(heading), '<div class="r29">' + html + '</div>', {wide: true, dirty});
     dialog.classList.add('r29-dialog');
     return dialog;
   }
 
-  function button(label, action, id = '', primary = false) {
+  function button(system, action, id = '', primary = false) {
     return '<button type="button" class="r29-btn' + (primary ? ' primary' : '') +
-      '" data-hr-collaborator-action="' + esc(action) + '" data-id="' + esc(id) + '">' + esc(label) + '</button>';
+      '" data-hr-collaborator-action="' + esc(action) + '" data-id="' + esc(id) + '">' + label(system) + '</button>';
   }
 
   function display(value) {
@@ -58,9 +62,9 @@
       '<th><span data-mosh-language-label="Project Rate"><span data-mosh-arabic-source>سعر المشروع</span></span></th><th><span data-mosh-language-label="Daily Rate"><span data-mosh-arabic-source>سعر اليوم</span></span></th><th><span data-mosh-language-label="Photo"><span data-mosh-arabic-source>الصورة</span></span></th><th><span data-mosh-language-label="Action"><span data-mosh-arabic-source>إجراء</span></span></th></tr></thead><tbody>' +
       rows.map(row => {
         const link = safePortfolio(row.portfolioUrl);
-        const portfolio = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">عرض الأعمال</a>' : '—';
+        const portfolio = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener noreferrer">' + label('عرض الأعمال') + '</a>' : '—';
         return '<tr data-hr-collaborator-record="' + esc(row.id) + '"><td><strong>' + esc(row.fullName) + '</strong></td>' +
-          '<td>' + display(types[row.type]) + '</td><td><bdi dir="ltr">' + display(row.mobile1) + '</bdi></td>' +
+          '<td>' + (types[row.type] ? label(types[row.type]) : '—') + '</td><td><bdi dir="ltr">' + display(row.mobile1) + '</bdi></td>' +
           '<td><bdi dir="ltr">' + display(row.mobile2) + '</bdi></td><td>' + display(row.address) + '</td>' +
           '<td>' + portfolio + '</td><td><bdi>' + display(row.projectRate) + '</bdi></td><td><bdi>' + display(row.dailyRate) + '</bdi></td>' +
           '<td>' + (row.photo?.key ? button('عرض الصورة', 'photo', row.id) : '—') + '</td>' +
@@ -103,8 +107,8 @@
     return refresh(view);
   }
 
-  function input(name, label, value, type, attrs = '') {
-    return '<label>' + esc(label) + '<input name="' + name + '" type="' + type + '" value="' + esc(value ?? '') + '" ' + attrs + '></label>';
+  function input(name, system, value, type, attrs = '') {
+    return '<label>' + label(system) + '<input name="' + name + '" type="' + type + '" value="' + esc(value ?? '') + '" ' + attrs + '></label>';
   }
 
   function edit(view, record = null) {
@@ -112,7 +116,7 @@
     const values = record || {};
     const heading = record ? 'تعديل سجل مؤثر أو مستقل' : 'إضافة مؤثر أو مستقل';
     const typesHtml = Object.entries(types).map(([value, label]) => '<option value="' + value + '"' +
-      (values.type === value ? ' selected' : '') + '>' + esc(label) + '</option>').join('');
+      (values.type === value ? ' selected' : '') + optionLabel(label) + '>' + esc(label) + '</option>').join('');
     const photo = values.photo?.key ? '<small><span data-mosh-language-label="Current Photo Saved"><span data-mosh-arabic-source>الصورة الحالية محفوظة</span></span></small>' : '';
     const dialog = show(mainDialog, heading, '<form id="hrCollaboratorForm"><div class="r29-grid">' +
       '<label><span data-mosh-language-label="Type"><span data-mosh-arabic-source>النوع</span></span><select name="type" required><option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Select Type&quot;]}">اختر النوع</option>' + typesHtml + '</select></label>' +
@@ -217,7 +221,7 @@
     cleanPreview();
     const job = {controller: new AbortController(), url: ''};
     preview = job;
-    const dialog = show(photoDialog, 'صورة ' + record.fullName, '<p class="r29-empty" role="status"><span data-mosh-language-label="Loading photo…"><span data-mosh-arabic-source>جارٍ تحميل الصورة…</span></span></p>');
+    const dialog = show(photoDialog, photoTitle(record.fullName), '<p class="r29-empty" role="status"><span data-mosh-language-label="Loading photo…"><span data-mosh-arabic-source>جارٍ تحميل الصورة…</span></span></p>');
     dialog.onclose = () => { if (preview === job) cleanPreview(); };
     try {
       const path = '/files/' + encodeURIComponent(record.photo.key) + '/content';
@@ -225,11 +229,11 @@
       if (preview !== job || !current(view) || !dialog.open) return;
       if (!(blob instanceof Blob) || !imageTypes.includes(blob.type)) throw new Error('صيغة الصورة غير مدعومة.');
       job.url = URL.createObjectURL(blob);
-      show(photoDialog, 'صورة ' + record.fullName, '<div class="r29-card"><img data-hr-collaborator-photo src="' + esc(job.url) +
+      show(photoDialog, photoTitle(record.fullName), '<div class="r29-card"><img data-hr-collaborator-photo src="' + esc(job.url) +
         '" alt="' + esc(record.fullName) + '" style="display:block;max-width:100%;max-height:65vh;margin:auto;object-fit:contain"></div>');
     } catch (error) {
       if (preview !== job || !current(view) || !dialog.open) return;
-      show(photoDialog, 'صورة ' + record.fullName, '<p class="r29-error" role="alert">' + esc(error.message) + '</p>');
+      show(photoDialog, photoTitle(record.fullName), '<p class="r29-error" role="alert">' + esc(error.message) + '</p>');
     }
   }
 

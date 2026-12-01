@@ -1,0 +1,79 @@
+
+:root {
+  --mosh-interaction-edge:#d1ad666e;
+  --mosh-interaction-focus:#dab775;
+  --mosh-interaction-wash:#d1ad6617;
+}
+
+html[data-mosh-theme="light"] {
+  --mosh-interaction-edge:#78572180;
+  --mosh-interaction-focus:#74521d;
+  --mosh-interaction-wash:#78572114;
+}
+
+:where(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], .dashboard-section-btn[onclick], .mk33-pick-card[onclick], .workflow-kpi[onclick], .message[onclick], input:is([type="button"],[type="submit"],[type="reset"])):not(:disabled, [aria-disabled="true"], .disabled, [inert] *):focus-visible {
+  outline:2px solid var(--mosh-interaction-focus);
+  outline-offset:2px;
+}
+
+@media (hover:hover) and (pointer:fine) {
+  :where(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], .dashboard-section-btn[onclick], .mk33-pick-card[onclick], .workflow-kpi[onclick], .message[onclick], input:is([type="button"],[type="submit"],[type="reset"])):not(:disabled, [aria-disabled="true"], .disabled, [inert] *):hover:not(:focus-visible) {
+    outline:1px solid var(--mosh-interaction-edge);
+    outline-offset:-1px;
+  }
+
+  :where(.list-table, .hr-pro-table, .db9-table, .mk33-table, .o18-table, .f21-table) tbody > tr:hover > :is(th,td),
+  #moshPrayerSchedule .mosh-prayer-table tbody > tr:hover > :is(th,td) {
+    background-image:linear-gradient(var(--mosh-interaction-wash),var(--mosh-interaction-wash));
+  }
+}
+
+@media (forced-colors:active) {
+  :root,
+  html[data-mosh-theme="light"] {
+    --mosh-interaction-edge:Highlight;
+    --mosh-interaction-focus:Highlight;
+  }
+}
+
+#employeeSpaceV11 .es11-clock > :is(.es11-clock-content,.es11-icon) {
+  align-self:flex-start;
+}
+
+#employeeSpaceV11 .es11-clock > .es11-clock-content {
+  margin-block-start:-3px;
+}
+
+#employeeSpaceV11 .es11-clock > .es11-icon {
+  margin-block-start:1px;
+}
+
+#employeeSpaceV11 .es11-clock #dashboardLiveTime {
+  font-variant-numeric:tabular-nums;
+}
+
+#employeeSpaceV11 .es11-clock:focus-within > .es11-icon {
+  stroke:var(--mosh-interaction-focus);
+}
+
+@media (hover:hover) and (pointer:fine) {
+  #employeeSpaceV11 .es11-clock:hover > .es11-icon {
+    stroke:var(--mosh-interaction-focus);
+  }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  #employeeSpaceV11 .es11-clock :is(.es11-clock-face,.es11-icon) {
+    transition:translate .16s ease-out, stroke .16s ease-out;
+  }
+
+  #employeeSpaceV11 .es11-clock:focus-within :is(.es11-clock-face,.es11-icon) {
+    translate:0 -4px;
+  }
+}
+
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  #employeeSpaceV11 .es11-clock:hover :is(.es11-clock-face,.es11-icon) {
+    translate:0 -4px;
+  }
+}

@@ -161,7 +161,12 @@
     if (!view.attempt) {
       const task = view.rows.find(row => String(row.id) === taskId);
       if (!taskEligible(task,view.employee) || String(task.assigneeId) === employeeId) return;
-      if (!window.confirm('تأكيد تولّي «'+(task.title || 'المهمة')+'» بحسابك؟ سيبقى قسم المهمة كما هو.')) return;
+      const language = window.MoshLanguage;
+      const title = task.title || (language?.uiCaption('المهمة', 'the task') ?? 'المهمة');
+      const text = language
+        ? language.uiPlain(language.uiTemplate(['تأكيد تولّي «','» بحسابك؟ سيبقى قسم المهمة كما هو.'], 'Assign “[MOSH0]” to yourself? The task stays in its current department.', [title]))
+        : 'تأكيد تولّي «'+title+'» بحسابك؟ سيبقى قسم المهمة كما هو.';
+      if (!window.confirm(text)) return;
       if (!currentOwnerTaskView(view)) return;
       view.attempt = {taskId:String(task.id),_version:Number(task._version),requestId:'OWNER-TASK-'+crypto.randomUUID()};
     }
@@ -262,10 +267,6 @@
       if (crumb && crumb.innerHTML !== text) crumb.innerHTML = text;
     }
     const services = portal.querySelector('.employee-portal-services');
-    if (services && !$('r19MyAttendance')) {
-      const b = document.createElement('button'); b.type = 'button'; b.id = 'r19MyAttendance';
-      b.innerHTML = '<b><span data-mosh-language-label="Attendance Log"><span data-mosh-arabic-source>سجل الدوام</span></span></b><small><span data-mosh-language-label="Attendance, Lateness, Regular Hours, and Overtime"><span data-mosh-arabic-source>الحضور والتأخير والأساسي والإضافي</span></span></small>'; b.onclick = () => window.MoshHR19?.openAttendance?.(); services.appendChild(b);
-    }
     if (services && !$('r19MyDecisions')) {
       const b = document.createElement('button'); b.type = 'button'; b.id = 'r19MyDecisions';
       b.innerHTML = '<b><span data-mosh-language-label="Employment Actions"><span data-mosh-arabic-source>الإجراءات الوظيفية</span></span></b><small><span data-mosh-language-label="Your Approved Decisions and Details"><span data-mosh-arabic-source>قراراتك المعتمدة مع التفاصيل</span></span></small>'; b.setAttribute('data-r19-my-record', ''); services.appendChild(b);

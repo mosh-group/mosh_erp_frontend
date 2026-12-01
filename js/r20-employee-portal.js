@@ -1,5 +1,5 @@
 /* R20 employee-file layout: reorganizes the original employee portal.
- * Keeps its renderer, live balances, request/document lists, service buttons,
+ * Keeps its renderer, live balances, request lists, service buttons,
  * delegated handlers and dialogs. Keeps existing API writes and business records unchanged; adds no new business writes or timers. */
 (function () {
   'use strict';
@@ -7,26 +7,18 @@
   const $ = id => document.getElementById(id);
   const str = value => String(value == null ? '' : value);
   const sections = [
-    {key:'attendance',title:'دوامي',content:'employeePortalAttendance',icon:'clock'},
+    {key:'attendance',title:'دوامي',icon:'clock'},
     {key:'leave',title:'إجازاتي',content:'employeePortalLeaveDetails',icon:'calendar'},
-    {key:'requests',title:'طلباتي',content:'employeePortalRequests',icon:'request'},
-    {key:'documents',title:'وثائقي',content:'employeePortalDocuments',icon:'file'}
+    {key:'requests',title:'طلباتي',content:'employeePortalRequests',icon:'request'}
   ];
-  const requestActions = {
-    annual_leave:['leave','r202AnnualLeave','calendar'],hourly_leave:['leave','r202HourlyLeave','clock'],
-    attendance_correction:['attendance','r202AttendanceCorrection','edit'],advance:['requests','r202Advance','wallet'],
-    salary_certificate:['requests','r202SalaryCertificate','check'],document_update:['documents','r202DocumentUpdate','upload']
-  };
   const paths = {
     clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
     calendar:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 3h2"/>',
     request:'<path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 13h8m-8 4h5"/>',
-    file:'<path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 14h8"/>',
     check:'<path d="M9 4H5v17h14V4h-4M9 3h6v4H9zM8 14l3 3 5-6"/>',
     edit:'<path d="m15 4 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14Z"/>',
     wallet:'<path d="M19 7V4H6a3 3 0 0 0 0 6h14v10H6a3 3 0 0 1-3-3V7"/><path d="M20 12h-5v5h5m-2-2.5h.01"/>',
-    upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
-    history:'<path d="M3 11a9 9 0 1 1 2.6 7.4M3 4v7h7M12 7v5l3 2"/>'
+    upload:'<path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/>'
   };
   const icon = key => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[key]+'</svg>';
   const records = new WeakMap(), foldStates = new Map();
@@ -120,26 +112,25 @@
     const attendance = record.folds.attendance;
     if (!$('r202PortalPunches')) {
       const punches = document.createElement('div'); punches.id = 'r202PortalPunches'; punches.className = 'r202-portal-punches';
-      punches.innerHTML = '<div><span id="r203PortalPunchInLabel"><span data-mosh-language-label="Clock-in"><span data-mosh-arabic-source>بصمة الدخول</span></span></span><bdi id="r202PortalPunchIn" dir="ltr">—</bdi></div><div><span><span data-mosh-language-label="Clock-out"><span data-mosh-arabic-source>بصمة الخروج</span></span></span><bdi id="r202PortalPunchOut" dir="ltr">—</bdi></div><div class="r202-punch-status"><span><span data-mosh-language-label="Attendance Status"><span data-mosh-arabic-source>حالة الحضور</span></span></span><b id="r202PortalPresenceState"><span data-mosh-language-label="Loading attendance…"><span data-mosh-arabic-source>جارٍ قراءة الحضور…</span></span></b></div>';
-      attendance.body.insertBefore(punches,attendance.body.firstChild);
+      const caption = (source,english) => window.MoshLanguage?.markup(source,english) ?? source;
+      punches.innerHTML = `
+        <div><span id="r203PortalPunchInLabel">${caption('بصمة الدخول','Clock-in')}</span><bdi id="r202PortalPunchIn">—</bdi></div>
+        <div><span>${caption('بصمة الخروج','Clock-out')}</span><bdi id="r202PortalPunchOut">—</bdi></div>
+        <div><span>${caption('مدة التأخير','Late By')}</span><bdi id="r202PortalDelay">—</bdi></div>
+        <div><span id="r202PortalWorkedLabel">${caption('عدد ساعات العمل','Hours Worked')}</span><bdi id="r202PortalWorked">—</bdi></div>
+        <div class="r202-punch-status"><span>${caption('حالة الحضور','Attendance Status')}</span><b id="r202PortalPresenceState">${caption('جارٍ قراءة الحضور…','Loading attendance…')}</b></div>
+        <div class="r202-work-scale">
+          <progress id="r202PortalWorkProgress" max="480" value="0" aria-labelledby="r202PortalWorkedLabel" aria-describedby="r202PortalWorked"></progress>
+          <div class="r202-work-hours" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+        </div>`;
+      attendance.body.prepend(punches);
     }
-    for (const button of portal.querySelectorAll('button[onclick]')) {
-      const match = str(button.getAttribute('onclick')).match(/hrProOpenRequestForm\s*\(\s*(['"])([^'"]+)\1/);
-      const action = match && requestActions[match[2]];
-      if (action) { if (!button.id) button.id = action[1]; if (button.type !== 'button') button.type = 'button'; move(button,record.folds[action[0]].actions); styleAction(button,action[2]); }
-    }
-    const annualLeave = $('r202AnnualLeave'), leaveActions = record.folds.leave.actions;
-    if (annualLeave?.parentElement===leaveActions && !leaveActions.querySelector('#r202SingleDayLeave')) {
-      const day = document.createElement('button');
-      day.id='r202SingleDayLeave';
-      day.type='button';
-      day.innerHTML='<b><span data-mosh-language-label="One-Day Leave"><span data-mosh-arabic-source>إجازة يوم واحد</span></span></b>';
-      day.addEventListener('click',()=>window.hrProOpenRequestForm('annual_leave','self',{singleDay:true}));
-      annualLeave.insertAdjacentElement('afterend',day);
-      styleAction(day,'calendar');
-    }
-    move($('r19MyAttendance'),attendance.actions);
-    styleAction($('r19MyAttendance'),'history');
+    const advance = $('r202Advance');
+    move(advance,record.folds.requests.actions);
+    styleAction(advance,'wallet');
+    const leaveRequest = $('r202LeaveRequest');
+    move(leaveRequest,record.folds.requests.actions);
+    styleAction(leaveRequest,'calendar');
     // Remove the decisions shortcut from this view; retain the original node so
     // the existing home module does not recreate it. HR records are untouched.
     const decisions = $('r19MyDecisions'); hide(decisions); move(decisions,record.legacyServices);
@@ -182,9 +173,23 @@
     for (const child of [...container.children]) if (!keep.includes(child) && !child.contains(document.activeElement)) child.remove();
     for (let i=0;i<keep.length;i++) if (container.children[i] !== keep[i]) container.insertBefore(keep[i],container.children[i] || null);
   }
-  function clock(value) {
-    if (!Number.isFinite(Number(value)) || Number(value) <= 0) return '—';
-    try { return new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(Number(value))); } catch (_) { return '—'; }
+  const attendanceLabels = {
+    present:['حاضر','Present'],
+    left:['سجّل الخروج','Clocked Out'],
+    waiting:['بانتظار بصمة الدخول','Awaiting Clock-in'],
+    absent:['غائب','Absent'],
+    leave:['إجازة معتمدة','Approved Leave'],
+    unscheduled:['لا يوجد جدول دوام اليوم','No Work Schedule Today'],
+    off:['يوم راحة','Day Off'],
+    review:['الحضور بحاجة إلى مراجعة','Attendance Needs Review']
+  };
+  function renderMinutes(id, minutes) {
+    const node = $(id);
+    if (!Number.isInteger(minutes) || minutes < 0) { text(node,'—'); return; }
+    const hours = Math.floor(minutes / 60), remainder = minutes % 60;
+    const ar = [hours ? hours+' س' : '', remainder || !hours ? remainder+' د' : ''].filter(Boolean).join(' ');
+    const en = [hours ? hours+' h' : '', remainder || !hours ? remainder+' min' : ''].filter(Boolean).join(' ');
+    text(node,ar,en);
   }
   function currentPresence() {
     try { return window.MoshPresenceHeader20?.current?.() || presence; } catch (_) { return presence; }
@@ -198,13 +203,21 @@
     text($('r203PortalEntryNote'),result?.firstAt && result?.state !== 'unconfirmed' ? 'وقت الدخول المسجّل' : result?.status || 'جارٍ قراءة الحضور…');
     text($('r20PortalDuration'),result?.duration || '—');
     text($('r202PortalDurationNote'),result?.status || 'جارٍ قراءة الحضور…');
+    const attendance = result?.attendanceToday;
+    const status = (result?.state !== 'unconfirmed' && attendanceLabels[attendance?.status])
+      || [result?.status || 'جارٍ قراءة الحضور…'];
     text($('r203PortalPunchInLabel'),result?.entryLabel || 'بصمة الدخول');
-    text($('r202PortalPunchIn'),result?.entry || '—');
-    text($('r202PortalPunchOut'),result?.live ? '—' : clock(result?.lastOut));
-    text($('r202PortalPresenceState'),result?.status || 'جارٍ قراءة الحضور…');
+    text($('r202PortalPunchIn'),attendance ? attendance.inTime || '—' : result?.entry || '—');
+    text($('r202PortalPunchOut'),attendance?.outTime || '—');
+    text($('r202PortalPresenceState'),...status);
+    renderMinutes('r202PortalDelay',attendance?.delayMinutes);
+    renderMinutes('r202PortalWorked',attendance?.workedMinutes);
+
+    const progress = $('r202PortalWorkProgress');
+    if (progress) progress.value = Math.min(progress.max,attendance?.workedMinutes ?? 0);
     for (const card of [$('r203EntryKpi'),$('r202PresenceKpi')]) if (card && card.dataset.presenceState !== (result?.state || 'loading')) card.dataset.presenceState = result?.state || 'loading';
     const part = records.get($('employeePortalApp'))?.folds.attendance;
-    if (part) text(part.hint,result?.status || 'الدخول والخروج وسجل الدوام');
+    if (part) text(part.hint,...status);
   }
   function updateHints(record) {
     const p = profile(); let requests = [];
@@ -213,8 +226,6 @@
     text(record.folds.leave.hint,annual+' يوم سنوي متبقٍ',annual+' annual leave days remaining');
     const pending = requests.filter(request => request.status === 'pending').length;
     text(record.folds.requests.hint,requests.length ? (pending ? pending+' قيد الإجراء' : 'عرض الطلبات السابقة') : 'لا توجد طلبات حالياً',pending?pending+' pending':undefined);
-    const documents = Array.isArray(p?.documents) ? p.documents.length : 0;
-    text(record.folds.documents.hint,documents ? documents+' وثيقة محفوظة' : 'لا توجد وثائق حالياً',documents?documents+(documents===1?' saved document':' saved documents'):undefined);
   }
   function mount() {
     const portal = $('employeePortalApp'); if (!portal) return false;

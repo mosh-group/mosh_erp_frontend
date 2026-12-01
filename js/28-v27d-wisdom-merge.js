@@ -27,7 +27,7 @@
    const wisdomButtons=[...nav.querySelectorAll('button')].filter(b=>/حكمة|الحكمة/.test(txt(b.textContent)));
    let keep=document.getElementById('hrWisdomTab')||wisdomButtons[wisdomButtons.length-1];
    wisdomButtons.forEach(b=>{if(b!==keep)b.remove()});
-   if(keep){keep.id='hrWisdomTab';keep.title='إدارة الحكمة اليومية';}
+   if(keep){keep.id='hrWisdomTab';if(window.MoshLanguage)window.MoshLanguage.setAttribute(keep,'title','إدارة الحكمة اليومية','Manage Daily Wisdom');else keep.title='إدارة الحكمة اليومية';}
  }
  function run(){migrate();dedupeMenu();setTimeout(dedupeMenu,150);setTimeout(dedupeMenu,900);}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run,{once:true});else run();

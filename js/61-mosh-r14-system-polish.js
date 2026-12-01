@@ -16,7 +16,7 @@ function isEditorControl(el){if(!el||isFilter(el)||el.disabled||el.readOnly||el.
 function ensureDialog(){
  let d=q('#r14UnsavedDialog');if(d)return d;
  d=document.createElement('dialog');d.id='r14UnsavedDialog';d.setAttribute('aria-labelledby','r40UnsavedTitle');d.setAttribute('aria-describedby','r40UnsavedDescription');
- d.innerHTML='<div class="r14-confirm-body"><div class="r40-exit-heading"><span class="r40-exit-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h6M14 2v6h6M14 2l6 6v4"/><circle cx="18" cy="18" r="4"/><path d="M18 16v2l1 1"/></svg></span><div><h3 id="r40UnsavedTitle"><span data-mosh-language-label="Save Changes Before Exiting?"><span data-mosh-arabic-source>حفظ التعديلات قبل الخروج؟</span></span></h3><p id="r40UnsavedDescription"><span data-mosh-language-label="You have unsaved changes."><span data-mosh-arabic-source>لديك تعديلات لم تُحفظ بعد.</span></span></p></div></div></div><footer><button type="button" class="btn" data-r14="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg><span data-mosh-language-label="Save and Exit"><span data-mosh-arabic-source>حفظ والخروج</span></span></button><button type="button" class="btn" data-r14="discard"><span data-mosh-language-label="Exit Without Saving"><span data-mosh-arabic-source>الخروج دون حفظ</span></span></button><button type="button" class="btn" data-r14="cancel" autofocus><span data-mosh-language-label="Continue Editing"><span data-mosh-arabic-source>متابعة التعديل</span></span></button></footer>';
+ d.innerHTML='<div class="r14-confirm-body"><div class="r40-exit-heading"><span class="r40-exit-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h6M14 2v6h6M14 2l6 6v4"/><circle cx="18" cy="18" r="4"/><path d="M18 16v2l1 1"/></svg></span><div><h3 id="r40UnsavedTitle"><span data-mosh-language-label="Save Changes Before Exiting?"><span data-mosh-arabic-source>حفظ التعديلات قبل الخروج؟</span></span></h3><p id="r40UnsavedDescription"><span data-mosh-language-label="You have unsaved changes."><span data-mosh-arabic-source>لديك تعديلات لم تُحفظ بعد.</span></span></p></div><button type="button" class="btn ghost mosh-unsaved-close" data-r14="cancel" title="إغلاق" aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;],&quot;title&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div></div><footer><button type="button" class="btn" data-r14="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg><span data-mosh-language-label="Save and Exit"><span data-mosh-arabic-source>حفظ والخروج</span></span></button><button type="button" class="btn" data-r14="discard"><span data-mosh-language-label="Exit Without Saving"><span data-mosh-arabic-source>الخروج دون حفظ</span></span></button><button type="button" class="btn" data-r14="cancel" autofocus><span data-mosh-language-label="Continue Editing"><span data-mosh-arabic-source>متابعة التعديل</span></span></button></footer>';
  document.body.appendChild(d);d.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();d.querySelector('[data-r14="save"]')?.click();}else if(e.key==='Escape'){e.preventDefault();d.querySelector('[data-r14="cancel"]')?.click();}});return d;
 }
 function isSaveAction(button){
@@ -36,8 +36,8 @@ function requestUnsavedExit(exitAction){
  let timer=null,deadline=null,closed=false,saving=false,resolveRequest,saveConfirmed=false,saveFailure=null,saveRevision=0,armed=false;
  const promise=new Promise(resolve=>{resolveRequest=resolve;});activeExitRequest=promise;
  let status=q('[data-r36-exit-status]',d);if(!status){status=document.createElement('p');status.dataset.r36ExitStatus='';status.setAttribute('role','status');d.querySelector('.r14-confirm-body').append(status);}status.textContent='';
- const saveButton=d.querySelector('[data-r14="save"]');saveButton.disabled=!sourceSave;
- if(!sourceSave)window.MoshLanguage ? window.MoshLanguage.setText(status,'لا يوجد نموذج قابل للحفظ في هذه النافذة. يمكنك متابعة التعديل أو الخروج دون حفظ.') : (status.textContent='لا يوجد نموذج قابل للحفظ في هذه النافذة. يمكنك متابعة التعديل أو الخروج دون حفظ.');
+ const saveButton=d.querySelector('[data-r14="save"]');saveButton.disabled=!sourceSave&&!window.MoshApi?.hasRetainedDraft?.();
+ if(!sourceSave&&!window.MoshApi?.hasRetainedDraft?.())window.MoshLanguage ? window.MoshLanguage.setText(status,'لا يوجد نموذج قابل للحفظ في هذه النافذة. يمكنك متابعة التعديل أو الخروج دون حفظ.') : (status.textContent='لا يوجد نموذج قابل للحفظ في هذه النافذة. يمكنك متابعة التعديل أو الخروج دون حفظ.');
  const notify=message=>{status.textContent=message;if(window.MoshUI19?.toast)window.MoshUI19.toast(message);else if(typeof window.toast==='function')window.toast(message);};
  const confirmed=()=>{if(armed&&saving)saveConfirmed=true;};
  const failed=e=>{if(armed&&saving)saveFailure=e.detail||new Error('تعذر الحفظ.');};
@@ -55,13 +55,14 @@ function requestUnsavedExit(exitAction){
   }
   if(action!=='save'||saving)return;
   const save=sourceSave?.isConnected&&!sourceSave.disabled?sourceSave:findSaveButton(sourceSurface);
-  if(!save)return fail('لم يتم الحفظ: لا يوجد زر حفظ متاح لهذا النموذج حسب الصلاحيات الحالية.');
-  const form=save.form||save.closest?.('form');
+  const saveRetained=!save&&window.MoshApi?.hasRetainedDraft?.();
+  if(!save&&!saveRetained)return fail('لم يتم الحفظ: لا يوجد زر حفظ متاح لهذا النموذج حسب الصلاحيات الحالية.');
+  const form=save?.form||save?.closest?.('form');
   if(form?.reportValidity&&!form.reportValidity())return fail('لم يتم الحفظ. أكمل الحقول المطلوبة وصحّح القيم المعلّمة، ثم حاول مجدداً.');
   saving=true;saveButton.disabled=true;window.MoshLanguage ? window.MoshLanguage.setText(status,'جارٍ الحفظ…') : (status.textContent='جارٍ الحفظ…');saveConfirmed=false;saveFailure=null;armed=false;
   // Includes the earlier-request drain; even a stalled earlier operation cannot trap this dialog forever.
   deadline=setTimeout(()=>{if(!closed)fail('تعذر تأكيد الحفظ خلال المهلة المحددة. احتفظنا بالتعديلات في النموذج؛ تحقق من الاتصال ومن نتيجة العملية قبل المحاولة مجدداً.');},90000);
-  try{await window.MoshApi?.flush?.();if(closed)return;saveRevision=editRevision;armed=true;save.click();}catch(error){if(!closed)fail(error.message||'لم يتم الحفظ. حاول مجدداً.');return;}
+  try{await window.MoshApi?.flush?.();if(closed)return;saveRevision=editRevision;armed=true;if(saveRetained)await window.MoshApi.save();else save.click();}catch(error){if(!closed)fail(error.message||'لم يتم الحفظ. حاول مجدداً.');return;}
   const started=Date.now();const wait=()=>{if(closed)return;
    if(saveFailure&&!window.MoshApi?.isSaving?.())return fail(saveFailure.message||'لم يتم الحفظ. راجع البيانات وحاول مجدداً.');
    if(saveConfirmed&&!window.MoshApi?.isSaving?.()){
@@ -76,7 +77,7 @@ function requestUnsavedExit(exitAction){
  if(!d.open)d.showModal();return promise;
 }
 
-function exitCandidate(el){if(!el||el.hasAttribute('data-r34-file-clear'))return false;const t=text(el);if(/^(إغلاق|إلغاء|إلغاء الأمر|رجوع|رجوع للمهام|العودة|×|✕)$/.test(t))return true;return !!el.closest('[data-close-modal],[data-dismiss]');}
+function exitCandidate(el){if(!el||el.hasAttribute('data-r34-file-clear')||el.hasAttribute('data-hr-step-back'))return false;const t=text(el);if(/^(إغلاق|إلغاء|إلغاء الأمر|رجوع|رجوع للمهام|العودة|×|✕)$/.test(t))return true;return !!el.closest('[data-close-modal],[data-dismiss]');}
 function performEscape(){
  const s=activeSurface();
  if(s===document.body)return;

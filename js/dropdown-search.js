@@ -28,12 +28,17 @@
   }
 
   function allowedOption(option) {
-    return !option.disabled && !option.hidden && !option.closest('optgroup[disabled], optgroup[hidden]');
+    return !option.disabled && !option.closest('optgroup[disabled]') && visibleOption(option);
+  }
+
+  function visibleOption(option) {
+    return !option.hidden && !option.closest('optgroup[hidden]');
   }
 
   function readOptions(control) {
     return Array.from(optionSource(control)?.options || []).filter(option =>
-      allowedOption(option) && (control instanceof HTMLSelectElement || option.value)
+      visibleOption(option) && (allowedOption(option) || control.hasAttribute('data-search-include-disabled'))
+      && (control instanceof HTMLSelectElement || option.value)
     ).map(option => {
       const label = option.label || option.value;
       const group = option.closest('optgroup')?.label || '';
@@ -53,6 +58,7 @@
       button.type = 'button';
       button.className = 'mosh-dropdown-search-option';
       button.dataset.index = String(index);
+      button.disabled = !allowedOption(row.option);
       if (session.control instanceof HTMLSelectElement && session.control.multiple) button.setAttribute('aria-pressed', String(selected));
       else if (selected) button.setAttribute('aria-current', 'true');
       button.textContent = row.label;
@@ -111,12 +117,13 @@
 
   function navigate(event, session) {
     if (event.isComposing) return;
-    if (event.key === 'Enter' && event.target === session.query && session.matches.length) {
+    if (event.key === 'Enter' && event.target === session.query) {
       event.preventDefault();
-      selectOption(session, 0);
+      const index = session.matches.findIndex(row => allowedOption(row.option));
+      if (index >= 0) selectOption(session, index);
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const buttons = Array.from(session.list.querySelectorAll('button'));
+    const buttons = Array.from(session.list.querySelectorAll('button:not(:disabled)'));
     if (!buttons.length) return;
     const index = buttons.indexOf(document.activeElement);
     const next = event.key === 'ArrowDown' ? buttons[Math.min(index + 1, buttons.length - 1)]

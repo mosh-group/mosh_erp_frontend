@@ -150,7 +150,12 @@ html.mosh-compact01 #standaloneTaskModal .mosh-dropdown-search-field:has(> #stan
   cursor: pointer;
 }
 
-#moshDropdownSearchDialog .mosh-dropdown-search-option:is(:hover, [aria-pressed="true"], [aria-current="true"]) {
+#moshDropdownSearchDialog .mosh-dropdown-search-option:disabled {
+  color:var(--muted,#aaa398);
+  cursor:default;
+}
+
+#moshDropdownSearchDialog .mosh-dropdown-search-option:not(:disabled):is(:hover, [aria-pressed="true"], [aria-current="true"]) {
   border-color: var(--gold, #d6b13e);
 }
 

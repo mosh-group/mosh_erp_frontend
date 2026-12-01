@@ -315,7 +315,7 @@
   // Initial form state includes attachment selection so Escape can detect draft changes.
   function trackForm(dialog) {
     dialog._r19TrackDirty = true;
-    dialog._r19Initial = JSON.stringify(Array.from(dialog.querySelectorAll('input:not([type=search]),textarea,select,[contenteditable=true]')).map(element => [element.name || element.id,element.type === 'checkbox' || element.type === 'radio' ? element.checked : element.type === 'file' ? Array.from(element.files || []).map(file => [file.name,file.size]) : element.value ?? element.textContent]));
+    P().markClean(dialog);
   }
 
   async function openInbox(filter) {

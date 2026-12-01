@@ -96,7 +96,7 @@ function managerDecisionLabel(r){
 function dateText(v){if(!v)return '—';try{return new Intl.DateTimeFormat((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{dateStyle:'medium',timeStyle:'short'}).format(new Date(v))}catch(e){return clean(v)}}
 
 // All leave requests, including sick leave, pass direct manager before HR.
-try{if(typeof HR_PRO_REQUESTS==='object'&&HR_PRO_REQUESTS.sick_leave)HR_PRO_REQUESTS.sick_leave.route=['المدير المباشر','الموارد البشرية'];}catch(e){}
+try{if(typeof HR_PRO_REQUESTS==='object'&&HR_PRO_REQUESTS.sick_leave)Object.assign(HR_PRO_REQUESTS.sick_leave,{route:['الموارد البشرية'],description:'أرفق تقريراً طبياً لإرسال الطلب إلى الموارد البشرية.'});}catch(e){}
 
 const originalSubmit=window.hrProSubmitRequest;
 if(typeof originalSubmit==='function'){
@@ -213,17 +213,17 @@ if(typeof originalOpenDetails==='function'){
    if(body&&arr(r.route).includes('المدير المباشر')){
      const block=document.createElement('div');block.className='mgr28-decision-card '+decisionTone(r);
      const m=expectedManager(r,'المدير المباشر');
-     block.innerHTML=`<div><span><span data-mosh-language-label="Direct manager’s decision"><span data-mosh-arabic-source>قرار المدير المباشر</span></span></span><b>${esc28(managerDecisionLabel(r))}</b></div><small>${r.managerDecision?`${esc28(r.managerDecisionBy||m?.name||r.manager||'—')} · ${esc28(dateText(r.managerDecisionAt))}${r.managerNote?` · ${esc28(r.managerNote)}`:''}`:`المدير: ${esc28(r.manager||m?.name||'غير محدد')}`}</small>`;
+     block.innerHTML=`<div><span><span data-mosh-language-label="Direct manager’s decision"><span data-mosh-arabic-source>قرار المدير المباشر</span></span></span><b>${hrProSystemCaption(managerDecisionLabel(r))}</b></div><small>${r.managerDecision?`${esc28(r.managerDecisionBy||m?.name||r.manager||'—')} · ${esc28(dateText(r.managerDecisionAt))}${r.managerNote?` · ${esc28(r.managerNote)}`:''}`:`${hrProSystemCaption('المدير:')} ${r.manager||m?.name?esc28(r.manager||m.name):hrProSystemCaption('غير محدد')}`}</small>`;
      body.appendChild(block);
    }
    if(r.status==='pending'&&foot){
      const stage=requestStage(r),reject=foot.querySelector('button[onclick^="hrProRejectRequest"]'),approve=foot.querySelector('button[onclick^="hrProApproveRequest"]');
      if(stage==='المدير المباشر'){
        if(canManagerAct(r)){
-         const note=document.createElement('div');note.className='mgr28-note';note.innerHTML='<label for="mgr28DecisionNote"><span data-mosh-language-label="Note by the Director"><span data-mosh-arabic-source>ملاحظة المدير</span></span> <small><span data-mosh-language-label="(Select when approved, required when not approved)"><span data-mosh-arabic-source>(اختياري عند الموافقة، ومطلوب عند عدم الموافقة)</span></span></small></label><textarea id="mgr28DecisionNote" placeholder="اكتب ملاحظتك على الطلب..."></textarea>';body.appendChild(note);
+         const note=document.createElement('div');note.className='mgr28-note';note.innerHTML='<label for="mgr28DecisionNote"><span data-mosh-language-label="Note by the Director"><span data-mosh-arabic-source>ملاحظة المدير</span></span> <small><span data-mosh-language-label="(Select when approved, required when not approved)"><span data-mosh-arabic-source>(اختياري عند الموافقة، ومطلوب عند عدم الموافقة)</span></span></small></label><textarea id="mgr28DecisionNote" placeholder="اكتب ملاحظتك على الطلب..." data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;اكتب ملاحظتك على الطلب...&quot;,&quot;Write a note about the request…&quot;]}"></textarea>';body.appendChild(note);
          if(reject)window.MoshLanguage ? window.MoshLanguage.setText(reject,'عدم الموافقة وإرسال لـ HR') : (reject.textContent='عدم الموافقة وإرسال لـ HR');if(approve)window.MoshLanguage ? window.MoshLanguage.setText(approve,'موافقة وإرسال لـ HR') : (approve.textContent='موافقة وإرسال لـ HR');
        }else{
-         [reject,approve].forEach(b=>{if(b){b.disabled=true;b.title='بانتظار المدير المباشر';}});
+         [reject,approve].forEach(b=>{if(b){b.disabled=true;if(window.MoshLanguage)window.MoshLanguage.setAttribute(b,'title','بانتظار المدير المباشر','Awaiting direct manager');else b.title='بانتظار المدير المباشر';}});
          const info=document.createElement('span');info.className='mgr28-foot-info';window.MoshLanguage ? window.MoshLanguage.setText(info,'بانتظار قرار المدير المباشر قبل اعتماد الموارد البشرية.') : (info.textContent='بانتظار قرار المدير المباشر قبل اعتماد الموارد البشرية.');foot.prepend(info);
        }
      }else if(stage==='الموارد البشرية'){
@@ -234,7 +234,7 @@ if(typeof originalOpenDetails==='function'){
          const info=document.createElement('span');info.className='mgr28-foot-info';(window.MoshLanguage?window.MoshLanguage.writeUiText(info,((blocked)?(window.MoshLanguage.uiCaption('بانتظار قرار المدير المباشر.',"Awaiting the direct manager's decision.")):(window.MoshLanguage.uiCaption('هذه المرحلة خاصة بالموارد البشرية.',"Human Resources handles this stage."))),"textContent"):(info.textContent=blocked?'بانتظار قرار المدير المباشر.':'هذه المرحلة خاصة بالموارد البشرية.'));foot.prepend(info);
        }else{
          const isLast=(Number(r.stageIndex)||0)>=arr(r.route).length-1;
-         if(reject)window.MoshLanguage ? window.MoshLanguage.setText(reject,'رفض نهائي') : (reject.textContent='رفض نهائي');if(approve)(window.MoshLanguage?window.MoshLanguage.writeUiText(approve,((isLast)?(window.MoshLanguage.uiCaption('اعتماد نهائي',"Final Approval")):(window.MoshLanguage.uiTemplate(["اعتماد وتحويل إلى ",""],"Approve and forward to [MOSH0]",[(arr(r.route)[(Number(r.stageIndex)||0)+1])]))),"textContent"):(approve.textContent=isLast?'اعتماد نهائي':`اعتماد وتحويل إلى ${arr(r.route)[(Number(r.stageIndex)||0)+1]}`));
+         if(reject)window.MoshLanguage ? window.MoshLanguage.setText(reject,'رفض نهائي') : (reject.textContent='رفض نهائي');if(approve)(window.MoshLanguage?window.MoshLanguage.writeUiText(approve,((isLast)?(window.MoshLanguage.uiCaption('اعتماد نهائي',"Final Approval")):(window.MoshLanguage.uiTemplate(["اعتماد وتحويل إلى ",""],"Approve and forward to [MOSH0]",[window.MoshLanguage.uiCaption(arr(r.route)[(Number(r.stageIndex)||0)+1])]))),"textContent"):(approve.textContent=isLast?'اعتماد نهائي':`اعتماد وتحويل إلى ${arr(r.route)[(Number(r.stageIndex)||0)+1]}`));
        }
      }
    }
@@ -250,7 +250,7 @@ if(typeof originalRequestsTable==='function'){
      document.querySelectorAll('.hr-pro-table tbody tr').forEach((tr,i)=>{
        const r=req?.[i];if(!r||!arr(r.route).includes('المدير المباشر'))return;
        const td=tr.children[3];if(!td||td.querySelector('.mgr28-mini'))return;
-       const x=document.createElement('div');x.className='mgr28-mini '+decisionTone(r);x.textContent=managerDecisionLabel(r);td.appendChild(x);
+       const x=document.createElement('div');x.className='mgr28-mini '+decisionTone(r);if(window.MoshLanguage)window.MoshLanguage.setText(x,managerDecisionLabel(r));else x.textContent=managerDecisionLabel(r);td.appendChild(x);
      });
    },0);
    return html;

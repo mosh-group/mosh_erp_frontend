@@ -9,7 +9,11 @@ html.mosh-meta #appShell .topbar #backBtn::after{content:"→"}html.mosh-meta #a
 html.mosh-meta #appShell .top-actions .ui09-approval-icon{font-size:0!important;width:36px;position:relative;display:inline-grid;place-items:center}.ui09-approval-icon:before{content:'';width:20px;height:20px;display:block;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke='black' stroke-width='1.7'%3E%3Cpath d='M8 5H5v16h14V5h-3M8 13l3 3 5-6'/%3E%3Crect x='8' y='2' width='8' height='5' rx='2'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat}.ui09-approval-icon:not([data-count="0"])[data-count]:after{content:attr(data-count);position:absolute;top:-5px;left:-4px;min-width:15px;font-size:10px;background:#d2b654;color:#111;border-radius:9px;padding:1px 3px}
 html.mosh-meta #appShell .topbar .ui09-page-heading{gap:2px 10px!important}.ui09-page-heading #crumb{grid-column:2;grid-row:1}.ui09-page-heading .ui09-current-name{grid-row:2}html.mosh-meta #appShell .top-actions{gap:8px!important}.top-actions [data-ui09-icon]{width:36px;display:inline-flex;align-items:center;justify-content:center}
 
-.ui09-confirm{max-width:480px;width:calc(100% - 40px);border:1px solid #40545b;border-radius:16px;background:#10191d;color:#f0f2f3;padding:24px;line-height:1.9}.ui09-confirm::backdrop{background:#0009}.ui09-confirm-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:20px}
+.ui09-confirm{max-width:480px;width:calc(100% - 40px);border:1px solid #40545b;border-radius:16px;background:#10191d;color:#f0f2f3;padding:24px;line-height:1.9}.ui09-confirm::backdrop{background:#0009}
+.ui09-close-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ui09-close-heading>.ui09-close{flex:none}
+.ui09-confirm>.ui09-close-heading{justify-content:flex-end}
+.ui09-confirm-actions{display:flex;gap:12px;justify-content:flex-end;margin-top:20px}
 
 /* Sales menus close explicitly as well as through native details disclosure. */
 #ui09-tree-sales .ui09-sales-group>summary{display:flex;align-items:center;gap:8px;list-style:none;font-weight:600;box-sizing:border-box}
@@ -51,3 +55,60 @@ html.mosh-meta #appShell .topbar #backBtn[data-ui09-back]{font-size:22px!importa
 .top-actions #auth37LogoutBtn {
   order: 1;
 }
+.mosh-overlay-actions{display:inline-flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.mosh-page-close,.mosh-unsaved-close{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;padding:6px;flex:none}
+.mosh-page-close:disabled{opacity:.45;cursor:default}
+.r40-exit-heading .mosh-unsaved-close{margin-inline-start:auto;align-self:flex-start}
+
+#hrProModalRoot .hr-pro-modal-foot [data-hr-medical-submit]:is([data-hr-needs-report],:disabled){
+  background:var(--field,#25262a)!important;
+  border-color:var(--line,#42454a)!important;
+  color:var(--muted,#a9afb8)!important;
+  box-shadow:none!important;
+}
+#hrReqMedicalReport[aria-invalid=true]{
+  border-color:var(--danger,#f2a4a4)!important;
+}
+#hrReqMedicalError:not([hidden]){
+  display:block;
+  margin-block-start:6px;
+  color:var(--danger,#f2a4a4);
+  line-height:1.55;
+}
+#hrReqMedicalStatus{
+  flex:1 1 100%;
+  margin:0;
+  color:var(--text,#f0ede7);
+}
+
+
+#hrProModalRoot .hr-pro-leave-preview {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line,#42454a);
+  border-radius: 9px;
+  background: var(--field,#17191b);
+  font-size: 13px;
+}
+#hrReqLeaveDays { color: var(--muted,#a9afb8); }
+#hrReqLeaveDays bdi { color: var(--text,#f0ede7); font-weight: 700; }
+#hrProModalRoot .hr-pro-leave-day-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  max-block-size: 8rem;
+  overflow: auto;
+  list-style: none;
+}
+#hrProModalRoot .hr-pro-leave-day-list li {
+  padding: 3px 8px;
+  border: 1px solid var(--line,#42454a);
+  border-radius: 7px;
+  overflow-wrap: anywhere;
+}
+#hrReqLeaveDaysMore { justify-self: start; }
+#hrProModalRoot .hr-pro-leave-preview [hidden] { display: none; }

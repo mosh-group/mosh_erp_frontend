@@ -26,7 +26,7 @@ function ensureHrBadge(){
  return {tab,badge};
 }
 function refreshHrBadge(){
- const x=ensureHrBadge();if(!x)return;const n=hrPending().length;x.badge.textContent=n;x.badge.hidden=!n;x.tab.classList.toggle('hr28b-has-pending',n>0);x.tab.title=n?`${n} طلب بانتظار قرار الموارد البشرية`:'';
+ const x=ensureHrBadge();if(!x)return;const n=hrPending().length;x.badge.textContent=n;x.badge.hidden=!n;x.tab.classList.toggle('hr28b-has-pending',n>0);const title=n?`${n} طلب بانتظار قرار الموارد البشرية`:'';if(window.MoshLanguage)window.MoshLanguage.setAttribute(x.tab,'title',title,n?`${n} ${n===1?'request':'requests'} awaiting HR review`:'');else x.tab.title=title;
 }
 function currentEmployeeRequests(){
  const p=profile(),n=name();

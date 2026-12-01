@@ -7040,3 +7040,13 @@ body{color-scheme:dark}
  #platformApp .platform-program-row summary{gap:6px 12px}
  #platformApp .platform-program-name{flex-basis:100%}
 }
+
+/* English month text on the monthly hours filter. Keep the native month picker. */
+.p23-month-field { position:relative; display:block; }
+.p23-month-field input { width:100%; }
+.p23-month-caption { display:none; }
+html[lang="en"] .p23-month-field { direction:ltr; }
+html[lang="en"] .p23-month-field input { color:transparent!important; caret-color:transparent; }
+html[lang="en"] .p23-month-field input::-webkit-datetime-edit { color:transparent; }
+html[lang="en"] .p23-month-field input::-webkit-datetime-edit-fields-wrapper { color:transparent; }
+html[lang="en"] .p23-month-caption { display:block; position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); pointer-events:none; }

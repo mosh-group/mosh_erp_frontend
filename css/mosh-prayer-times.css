@@ -1,0 +1,262 @@
+
+#employeeSpaceV11 .mosh-prayer-clock[hidden],
+#moshPrayerSchedule .mosh-prayer-tag[hidden] {
+  display:none!important;
+}
+
+#employeeSpaceV11 .mosh-prayer-clock,
+#moshPrayerSchedule .mosh-prayer-summary {
+  --prayer-accent:#e2c47a;
+  --prayer-surface:#232219;
+  --prayer-line:#615235;
+  min-width:0;
+  max-width:100%;
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:5px 7px;
+  border:1px solid var(--prayer-line);
+  border-radius:9px;
+  background:var(--prayer-surface);
+  color:inherit;
+  text-align:start;
+  line-height:1.25;
+}
+
+html[data-mosh-theme="light"] #employeeSpaceV11 .mosh-prayer-clock,
+html[data-mosh-theme="light"] #moshPrayerSchedule .mosh-prayer-summary {
+  --prayer-accent:#604714;
+  --prayer-surface:#fff8e8;
+  --prayer-line:#c9ad73;
+}
+
+#employeeSpaceV11 .mosh-prayer-clock {
+  width:max-content;
+  margin-block-start:5px;
+  cursor:pointer;
+}
+
+@media (hover:hover) and (pointer:fine) {
+  #employeeSpaceV11 .mosh-prayer-clock:hover {
+    border-color:var(--prayer-accent);
+    background:color-mix(in srgb,var(--prayer-accent) 14%,var(--prayer-surface));
+  }
+}
+
+#employeeSpaceV11 .mosh-prayer-clock:focus-visible {
+  outline:2px solid var(--prayer-accent);
+  outline-offset:2px;
+}
+
+.mosh-prayer-icon {
+  display:grid;
+  place-items:center;
+  flex:0 0 24px;
+  height:26px;
+  color:var(--prayer-accent);
+}
+
+.mosh-prayer-icon > svg {
+  display:block;
+  width:23px;
+  height:23px;
+}
+
+.mosh-prayer-copy {
+  display:grid;
+  min-width:0;
+  gap:3px;
+}
+
+.mosh-prayer-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:2px 6px;
+  font-size:13px;
+  font-weight:700;
+}
+
+.mosh-prayer-heading .mosh-prayer-time {
+  color:var(--prayer-accent);
+}
+
+.mosh-prayer-countdown {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  gap:1px 4px;
+  font-size:11px;
+}
+
+[data-prayer-phase="ending"] .mosh-prayer-countdown {
+  color:var(--prayer-accent);
+  font-weight:700;
+}
+
+.mosh-prayer-time,
+.mosh-prayer-countdown bdi {
+  direction:ltr;
+  unicode-bidi:isolate;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+
+#employeeSpaceV11 .es11-clock:has(.mosh-prayer-clock:not([hidden])) {
+  height:auto!important;
+  min-height:calc(var(--r19-header-card-height,60px) + 20px)!important;
+}
+
+#employeeSpaceV11 .es11-clock:has(.mosh-prayer-clock:not([hidden])) > div {
+  min-width:0;
+}
+
+html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock:has(.mosh-prayer-clock:not([hidden])) {
+  min-height:0!important;
+}
+
+html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools:has(#moshPrayerClock:not([hidden])) {
+  grid-template-rows:repeat(2,minmax(40px,auto))!important;
+}
+
+#moshPrayerSchedule {
+  width:min(510px,calc(100% - 28px));
+}
+
+#moshPrayerSchedule .mosh-prayer-summary {
+  padding:12px;
+  gap:12px;
+  margin-block-end:12px;
+}
+
+#moshPrayerSchedule .mosh-prayer-summary .mosh-prayer-icon {
+  flex-basis:40px;
+  height:40px;
+  border:1px solid var(--prayer-line);
+  border-radius:8px;
+}
+
+#moshPrayerSchedule .mosh-prayer-summary .mosh-prayer-heading {font-size:17px}
+#moshPrayerSchedule .mosh-prayer-summary .mosh-prayer-countdown {font-size:13px}
+
+.mosh-prayer-table {
+  width:100%;
+  border-collapse:separate;
+  border-spacing:0;
+  table-layout:fixed;
+}
+
+.mosh-prayer-table th:first-child {width:44%}
+
+.mosh-prayer-table :is(th,td) {
+  padding:9px 8px;
+  overflow-wrap:anywhere;
+  text-align:start;
+  border-bottom:1px solid var(--line,#3b464d);
+}
+
+.mosh-prayer-table thead th {
+  color:var(--muted,#aab7c4);
+  font-size:12px;
+}
+
+.mosh-prayer-row-name {
+  display:flex;
+  gap:4px 6px;
+  flex-wrap:wrap;
+  align-items:center;
+}
+
+.mosh-prayer-table tbody tr[data-prayer-phase="current"] {
+  background:#d9b6511f;
+}
+
+.mosh-prayer-tag {
+  padding:2px 6px;
+  border:1px solid var(--line,#536268);
+  border-radius:12px;
+  font-size:11px;
+}
+
+.mosh-prayer-tag[data-prayer-tag="current"] {
+  border-color:#ad8b47;
+  background:#d9b65126;
+}
+
+@media(max-width:600px) {
+  #employeeSpaceV11 .mosh-prayer-clock {gap:4px;padding-inline:4px}
+  #employeeSpaceV11 .mosh-prayer-icon {flex-basis:18px}
+  #employeeSpaceV11 .mosh-prayer-icon > svg {width:18px;height:18px}
+  #employeeSpaceV11 .mosh-prayer-heading {font-size:12px;gap:2px 4px}
+  #employeeSpaceV11 .mosh-prayer-countdown {font-size:10px}
+}
+
+#employeeSpaceV11 .mosh-prayer-clock,
+#moshPrayerSchedule .mosh-prayer-summary {
+  direction:rtl;
+}
+
+html[lang="en"] :is(#moshPrayerClock,#moshPrayerSchedule .mosh-prayer-summary) {
+  direction:ltr;
+}
+
+.mosh-prayer-dial {
+  --dial-size:112px;
+  position:relative;
+  display:block;
+  flex:none;
+  width:var(--dial-size);
+  height:var(--dial-size);
+  margin-inline-start:auto;
+  border:1px solid var(--prayer-line);
+  border-radius:50%;
+  background:color-mix(in srgb,var(--prayer-accent) 7%,var(--prayer-surface));
+  color:var(--prayer-accent);
+  direction:ltr;
+}
+
+.mosh-prayer-dial-number {
+  position:absolute;
+  transform:translate(-50%,-50%);
+  font-size:11px;
+  font-weight:600;
+}
+
+.mosh-prayer-hand {
+  position:absolute;
+  bottom:50%;
+  left:50%;
+  border-radius:3px;
+  background:currentColor;
+  transform-origin:center bottom;
+}
+
+.mosh-prayer-hand.hour {
+  width:3px;
+  height:23%;
+  transform:translateX(-50%) rotate(var(--hour-angle));
+}
+
+.mosh-prayer-hand.minute {
+  width:2px;
+  height:32%;
+  transform:translateX(-50%) rotate(var(--minute-angle));
+}
+
+.mosh-prayer-dial::after {
+  content:"";
+  position:absolute;
+  inset:50% auto auto 50%;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:currentColor;
+  transform:translate(-50%,-50%);
+}
+
+@media(max-width:420px) {
+  #moshPrayerSchedule .mosh-prayer-summary {gap:6px;padding:9px}
+  #moshPrayerSchedule .mosh-prayer-summary .mosh-prayer-icon {flex-basis:27px;height:32px}
+  .mosh-prayer-dial {--dial-size:88px}
+  .mosh-prayer-dial-number {font-size:9px}
+}

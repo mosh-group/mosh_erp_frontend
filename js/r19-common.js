@@ -65,12 +65,17 @@
       return part('year') + '-' + part('month') + '-' + part('day');
     } catch (_) { return ''; }
   }
-  const snapshot = d => JSON.stringify(Array.from(d.querySelectorAll('input:not([type=search]),textarea,select,[contenteditable=true]')).map(e => [e.name || e.id, e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? Array.from(e.files || []).map(f => [f.name, f.size]) : e.value ?? e.textContent]));
+  const tracksDraftField = field => {
+    const date = field.parentElement?._m14;
+    return date?.t !== field || (date.hasUncommittedValue?.() ?? true);
+  };
+  const snapshot = d => JSON.stringify(Array.from(d.querySelectorAll('input:not([type=search]),textarea,select,[contenteditable=true]')).filter(tracksDraftField).map(e => [e.name || e.id, e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.type === 'file' ? Array.from(e.files || []).map(f => [f.name, f.size]) : e.value ?? e.textContent]));
+  const markClean = d => { d._r19Initial = snapshot(d); };
   const isDirty = d => d?._r19TrackDirty && snapshot(d) !== d._r19Initial;
-  function toast(message) {
+  function toast(message, english) {
     let box = $('r19Toast');
     if (!box) { box = document.createElement('div'); box.id = 'r19Toast'; box.className = 'r19-toast'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
-    if (window.MoshLanguage) window.MoshLanguage.setText(box, message); else box.textContent = message; box.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.hidden = true; }, 5200);
+    if (window.MoshLanguage) window.MoshLanguage.setText(box, message, english); else box.textContent = message; box.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { box.hidden = true; }, 5200);
   }
   function guard(d, next) {
     if (!isDirty(d)) { next(); return; }
@@ -87,6 +92,25 @@
       if (b.dataset.r19Exit === 'discard') { d._r19TrackDirty = false; next(); return; }
       const save = findSave(); if (save) { d._r19AfterSave = next; save.click(); }
     };
+  }
+  function addCloseAction(back, onClose) {
+    if (!back?.parentElement || back.parentElement.classList.contains("mosh-overlay-actions")) return;
+    const controls = document.createElement("div");
+    controls.className = "mosh-overlay-actions";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "btn ui09-close";
+    button.dataset.moshOverlayClose = "";
+    button.textContent = "×";
+    for (const attr of ["aria-label", "title"]) {
+      if (window.MoshLanguage) window.MoshLanguage.setAttribute(button, attr, "إغلاق", "Close");
+      else button.setAttribute(attr, "إغلاق");
+    }
+    button.addEventListener("click", onClose);
+    const wasFocused = document.activeElement === back;
+    back.before(controls);
+    controls.append(back, button);
+    if (wasFocused) back.focus({preventScroll: true});
   }
   function close(id, force = false) {
     const d = $(id); if (!d) return;
@@ -112,7 +136,7 @@
     if (language && language.sourceUi(title) === title && ['r19Alerts','r19Unsaved','c09Communication','c09Compose','r19CircularComposer'].includes(id)) {
       window.MoshLanguage.setText($(id + '-title'), title);
     }
-    d.setAttribute('aria-labelledby', id + '-title'); d._r19TrackDirty = !!options.dirty; d._r19Initial = snapshot(d);
+    d.setAttribute('aria-labelledby', id + '-title'); d._r19TrackDirty = !!options.dirty; markClean(d);
     if (!d.open) { d._r19ReturnFocus = document.activeElement; d.showModal(); }
     d.querySelector('input:not([type=hidden]),select,textarea,button')?.focus();
     return d;
@@ -143,7 +167,7 @@
     if (action && d.getAttribute('aria-busy') !== 'true') { e.preventDefault(); e.stopImmediatePropagation(); action.click(); }
   }, true);
   // Compatibility name for existing R19 feature modules; no preview runtime exists.
-  window.MoshUI19 = { role, user, get, set, capabilities, setCapabilities, esc, toast, dialog, close, emit, isDirty, guard, dateKey };
+  window.MoshUI19 = { role, user, get, set, capabilities, setCapabilities, esc, toast, dialog, close, addCloseAction, emit, isDirty, markClean, guard, dateKey };
   window.MoshPreview19 = window.MoshUI19;
   ['mosh:ui-ready','mosh:refreshed'].forEach(type => document.addEventListener(type, emit));
   document.addEventListener('mosh:session-expired', () => { capabilityOwner = ''; serverCapabilities = null; preferenceMemory.clear(); });

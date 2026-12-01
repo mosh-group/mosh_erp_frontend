@@ -1,7 +1,7 @@
 /* R19 shared dialogs and feedback use the original MOSH palette and typography. */
 :root{color-scheme:dark}
-.r19-dialog{margin:auto;padding:0;border:1px solid #4a4438;border-radius:15px;background:#151718;color:#f1f0e9;width:min(670px,calc(100vw - 28px));max-height:calc(100dvh - 40px);box-shadow:0 28px 100px #0009;font-family:Arial,Tahoma,sans-serif;overflow:auto;overscroll-behavior:contain}
-.r19-dialog-wide{width:min(1060px,calc(100vw - 28px))}
+.r19-dialog{margin:auto;padding:0;border:1px solid #4a4438;border-radius:15px;background:#151718;color:#f1f0e9;box-sizing:border-box;min-width:0;width:min(670px,calc(100% - 28px));max-height:calc(100dvh - 40px);box-shadow:0 28px 100px #0009;font-family:Arial,Tahoma,sans-serif;overflow:auto;overscroll-behavior:contain}
+.r19-dialog-wide{width:min(1060px,calc(100% - 28px))}
 .r19-dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
 .r19-dialog-head{padding:17px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:#1b1d1e;border-bottom:1px solid #373a38;position:sticky;top:0;z-index:2}
 .r19-dialog h2{font-size:21px;font-weight:700;margin:0;color:#eee9da;line-height:1.6}

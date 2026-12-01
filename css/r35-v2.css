@@ -126,7 +126,7 @@ html.mosh-meta #appShell .topbar #backBtn{font-size:0!important;min-width:34px!i
 html.mosh-meta #appShell .topbar #backBtn::after{content:"⌂";font-size:20px}
 html.mosh-meta #appShell .topbar .breadcrumb{font-size:12px!important;line-height:1.6;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mx-muted)!important}
 html.mosh-meta #appShell .topbar .breadcrumb b{color:var(--mx-text)!important}
-html.mosh-meta #appShell .top-actions{display:flex!important;flex:1;gap:6px!important;flex-wrap:nowrap!important;min-width:0;justify-content:flex-end!important}
+html.mosh-meta #appShell .top-actions{display:flex!important;flex:1;gap:6px!important;flex-wrap:wrap!important;min-width:0;justify-content:flex-end!important}
 html.mosh-meta #appShell .top-actions .search{width:145px!important;min-width:100px!important;max-width:170px!important;height:38px!important;min-height:38px!important;padding:6px 10px!important;background:var(--mx-input)!important}
 html.mosh-meta #appShell .top-actions :is(.btn,.o18-btn){min-height:34px!important;height:34px!important;padding:5px 9px!important;white-space:nowrap!important;font-size:12px!important;border-radius:7px!important}
 html.mosh-meta #appShell .top-actions #o18QuickNew{display:flex!important;gap:4px!important}
@@ -496,3 +496,7 @@ html.mosh-meta #appShell .mp-original-actions{display:none!important}
 html.mosh-meta #appShell #appLogo .app-version{display:inline-block!important;position:static!important;flex:none!important;min-width:22px;font-size:10px!important;color:var(--mx-muted)!important;transform:none!important;opacity:1!important;visibility:visible!important;margin:0!important}
 html.mosh-meta #appShell #appLogo{display:flex;flex-wrap:nowrap;overflow:visible;font-size:21px!important}
 html.mosh-meta #appShell.sidebar-collapsed #appLogo.r35-image-logo .app-version{display:none!important}
+.pv-menu-header{display:flex;align-items:center;gap:8px;padding:2px 6px;border-bottom:1px solid var(--pv-border);margin-bottom:5px}
+.pv-menu-header>.pv-menu-caption{flex:1;min-width:0;border:0;margin:0;padding-inline:4px}
+.pv-menu-close{appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:32px;min-height:32px;padding:5px;background:transparent;color:var(--pv-text);border:1px solid var(--pv-border);border-radius:6px;cursor:pointer}
+.pv-menu-close:focus-visible{outline:2px solid var(--pv-gold);outline-offset:1px}

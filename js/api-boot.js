@@ -4,6 +4,20 @@
 (async function(){'use strict';
  const api=window.MoshApi,entry=document.getElementById('moshEntry36'),form=document.getElementById('entry36Form'),submit=document.getElementById('entry36Submit'),status=document.getElementById('entry36Status'),retry=document.getElementById('entry36Retry');
  document.getElementById('entry36Version')?.remove();
+ const credentials=form?[form.elements.username,form.elements.password]:[];
+ function clearCredentials(){
+  for(const input of credentials){input.value='';input.readOnly=true;}
+ }
+ clearCredentials();
+ for(const input of credentials){
+  input.addEventListener('focus',()=>{input.readOnly=false;});
+  input.addEventListener('input',()=>{if(input.readOnly)input.value='';});
+ }
+ window.addEventListener('pageshow',event=>{
+  if(!event.persisted||!form?.isConnected||form.hidden)return;
+  if(credentials.includes(document.activeElement))document.activeElement.blur();
+  clearCredentials();
+ });
  let running=false,modulesStarted=false,sessionReady=false,accountChosen=false;
  let loginRetryAt=0,loginRetryTimer=0;
  const styles=[...document.querySelectorAll('link[data-r36-deferred-style]')];
@@ -267,7 +281,7 @@
   try{if(!api)throw new Error('تعذر تحميل الاتصال بالتطبيق.');api.status=await request('/auth/status');sessionReady=true;
    // Section links and UI revision reloads may reuse the authenticated browser session.
    const resume=window.MoshUiUpdates?.resume;
-   if(api.status.authenticated&&!accountChosen){
+   if(api.status.authenticated&&!accountChosen&&!api.status.welcomeAccountId){
     if(window.MoshPages.linkedSection())accountChosen=true;
     else if(resume){try{const user=await request('/auth/me');accountChosen=String(user.id)===resume.id;}catch(_){accountChosen=false;}}
    }
@@ -276,7 +290,7 @@
    if((api.status.authenticated&&accountChosen)||api.status.setupRequired)await startWorkspace();else{accountChosen=false;api.user=null;if(form)form.hidden=false;window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;}
   }catch(error){failed(error);}finally{running=false;}
  }
- if(form)form.addEventListener('submit',async event=>{event.preventDefault();if(running||loginRetryAt>Date.now()||!sessionReady||modulesStarted||!form.reportValidity())return;running=true;submit.disabled=true;say('جارٍ تسجيل الدخول…');
+ if(form)form.addEventListener('submit',async event=>{event.preventDefault();if(running||loginRetryAt>Date.now()||!sessionReady||modulesStarted)return;for(const input of credentials)if(!input.value)input.readOnly=false;if(!form.reportValidity())return;running=true;submit.disabled=true;say('جارٍ تسجيل الدخول…');
   const username=form.elements.username.value.trim(),password=form.elements.password.value;
   try{
    const {user}=await request('/auth/login',{method:'POST',body:{username,password}});

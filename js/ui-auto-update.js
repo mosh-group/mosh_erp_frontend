@@ -30,7 +30,7 @@
   for(const el of edits){if(!el.isConnected||value(el)===original.get(el)){edits.delete(el);continue;}if(visible(el))return true;}
   return Date.now()-lastActivity<idleMs;
  }
- function showPending(){if(notice||!document.body)return;notice=document.createElement('div');notice.id='moshUiUpdateNotice';notice.setAttribute('role','status');notice.dir='rtl';notice.style.cssText='position:fixed;bottom:18px;left:18px;z-index:2147483000;max-width:min(420px,90vw);padding:12px 16px;border:1px solid #cba637;border-radius:10px;background:#191b1d;color:#f7e8bb;font:14px/1.7 sans-serif;box-shadow:0 4px 20px #0005;pointer-events:none';notice.textContent='يتوفر تحديث للواجهة. سيُطبّق تلقائيًا بعد حفظ عملك وإغلاق النافذة.';document.body.appendChild(notice);}
+ function showPending(){if(notice||!document.body)return;notice=document.createElement('div');notice.id='moshUiUpdateNotice';notice.setAttribute('role','status');notice.dir='rtl';notice.style.cssText='position:fixed;bottom:18px;left:18px;z-index:2147483000;max-width:min(420px,90vw);padding:12px 16px;border:1px solid #cba637;border-radius:10px;background:#191b1d;color:#f7e8bb;font:14px/1.7 sans-serif;box-shadow:0 4px 20px #0005;pointer-events:none';const text='يتوفر تحديث للواجهة. سيُطبّق تلقائيًا بعد حفظ عملك وإغلاق النافذة.';if(window.MoshLanguage)window.MoshLanguage.setText(notice,text,'An interface update is available. It will apply automatically after you save your work and close the window.');else notice.textContent=text;document.body.appendChild(notice);}
  function apply(){
   if(!started||!pending||reloading||document.visibilityState==='hidden'||navigator.onLine===false)return;
   if(blocked()){showPending();return;}

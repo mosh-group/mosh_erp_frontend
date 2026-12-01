@@ -15,6 +15,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   let csrf = '', baseline = null, wanted = null, scheduled = false, pending = null, ready = false;
   let taskPending = null, workdeskUncertain = null, requestWrites = 0;
+  let retainedDraftOwner = '';
   const pendingFileRemovals = new Set();
   const api = window.MoshApi = {initialState: {}, auth: {version: 2, users: [], roles: [], security: {minLength: 8}, audit: []}, resources: {}, settingPaths: {}, settings: {}, transactions: [], status: null, retryUntil: 0};
   const publicAuthPath = path => ['/auth/status', '/auth/login', '/auth/setup'].includes(path.split('?')[0]);
@@ -149,7 +150,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     return data;
   };
   api.initialize = function () {
-    baseline = copy(state); ready = true; wanted = null;
+    baseline = copy(state); ready = true; wanted = null; retainedDraftOwner = '';
     customersCatalog = state.customers; servicesCatalog = state.services;
     lastSavedStateRaw = JSON.stringify(state);
   };
@@ -166,6 +167,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       delete value.employeeResultAt; delete value.employeeResultStatus;
       delete value.employeeResultBy; delete value.employeeResultNote;
       delete value.employeeResultSeenAt;
+      delete value.pendingApprovalStage;
     }
     return value;
   }
@@ -225,13 +227,66 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     else if (existing) Object.assign(existing, value);
     else target.push(value);
   }
+  function restoreRejectedOperations(ops) {
+    const rejectedRows = new Map();
+    for (const {resource, id} of ops) {
+      if (resource.startsWith('settings/')) {
+        const path = api.settingPaths[resource.slice(9)];
+        if (path) set(state, path, copy(get(baseline, path) ?? {}));
+        continue;
+      }
+      if (!rejectedRows.has(resource)) rejectedRows.set(resource, new Set());
+      rejectedRows.get(resource).add(String(id));
+    }
+    for (const [resource, rejected] of rejectedRows) {
+      const spec = api.resources[resource];
+      if (!spec) continue;
+      const path = spec.statePath;
+      const current = get(state, path);
+      const confirmed = get(baseline, path);
+      if (spec.mode === 'map') {
+        const entries = new Map(Object.entries(current || {}));
+        for (const id of rejected) {
+          if (confirmed && Object.hasOwn(confirmed, id)) entries.set(id, copy(confirmed[id]));
+          else entries.delete(id);
+        }
+        set(state, path, Object.fromEntries(entries));
+        continue;
+      }
+      const originals = new Map((confirmed || []).filter(row => rejected.has(String(row.id))).map(row => [String(row.id), row]));
+      const restored = [];
+      for (const row of current || []) {
+        const id = String(row.id);
+        if (!rejected.has(id)) restored.push(row);
+        else if (originals.has(id)) { restored.push(copy(originals.get(id))); originals.delete(id); }
+      }
+      for (const row of originals.values()) restored.push(copy(row));
+      set(state, path, restored);
+    }
+  }
+  function hasUnsavedOperations() {
+    try { return operations(baseline, state).length > 0; }
+    catch (_) { return true; }
+  }
+  function preserveQueuedDrafts(ops, error) {
+    restoreRejectedOperations(ops);
+    error.rejectedBatchRestored = true;
+    if (!hasUnsavedOperations()) { retainedDraftOwner = ""; return; }
+    retainedDraftOwner = String(api.user?.id || "");
+    if (typeof setDirtyState === 'function') setDirtyState(true);
+    const english = window.MoshLanguage?.locale?.() === 'en-GB';
+    error.message += '\n' + (english
+      ? 'Other pending edits are still in this tab. Review them and choose Save again.'
+      : 'بقيت التعديلات الأخرى في هالتبويب. راجعها واضغط حفظ مرة ثانية.');
+  }
   async function drain() {
     while (wanted) {
       const sent = wanted; wanted = null;
       let ops;
       try{ops=operations(baseline,sent);}catch(error){wanted=null;state=copy(baseline);customersCatalog=state.customers;servicesCatalog=state.services;lastSavedStateRaw=JSON.stringify(state);document.dispatchEvent(new CustomEvent('mosh:save-failed',{detail:error}));api.showError(error);throw error;}
-      if(!ops.length)continue;
+      if(!ops.length){retainedDraftOwner = '';continue;}
       const key = crypto.randomUUID();
+      const owner = String(api.user.id);
       document.documentElement.dataset.moshSaving = '1';
       let result;
       try {
@@ -244,6 +299,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
           mergeChange(state, change, sent);
           if (wanted) mergeChange(wanted, change, sent);
         }
+        if (retainedDraftOwner && !wanted && !hasUnsavedOperations()) retainedDraftOwner = '';
         api.transactions.push(result.transactionId);
         for (const key of pendingFileRemovals) {
           try {await api.request('/files/'+encodeURIComponent(key),{method:'DELETE'});pendingFileRemovals.delete(key);}
@@ -263,8 +319,12 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
           }
         }
       } catch (error) {
-        wanted = null; state = copy(baseline); customersCatalog = state.customers; servicesCatalog = state.services;
-        lastSavedStateRaw = JSON.stringify(state);
+        wanted = null;
+        if (error.status === 409 && String(api.user?.id) === owner) {
+          preserveQueuedDrafts(ops, error);
+        } else { state = copy(baseline); retainedDraftOwner = ''; }
+        customersCatalog = state.customers; servicesCatalog = state.services;
+        lastSavedStateRaw = JSON.stringify(baseline);
         document.dispatchEvent(new CustomEvent('mosh:save-failed', {detail:error}));
         api.showError(error); throw error;
       } finally { delete document.documentElement.dataset.moshSaving; }
@@ -287,6 +347,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       if(String(api.user?.id||'')===ownerId)document.dispatchEvent(new CustomEvent('mosh:save-confirmed',{detail:{ownerId}}));
     });
   };
+  api.hasRetainedDraft = () => !!retainedDraftOwner && String(api.user?.id) === retainedDraftOwner;
   api.isSaving = () => !!(pending || taskPending || requestWrites);
   api.flush = async () => { while (pending || taskPending) await Promise.all([pending, taskPending].filter(Boolean)); };
   // Narrow, server-confirmed task actions. Existing unrelated records/drafts stay intact.
@@ -756,7 +817,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     for(const change of response.changes){mergeChange(state,change);mergeChange(baseline,change);}api.transactions.pop();
     document.dispatchEvent(new CustomEvent('mosh:refreshed'));
   };
-  window.addEventListener('beforeunload',event=>{if(pending || taskPending || workdeskUncertain){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('beforeunload',event=>{if(pending || taskPending || workdeskUncertain || api.hasRetainedDraft()){event.preventDefault();event.returnValue='';}});
 })();
 // Convert append-only audit entries to the original archive renderer's input shape.
 MoshApi.archiveEntry = function (entry) {

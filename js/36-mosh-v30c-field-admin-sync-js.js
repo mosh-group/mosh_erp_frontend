@@ -50,7 +50,7 @@ function patchRow(row,p,s){
    if(s.note)sub.push(s.note);
    td[2].innerHTML='<div class="fw30c-field-current"><b>'+esc(main)+'</b>'+(sub.length?'<small>'+esc(sub.join(' · '))+'</small>':'')+'</div>';
   }
-  if(td[3]&&s.record.shiftStartAt)td[3].textContent=timeText(s.record.shiftStartAt)+' بدء العمل';
+  if(td[3]&&s.record.shiftStartAt){const time=timeText(s.record.shiftStartAt),text=time+' بدء العمل';if(window.MoshLanguage)window.MoshLanguage.setText(td[3],text,'Shift started at '+time);else td[3].textContent=text;}
   if(td[4]&&s.latestAt)(window.MoshLanguage?window.MoshLanguage.writeUiText(td[4],window.MoshLanguage.uiTemplate(["منذ الآن · ",""],"From now · [MOSH0]",[(timeText(s.latestAt))]),"textContent"):(td[4].textContent='منذ الآن · '+timeText(s.latestAt)));
  }else if(s.category==='break'){
   row.dataset.fw30cCategory='break';

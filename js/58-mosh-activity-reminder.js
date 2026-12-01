@@ -149,6 +149,9 @@
   }finally{checking=false;}
  }
  const eventLabels={shown:'ظهر التذكير',dismissed:'تأجيل خمس دقائق',task_picker_opened:'فتح اختيار المهمة — لم يبدأ التنفيذ بعد',response_confirmed:'سُجّل النشاط',save_failed:'تعذر تأكيد الحفظ',state_changed:'تغيّرت الحالة من مصدر آخر',tab_hidden:'أُخفي التبويب'};
+ const reminderChoices={break:'استراحة',no_work:'لا يوجد عمل',start:'بدء / استئناف مهمة'};
+ const eventLabelsEnglish={shown:'Reminder shown',dismissed:'Snoozed for five minutes',task_picker_opened:'Task picker opened. Work has yet to start.',response_confirmed:'Activity recorded',save_failed:'Saving could not be confirmed',state_changed:'Status changed from another source',tab_hidden:'Tab hidden'};
+ const reminderChoicesEnglish={break:'Break',no_work:'No work',start:'Start or resume a task'};
  function renderLog(){
   const dialog=$('wd50LogDialog');if(!dialog?.open)return;
   let section=$('wd51ReminderLog');if(!section){section=document.createElement('section');section.id='wd51ReminderLog';dialog.querySelector('.wd50-log-body')?.appendChild(section);}
@@ -158,7 +161,12 @@
   if(!list.length){const p=document.createElement('p');window.MoshLanguage ? window.MoshLanguage.setText(p,'لا توجد تذكيرات مسجلة في هذه الجلسة لليوم المختار.') : (p.textContent='لا توجد تذكيرات مسجلة في هذه الجلسة لليوم المختار.');section.appendChild(p);return;}
   for(const e of list.slice(-40).reverse()){
    const row=document.createElement('div');row.className='wd51-reminder-log-row';const label=document.createElement('span');
-   label.textContent=(eventLabels[e.type]||e.type)+(e.choice?' · '+({break:'استراحة',no_work:'لا يوجد عمل',start:'بدء / استئناف مهمة'}[e.choice]||e.choice):'')+(e.responseMs!=null?' · الاستجابة بعد '+duration(e.responseMs):'')+(e.serverStored?' · محفوظ بالسيرفر':'');
+   const delay=e.responseMs==null?'':duration(e.responseMs);
+   const arabic=[eventLabels[e.type]||e.type, e.choice&&(reminderChoices[e.choice]||e.choice), delay&&'الاستجابة بعد '+delay, e.serverStored&&'محفوظ بالسيرفر'].filter(Boolean).join(' · ');
+   if(window.MoshLanguage){
+    const english=[eventLabelsEnglish[e.type]||e.type, e.choice&&(reminderChoicesEnglish[e.choice]||e.choice), delay&&'Responded after '+delay, e.serverStored&&'Saved on server'].filter(Boolean).join(' · ');
+    window.MoshLanguage.setText(label,arabic,english);
+   }else label.textContent=arabic;
    const at=document.createElement('bdi');at.dir='ltr';try{at.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:D.reminderContext().timeZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(e.observedAt));}catch(_){at.textContent='—';}row.append(label,at);section.appendChild(row);
   }
  }

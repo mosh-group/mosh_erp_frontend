@@ -7,7 +7,7 @@
 #appShell .db9-heading.r39-heading .db9-head-actions .r38-refresh{width:38px;min-width:38px;min-height:34px;line-height:1}
 #appShell .r39-simple-head{margin-block:8px 10px!important;padding:0!important;min-height:0!important}
 #appShell .r39-simple-head h2{margin:0!important;font-size:clamp(17px,1.5vw,23px)!important}
-#appShell #marketingApp.r39-marketing-nav .menu:has(>#marketingCustomersTab){position:absolute!important;inset:auto auto auto -10000px!important;width:1px!important;height:1px!important;overflow:hidden!important;opacity:0!important;pointer-events:none!important;clip-path:inset(100%)!important}
+#appShell #marketingApp.r39-marketing-nav .menu:has(>#marketingCustomersTab){position:absolute!important;inset:0 auto auto 0!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);visibility:hidden;opacity:0!important;pointer-events:none!important;clip-path:inset(100%)!important}
 #appShell #marketingApp.r39-marketing-nav #marketingAppContent{min-height:100px}
 #r39MarketingCustomerModal{position:fixed;inset:0;z-index:50000;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.76);backdrop-filter:blur(3px)}
 #r39MarketingCustomerModal .r39-customer-card{width:min(990px,100%);max-height:min(94vh,1020px);display:flex;flex-direction:column;background:#151619;color:#eee8df;border:1px solid #45403b;border-radius:14px;box-shadow:0 22px 70px rgba(0,0,0,.5);overflow:hidden}

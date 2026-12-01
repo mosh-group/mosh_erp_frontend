@@ -12,20 +12,21 @@ function noticeError(e){window.MoshUI19?.toast(e.message||String(e),true);}
 async function openHierarchy(){
  const h=await hierarchy(true);
  const people=(h.people||[]).map(person=>({...person,id:String(person.id)}));
- const options=[['','اختر المسؤول'],...people.map(person=>[
+ const options=[['',window.MoshLanguage?.uiCaption('اختر المسؤول','Choose a supervisor')??'اختر المسؤول'],...people.map(person=>[
   person.id,
   [person.name||person.id,person.department,!person.hasAccount?'يحتاج ربط حساب دخول':''].filter(Boolean).join(' — ')
  ])];
  const managers=new Map();for(const [dept,id]of Object.entries(h.departmentManagers||{})){if(!id)continue;const arr=managers.get(String(id))||[];arr.push(dept);managers.set(String(id),arr);}
  let rows=new Map(Object.entries(h.reportsTo||{}));if(h.executiveId&&h.generalManagerId)rows.set(String(h.executiveId),String(h.generalManagerId));for(const id of managers.keys())if(!rows.has(id))rows.set(id,'');
- const positionField=(label,key)=>{
+ const positionField=(source,english,key)=>{
+  const label=window.MoshLanguage?.uiCaption(source,english)??source;
   const person=people.find(candidate=>candidate.id===String(h[key]));
   if(!person)return U.select(label,key,options,h[key]);
   return U.field(label,key+'Display',person.name||person.id,'text','readonly')+
    `<input type="hidden" name="${E(key)}" value="${E(person.id)}">`;
  };
  const html=U.note((window.MoshLanguage?window.MoshLanguage.uiCaption('حدّد تبعية مدراء الأقسام ثم المسؤولين الأعلى حتى المدير العام. هذا لا ينقل الموظف من قسمه ولا يمنح صلاحيات إضافية. الطلبات السابقة تبقى على مساراتها المحفوظة.',"Set the reporting line from department managers to their supervisors and the General Manager. Employees keep their current departments and permissions. Existing requests keep their approval routes."):('حدّد تبعية مدراء الأقسام ثم المسؤولين الأعلى حتى المدير العام. هذا لا ينقل الموظف من قسمه ولا يمنح صلاحيات إضافية. الطلبات السابقة تبقى على مساراتها المحفوظة.')))+
- `<div class="r34-grid">${positionField('المدير العام','generalManagerId')}${positionField('المدير التنفيذي — يتبع للمدير العام','executiveId')}</div>`+
+ `<div class="r34-grid">${positionField('المدير العام','General Manager','generalManagerId')}${positionField('المدير التنفيذي — يتبع للمدير العام','Executive Director — Reports to the General Manager','executiveId')}</div>`+
  `<label><span><input type="checkbox" name="enabled" ${h.enabled?'checked':''}> <span data-mosh-language-label="Enable the approval workflow for new requests"><span data-mosh-arabic-source>تفعيل التسلسل للطلبات الجديدة</span></span></span></label>`+
  `<div class="r34-table-wrap"><table><thead><tr><th><span data-mosh-language-label="Manager or supervisor"><span data-mosh-arabic-source>المدير / المسؤول</span></span></th><th><span data-mosh-language-label="Departments managed"><span data-mosh-arabic-source>الأقسام التي يديرها</span></span></th><th><span data-mosh-language-label="Reports to"><span data-mosh-arabic-source>يتبع إدارياً إلى</span></span></th></tr></thead><tbody data-hierarchy34></tbody></table></div>`+
  `<div class="r34-grid">${U.select((window.MoshLanguage?window.MoshLanguage.uiCaption('موافقات الموارد البشرية',"HR Approvals"):('موافقات الموارد البشرية')),'routeHr',[['direct',(window.MoshLanguage?window.MoshLanguage.uiCaption('المدير الأعلى المباشر ثم بقية الإجراءات',"Direct Supervisor, Then Remaining Approval Steps"):('المدير الأعلى المباشر ثم بقية الإجراءات'))],['chain',(window.MoshLanguage?window.MoshLanguage.uiCaption('السلسلة كاملة حتى المدير العام ثم بقية الإجراءات',"Full Chain Through the General Manager, Then Remaining Approval Steps"):('السلسلة كاملة حتى المدير العام ثم بقية الإجراءات'))]],h.routes.hr)}${U.select((window.MoshLanguage?window.MoshLanguage.uiCaption('موافقات المشتريات',"Purchasing Approvals"):('موافقات المشتريات')),'routePurchases',[['direct',(window.MoshLanguage?window.MoshLanguage.uiCaption('المدير الأعلى ثم سياسة الشراء',"Supervisor, Then Purchasing Policy"):('المدير الأعلى ثم سياسة الشراء'))],['chain',(window.MoshLanguage?window.MoshLanguage.uiCaption('السلسلة حتى المدير العام ثم سياسة الشراء',"Chain Through the General Manager, Then Purchasing Policy"):('السلسلة حتى المدير العام ثم سياسة الشراء'))]],h.routes.purchases)}${U.select((window.MoshLanguage?window.MoshLanguage.uiCaption('موافقات الإتلاف',"Disposal Approvals"):('موافقات الإتلاف')),'routeDamage',[['direct',(window.MoshLanguage?window.MoshLanguage.uiCaption('المدير الأعلى المباشر',"Direct Supervisor"):('المدير الأعلى المباشر'))],['chain',(window.MoshLanguage?window.MoshLanguage.uiCaption('السلسلة كاملة حتى المدير العام',"Full Chain Through the General Manager"):('السلسلة كاملة حتى المدير العام'))]],h.routes.damage)}</div>`+
@@ -35,7 +36,7 @@ async function openHierarchy(){
   const out=await U.commit(holder,'/r34/hierarchy',{_version:h._version,enabled:fd.has('enabled'),generalManagerId:fd.get('generalManagerId'),executiveId:fd.get('executiveId'),reportsTo,routes:{hr:fd.get('routeHr'),purchases:fd.get('routePurchases'),damage:fd.get('routeDamage')}},'PUT',s);cfg=out;who=s.owner;window.MoshApi.setReportingHierarchy?.(out);return out;
  },()=>{void poll();});
  const renderRows=()=>{const gm=$('[name=generalManagerId]',d).value,executive=$('[name=executiveId]',d).value;if(executive&&executive!==gm)rows.set(executive,gm);for(const id of [...rows.values()])if(id&&id!==gm&&!rows.has(id))rows.set(id,'');
-  $('[data-hierarchy34]',d).innerHTML=[...rows].filter(([id])=>id!==gm).map(([id,parent])=>{const person=people.find(p=>p.id===id);const opt=options.filter(([v])=>v!==id);return `<tr><td>${E(person?.name||id)}${(window.MoshLanguage?window.MoshLanguage.uiHtml(((!person)?(window.MoshLanguage.uiCaption(' — غير نشط / يحتاج مراجعة',"— Inactive or needs review")):(''))):(!person?' — غير نشط / يحتاج مراجعة':''))}</td><td>${E((id===executive?['المدير التنفيذي — قسم الإدارة']:(managers.get(id)||['مسؤول أعلى'])).join('، '))}</td><td><select ${id===executive?'disabled':''} data-parent34="${E(id)}" aria-label="المدير الأعلى لـ ${E(person?.name||id)}">${U.opts(opt,parent)}</select></td></tr>`;}).join('')||`<tr><td colspan="3"><span data-mosh-language-label="First assign department managers from the list above."><span data-mosh-arabic-source>عيّن مدراء الأقسام أولاً من القائمة أعلاه.</span></span></td></tr>`;
+  $('[data-hierarchy34]',d).innerHTML=[...rows].filter(([id])=>id!==gm).map(([id,parent])=>{const person=people.find(p=>p.id===id);const opt=options.filter(([v])=>v!==id);return `<tr><td>${E(person?.name||id)}${(window.MoshLanguage?window.MoshLanguage.uiHtml(((!person)?(window.MoshLanguage.uiCaption(' — غير نشط / يحتاج مراجعة',"— Inactive or needs review")):(''))):(!person?' — غير نشط / يحتاج مراجعة':''))}</td><td>${(id===executive?['المدير التنفيذي — قسم الإدارة']:(managers.get(id)||['مسؤول أعلى'])).map(localized).join(' · ')}</td><td><select ${id===executive?'disabled':''} data-parent34="${E(id)}" aria-label="المدير الأعلى لـ ${E(person?.name||id)}">${U.opts(opt,parent)}</select></td></tr>`;}).join('')||`<tr><td colspan="3"><span data-mosh-language-label="First assign department managers from the list above."><span data-mosh-arabic-source>عيّن مدراء الأقسام أولاً من القائمة أعلاه.</span></span></td></tr>`;
  };
  d.addEventListener('change',e=>{if(e.target.matches('[data-parent34]')){rows.set(e.target.dataset.parent34,e.target.value);renderRows();}else if(['generalManagerId','executiveId'].includes(e.target.name))renderRows();});renderRows();
  if(!h.canConfigure){$$('input,select,textarea,button[type=submit]',d).forEach(x=>x.disabled=true);U.error(d,new Error('للاطلاع فقط؛ تعديل التبعيات يحتاج صلاحية إدارة الموارد البشرية.'));}
@@ -102,7 +103,7 @@ function pendingHrApprovals(){
  return (inbox?.approval?.hr||[])
   .filter(row=>row.status==='pending'&&row.canDecide===true)
   .map(row=>({
-   id:row.id,resource:row.resource,type:row.type,title:hrRequestHeading(row),
+   id:row.id,resource:row.resource,type:row.type,title:hrRequestHeading(row),systemTitle:isOneDayAnnualLeave(row)||!row.title,
    employeeName:row.employeeName,department:row.department
   }));
 }
@@ -181,11 +182,13 @@ function hrRequestDetails(ref,r){
   ? '<section class="r34-card"><h4><span data-mosh-language-label="Direct manager’s decision"><span data-mosh-arabic-source>قرار المدير المباشر</span></span></h4>'+renderFields(managerFields)
    +(plain(r.managerNote)?'<p style="white-space:pre-wrap">'+E(plain(r.managerNote))+'</p>':'')+'</section>'
   : '';
+ const medicalReport=window.hrProMedicalReportButton(r);
  const actions=(r.canDecide===true&&r.status==='pending'
   ?B('موافقة','hr-approve',ref,true)+B('رفض','hr-reject',ref):'')+B('إغلاق','close','r34HrDetails');
  return U.dialog('r34HrDetails',(window.MoshLanguage?((isOneDayAnnualLeave(r))?(window.MoshLanguage.uiCaption('تفاصيل إجازة يوم واحد',"One-day leave details")):(window.MoshLanguage.uiCaption('تفاصيل طلب الموظف',"Employee request details"))):(isOneDayAnnualLeave(r)?'تفاصيل إجازة يوم واحد':'تفاصيل طلب الموظف')),
   '<section class="r34-card">'+renderFields(fields)+'</section>'
   +(why?'<section class="r34-card"><h4><span data-mosh-language-label="Request reason"><span data-mosh-arabic-source>سبب الطلب</span></span></h4><p style="white-space:pre-wrap">'+E(why)+'</p></section>':'')
+  +(medicalReport?'<section class="r34-card">'+medicalReport+'</section>':'')
   +decision+'<footer class="r34-actions">'+actions+'</footer>');
 }
 function details(title,obj){const rows=Object.entries(obj).filter(([k])=>!k.startsWith('_')&&!['codeHash','encryptedCode'].includes(k));U.dialog('r34RecordDetails',title,`<dl>${rows.map(([k,v])=>`<dt>${E(({title:'العنوان',type:'النوع',status:'الحالة',reason:'السبب',employeeName:'الموظف',history:'سجل الإجراءات',approvers:'المعتمدون',createdAt:'تاريخ الإنشاء'})[k]||k)}</dt><dd style="white-space:pre-wrap;overflow-wrap:anywhere">${E(typeof v==='object'?JSON.stringify(v,null,2):v)}</dd>`).join('')}</dl>`);}
