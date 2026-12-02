@@ -1966,7 +1966,7 @@
   "حقول غير معروفة:": "Unknown fields:",
   "حكمة اليوم": "Quote of the Day",
   "حلقة في مسار الاعتماد.": "Workshop on the accreditation path.",
-  "خارج الدوام": "Outside working hours",
+  "خارج الدوام": "Off Duty",
   "خارج المخزون": "Out of stock",
   "خارجي": "External",
   "ختم موش الرسمي": "Official MOSH seal",
@@ -6179,7 +6179,18 @@
   "اختر رقماً مختلفاً عن الرقم الحالي.": "Choose a number different from the current one.",
   "يُحفظ الرقم الجديد للموظف ولجهاز البصمة معاً داخل النظام. التعديل متاح مرة واحدة.": "MOSH saves the new employee and fingerprint enrollment number together. You can make this change once.",
   "جهاز البصمة والموبايل": "Fingerprint Terminal and Mobile",
-  "المسودة لا تتطلب اكتمال البيانات. التفعيل يتطلب الاسم والقسم والمسمى وتاريخ التعيين، واختيار نظام الدوام. العقد ليس شرطاً.": "To activate an employee, enter the name, department, job title, hire date, and attendance mode."
+  "المسودة لا تتطلب اكتمال البيانات. التفعيل يتطلب الاسم والقسم والمسمى وتاريخ التعيين، واختيار نظام الدوام. العقد ليس شرطاً.": "To activate an employee, enter the name, department, job title, hire date, and attendance mode.",
+  "مواقع الميدانيين المباشرة": "Live Field Staff Locations",
+  "تظهر المواقع أثناء الدوام لما الموظف يشغّل المشاركة من حسابه.": "Locations appear during a shift when the employee enables sharing.",
+  "يشارك موقعه الآن": "Sharing Now",
+  "ضمن الدوام · الموقع غير متاح": "On Shift · Location Unavailable",
+  "وقت آخر موقع": "Last Location Update",
+  "دقة الموقع": "Location Accuracy",
+  "حالة مشاركة الموقع": "Location Sharing Status",
+  "لا يوجد موظفون ميدانيون ضمن العرض.": "No field employees in this view.",
+  "تعذر تحميل مواقع الميدانيين.": "Could not load field staff locations.",
+  "الخريطة": "Map",
+  "فتح على الخريطة": "Open on Map"
 };
   const storageKey = 'mosh.interfaceLanguage';
   const labelSelector = '[data-mosh-language-label]';

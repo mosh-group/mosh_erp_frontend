@@ -6,7 +6,7 @@
   const STATUS = {pending_admin:'بانتظار موافقة الإدارة',pending_hr:'بانتظار اعتماد الموارد البشرية',approved:'معتمد نهائياً',rejected:'مرفوض'};
   const TYPE = {deduction:'خصم',penalty:'عقوبة'};
   const ROLE = {manager:'مدير القسم',admin:'الإدارة',hr:'الموارد البشرية',employee:'الموظف'};
-  const IDS = ['r19-hr-request','r19-hr-inbox','r19-hr-detail','r19-hr-review','r19-hr-attendance','r19-hr-record','r19-hr-overtime','r19-hr-policy'];
+  const IDS = ['r19-hr-request','r19-hr-inbox','r19-hr-detail','r19-hr-review','r19-hr-attendance','r19-hr-record','r19-hr-overtime','r19-hr-policy','r19-hr-field-locations'];
   const EXTENSIONS = new Set('jpg jpeg png webp gif heic heif bmp tif tiff mp4 mov m4v webm avi mkv mpeg mpg 3gp mp3 wav m4a aac ogg flac pdf txt csv rtf doc docx xls xlsx ppt pptx zip rar 7z psd ai eps indd dwg dxf'.split(' '));
   const P = () => window.MoshPreview19;
   const arr = value => Array.isArray(value) ? value.filter(Boolean) : [];
@@ -676,6 +676,106 @@
     }
   }
 
+
+  const FIELD_LOCATION_REFRESH_MS = 12000;
+  const canViewFieldLocations = () => ['الموارد البشرية','hr'].includes(dep(user().department))
+    && window.MoshAuth37?.canModule('hr','details') === true;
+  const FIELD_LOCATION_STATUS = {
+    sharing:['يشارك موقعه الآن','approved'],
+    not_sharing:['ضمن الدوام · الموقع غير متاح','pending_hr'],
+    off_duty:['خارج الدوام','']
+  };
+
+  function fieldLocationLink(location) {
+    if (!Number.isFinite(location?.latitude) || Math.abs(location.latitude) > 90
+      || !Number.isFinite(location?.longitude) || Math.abs(location.longitude) > 180) return '';
+    const url = 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(location.latitude+','+location.longitude);
+    return '<a class="btn r19-hr-button" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-field-live-map href="'+e(url)+'">'+caption('فتح على الخريطة')+'</a>';
+  }
+
+  function fieldLocationTable(data) {
+    if (!data.rows.length) return empty('لا يوجد موظفون ميدانيون ضمن العرض.');
+    const zone = data.timeZone || timeZone();
+    const format = locale => new Intl.DateTimeFormat(locale,{timeZone:zone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+    const arClock = format('ar-SY'), enClock = format('en-GB');
+    const headers = ['الموظف','القسم','حالة مشاركة الموقع','وقت آخر موقع','دقة الموقع','الخريطة'];
+    const html = data.rows.map(row => {
+      const location = row.status === 'sharing' ? row.location : null;
+      const link = fieldLocationLink(location);
+      const time = link ? new Date(location.capturedAt) : null;
+      const validTime = time && Number.isFinite(time.getTime());
+      const [status,style] = FIELD_LOCATION_STATUS[link?'sharing':row.status==='off_duty'?'off_duty':'not_sharing'];
+      const accuracy = link && Number.isFinite(location.accuracy) ? Math.round(location.accuracy) : null;
+      return '<tr data-field-live-employee="'+e(row.employeeId)+'"><td><b>'+e(row.name)+'</b></td><td>'+caption(row.department||'—')+
+        '</td><td><span class="r19-hr-tag '+style+'">'+caption(status)+'</span></td><td><bdi>'+
+        (validTime?caption(arClock.format(time),enClock.format(time)):'—')+'</bdi></td><td>'+
+        (accuracy===null?'—':caption('± '+accuracy+' م','± '+accuracy+' m'))+'</td><td>'+(link||'—')+'</td></tr>';
+    }).join('');
+    return '<div class="h13-table-wrap"><table class="h13-table">'+
+      '<thead><tr>'+headers.map(label=>'<th scope="col">'+caption(label)+'</th>').join('')+'</tr></thead><tbody>'+html+'</tbody></table></div>';
+  }
+
+  function openFieldLocations() {
+    if (!canViewFieldLocations() || document.getElementById('r19-hr-field-locations')?.open) return;
+    const dialog = createDialog('r19-hr-field-locations','مواقع الميدانيين المباشرة',
+      note('تظهر المواقع أثناء الدوام لما الموظف يشغّل المشاركة من حسابه.')+
+      '<div class="r19-hr-footer"><button type="button" class="btn" data-field-live-refresh>'+caption('تحديث')+
+      '</button></div><div data-field-live-results>'+loading()+'</div>');
+    if (!dialog) return;
+    const token = dialog._r19HRView, identity = userId();
+    const results = dialog.querySelector('[data-field-live-results]');
+    const refresh = dialog.querySelector('[data-field-live-refresh]');
+    const current = () => dialogCurrent(dialog,token) && identity === userId() && canViewFieldLocations();
+    let timer, request;
+    function cancelRead() {
+      clearTimeout(timer);
+      request?.abort();
+    }
+    async function load() {
+      if (!current() || request || document.hidden) return;
+      clearTimeout(timer);
+      request = new AbortController();
+      refresh.disabled = true;
+      results.setAttribute('aria-busy','true');
+      try {
+        const data = await apiRequest('/r19/hr/field-locations',{cache:'no-store',timeoutMs:8000,signal:request.signal});
+        if (!current() || document.hidden) return;
+        if (!Array.isArray(data?.rows)) throw Error('تعذر تحميل مواقع الميدانيين.');
+        results.innerHTML = fieldLocationTable(data);
+      } catch (error) {
+        if (!current() || error.name === 'AbortError' || document.hidden) return;
+        results.innerHTML = '<div class="r19-hr-error" role="alert">'+caption('تعذر تحميل مواقع الميدانيين.')+'</div>';
+        if (error.status === 403 || error.status === 401) P()?.close?.(dialog.id,true);
+      } finally {
+        request = null;
+        if (current()) {
+          refresh.disabled = false;
+          results.removeAttribute('aria-busy');
+          if (!document.hidden) timer = setTimeout(load,FIELD_LOCATION_REFRESH_MS);
+        }
+      }
+    }
+    function visibility() {
+      if (document.hidden) {
+        cancelRead();
+        results.innerHTML = loading();
+      } else void load();
+    }
+    function verifyPermission() {
+      if (!canViewFieldLocations() || identity !== userId()) P()?.close?.(dialog.id,true);
+    }
+    document.addEventListener('mosh:permissions-applied',verifyPermission);
+    refresh.addEventListener('click',load);
+    document.addEventListener('visibilitychange',visibility);
+    dialog.addEventListener('close',() => {
+      cancelRead();
+      document.removeEventListener('visibilitychange',visibility);
+      document.removeEventListener('mosh:permissions-applied',verifyPermission);
+      results.replaceChildren();
+    },{once:true});
+    void load();
+  }
+
   function mountDailyPresence(force = false) {
     const host = presenceHost();
     const identity = str(window.MoshApi?.user?.id);
@@ -690,7 +790,8 @@
     const filters = PRESENCE_FILTERS.map(([key,label]) =>
       '<button type="button" class="btn r19-hr-button" data-hr-presence-filter="'+key+'" aria-pressed="false">'+caption(label)+' <b data-hr-presence-count></b></button>'
     ).join('');
-    host.innerHTML = '<details data-hr-presence-disclosure><summary style="cursor:pointer"><strong><span data-mosh-language-label="Today&#39;s Attendance Status"><span data-mosh-arabic-source>حالة دوام الموظفين اليوم</span></span></strong></summary>'+
+    const liveLocations = canViewFieldLocations() ? '<div class="r19-hr-footer">'+btn('مواقع الميدانيين المباشرة','field-locations')+'</div>' : '';
+    host.innerHTML = liveLocations+'<details data-hr-presence-disclosure><summary style="cursor:pointer"><strong><span data-mosh-language-label="Today&#39;s Attendance Status"><span data-mosh-arabic-source>حالة دوام الموظفين اليوم</span></span></strong></summary>'+
       '<header style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-block:12px">'+
       '<small class="r19-hr-muted" data-hr-presence-updated></small>'+
       '<button type="button" class="h13-btn" aria-label="تحديث حالة الدوام" title="تحديث حالة الدوام" data-hr-presence-refresh data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;تحديث حالة الدوام&quot;,&quot;Refresh Attendance Status&quot;],&quot;title&quot;:[&quot;تحديث حالة الدوام&quot;,&quot;Refresh Attendance Status&quot;]}"><span aria-hidden="true">↻</span></button></header>'+
@@ -770,6 +871,7 @@
       case 'approve': openReview(id,'approve'); break;
       case 'reject': openReview(id,'reject'); break;
       case 'attendance': openAttendance(); break;
+      case 'field-locations': openFieldLocations(); break;
       case 'attendance-refresh': document.getElementById('r19-hr-attendance')?._r19HRRefresh?.(); break;
       case 'record': openMyRecord(); break;
       case 'profile': {

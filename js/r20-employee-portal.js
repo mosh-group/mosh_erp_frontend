@@ -1,6 +1,6 @@
 /* R20 employee-file layout: reorganizes the original employee portal.
  * Keeps its renderer, live balances, request lists, service buttons,
- * delegated handlers and dialogs. Keeps existing API writes and business records unchanged; adds no new business writes or timers. */
+ * delegated handlers and dialogs. Includes opt-in field location sharing. */
 (function () {
   'use strict';
   if (window.MoshEmployeePortal20) return;
@@ -13,6 +13,7 @@
   ];
   const paths = {
     clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+    location:'<path d="M20 10c0 5.5-8 10.5-8 10.5S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
     calendar:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 3h2"/>',
     request:'<path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 13h8m-8 4h5"/>',
     check:'<path d="M9 4H5v17h14V4h-4M9 3h6v4H9zM8 14l3 3 5-6"/>',
@@ -34,6 +35,185 @@
   function move(node,parent) { if (node && parent && node.parentNode !== parent) parent.appendChild(node); }
   function hide(node) { if (node && !node.hidden) node.hidden = true; }
   function stateFor(owner) { if (!foldStates.has(owner)) foldStates.set(owner,{}); return foldStates.get(owner); }
+
+
+  const locationEndpoint = '/r29/hr/field-location';
+  const locationInterval = 25000;
+  const locationMessages = {
+    start: ['مشاركة الموقع المباشر','Share Live Location'],
+    stop: ['إيقاف مشاركة الموقع','Stop Sharing Location'],
+    cancel: ['إلغاء مشاركة الموقع','Cancel Location Sharing'],
+    preparing: ['جارٍ تحديد موقعك…','Getting your location…'],
+    active: ['الموقع المباشر قيد المشاركة مع الموارد البشرية.','Your live location is being shared with Human Resources.'],
+    offDuty: ['سجّل الدخول للدوام لتتمكن من مشاركة موقعك.','Clock in before sharing your location.'],
+    denied: ['اسمح للمتصفح بالوصول إلى الموقع ثم جرّب مجدداً.','Allow location access in your browser and try again.'],
+    gps: ['تعذّر تحديد موقعك. تأكد من تشغيل خدمة الموقع ثم جرّب مجدداً.','Your location could not be found. Turn on location services and try again.'],
+    insecure: ['افتح النظام عبر اتصال آمن HTTPS لتستخدم مشاركة الموقع.','Open the system over HTTPS to share your location.'],
+    unsupported: ['هذا المتصفح لا يدعم مشاركة الموقع.','This browser does not support location sharing.'],
+    paused: ['تعذّر تحديث الموقع. جارٍ إعادة المحاولة…','Location update failed. Retrying…'],
+    unavailable: ['تعذّر بدء مشاركة الموقع. جرّب مجدداً.','Could not start location sharing. Try again.'],
+    expired: ['انتهت مشاركة الموقع. يمكنك تشغيلها مجدداً أثناء الدوام.','Location sharing ended. You can restart it while on duty.'],
+    stopped: ['تم إيقاف مشاركة الموقع.','Location sharing stopped.']
+  };
+  let liveShare = null, liveStartPending = false, liveNotice = null, liveNoticeOwner = '', liveEligible = false, liveAttendanceStatus = null;
+
+  function locationOwner() {
+    return window.MoshApi?.user?.id ? identity() : '';
+  }
+  function isEmployeePortalOpen() {
+    return $('employeePortalApp')?.classList.contains('active') === true;
+  }
+  function isCurrentShare(share) {
+    return liveShare === share && share.owner === locationOwner() && isEmployeePortalOpen();
+  }
+  function requestLocation(path = '', options = {}) {
+    return window.MoshApi.request(locationEndpoint+path,{cache:'no-store',timeoutMs:10000,...options});
+  }
+  function setLocationNotice(message) {
+    liveNotice = message;
+    liveNoticeOwner = locationOwner();
+    renderLiveLocation();
+  }
+  function renderLiveLocation() {
+    const button = $('r202LiveLocation'), help = $('r202LiveLocationHelp'), status = $('r202LiveLocationStatus');
+    if (!button || !help || !status) return;
+    const shown = Boolean(locationOwner() && (liveEligible || liveShare));
+    button.hidden = help.hidden = !shown;
+    const phase = liveShare?.published ? 'true' : liveShare ? 'starting' : 'false';
+    if (button.dataset.sharing !== phase) button.dataset.sharing = phase;
+    button.disabled = !liveShare && liveStartPending;
+    text(button.querySelector('b'),...locationMessages[phase === 'true' ? 'stop' : phase === 'starting' ? 'cancel' : 'start']);
+    const message = shown && liveNoticeOwner === locationOwner() ? locationMessages[liveNotice] : null;
+    status.hidden = !message;
+    text(status,...(message || ['']));
+  }
+  function readLocation() {
+    return new Promise((resolve,reject) => navigator.geolocation.getCurrentPosition(({coords}) => {
+      const {latitude,longitude,accuracy} = coords;
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+        reject(new Error('invalid-position'));
+        return;
+      }
+      resolve({latitude,longitude,...(Number.isFinite(accuracy) && accuracy >= 0 ? {accuracy} : {})});
+    },reject,{enableHighAccuracy:true,timeout:12000,maximumAge:0}));
+  }
+  function revokeShare(share) {
+    if (!share.token || share.owner !== locationOwner()) return;
+    const shareToken = share.token;
+    share.token = null;
+    void requestLocation('',{method:'DELETE',body:{shareToken},keepalive:true}).catch(() => {});
+  }
+  function stopSharingLocation(message, notifyServer = true) {
+    const share = liveShare;
+    if (!share) return;
+    liveShare = null;
+    clearTimeout(share.timer);
+    share.controller.abort();
+    if (notifyServer) revokeShare(share);
+    setLocationNotice(message);
+  }
+  async function publishLocation(share, firstPosition) {
+    try {
+      const location = firstPosition || await readLocation();
+      if (!isCurrentShare(share)) return;
+      const result = await requestLocation('',{method:'PUT',body:{shareToken:share.token,...location},signal:share.controller.signal});
+      if (!isCurrentShare(share)) return;
+      if (!result?.capturedAt) throw new Error('location-update-incomplete');
+      share.published = true;
+      setLocationNotice('active');
+    } catch (error) {
+      if (!isCurrentShare(share)) return;
+      if (error.code === 1) { stopSharingLocation('denied'); return; }
+      if (error.status >= 400 && error.status < 500 && ![408,429].includes(error.status)) {
+        stopSharingLocation('expired',![401,419].includes(error.status));
+        return;
+      }
+      setLocationNotice('paused');
+    }
+    share.timer = setTimeout(() => {
+      if (isCurrentShare(share)) void publishLocation(share);
+    },locationInterval);
+  }
+  async function startSharingLocation() {
+    const owner = locationOwner();
+    if (!owner || !isEmployeePortalOpen() || liveShare || liveStartPending) return;
+    if (!window.isSecureContext) { setLocationNotice('insecure'); return; }
+    if (!navigator.geolocation) { setLocationNotice('unsupported'); return; }
+    const share = {owner,controller:new AbortController(),token:null,timer:null,published:false,attendanceStatus:liveAttendanceStatus};
+    liveShare = share;
+    liveStartPending = true;
+    let requestedPosition = false;
+    setLocationNotice('preparing');
+    try {
+      const status = await requestLocation('',{signal:share.controller.signal});
+      if (!isCurrentShare(share)) return;
+      if (!status?.eligible || !status.onDuty) { stopSharingLocation('offDuty'); return; }
+      requestedPosition = true;
+      const position = await readLocation();
+      if (!isCurrentShare(share)) return;
+      requestedPosition = false;
+      const result = await requestLocation('/start',{method:'POST'});
+      share.token = typeof result?.shareToken === 'string' ? result.shareToken : null;
+      // Cancelled requests must never publish, even if the start response arrived late.
+      if (!isCurrentShare(share)) { revokeShare(share); return; }
+      if (!share.token) throw new Error('location-sharing-start-incomplete');
+      await publishLocation(share,position);
+    } catch (error) {
+      if (!isCurrentShare(share)) return;
+      stopSharingLocation(error.code === 1 ? 'denied' : requestedPosition ? 'gps' : error.status === 409 ? 'offDuty' : 'unavailable');
+    } finally {
+      liveStartPending = false;
+      renderLiveLocation();
+    }
+  }
+  function mountLocationControl(attendance) {
+    if ($('r202LiveLocation')) return;
+    const button = document.createElement('button');
+    button.id = 'r202LiveLocation';
+    button.type = 'button';
+    button.className = 'btn';
+    button.hidden = true;
+    button.innerHTML = icon('location')+'<b></b>';
+    button.firstElementChild.classList.add('r203-action-icon');
+    button.setAttribute('aria-describedby','r202LiveLocationHelp r202LiveLocationStatus');
+    button.addEventListener('click',() => {
+      if (liveShare) stopSharingLocation('stopped');
+      else void startSharingLocation();
+    });
+    attendance.actions.appendChild(button);
+    const help = document.createElement('p');
+    help.id = 'r202LiveLocationHelp';
+    help.className = 'muted';
+    help.hidden = true;
+    text(help,'الموارد البشرية ترى موقعك أثناء الدوام عند تشغيل المشاركة. خلّي «ملفي الوظيفي» مفتوح لتستمر المشاركة.',
+      'Human Resources can see your location on duty when sharing is on. Keep My Employee File open to continue sharing.');
+    const status = document.createElement('p');
+    status.id = 'r202LiveLocationStatus';
+    status.className = 'muted';
+    status.hidden = true;
+    status.setAttribute('role','status');
+    attendance.actions.after(help,status);
+  }
+  function updateLiveLocation(eligible,attendance,result) {
+    liveEligible = eligible;
+    if (liveShare && (!isCurrentShare(liveShare) || attendance?.fieldClockLocation === false)) {
+      stopSharingLocation(null);
+      return;
+    }
+    liveAttendanceStatus = result?.state !== 'unconfirmed' ? attendance?.status : null;
+    if (liveShare && liveAttendanceStatus) {
+      const wasPresent = liveShare.attendanceStatus === 'present';
+      liveShare.attendanceStatus = liveAttendanceStatus;
+      if (liveShare.published && wasPresent && liveAttendanceStatus === 'left') {
+        stopSharingLocation('expired');
+        return;
+      }
+    }
+    renderLiveLocation();
+  }
+  const portalLocationObserver = new MutationObserver(() => {
+    if (liveShare && !isCurrentShare(liveShare)) stopSharingLocation(null);
+  });
 
   function styleAction(button, key) {
     if (!button) return;
@@ -132,9 +312,11 @@
       clock.hidden = true;
       clock.className = 'btn';
       clock.innerHTML = icon('clock')+'<b>'+(window.MoshLanguage?.markup('بصمة ميدانية')??'بصمة ميدانية')+'</b>';
+      clock.firstElementChild.classList.add('r203-action-icon');
       clock.addEventListener('click',() => window.MoshR29?.openHR('', 'clock'));
       attendance.actions.appendChild(clock);
     }
+    mountLocationControl(attendance);
     const advance = $('r202Advance');
     move(advance,record.folds.requests.actions);
     styleAction(advance,'wallet');
@@ -206,7 +388,8 @@
   }
   function updatePresence(value) {
     presence = value || currentPresence();
-    const currentUser = window.MoshApi?.user || {}, expected = str(currentUser.employeeId || currentUser.employee_id || profile()?.id);
+    const currentUser = window.MoshApi?.user || {}, currentProfile = profile();
+    const expected = str(currentUser.employeeId || currentUser.employee_id || currentProfile?.id);
     const result = presence && (!presence.userId || str(presence.userId) === str(currentUser.id)) && (!presence.employeeId || !expected || str(presence.employeeId) === expected) ? presence : null;
     text($('r203PortalEntryLabel'),result?.entryLabel || 'بصمة الدخول');
     text($('r203PortalEntry'),result?.entry || '—');
@@ -214,8 +397,11 @@
     text($('r20PortalDuration'),result?.duration || '—');
     text($('r202PortalDurationNote'),result?.status || 'جارٍ قراءة الحضور…');
     const attendance = result?.attendanceToday;
+    const fieldProfile = Boolean(expected && currentProfile?.attendanceMode === 'field' && str(currentProfile.id) === expected);
+    const fieldEligible = Boolean(currentUser.id) && (attendance?.fieldClockLocation ?? fieldProfile) === true;
     const clock = $('r202FieldClock');
-    if (clock) clock.hidden = attendance?.fieldClockLocation !== true;
+    if (clock) clock.hidden = !fieldEligible;
+    updateLiveLocation(fieldEligible,attendance,result);
     const status = (result?.state !== 'unconfirmed' && attendanceLabels[attendance?.status])
       || [result?.status || 'جارٍ قراءة الحضور…'];
     text($('r203PortalPunchInLabel'),result?.entryLabel || 'بصمة الدخول');
@@ -248,6 +434,8 @@
       observer?.disconnect(); mountedPortal = portal;
       observer = new MutationObserver(schedule);
       observer.observe(portal,{childList:true,subtree:true});
+      portalLocationObserver.disconnect();
+      portalLocationObserver.observe(portal,{attributes:true,attributeFilter:['class']});
     }
     return true;
   }
@@ -285,6 +473,12 @@
   });
   document.addEventListener('mosh:r20-presence-updated',event => updatePresence(event.detail));
   ['mosh:ui-ready','mosh:refreshed','mosh:saved','mosh:r19-change','mosh:r19-hr-updated'].forEach(type => document.addEventListener(type,schedule));
+  for (const event of ['mosh:session-expired','mosh:logout-complete']) {
+    document.addEventListener(event,() => {
+      stopSharingLocation(null,false); liveEligible=false; liveNotice=null; liveAttendanceStatus=null; renderLiveLocation();
+    });
+  }
+  window.addEventListener('pagehide',() => stopSharingLocation(null));
   window.addEventListener('mosh:r19-change',schedule);
   window.MoshEmployeePortal20 = {mount,refresh:mount,openSection,sections:sections.map(({key,title}) => ({key,title}))};
   mount();
