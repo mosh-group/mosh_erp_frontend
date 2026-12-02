@@ -176,9 +176,17 @@ function hrBackControls(){
   button.classList.remove('r19-dialog-close','ui09-close','icon');
   button.classList.add('btn');
   window.MoshLanguage ? window.MoshLanguage.setText(button,'رجوع') : (button.textContent='رجوع');
-  (window.MoshLanguage?window.MoshLanguage.writeUiAttribute(button,'aria-label',window.MoshLanguage.uiCaption('رجوع للصفحة السابقة',"Back to Previous Page")):(button.setAttribute('aria-label','رجوع للصفحة السابقة')));
-  if(window.MoshLanguage)window.MoshLanguage.setAttribute(button,'title','رجوع للصفحة السابقة','Back to Previous Page');else button.title='رجوع للصفحة السابقة';
-  window.MoshUI19.addCloseAction(button,()=>button.click());
+  const stepBack=button.closest('#hrProModalRoot')?.hrStepBack;
+  const [label,english]=stepBack?['الرجوع لاختيار الإجراء','Back to action selection']:['رجوع للصفحة السابقة','Back to Previous Page'];
+  for(const name of ['aria-label','title']){
+   if(window.MoshLanguage)window.MoshLanguage.setAttribute(button,name,label,english);
+   else button.setAttribute(name,label);
+  }
+  window.MoshUI19.addCloseAction(button,stepBack?()=>window.hrProCloseModal():()=>button.click());
+  if(stepBack){
+   button.setAttribute('data-hr-step-back','');
+   button.onclick=stepBack;
+  }
  }
 }
 
@@ -602,8 +610,13 @@ async function lifecycle(p,action){const archive=action==='archive';if(!await Mo
 window.deleteStaffProfile=id=>{const p=state.staffProfiles.find(x=>String(x.id)===String(id));return p?lifecycle(p,'archive'):false;};
 window.MoshEmployees09={archive:window.deleteStaffProfile};
 async function archived(){try{const items=await MoshApi.request('/hr/archived-employees');const esc=window.MoshUI19.esc;const d=MoshUI19.dialog('ui09Archived',(window.MoshLanguage?window.MoshLanguage.uiCaption('الموظفون المؤرشفون',"Archived Employees"):('الموظفون المؤرشفون')),`<p><span data-mosh-language-label="History is retained. Restoring a record does not automatically reactivate its account."><span data-mosh-arabic-source>التاريخ محفوظ. الاستعادة لا تعيد تفعيل الحساب تلقائياً.</span></span></p><div class="ui09-archive-list">${items.map((p,i)=>`<article><b>${esc(p.name)}</b><span>${window.MoshHR13?.departmentLabel(p.department||'')??esc(p.department||'')}</span><button class="btn" data-history="${i}"><span data-mosh-language-label="View History"><span data-mosh-arabic-source>عرض التاريخ</span></span></button>${auth().canModule('hr','delete')?`<button class="btn" data-restore="${i}"><span data-mosh-language-label="Restore"><span data-mosh-arabic-source>استعادة</span></span></button>`:''}</article>`).join('')||'<p><span data-mosh-language-label="No archived employees."><span data-mosh-arabic-source>لا يوجد موظفون مؤرشفون.</span></span></p>'}</div>`);window.MoshLanguage?.setText(d.querySelector('.r19-dialog-head h2'), 'الموظفون المؤرشفون');all('[data-history]',d).forEach(b=>b.onclick=()=>MoshR29.openHR(String(items[Number(b.dataset.history)].id)));all('[data-restore]',d).forEach(b=>b.onclick=async()=>{b.disabled=true;if(await lifecycle(items[Number(b.dataset.restore)],'restore')){MoshUI19.close('ui09Archived');await archived();}else b.disabled=false;});}catch(e){toast(e.message);}}
-function attendanceControls(){const exempt=$('#staffZktecoExempt');if(!exempt||$('#staffAttendanceMode'))return;const p=typeof hrStaffEditingId!=='undefined'?state.staffProfiles.find(x=>String(x.id)===String(hrStaffEditingId)):null;const box=make('div','field-grid');box.innerHTML='<div class="field"><label for="staffAttendanceMode"><span data-mosh-language-label="Work Schedule"><span data-mosh-arabic-source>نظام الدوام</span></span></label><select id="staffAttendanceMode"><option value="fingerprint" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Fingerprint&quot;]}">بصمة</option><option value="flexible" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Flexible Schedule — No Clock-in Required&quot;]}">مرن معفى من البصمة</option><option value="daily" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Daily Schedule — No Clock-in Required&quot;]}">يومي معفى من البصمة</option></select></div><div class="field"><label for="staffWorkdayHours"><span data-mosh-language-label="Hours per Workday"><span data-mosh-arabic-source>ساعات يوم العمل</span></span></label><input id="staffWorkdayHours" type="number" min="0.1" max="24" step="0.5"></div>';exempt.closest('.field-grid').after(box);const mode=$('#staffAttendanceMode'),hours=$('#staffWorkdayHours');mode.value=p?.attendanceMode||(exempt.value==='1'?'daily':'fingerprint');hours.value=p?.workdayHours||8;mode.onchange=()=>{exempt.value=mode.value==='fingerprint'?'0':'1';syncStaffEnrollmentNumber();};
- exempt.addEventListener('change',()=>{mode.value=exempt.value==='1'?'daily':'fingerprint';syncStaffEnrollmentNumber();});
+function attendanceControls(){const exempt=$('#staffZktecoExempt');if(!exempt||$('#staffAttendanceMode'))return;const p=typeof hrStaffEditingId!=='undefined'?state.staffProfiles.find(x=>String(x.id)===String(hrStaffEditingId)):null;const box=make('div','field-grid');box.innerHTML='<div class="field"><label for="staffAttendanceMode"><span data-mosh-language-label="Work Schedule"><span data-mosh-arabic-source>نظام الدوام</span></span></label><select id="staffAttendanceMode"><option value="fingerprint" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Office Fingerprint Clock&quot;]}">بصمة مكتبية</option><option value="field" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Field Clock-in&quot;]}">بصمة ميدانية</option></select></div><div class="field"><label for="staffWorkdayHours"><span data-mosh-language-label="Hours per Workday"><span data-mosh-arabic-source>ساعات يوم العمل</span></span></label><input id="staffWorkdayHours" type="number" min="0.1" max="24" step="0.5"></div>';exempt.closest('.field-grid').after(box);const mode=$('#staffAttendanceMode'),hours=$('#staffWorkdayHours');mode.value=staffProfilePunchMode(p);hours.value=p?.workdayHours||8;
+ const exemptionField=exempt.closest('.field');
+ if(exemptionField)exemptionField.hidden=true;
+ mode.onchange=()=>{
+  if(mode.value)exempt.value='0';
+  syncStaffEnrollmentNumber();
+ };
  const number=$('#staffEmployeeNo');
  if(number&&!number.readOnly){
   number.addEventListener('input',syncStaffEnrollmentNumber);
@@ -613,11 +626,11 @@ function attendanceControls(){const exempt=$('#staffZktecoExempt');if(!exempt||$
    syncStaffEnrollmentNumber();
   });
  }
- syncStaffEnrollmentNumber();}
+ mode.onchange();}
 function archiveControls(){for(const b of all('[onclick*="deleteStaffProfile("]')){if(b.dataset.ui09Archive)continue;b.dataset.ui09Archive='1';window.MoshLanguage ? window.MoshLanguage.setText(b,'أرشفة') : (b.textContent='أرشفة');b.title='أرشفة الموظف مع حفظ تاريخه';}for(const b of all('[data-m14="employee-remove"]')){window.MoshLanguage ? window.MoshLanguage.setText(b,'أرشفة') : (b.textContent='أرشفة');b.disabled=!auth()?.canModule('hr','delete');}const host=$('#h13EmployeesBody')||$('#staffWorkflowConfig');if(host&&auth()?.canModule('hr','details')&&!$('#ui09ArchivedButton',host)){const b=make('button','btn r35-ui-navigation','الموظفون المؤرشفون');b.id='ui09ArchivedButton';window.MoshLanguage?.setText(b,'الموظفون المؤرشفون');b.type='button';b.onclick=archived;host.prepend(b);}}
 const oldSave=window.saveStaffProfile;if(typeof oldSave==='function')window.saveStaffProfile=async function(...args){syncStaffEnrollmentNumber();const status=$('#staffEmploymentStatus')?.value;const rules=[['staffName','اسم الموظف مطلوب.']];if(status!=='draft')rules.push(['staffDepartment','اختر القسم.']);if(status==='active')rules.push(['staffJobTitle','أدخل المسمى الوظيفي.'],['staffHireDate','حدد تاريخ التعيين.']);const errors=rules.filter(([id])=>document.getElementById(id)&&!document.getElementById(id).value.trim()).map(([id,m])=>[document.getElementById(id),m]);const employeeNo=$('#staffEmployeeNo');
  if(employeeNo&&!employeeNo.readOnly&&employeeNo.value.trim()&&!normalizeStaffNumber(employeeNo.value))errors.push([employeeNo,'أدخل رقم موظف صحيحاً من 1 إلى 12 خانة.']);
- if(status==='active'){const mode=$('#staffAttendanceMode')?.value,number=$('#staffZktecoEnrollmentNumber'),hours=$('#staffWorkdayHours');if(mode==='fingerprint'&&!number?.value.trim()&&!number?.hasAttribute('data-employee-enrollment'))errors.push([number,'أدخل رقم البصمة أو اختر نظام دوام معفى.']);if(mode&&mode!=='fingerprint'&&number?.value.trim())errors.push([number,'امسح رقم البصمة لاستخدام نظام دوام معفى.']);if(mode!=='daily'&&hours&&(!(Number(hours.value)>0)||Number(hours.value)>24))errors.push([hours,'أدخل عدد ساعات أكبر من صفر وحتى 24.']);}if(!report(errors))return false;return oldSave.apply(this,args);};
+ if(status==='active'){const mode=$('#staffAttendanceMode')?.value,number=$('#staffZktecoEnrollmentNumber'),hours=$('#staffWorkdayHours');if(mode==='fingerprint'&&!number?.value.trim()&&!number?.hasAttribute('data-employee-enrollment'))errors.push([number,'أدخل رقم التسجيل في جهاز البصمة.']);if(mode&&hours&&(!(Number(hours.value)>0)||Number(hours.value)>24))errors.push([hours,'أدخل عدد ساعات أكبر من صفر وحتى 24.']);}if(!report(errors))return false;return oldSave.apply(this,args);};
 
 const oldStandaloneSave=window.saveStandaloneTask;
 if(typeof oldStandaloneSave==='function')window.saveStandaloneTask=function(...args){const errors=[],title=$('#standaloneTaskTitle'),customer=$('#standaloneTaskCustomer'),person=$('#standaloneTaskAssignee'),dept=$('#standaloneTaskDepartment')?.value,mode=$('#standaloneTaskAssignmentMode')?.value;

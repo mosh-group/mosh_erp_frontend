@@ -6164,7 +6164,22 @@
   "بدء مسار التصفية": "Start the Clearance Process",
   "أدخل رقم موظف صحيحاً من 1 إلى 12 خانة.": "Enter a valid employee number with 1 to 12 digits.",
   "رقم الموظف أو البصمة مستخدم مسبقاً.": "This employee or fingerprint number is already in use.",
-  "هذا الموظف عنده حساب بالفعل.": "This employee already has an account."
+  "هذا الموظف عنده حساب بالفعل.": "This employee already has an account.",
+  "بصمة مكتبية": "Office Fingerprint Clock",
+  "بصمة ميدانية": "Field Clock-in",
+  "لتسجيل البصمة الميدانية من الهاتف، اختَر «بصمة ميدانية» في ملف الموظف.": "Select Field Clock-in on the employee profile to allow mobile clock-in.",
+  "تعديل الرقم لمرة واحدة": "Change Employee Number Once",
+  "تم استخدام تعديل الرقم لمرة واحدة": "The one-time number change has been used",
+  "يمكن حفظ رقم جديد مرة واحدة لهذا الموظف.": "A new number can be saved once for this employee.",
+  "الرقم الحالي": "Current Number",
+  "رقم الموظف الجديد": "New Employee Number",
+  "حفظ الرقم الجديد": "Save New Number",
+  "تعديل رقم الموظف من صلاحيات الموارد البشرية.": "Only HR can change the employee number.",
+  "تعذّر تأكيد حفظ رقم الموظف.": "Could not confirm the employee number change.",
+  "اختر رقماً مختلفاً عن الرقم الحالي.": "Choose a number different from the current one.",
+  "يُحفظ الرقم الجديد للموظف ولجهاز البصمة معاً داخل النظام. التعديل متاح مرة واحدة.": "MOSH saves the new employee and fingerprint enrollment number together. You can make this change once.",
+  "جهاز البصمة والموبايل": "Fingerprint Terminal and Mobile",
+  "المسودة لا تتطلب اكتمال البيانات. التفعيل يتطلب الاسم والقسم والمسمى وتاريخ التعيين، واختيار نظام الدوام. العقد ليس شرطاً.": "To activate an employee, enter the name, department, job title, hire date, and attendance mode."
 };
   const storageKey = 'mosh.interfaceLanguage';
   const labelSelector = '[data-mosh-language-label]';

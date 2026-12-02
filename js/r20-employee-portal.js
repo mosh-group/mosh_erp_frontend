@@ -125,6 +125,16 @@
         </div>`;
       attendance.body.prepend(punches);
     }
+    if (!$('r202FieldClock')) {
+      const clock = document.createElement('button');
+      clock.type = 'button';
+      clock.id = 'r202FieldClock';
+      clock.hidden = true;
+      clock.className = 'btn';
+      clock.innerHTML = icon('clock')+'<b>'+(window.MoshLanguage?.markup('بصمة ميدانية')??'بصمة ميدانية')+'</b>';
+      clock.addEventListener('click',() => window.MoshR29?.openHR('', 'clock'));
+      attendance.actions.appendChild(clock);
+    }
     const advance = $('r202Advance');
     move(advance,record.folds.requests.actions);
     styleAction(advance,'wallet');
@@ -204,6 +214,8 @@
     text($('r20PortalDuration'),result?.duration || '—');
     text($('r202PortalDurationNote'),result?.status || 'جارٍ قراءة الحضور…');
     const attendance = result?.attendanceToday;
+    const clock = $('r202FieldClock');
+    if (clock) clock.hidden = attendance?.fieldClockLocation !== true;
     const status = (result?.state !== 'unconfirmed' && attendanceLabels[attendance?.status])
       || [result?.status || 'جارٍ قراءة الحضور…'];
     text($('r203PortalPunchInLabel'),result?.entryLabel || 'بصمة الدخول');

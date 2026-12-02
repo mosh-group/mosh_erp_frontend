@@ -2417,6 +2417,17 @@ function nextStaffIdentity(){
  while(registered.has(String(number)))number++;
  return {id:'EMP/'+String(maxId+1).padStart(5,'0'),employeeNo:String(number)};
 }
+function staffEmployeeNumberControl(profile){
+ if(!profile?.id||profile.archivedAt||!window.MoshR29?.isHr()||!window.MoshAuth37?.canModule('hr','edit'))return '';
+ const label=profile.employeeNoChangedAt?'تم استخدام تعديل الرقم لمرة واحدة':'تعديل الرقم لمرة واحدة';
+ const caption=window.MoshLanguage?.markup(label)??esc(label);
+ if(profile.employeeNoChangedAt)return '<small class="muted" data-employee-number-locked>'+caption+'</small>';
+ return '<button type="button" class="btn" data-r29="employee-number" data-id="'+esc(profile.id)+'">'+caption+'</button>';
+}
+function staffProfilePunchMode(profile){
+ const mode=profile?.attendanceMode??(profile?.zktecoExempt?'daily':'fingerprint');
+ return ['fingerprint','field'].includes(mode)?mode:'';
+}
 function syncStaffEnrollmentNumber(){
  const field=document.getElementById('staffZktecoEnrollmentNumber');
  if(!field?.hasAttribute('data-employee-enrollment'))return;
@@ -2450,7 +2461,31 @@ let message='';if(selected){message=`تعيين ${selected.name} مديراً ل
 }else{message=`إلغاء مدير قسم ${departmentDisplayName(department)}؟`;}
 if(!confirm(message))return;pushAppUndo();state.departmentManagers=state.departmentManagers||{};if(selected){state.departmentManagers[department]=String(selected.id);selected.updatedAt=activityTimestamp();selected.updatedBy=currentUserDisplayName();}else{delete state.departmentManagers[department];}
 syncStaffHierarchyForDepartment(department);save();renderStaffWorkflowConfig();}
-function managerAssignmentDepartments(){return [...new Set([...salesTaskDepartments,PRODUCTIVE_DEPARTMENTS.platform.department])].filter(department=>department!=='الإدارة');}
+function staffProfileDepartments(){
+ return [...new Set([...salesTaskDepartments,'الخدمات الإدارية','المستودعات العامة',PRODUCTIVE_DEPARTMENTS.platform.department])];
+}
+function staffProfileDepartmentKey(department){
+ if(department==='قسم اللوجستيات')return 'اللوجستيات';
+ if(department==='قسم الخدمات الإدارية')return 'الخدمات الإدارية';
+ return department;
+}
+function staffProfileDepartmentDisplayName(department){
+ const key=staffProfileDepartmentKey(department);
+ return key==='اللوجستيات'?'قسم اللوجستيات':departmentDisplayName(key);
+}
+function staffProfileDepartmentOptions(department){
+ const selected=staffProfileDepartmentKey(department)||salesTaskDepartments[0];
+ const departments=staffProfileDepartments();
+ if(!departments.includes(selected))departments.unshift(selected);
+ return departments.map(value=>{
+  const label=staffProfileDepartmentDisplayName(value);
+  const translated=window.MoshLanguage?.translatedAttributes('label',label,null)??'';
+  return '<option value="'+esc(value)+'" '+hrSelected(selected,value)+translated+'>'+esc(label)+'</option>';
+ }).join('');
+}
+function managerAssignmentDepartments(){
+ return [...new Set([...salesTaskDepartments,PRODUCTIVE_DEPARTMENTS.platform.department])].filter(department=>department!=='الإدارة');
+}
 function hrDepartmentManagersHtml(){const candidates=departmentManagerCandidates(),coverage=window.MoshApi?.departmentManagerCoverage;return `<div class="panel hr-manager-panel">
   <div class="hr-manager-panel-head">
    <div>
@@ -2585,9 +2620,9 @@ function renderStaffWorkflowConfig(){const box=document.getElementById('staffWor
 
    <div class="hr-form-section-title"><span data-mosh-language-label="Employee information"><span data-mosh-arabic-source>معلومات الموظف</span></span></div>
    <div class="field-grid">
-    <div class="field"><label for="staffEmployeeNo"><span data-mosh-language-label="Employee No."><span data-mosh-arabic-source>رقم الموظف</span></span></label><input id="staffEmployeeNo" value="${esc(editing?.employeeNo||editing?.id||newIdentity.employeeNo)}" maxlength="100" ${editing?'readonly':`inputmode="numeric" data-suggested-employee-no="${esc(newIdentity.employeeNo)}"`}></div>
+    <div class="field"><label for="staffEmployeeNo"><span data-mosh-language-label="Employee No."><span data-mosh-arabic-source>رقم الموظف</span></span></label><input id="staffEmployeeNo" value="${esc(editing?.employeeNo||editing?.id||newIdentity.employeeNo)}" maxlength="100" ${editing?'readonly':`inputmode="numeric" data-suggested-employee-no="${esc(newIdentity.employeeNo)}"`}>${staffEmployeeNumberControl(editing)}</div>
     <div class="field"><label><span data-mosh-language-label="Employee name *"><span data-mosh-arabic-source>اسم الموظف *</span></span></label><input id="staffName" value="${esc(editing?.name||'')}" autocomplete="off" placeholder="الاسم الكامل" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;الاسم الكامل&quot;,&quot;Full Name&quot;]}"></div>
-    <div class="field"><label><span data-mosh-language-label="Primary department *"><span data-mosh-arabic-source>القسم الأساسي *</span></span></label><select id="staffDepartment" onchange="refreshStaffManagerPreview()">${salesTaskDepartments.map(d=>`<option value="${d}" ${(editing?.department||salesTaskDepartments[0])===d?'selected':''}${window.MoshLanguage?.translatedAttributes("label",departmentDisplayName(d),null)??""}>${departmentDisplayName(d)}</option>`).join('')}</select></div>
+    <div class="field"><label><span data-mosh-language-label="Primary department *"><span data-mosh-arabic-source>القسم الأساسي *</span></span></label><select id="staffDepartment" onchange="refreshStaffManagerPreview()">${staffProfileDepartmentOptions(editing?.department)}</select></div>
     <div class="field"><label><span data-mosh-language-label="Job Title"><span data-mosh-arabic-source>المسمى الوظيفي</span></span></label><input id="staffJobTitle" value="${esc(editing?.jobTitle||'')}" placeholder="مثال: مصمم غرافيك" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;مثال: مصمم غرافيك&quot;,&quot;Example: Graphic Designer&quot;]}"></div>
     <div class="field"><label><span data-mosh-language-label="Employment Type"><span data-mosh-arabic-source>نوع التوظيف</span></span></label><select id="staffEmploymentType">${['دوام كامل','دوام جزئي','متعاون'].map(v=>`<option value="${v}" ${(editing?.employmentType||'دوام كامل')===v?'selected':''}>${v}</option>`).join('')}</select></div>
     <div class="field"><label><span data-mosh-language-label="First day"><span data-mosh-arabic-source>تاريخ المباشرة</span></span></label><input id="staffHireDate" type="date" value="${esc(editing?.hireDate||'')}"></div>
@@ -2748,7 +2783,8 @@ if(!confirm(message))return;}
 const oldName=normalizeStaffName(existing?.name);const oldDepartment=existing?.department||'';pushAppUndo();let savedProfile=existing;if(existing){Object.assign(existing,{name,department,jobTitle,employmentType,hireDate,employmentStatus,active:employmentStatus==='active',phone,email,notes,zktecoEnrollmentNumber,zktecoExempt,resignationDate:employmentStatus==='resigned'?resignationDate:(existing.resignationDate||''),resignationReason:employmentStatus==='resigned'?resignationReason:(existing.resignationReason||''),updatedAt:activityTimestamp(),updatedBy:currentUserDisplayName()
 });}else{const identity=nextStaffIdentity();const numberField=document.getElementById('staffEmployeeNo');const typed=numberField?.value.trim()||'';const employeeNo=typed===numberField?.dataset.suggestedEmployeeNo?'':(normalizeStaffNumber(typed)||typed);savedProfile={id:identity.id,employeeNo,name,department,jobTitle,employmentType,hireDate,employmentStatus,active:employmentStatus==='active',phone,email,notes,zktecoEnrollmentNumber:'',zktecoExempt,resignationDate:employmentStatus==='resigned'?resignationDate:'',resignationReason:employmentStatus==='resigned'?resignationReason:'',directManager:'',isManager:false,documents:[],statusHistory:[],resignationHistory:[],leaveRecords:[],attendanceRecords:[],delayRecords:[],disciplinaryRecords:[],rewardRecords:[],evaluationRecords:[],payrollRecords:[],createdAt:activityTimestamp(),createdBy:currentUserDisplayName()
 };state.staffProfiles.push(savedProfile);}
-if(document.getElementById('staffAttendanceMode')){savedProfile.attendanceMode=document.getElementById('staffAttendanceMode').value;savedProfile.workdayHours=Number(document.getElementById('staffWorkdayHours').value)||null;savedProfile.zktecoExempt=savedProfile.attendanceMode!=='fingerprint';}
+const attendanceMode=document.getElementById('staffAttendanceMode')?.value;
+if(attendanceMode){savedProfile.attendanceMode=attendanceMode;savedProfile.workdayHours=Number(document.getElementById('staffWorkdayHours').value)||null;}
 savedProfile.statusHistory=Array.isArray(savedProfile.statusHistory)?savedProfile.statusHistory:[];savedProfile.resignationHistory=Array.isArray(savedProfile.resignationHistory)?savedProfile.resignationHistory:[];if(previousStatus!==employmentStatus){savedProfile.statusHistory.push({from:previousStatus||'new',to:employmentStatus,time:activityTimestamp(),by:currentUserDisplayName()
 });}
 if(employmentStatus==='resigned' &&
@@ -4435,7 +4471,7 @@ function hrTimelineItems(profile){if(!profile)return[];const items=[];if(profile
 function hrTimelinePaneHtml(profile){if(!profile)return '<div class="empty"><span data-mosh-language-label="Save the employee profile first."><span data-mosh-arabic-source>احفظ ملف الموظف أولاً.</span></span></div>';const items=hrTimelineItems(profile);return items.length?`<div class="hr-timeline">${items.map(x=>`<div class="hr-timeline-item"><b>${esc(x.title)}</b><span>${esc(x.date)} · ${esc(x.text||'')}</span></div>`).join('')}</div>`:'<div class="empty"><span data-mosh-language-label="There are no events in employment history yet."><span data-mosh-arabic-source>لا يوجد أحداث في السجل الوظيفي بعد.</span></span></div>';}
 function hrOverviewPaneHtml(profile){if(!profile)return `<div class="hr-sensitive-note"><span data-mosh-language-label="Enter the basic details and save the employee record. Leave, attendance, performance, bonuses, warnings, and employment history then become available."><span data-mosh-arabic-source>أدخل البيانات الأساسية واحفظ الموظف أولاً. بعد الحفظ ستظهر الإجازات والحضور والأداء والمكافآت والإنذارات والسجل الوظيفي.</span></span></div>`;hrEnsureProfileSchema(profile);hrRefreshDisciplinary(profile);const annual=hrLeaveBalance(profile,'annual'),perf=hrPerformanceMetrics(profile);const attendance=hrMonthlyAttendance(profile);const managed=getManagedDepartmentsForStaff(profile);return `
  <div class="hr-mini-grid">
-  <div class="hr-mini-stat"><div class="k"><span data-mosh-language-label="Original department"><span data-mosh-arabic-source>القسم الأساسي</span></span></div><div class="v" style="font-size:12px">${esc(departmentDisplayName(profile.department||''))}</div></div>
+  <div class="hr-mini-stat"><div class="k"><span data-mosh-language-label="Original department"><span data-mosh-arabic-source>القسم الأساسي</span></span></div><div class="v" style="font-size:12px">${(window.MoshLanguage?.markup(staffProfileDepartmentDisplayName(profile.department))??esc(staffProfileDepartmentDisplayName(profile.department)))}</div></div>
   <div class="hr-mini-stat"><div class="k"><span data-mosh-language-label="Direct Manager"><span data-mosh-arabic-source>المدير المباشر</span></span></div><div class="v" style="font-size:12px">${esc(getStaffDirectManagerName(profile)||'غير محدد')}</div></div>
   <div class="hr-mini-stat"><div class="k"><span data-mosh-language-label="Available leave balance"><span data-mosh-arabic-source>رصيد إجازة متاح</span></span></div><div class="v">${annual.available}</div></div>
   <div class="hr-mini-stat"><div class="k"><span data-mosh-language-label="Current performance rate"><span data-mosh-arabic-source>معدل الأداء الحالي</span></span></div><div class="v">${perf.score}%</div></div>
@@ -4462,7 +4498,7 @@ function hrEmployeeFormHtml(editing,newIdentity,editingStatus){const caption=tex
    <div class="hr-profile-avatar">${hrProfileInitial(editing)}</div>
    <div class="hr-profile-hero-main">
     <h3>${editing?.name?esc(name):caption("موظف جديد")}</h3>
-    <div class="meta">${esc(identity)} · ${editing?.jobTitle?esc(editing.jobTitle):caption("بدون مسمى وظيفي")} · ${salesTaskDepartments.includes(editing?.department)?caption(departmentDisplayName(editing.department)):esc(departmentDisplayName(editing?.department||""))}</div>
+    <div class="meta">${esc(identity)} · ${editing?.jobTitle?esc(editing.jobTitle):caption("بدون مسمى وظيفي")} · ${staffProfileDepartments().includes(staffProfileDepartmentKey(editing?.department))?caption(staffProfileDepartmentDisplayName(editing.department)):esc(staffProfileDepartmentDisplayName(editing?.department))}</div>
    </div>
    <span class="hr-status ${statusClass}">${caption(statusLabel)}</span>
    <button type="button" class="btn" onclick="closeStaffEmployeeForm()"><span data-mosh-language-label="Close"><span data-mosh-arabic-source>إغلاق</span></span></button>
@@ -4476,7 +4512,7 @@ function hrEmployeeFormHtml(editing,newIdentity,editingStatus){const caption=tex
    <div class="hr-profile-section">
     <div class="hr-profile-section-title"><span data-mosh-language-label="Identity and personal details"><span data-mosh-arabic-source>الهوية والبيانات الشخصية</span></span></div>
     <div class="field-grid">
-     <div class="field"><label for="staffEmployeeNo"><span data-mosh-language-label="Employee No."><span data-mosh-arabic-source>رقم الموظف</span></span></label><input id="staffEmployeeNo" value="${esc(identity)}" maxlength="100" ${editing?'readonly':`inputmode="numeric" data-suggested-employee-no="${esc(newIdentity.employeeNo)}"`}></div>
+     <div class="field"><label for="staffEmployeeNo"><span data-mosh-language-label="Employee No."><span data-mosh-arabic-source>رقم الموظف</span></span></label><input id="staffEmployeeNo" value="${esc(identity)}" maxlength="100" ${editing?'readonly':`inputmode="numeric" data-suggested-employee-no="${esc(newIdentity.employeeNo)}"`}>${staffEmployeeNumberControl(editing)}</div>
      <div class="field"><label><span data-mosh-language-label="Employee full name *"><span data-mosh-arabic-source>اسم الموظف الكامل *</span></span></label><input id="staffName" value="${esc(p.name||'')}" autocomplete="off"></div>
      <div class="field"><label><span data-mosh-language-label="Father’s name"><span data-mosh-arabic-source>اسم الأب</span></span></label><input id="staffFatherName" value="${esc(p.fatherName||'')}"></div>
      <div class="field"><label><span data-mosh-language-label="Mother’s name"><span data-mosh-arabic-source>اسم الأم</span></span></label><input id="staffMotherName" value="${esc(p.motherName||'')}"></div>
@@ -4522,7 +4558,7 @@ function hrEmployeeFormHtml(editing,newIdentity,editingStatus){const caption=tex
     <div class="field-grid">
      <div class="field"><label><span data-mosh-language-label="Company"><span data-mosh-arabic-source>الشركة</span></span></label><input id="staffCompany" value="${esc(p.company||'Mosh Group')}"></div>
      <div class="field"><label><span data-mosh-language-label="Branch or workplace"><span data-mosh-arabic-source>الفرع / موقع العمل</span></span></label><input id="staffBranch" value="${esc(p.branch||'دمشق')}"></div>
-     <div class="field"><label><span data-mosh-language-label="Primary department *"><span data-mosh-arabic-source>القسم الأساسي *</span></span></label><select id="staffDepartment" onchange="refreshStaffManagerPreview()">${salesTaskDepartments.map(d=>`<option value="${d}"${optionLabel(departmentDisplayName(d))} ${(p.department||salesTaskDepartments[0])===d?'selected':''}${window.MoshLanguage?.translatedAttributes("label",departmentDisplayName(d),null)??""}>${departmentDisplayName(d)}</option>`).join('')}</select></div>
+     <div class="field"><label><span data-mosh-language-label="Primary department *"><span data-mosh-arabic-source>القسم الأساسي *</span></span></label><select id="staffDepartment" onchange="refreshStaffManagerPreview()">${staffProfileDepartmentOptions(p.department)}</select></div>
      <div class="field"><label><span data-mosh-language-label="Job Title"><span data-mosh-arabic-source>المسمى الوظيفي</span></span></label><input id="staffJobTitle" value="${esc(p.jobTitle||'')}"></div>
      <div class="field"><label><span data-mosh-language-label="Current employment type"><span data-mosh-arabic-source>نوع التوظيف الحالي</span></span></label><select id="staffEmploymentType">${['دوام كامل','دوام جزئي','متعاون'].map(v=>`<option value="${v}"${optionLabel(v)} ${(p.employmentType||'دوام كامل')===v?'selected':''}>${v}</option>`).join('')}</select></div>
      <div class="field"><label><span data-mosh-language-label="Work Arrangement"><span data-mosh-arabic-source>طبيعة العمل</span></span></label><select id="staffWorkMode">${HR_WORK_MODES.map(v=>`<option value="${v}"${optionLabel(v)} ${hrSelected(p.workMode||'مكتبي',v)}>${v}</option>`).join('')}</select></div>

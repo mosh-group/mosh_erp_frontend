@@ -276,10 +276,10 @@ function hrProOpenAttendanceCorrection(){
   if(!selected)return;
   try{
    const profile=await api.request('/r29/hr/employees/'+encodeURIComponent(selected));
-   if(!current()||ticket!==sequence)return;
+   if(api.user?.id!==who||ticket!==sequence)return;
    snapshot=profile;
    loadDay();
-  }catch(error){if(current()&&ticket===sequence)say(error.message);}
+  }catch(error){if(api.user?.id===who&&ticket===sequence)say(error.message);}
  };
  fields.workDate.onchange=loadDay;
  fields.attendanceId.onchange=fillTimes;
@@ -297,6 +297,7 @@ function hrProOpenAttendanceCorrection(){
  };
  async function submitCorrection(body,employeeId){
   saving=true;
+  form.setAttribute('aria-busy','true');
   button.disabled=true;
   say('');
   try{
@@ -310,7 +311,7 @@ function hrProOpenAttendanceCorrection(){
    }
    window.MoshUI19?.toast('تم حفظ تصحيح الدوام.');
   }catch(error){if(current())say(error.message||'تعذّر تأكيد حفظ التصحيح.');}
-  finally{saving=false;button.disabled=!snapshot||!fields.workDate.value||matches.length>0&&!fields.attendanceId.value;}
+  finally{form.removeAttribute('aria-busy');saving=false;button.disabled=!snapshot||!fields.workDate.value||matches.length>0&&!fields.attendanceId.value;}
  }
 }
 
@@ -384,6 +385,7 @@ async function hrProSendLeaveRequest(type,mode,data){
  const file=reportInput?.files[0];
  if(type==='sick_leave'&&!file)throw new Error('يرجى إرفاق تقرير طبي قبل إرسال الإجازة المرضية.');
  button.disabled=true;
+ button.setAttribute('aria-busy','true');
  const progress=reportInput?button.parentElement.querySelector('#hrReqMedicalStatus'):null;
  if(reportInput)reportInput.disabled=true;
  try{
@@ -415,6 +417,7 @@ async function hrProSendLeaveRequest(type,mode,data){
  }finally{
    hrProMedicalProgress(progress,'');
    if(reportInput)reportInput.disabled=false;
+   button.removeAttribute('aria-busy');
    button.disabled=false;
  }
 }
