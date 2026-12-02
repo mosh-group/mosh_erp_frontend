@@ -28,6 +28,10 @@ function roleCan(){
  if(typeof window.MoshAuth37?.canModule==='function')return !!window.MoshAuth37.canModule('admin','view');
  return u.isRoot===true||u.effectivePermissions?.modules?.admin?.view===true;
 }
+function opensRunningTasks(){
+ const auth=window.MoshAuth37;
+ return !!auth?.canModule('admin','running')&&!auth.canModule('admin','dashboard');
+}
 function setLoader(){const target=$('r24Page');if(target)target.innerHTML='<div class="r24-loading"><span data-mosh-language-label="Loading administration data…"><span data-mosh-arabic-source>جارٍ جلب بيانات الإدارة من النظام…</span></span></div>'}
 function errorMessage(error){return error?.message||String(error)||'تعذر إتمام العملية.'}
 function toast(str,bad=false){if(typeof window.note==='function')window.note(str,bad);else if(window.MoshUI19?.toast)window.MoshUI19.toast(str);else if(bad)window.alert(str);}
@@ -157,9 +161,11 @@ async function go(view,force=false){
 }
 function enter(){
  const app=$('adminApp');if(!app?.classList.contains('active')||!uid()||!roleCan())return;
- if(!app.classList.contains('r24-admin-mode'))app.classList.add('r24-admin-mode');
- const root=content();if(root)root.hidden=false;const back=$('r38AdminBack');if(back)back.hidden=true;
+ const back=$('r38AdminBack');if(back)back.hidden=true;
  if(S.accountId!==uid()){clearLoaded();S.accountId=uid();}
+ if(opensRunningTasks())return openTasks('running');
+ if(!app.classList.contains('r24-admin-mode'))app.classList.add('r24-admin-mode');
+ const root=content();if(root)root.hidden=false;
  S.open=true;S.taskView='';close();return go('dashboard');
 }
 function openTasks(mode){
@@ -342,7 +348,7 @@ function install(){const app=$('adminApp');if(!app)return;
     root.innerHTML='<div class="r24-error" data-r361-access-denied role="alert"><span data-mosh-language-label="You do not have permission to view Administration. Open a department available to your account."><span data-mosh-arabic-source>لا تملك صلاحية عرض قسم الإدارة. يمكنك الانتقال إلى أحد الأقسام المتاحة لحسابك.</span></span></div>';
    return;
   }
-  if(!S.open)void enter();
+  if(!S.open||(opensRunningTasks()&&S.taskView!=='running'))void enter();
  };
  const obs=new MutationObserver(activate);obs.observe(app,{attributes:true,attributeFilter:['class']});activate();
  document.addEventListener('mosh:section-enter',e=>{if(e.detail?.app==='admin')void enter();});
@@ -355,5 +361,5 @@ function install(){const app=$('adminApp');if(!app)return;
  document.addEventListener('mosh:r24-admin-updated',()=>{clearLoaded();});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
-window.MoshAdministration24={open:()=>{window.goApp?.('admin')},openAlert:async(id)=>{if(await window.goApp?.('admin')===false)return;await go('alerts',true);if(id)alertDetail(id)},refresh:()=>S.taskView?openTasks(S.taskView):go(S.active,true),enter,openTasks,version:'r36.2-admin-task-navigation'};
+window.MoshAdministration24={open:()=>{window.goApp?.('admin')},openAlert:async(id)=>{if(opensRunningTasks()||await window.goApp?.('admin')===false)return;await go('alerts',true);if(id)alertDetail(id)},refresh:()=>S.taskView?openTasks(S.taskView):go(S.active,true),enter,openTasks,version:'r36.2-admin-task-navigation'};
 })();

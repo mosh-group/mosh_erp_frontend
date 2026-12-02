@@ -18,11 +18,13 @@
     },
     "admin": {
       "html": "pages/admin.html?v=93dde538ee63",
-      "script": "js/r24-admin.js?v=26591e29634a",
-      "style": "css/r24-admin.css?v=fd857dc58824"
+      "script": "js/r24-admin.js?v=10d73c63ad26",
+      "style": "css/r24-admin.css?v=85ca7154a617"
     },
     "hr": {
-      "html": "pages/hr.html?v=47db53b038e4"
+      "html": "pages/hr.html?v=9faeec0d0cd9",
+      "script": "js/hr-attendance-calendar.js?v=ea289c1badc4",
+      "style": "css/hr-attendance-calendar.css?v=1665fa07f558"
     },
     "design": {
       "html": "pages/design.html?v=1ad413a2b43a"
@@ -251,7 +253,7 @@
     "js/13-mosh-department-dashboards-v9-js.js?v=bcdca26d95cf",
     "js/14-hr-notices-v10-js.js?v=6757c01290a6",
     "js/15-employee-space-v11-js-transport.js?v=6ccc0fbb2903",
-    "js/16-mosh-hr13-runtime.js?v=ef0685c993a2",
+    "js/16-mosh-hr13-runtime.js?v=b6aa2e33c2e9",
     "js/17-mosh-documents-14-runtime.js?v=bfb09f9688cf",
     "js/18-mosh-hr14-complete.js?v=2259fb476c78",
     "js/19-mosh-v15-runtime.js?v=0b622c20a21b",
@@ -323,7 +325,7 @@
     "js/r34-governance.js?v=fe58df45d2ce",
     "js/r34-social.js?v=7b0329190f4d",
     "js/r34-social-publishing.js?v=4ace59d8d4f0",
-    "js/r35-navigation.js?v=74fb4722b7b9",
+    "js/r35-navigation.js?v=49da7740b139",
     "js/hr-collaborators.js?v=f55e8ceb63d1",
     "js/r35-density.js?v=c8447231dcd9",
     "js/r35-workspace.js?v=8da3c56ac2c1",

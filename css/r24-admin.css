@@ -1,5 +1,8 @@
 /* MOSH R24 Administration workspace: fully scoped; no global theme patch. */
-#adminApp.r24-admin-mode > :not(#r24AdminRoot){display:none!important}
+#adminApp.r24-admin-mode > :not(#r24AdminRoot),
+#adminApp.auth38-task-only > .admin-tabs-only,
+#adminApp[data-r36-employee-task] #m16AdminRail{display:none!important}
+#adminApp[data-r36-employee-task] > .admin-tabs-only{grid-template-columns:minmax(0,1fr)!important}
 #r24AdminRoot {--r24-bg:#0e1216;--r24-card:#161b20;--r24-field:#10161b;--r24-line:#303943;--r24-fg:#eceef0;--r24-muted:#aeb5bd;--r24-gold:#c6a44f;--r24-tint:rgba(198,164,79,.12);--r24-danger:#e4a2a2;--r24-success:#8bd3a4;--r24-table-head:#20262d;background:var(--r24-bg);color:var(--r24-fg);border:1px solid var(--r24-line);border-radius:16px;padding:20px;min-height:500px;direction:rtl;font-family:inherit;font-size:15px;line-height:1.65;box-sizing:border-box}
 html[data-mosh-theme="light"] #r24AdminRoot{--r24-bg:#f6f4f0;--r24-card:#fff;--r24-field:#fdfcf9;--r24-line:#d6d0c6;--r24-fg:#24282e;--r24-muted:#656d77;--r24-gold:#785b1b;--r24-tint:#f2ebdc;--r24-danger:#9e2323;--r24-success:#26744b;--r24-table-head:#ede9e2}
 #r24AdminRoot *{box-sizing:border-box}

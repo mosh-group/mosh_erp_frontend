@@ -1,0 +1,295 @@
+[data-hr-attendance-calendar] {
+  --attendance-background: #13171b;
+  --attendance-panel: #191d22;
+  --attendance-border: #343b44;
+  --attendance-text: #eef0f2;
+  --attendance-muted: #a9b3bf;
+  --attendance-accent: #dfb857;
+  --attendance-employee-width: clamp(10rem, 19vw, 17rem);
+  --attendance-day-width: 2.4rem;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: clamp(.65rem, 1.5vw, 1.15rem);
+  border: 1px solid var(--attendance-border);
+  border-radius: 1rem;
+  background: var(--attendance-background);
+  color: var(--attendance-text);
+  font-size: .875rem;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-toolbar,
+[data-hr-attendance-calendar] .hr-attendance-controls,
+[data-hr-attendance-calendar] .hr-attendance-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem .9rem;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-toolbar {
+  justify-content: space-between;
+  row-gap: .85rem;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-title {
+  margin: 0;
+  color: inherit;
+  font-size: 1.2rem;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-month {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  color: var(--attendance-muted);
+  margin: 0;
+}
+
+[data-hr-attendance-calendar] input[type="month"],
+[data-hr-attendance-calendar] .hr-attendance-refresh {
+  box-sizing: border-box;
+  inline-size: auto;
+  min-block-size: 2.4rem;
+  padding: .35rem .65rem;
+  border: 1px solid var(--attendance-border);
+  border-radius: .6rem;
+  background: var(--attendance-panel);
+  color: var(--attendance-text);
+  color-scheme: dark;
+  font: inherit;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-refresh {
+  cursor: pointer;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-refresh:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-legend {
+  margin-block: .85rem;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-key {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  color: var(--attendance-muted);
+}
+
+[data-hr-attendance-calendar] .hr-attendance-scroll {
+  max-inline-size: 100%;
+  max-block-size: min(60vh, 42rem);
+  overflow: auto;
+  border: 1px solid var(--attendance-border);
+  border-radius: .7rem;
+  overscroll-behavior: contain;
+  scrollbar-color: #525b66 var(--attendance-panel);
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid :is(th, td) {
+  min-inline-size: var(--attendance-day-width);
+  box-sizing: border-box;
+  padding: .35rem .12rem;
+  background: var(--attendance-background);
+  border-block-end: 1px solid var(--attendance-border);
+  border-inline-end: 1px solid var(--attendance-border);
+  color: var(--attendance-text);
+  line-height: 1.3;
+  text-align: center;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid thead :is(th, td) {
+  background: var(--attendance-panel);
+}
+
+[data-hr-attendance-calendar] .hr-attendance-weekdays td {
+  padding-block: .45rem .3rem;
+  color: var(--attendance-muted);
+  font-size: .74rem;
+  white-space: nowrap;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid :is(th, td):last-child {
+  border-inline-end: 0;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid tbody tr:last-child > * {
+  border-block-end: 0;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid .hr-attendance-employee {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  inline-size: var(--attendance-employee-width);
+  min-inline-size: var(--attendance-employee-width);
+  padding: .4rem .65rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-department {
+  display: block;
+  color: var(--attendance-muted);
+  font-size: .73rem;
+  font-weight: 400;
+  margin-block-start: .18rem;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-open {
+  display: inline;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-align: start;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--attendance-muted);
+  text-underline-offset: .16em;
+  cursor: pointer;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-open:hover {
+  color: var(--attendance-accent);
+  text-decoration-color: currentColor;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-grid tbody tr:hover > * {
+  background: var(--attendance-panel);
+}
+
+[data-hr-attendance-calendar] .hr-attendance-symbol {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 1.43rem;
+  min-block-size: 1.43rem;
+  box-sizing: border-box;
+  border: 1px solid var(--attendance-status-edge, var(--attendance-border));
+  border-radius: .35rem;
+  background: var(--attendance-status-bg, var(--attendance-panel));
+  color: var(--attendance-status-text, var(--attendance-muted));
+  font-weight: 700;
+  line-height: 1;
+}
+
+[data-hr-attendance-calendar] [data-status="present"] {
+  --attendance-status-bg: #174331;
+  --attendance-status-edge: #2c7258;
+  --attendance-status-text: #a9efd1;
+}
+
+[data-hr-attendance-calendar] [data-status="leave"] {
+  --attendance-status-bg: #233e23;
+  --attendance-status-edge: #507448;
+  --attendance-status-text: #c1ecad;
+}
+
+[data-hr-attendance-calendar] [data-status="sick"] {
+  --attendance-status-bg: #4a391a;
+  --attendance-status-edge: #8d6b2d;
+  --attendance-status-text: #ffe29b;
+}
+
+[data-hr-attendance-calendar] [data-status="absent"] {
+  --attendance-status-bg: #502729;
+  --attendance-status-edge: #9b4c50;
+  --attendance-status-text: #ffc3c1;
+}
+
+[data-hr-attendance-calendar] [data-status="review"] {
+  --attendance-status-edge: #778694;
+  --attendance-status-text: var(--attendance-text);
+}
+
+[data-hr-attendance-calendar] .hr-attendance-message {
+  margin-block: 0;
+  padding: .85rem;
+  border: 1px solid var(--attendance-border);
+  border-radius: .7rem;
+  color: var(--attendance-muted);
+}
+
+[data-hr-attendance-calendar] :focus-visible {
+  outline: 2px solid var(--attendance-accent);
+  outline-offset: 2px;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 680px) {
+  [data-hr-attendance-calendar] {
+    --attendance-employee-width: clamp(7rem, 32vw, 9rem);
+    --attendance-day-width: 2.1rem;
+  }
+
+  [data-hr-attendance-calendar] .hr-attendance-legend {
+    gap: .4rem .65rem;
+  }
+
+  [data-hr-attendance-calendar] .hr-attendance-grid .hr-attendance-employee {
+    padding-inline: .4rem;
+  }
+}
+
+html[data-mosh-theme="light"] [data-hr-attendance-calendar] {
+  --attendance-background: #fffdfa;
+  --attendance-panel: #f3f0e9;
+  --attendance-border: #d8d1c5;
+  --attendance-text: #282823;
+  --attendance-muted: #5f5b50;
+  --attendance-accent: #80621a;
+}
+
+html[data-mosh-theme="light"] [data-hr-attendance-calendar] :is(input[type="month"], .hr-attendance-refresh) {
+  color-scheme: light;
+}
+
+html[data-mosh-theme="light"] [data-hr-attendance-calendar] [data-status="present"] {
+  --attendance-status-bg: #daefe5;
+  --attendance-status-edge: #a8ccba;
+  --attendance-status-text: #164c35;
+}
+
+html[data-mosh-theme="light"] [data-hr-attendance-calendar] [data-status="leave"] {
+  --attendance-status-bg: #e8f0d8;
+  --attendance-status-edge: #b4c49c;
+  --attendance-status-text: #3b5427;
+}
+
+html[data-mosh-theme="light"] [data-hr-attendance-calendar] [data-status="sick"] {
+  --attendance-status-bg: #fbedc6;
+  --attendance-status-edge: #ddc38a;
+  --attendance-status-text: #6c4e16;
+}
+
+html[data-mosh-theme="light"] [data-hr-attendance-calendar] [data-status="absent"] {
+  --attendance-status-bg: #f6dddd;
+  --attendance-status-edge: #d6aaaa;
+  --attendance-status-text: #822e32;
+}

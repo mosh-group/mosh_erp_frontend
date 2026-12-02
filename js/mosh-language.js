@@ -6190,7 +6190,15 @@
   "لا يوجد موظفون ميدانيون ضمن العرض.": "No field employees in this view.",
   "تعذر تحميل مواقع الميدانيين.": "Could not load field staff locations.",
   "الخريطة": "Map",
-  "فتح على الخريطة": "Open on Map"
+  "فتح على الخريطة": "Open on Map",
+  "تقويم الدوام": "Attendance Calendar",
+  "سجل الإجازات": "Leave Records",
+  "أرصدة الإجازات": "Leave Balances",
+  "فتح سجل الإجازات": "Open Leave Records",
+  "طلبات الإجازات": "Leave Requests",
+  "طلبات تصحيح الدوام": "Attendance Correction Requests",
+  "+ طلب إجازة سنوية": "+ Request Annual Leave",
+  "طلب إجازة مرضية": "Request Sick Leave"
 };
   const storageKey = 'mosh.interfaceLanguage';
   const labelSelector = '[data-mosh-language-label]';
