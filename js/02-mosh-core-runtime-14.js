@@ -2949,7 +2949,7 @@ pushAppUndo();const newTask={id,number:taskNo,taskNo,salesOrderId:sourceOrder?so
 };
 // Persist this task through its dedicated resource endpoint. Using the legacy global save()
 // here can make unrelated invalid records (for example finance data) block task creation.
-let savedTask;
+let savedTask, confirmationOnly=false;
 try{
   if(String(MoshApi.user?.id||'')!==createOwner)throw new Error('تغير حساب الدخول. أعد فتح نموذج المهمة.');
   const payload={...newTask};
@@ -2958,16 +2958,23 @@ try{
   delete payload.createdAt; delete payload.createdBy; delete payload.history;
   if(sharedMode){savedTask=await MoshSharedDistribution32.createDistributed(payload,assignmentMode,selected,createOwner,null,MoshSharedDistribution32.creationTeams());}else{
   savedTask=await MoshApi.request('/tasks',{method:'POST',headers:{'Idempotency-Key':(typeof moshRandomUUID==='function'?moshRandomUUID():(globalThis.crypto&&typeof globalThis.crypto.randomUUID==='function'?globalThis.crypto.randomUUID():String(Date.now())+'-'+Math.random()))},body:payload});
-  // R9: register the confirmed record in the server baseline as well as the UI.
-  savedTask=MoshApi.acceptCreatedTask(savedTask,createOwner);}
-  Object.assign(newTask,savedTask);
+  if (savedTask?.outcome === 'task_created' && String(savedTask.id) === String(payload.id)) {
+    if (String(MoshApi.user?.id || '') !== createOwner) throw new Error('تغيّر حساب الدخول أثناء إنشاء المهمة. افتح قائمة المهام بالحساب الصحيح.');
+    confirmationOnly = true;
+  } else {
+    savedTask = MoshApi.acceptCreatedTask(savedTask,createOwner);
+  }
+  }
+  if (!confirmationOnly) Object.assign(newTask,savedTask);
 }catch(error){
   standaloneSaveBusy=false;
   if(typeof MoshApi?.showError==='function')MoshApi.showError(error);else alert((window.MoshLanguage?window.MoshLanguage.uiPlain(((error?.message)||(((window.MoshLanguage?.english('تعذر إنشاء المهمة.'))??(window.MoshLanguage.uiCaption('تعذر إنشاء المهمة.',"The mission could not be set up.")))))):(error?.message||(window.MoshLanguage?.english('تعذر إنشاء المهمة.') ?? 'تعذر إنشاء المهمة.'))));
   return;
 }
 standaloneSaveBusy=false;setDirtyState(false);standalonePendingAttachments=[];stopStandaloneVoiceStream();const createdFromOrder=!!sourceOrder;const sourceOrderId=sourceOrder?sourceOrder.id:null;standaloneTaskSourceOrderId=null;const customerEl=document.getElementById('standaloneTaskCustomer');if(customerEl){customerEl.readOnly=false;customerEl.title='';}
-const modalTitle=document.getElementById('standaloneTaskModalTitle');if(modalTitle)window.MoshLanguage ? window.MoshLanguage.setText(modalTitle,'إنشاء مهمة جديدة') : (modalTitle.textContent='إنشاء مهمة جديدة');closeModal('standaloneTaskModal');if(createdFromOrder){workingQuote=null;openQuote(sourceOrderId,false);}else{refreshTaskViewAfterCreate(newTask);}
+const modalTitle=document.getElementById('standaloneTaskModalTitle');if(modalTitle)window.MoshLanguage ? window.MoshLanguage.setText(modalTitle,'إنشاء مهمة جديدة') : (modalTitle.textContent='إنشاء مهمة جديدة');closeModal('standaloneTaskModal');
+window.MoshUI19?.toast('تم إرسال المهمة','Task sent');
+if(createdFromOrder){workingQuote=null;openQuote(sourceOrderId,false);}else if(!confirmationOnly){refreshTaskViewAfterCreate(newTask);}
 }
 let currentParentTaskId=null;function openSubTaskModal(parentId){const parent=(state.salesTasks||[]).find(t=>t.id===parentId && !t.parentTaskId);if(!parent)return;currentParentTaskId=parentId;setDirtyState(false);document.getElementById('subTaskTitle').value='';document.getElementById('subTaskDepartment').value=parent.department||'التصميم';document.getElementById('subTaskAssignmentMode').value='direct';document.getElementById('subTaskAssignee').value='';refreshSubTaskAssignmentUI();document.getElementById('subTaskDueDate').value='';document.getElementById('subTaskDescription').value='';document.getElementById('subTaskNotes').value='';document.getElementById('subTaskModal').classList.add('show');refreshSaveButtons();}
 function cancelSubTask(){setDirtyState(false);currentParentTaskId=null;closeModal('subTaskModal');}
