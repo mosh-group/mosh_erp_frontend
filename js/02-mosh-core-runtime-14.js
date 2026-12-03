@@ -3601,10 +3601,54 @@ const key=box.getAttribute('data-task-chat-media-key')||'';const kind=box.getAtt
 const url=URL.createObjectURL(rec.blob);if(kind==='image')box.innerHTML=`<img class="task-chat-thumb" src="${url}" alt="${esc(name)}" loading="eager" onclick="openTaskChatImage(this.src,this.alt)">`;else if(kind==='video')box.innerHTML=`<video controls preload="metadata" src="${url}"></video>`;else if(kind==='audio')box.innerHTML=`<audio controls preload="metadata" src="${url}"></audio>`;else box.innerHTML=`<a class="btn" href="${url}" target="_blank"><span data-mosh-language-label="Open Attachment"><span data-mosh-arabic-source>فتح المرفق</span></span></a>`;box.dataset.hydrated='1';}catch(e){console.error('MOSH task media hydrate failed',e);box.innerHTML='<div class="task-chat-media-loading"><span data-mosh-language-label="Unable to load the attachment."><span data-mosh-arabic-source>تعذر تحميل المرفق.</span></span></div>';box.dataset.hydrated='1';}
 }
 }
-function ensureTaskImageLightbox(){let box=document.getElementById('taskImageLightbox');if(box)return box;box=document.createElement('div');box.id='taskImageLightbox';box.className='task-image-lightbox';box.innerHTML='<button type="button" class="task-image-lightbox-close" aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}">×</button><img alt="">';box.addEventListener('click',e=>{if(e.target===box||e.target.classList.contains('task-image-lightbox-close'))closeTaskChatImage();});document.body.appendChild(box);return box;}
-function openTaskChatImage(src,name){const box=ensureTaskImageLightbox();const img=box.querySelector('img');img.src=src||'';if(name){if(window.MoshLanguage)window.MoshLanguage.setAttribute(img,'alt',name,name);else img.alt=name;}else if(window.MoshLanguage)window.MoshLanguage.setAttribute(img,'alt','صورة','Image');else img.alt='صورة';box.classList.add('show');}
-function closeTaskChatImage(){document.getElementById('taskImageLightbox')?.classList.remove('show');}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeTaskChatImage()});async function confirmSubTaskCompletion(id,parentId,message){
+let taskImageObjectUrl = '';
+let taskImageReturnFocus = null;
+function ensureTaskImageLightbox(){
+ let box = document.getElementById('taskImageLightbox');
+ if(box)return box;
+ box = document.createElement('dialog');
+ box.id = 'taskImageLightbox';
+ box.className = 'task-image-lightbox';
+ box.innerHTML = '<div class="task-image-lightbox-surface"><button type="button" class="task-image-lightbox-close" aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}">×</button><img alt=""></div>';
+ if(window.MoshLanguage)window.MoshLanguage.setAttribute(box,'aria-label','معاينة الصورة','Image preview');
+ else box.setAttribute('aria-label','معاينة الصورة');
+ box.querySelector('button').addEventListener('click',closeTaskChatImage);
+ const surface = box.firstElementChild;
+ surface.addEventListener('click',event=>{
+  if(event.target===surface)closeTaskChatImage();
+ });
+ box.addEventListener('close',()=>{
+  if(box.open)return;
+  box.querySelector('img').removeAttribute('src');
+  if(taskImageObjectUrl)URL.revokeObjectURL(taskImageObjectUrl);
+  taskImageObjectUrl = '';
+  if(taskImageReturnFocus?.isConnected)taskImageReturnFocus.focus({preventScroll:true});
+  taskImageReturnFocus = null;
+ });
+ document.body.appendChild(box);
+ return box;
+}
+function openTaskChatImage(source,name,trigger=document.activeElement){
+ if(!source)return;
+ const box = ensureTaskImageLightbox();
+ const img = box.querySelector('img');
+ if(taskImageObjectUrl)URL.revokeObjectURL(taskImageObjectUrl);
+ taskImageObjectUrl = source instanceof Blob ? URL.createObjectURL(source) : '';
+ img.src = taskImageObjectUrl || source;
+ if(window.MoshLanguage)window.MoshLanguage.setAttribute(img,'alt',name||'صورة',name||'Image');
+ else img.alt = name||'صورة';
+ if(!box.open){
+  taskImageReturnFocus = trigger;
+  box.showModal();
+ }
+ box.querySelector('button').focus({preventScroll:true});
+}
+function closeTaskChatImage(){
+ const box = document.getElementById('taskImageLightbox');
+ if(box?.open)box.close();
+}
+for(const event of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(event,closeTaskChatImage);
+async function confirmSubTaskCompletion(id,parentId,message){
  try{
   await MoshApi.commitTask(id,t=>{
    if(String(t.parentTaskId)!==String(parentId)||t.status!=='in_progress')throw new Error('تغيّرت حالة المهمة. حدّث القائمة.');

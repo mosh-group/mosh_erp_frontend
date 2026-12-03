@@ -33,6 +33,7 @@ html[data-mosh-theme="light"].mosh-booting #moshBootScreen9 strong,html[data-mos
   const showText=(element,arabic,translation)=>{if(!element)return;if(language)language.setText(element,arabic,translation);else element.textContent=english?translation:arabic;};
   showText(el('moshBootMessage9'),'تعذر إكمال فتح التطبيق. أعد المحاولة؛ لم تُحذف بياناتك.','Could not open the application. Try again. Your saved data is intact.');
   const retry=el('moshBootRetry9');if(retry){showText(retry,'إعادة المحاولة','Retry');retry.hidden=false;}
+  el('moshEntry36')?.setAttribute('data-phase','boot-failed');
   el('moshBootScreen9')?.setAttribute('role','alert');
  }
  window.MoshBoot9={
@@ -63,7 +64,7 @@ html[data-mosh-theme="light"].mosh-booting #moshBootScreen9 strong,html[data-mos
 })();
 </script>
 
-<link rel="stylesheet" href="css/styles.css?v=eafb31f932e9" media="print" data-r36-deferred-style>
+<link rel="stylesheet" href="css/styles.css?v=072bfbe2c3f4" media="print" data-r36-deferred-style>
 
 
 
@@ -129,13 +130,24 @@ if(new URLSearchParams(location.search).get("moshMini")==="1")document.documentE
 <link rel="stylesheet" href="css/r35-v2.css?v=2d5f203e9dbf" media="print" data-r36-deferred-style>
 <style id="moshEntry36Critical">
 #moshEntry36{display:none}html.mosh-booting #moshEntry36{display:grid!important;position:fixed;inset:0;z-index:2147483647;place-items:center;background:#08080a;color:#f5f5f5;opacity:1!important;visibility:visible!important;pointer-events:auto!important;padding:20px;box-sizing:border-box;font:16px/1.7 Tahoma,Arial,sans-serif}
-html.mosh-booting:has(#moshEntry36) #moshBootScreen9{display:none!important}
+html.mosh-booting:has(#moshEntry36:not([data-phase="boot-failed"])) #moshBootScreen9{display:none!important}
+html.mosh-booting #moshEntry36[data-phase="boot-failed"]{display:none!important}
 #moshEntry36 .entry36-card{width:min(100%,390px);padding:28px;border:1px solid #303034;border-radius:16px;background:#121214;box-shadow:0 12px 45px #0005}
 #moshEntry36 h1{margin:0;text-align:center;font:700 29px/1.4 Arial,sans-serif;color:#d4af37}#moshEntry36 h2{font-size:19px;margin:12px 0 20px;text-align:center}
 #moshEntry36 label{display:block;margin-top:14px;font-size:14px}#moshEntry36 input{display:block;width:100%;min-width:0;box-sizing:border-box;height:44px;padding:8px 12px;margin-top:5px;border:1px solid #414147;border-radius:8px;background:#08080a;color:#fff;font:inherit;direction:ltr;text-align:left}
 #moshEntry36 button{font:inherit;border:1px solid #48484e;border-radius:8px;padding:8px 14px;background:#222226;color:#f5f5f5;cursor:pointer}#moshEntry36 [type=submit]{width:100%;margin-top:20px;background:#d4af37;color:#16120a;border:0;font-weight:bold}#moshEntry36 button:disabled{opacity:.6;cursor:wait}
 #moshEntry36 [hidden]{display:none!important}#entry36Status{font-size:13px;margin:14px 0 0;white-space:pre-wrap;min-height:22px}#entry36Version{display:block;text-align:center;color:#9a9aa0;margin-top:18px;font-size:12px}
 html[data-mosh-theme=light] #moshEntry36{background:#f4f3ef;color:#242329}html[data-mosh-theme=light] #moshEntry36 .entry36-card{background:#fff;border-color:#d8d8dd}html[data-mosh-theme=light] #moshEntry36 input{background:#fafafa;color:#222;border-color:#ccc}
+#moshEntry36 .entry36-spinner{display:none;width:34px;height:34px;box-sizing:border-box;border:3px solid #d4af3740;border-block-start-color:#d4af37;border-radius:50%;margin-inline:auto;animation:entry36-spin .8s linear infinite}
+html #moshEntry36:is([data-phase="checking"],[data-phase="workspace"]) .entry36-card{border:0;background:transparent;box-shadow:none;text-align:center}
+#moshEntry36:is([data-phase="checking"],[data-phase="workspace"]) .entry36-card>:not(.entry36-spinner):not(#entry36Status){display:none!important}
+#moshEntry36:is([data-phase="checking"],[data-phase="workspace"]) .entry36-spinner{display:block}
+#moshEntry36[data-phase="checking"] .entry36-card{padding:0}
+#moshEntry36[data-phase="checking"] #entry36Status{position:absolute;width:1px;height:1px;min-height:0;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#entry36Status[data-tone="error"]{padding:10px 12px;border:1px solid #a84c54;border-inline-start-width:3px;border-radius:8px;background:#351c20;color:#ffdce0;text-align:start}
+html[data-mosh-theme=light] #entry36Status[data-tone="error"]{background:#fff0f1;color:#8b232e}
+@keyframes entry36-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#moshEntry36 .entry36-spinner{animation:none}}
 #moshWelcome{--welcome-bg:#161719;--welcome-surface:#1c1e20;--welcome-border:#3e3a32;--welcome-text:#f1ede3;--welcome-muted:#cbc5b6;--welcome-accent:#f0cc72;box-sizing:border-box;width:min(540px,calc(100vw - 28px));max-height:calc(100dvh - 28px);margin:auto;padding:clamp(18px,5vw,32px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--welcome-border);border-radius:18px;background:var(--welcome-bg);color:var(--welcome-text);box-shadow:0 22px 70px #0008;font:16px/1.7 Tahoma,Arial,sans-serif;text-align:start}
 #moshWelcome:not([open]){display:none}#moshWelcome::backdrop{background:#08080aee}
 #moshWelcome h2{margin:0 0 8px;color:var(--welcome-accent);font-size:clamp(23px,5vw,30px);line-height:1.4}
@@ -166,12 +178,12 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <link rel="stylesheet" href="css/mosh-interactions.css?v=6a3f52dcc544">
 </head>
 <body>
-<section id="moshEntry36" aria-label="تسجيل الدخول إلى موش" dir="rtl">
+<section id="moshEntry36" data-phase="checking" aria-label="تسجيل الدخول إلى موش" dir="rtl">
  <div class="entry36-card"><button id="moshEntryLanguageSwitch" type="button" aria-label="Switch interface to English" lang="en">English</button><h1 dir="ltr">MOSH ERP</h1><h2>تسجيل الدخول</h2>
- <form id="entry36Form" autocomplete="off"><label for="entry36Username">اسم المستخدم</label><input id="entry36Username" name="username" autocomplete="off" maxlength="80" required readonly>
+ <form id="entry36Form" autocomplete="off" hidden><label for="entry36Username">اسم المستخدم</label><input id="entry36Username" name="username" autocomplete="off" maxlength="80" required readonly>
  <label for="entry36Password">كلمة المرور</label><input id="entry36Password" name="password" type="password" autocomplete="off" maxlength="128" required readonly>
  <button id="entry36Submit" type="submit" disabled>دخول</button></form>
- <p id="entry36Status" role="status" aria-live="polite">جارٍ التحقق من الجلسة…</p><button id="entry36Retry" type="button" hidden>إعادة المحاولة</button></div>
+ <span class="entry36-spinner" aria-hidden="true"></span><p id="entry36Status" role="status" aria-atomic="true">جارٍ التحقق من الجلسة…</p><button id="entry36Retry" type="button" hidden>إعادة المحاولة</button></div>
 </section>
 <dialog id="moshWelcome" dir="rtl" aria-labelledby="moshWelcomeHeading" aria-describedby="moshWelcomeIntro">
  <h2 id="moshWelcomeHeading" tabindex="-1">أهلاً بك في موش غروب</h2>
@@ -859,7 +871,7 @@ placeholder="ابحث واختر العميل">
 <script src="config.js"></script>
 <script src="js/api-client.js?v=91006e423e38"></script>
 <script src="js/ui-auto-update.js?v=ee42763d9b39"></script>
-<script src="js/page-loader.js?v=79fe187059ec"></script>
-<script src="js/api-boot.js?v=36a5178906bf"></script>
+<script src="js/page-loader.js?v=78aab349ceaf"></script>
+<script src="js/api-boot.js?v=2a74d8f52c2b"></script>
 </body>
 </html>

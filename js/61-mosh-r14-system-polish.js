@@ -91,19 +91,22 @@ function performEscape(){
 document.addEventListener('input',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('change',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('click',e=>{
- if(e.target.closest?.('#r14UnsavedDialog'))return;
+ if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox'))return;
  if(bypassExit||!dirty())return;const b=e.target.closest('button,a');if(!b||!visible(b)||!exitCandidate(b))return;
  e.preventDefault();e.stopImmediatePropagation();requestUnsavedExit(()=>b.click());
 },true);
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
+   if(q('#taskImageLightbox[open]')){
+     e.preventDefault();e.stopImmediatePropagation();window.closeTaskChatImage();return;
+   }
    if(q('#r14UnsavedDialog[open]'))return;
    e.preventDefault();e.stopImmediatePropagation();if(dirty())requestUnsavedExit(performEscape);else performEscape();return;
  }
  if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey)return;
  const t=e.target;if(t?.closest('.task-chat-input'))return; // task chat already sends on Enter
  if(t?.matches('textarea,[contenteditable=true]'))return;
- if(t?.matches('button,a'))return;
+ if(t?.matches('button,a,[data-mosh-image-zoom]'))return;
  const s=activeSurface();if(s===document.body||isFilter(t))return;
  const save=findSaveButton(s);if(save){e.preventDefault();save.click();}
 },true);
@@ -136,9 +139,31 @@ async function normalizeProfilePhoto(file){
    const ext=String(file.name||'').split('.').pop().toLowerCase();if(['jpg','jpeg','png','webp','gif','heic','heif','bmp','tif','tiff'].includes(ext))return file;throw e;
  }
 }
+function enableImageZoom(image, source=()=>image.currentSrc||image.src){
+ if(image.hasAttribute('data-mosh-image-zoom'))return;
+ const activate=event=>{
+  const fullImage=source();
+  if(!fullImage)return;
+  event.preventDefault();
+  event.stopPropagation();
+  if(event.type==='click')image.focus({preventScroll:true});
+  window.openTaskChatImage(fullImage,image.alt,image);
+ };
+ image.dataset.moshImageZoom='';
+ image.tabIndex=0;
+ image.setAttribute('role','button');
+ image.setAttribute('aria-haspopup','dialog');
+ if(window.MoshLanguage)window.MoshLanguage.setAttribute(image,'aria-label','عرض الصورة بالحجم الكامل','View full image');
+ else image.setAttribute('aria-label','عرض الصورة بالحجم الكامل');
+ image.addEventListener('click',activate);
+ image.addEventListener('keydown',event=>{
+  if(event.key==='Enter'||event.key===' ')activate(event);
+ });
+}
+
 function showStaffPhotoPreview(photo) {
  const im=q('#r14StaffPhotoPreview');
- if(im){im.src=photo.preview;im.hidden=false;}
+ if(im){im.src=photo.preview;im.hidden=false;enableImageZoom(im);}
  q('#r14StaffPhotoPlaceholder')?.setAttribute('hidden','');
 }
 window.r14PickStaffPhoto=async function(input) {
@@ -186,6 +211,9 @@ function showAccountPortrait(src){
   image.className='r14-avatar-img';
   image.alt='';
   image.src=src;
+  const canZoom=src!==defaultAccountAvatar&&target.id!=='topUserAvatar';
+  if(target.classList.contains('employee-portal-avatar'))target.setAttribute('aria-hidden',String(!canZoom));
+  if(canZoom)enableImageZoom(image);
   target.replaceChildren(image);
  }
 }
@@ -239,7 +267,13 @@ async function hydrateOneAvatar(el,key) {
   const url=URL.createObjectURL(blob), image=document.createElement('img');
   image.className='r14-avatar-img';
   image.alt='';
-  image.onload=()=>{URL.revokeObjectURL(url);if(current())el.replaceChildren(image);};
+  image.onload=()=>{
+   URL.revokeObjectURL(url);
+   if(current()){
+    enableImageZoom(image,()=>blob);
+    el.replaceChildren(image);
+   }
+  };
   image.onerror=()=>URL.revokeObjectURL(url);
   image.src=url;
  }catch(error){if(current()&&error.status!==404)console.warn('MOSH employee photo:',error);}
@@ -346,7 +380,13 @@ function installStationeryWrappers(){
 }
 
 /* Observe re-rendered areas because this app replaces large HTML blocks. */
-let scheduled=false;const decorate=()=>{scheduled=false;relocateHandbook();fixWisdom();enhanceWorkdayLog();markKnownAvatars();installStationeryWrappers();};
+let scheduled=false;const decorate=()=>{
+ scheduled=false;
+ relocateHandbook();fixWisdom();enhanceWorkdayLog();markKnownAvatars();installStationeryWrappers();
+ for(const image of qa('.task-attachment-preview img[src],img.it31-preview[src],img.o18-file-image[src]')){
+  if(!image.closest('a,button'))enableImageZoom(image);
+ }
+};
 const schedule=()=>{if(scheduled)return;scheduled=true;requestAnimationFrame(decorate)};
 new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true});
 document.addEventListener('DOMContentLoaded',schedule);setTimeout(schedule,100);setTimeout(schedule,1000);

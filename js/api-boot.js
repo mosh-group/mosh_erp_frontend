@@ -5,13 +5,17 @@
  const api=window.MoshApi,entry=document.getElementById('moshEntry36'),form=document.getElementById('entry36Form'),submit=document.getElementById('entry36Submit'),status=document.getElementById('entry36Status'),retry=document.getElementById('entry36Retry');
  document.getElementById('entry36Version')?.remove();
  const credentials=form?[form.elements.username,form.elements.password]:[];
+ let credentialRejected=false;
  function clearCredentials(){
   for(const input of credentials){input.value='';input.readOnly=true;}
  }
  clearCredentials();
  for(const input of credentials){
   input.addEventListener('focus',()=>{input.readOnly=false;});
-  input.addEventListener('input',()=>{if(input.readOnly)input.value='';});
+  input.addEventListener('input',()=>{
+   if(input.readOnly)input.value='';
+   if(credentialRejected){credentialRejected=false;say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');}
+  });
  }
  window.addEventListener('pageshow',event=>{
   if(!event.persisted||!form?.isConnected||form.hidden)return;
@@ -25,8 +29,19 @@
  for(const link of styles){stylesheetState.set(link,link.sheet?'ready':'loading');link.addEventListener('load',()=>stylesheetState.set(link,'ready'),{once:true});link.addEventListener('error',()=>stylesheetState.set(link,'error'),{once:true});}
  async function loadStyles(){await Promise.all(styles.map(link=>new Promise((resolve,reject)=>{link.media='all';if(link.sheet||stylesheetState.get(link)==='ready')return resolve();if(stylesheetState.get(link)==='error')return reject(new Error('تعذر تحميل تنسيق الواجهة.'));const timer=setTimeout(()=>reject(new Error('تأخر تحميل تنسيق الواجهة.')),20000);link.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});link.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('تعذر تحميل تنسيق الواجهة.'));},{once:true});})));}
 
- const say=(text,error=false,english)=>{if(status){if(window.MoshLanguage)window.MoshLanguage.setText(status,text,english);else status.textContent=text;status.setAttribute('role',error?'alert':'status');}};
- performance.mark('mosh36-login-visible');window.MoshBoot9?.waitForLogin?.();
+ function showEntryPhase(phase){
+  if(entry?.getAttribute('data-phase')==='boot-failed')return;
+  entry?.setAttribute('data-phase',phase);
+  if(form)form.hidden=phase!=='signin';
+ }
+ function say(text,error=false,english){
+  if(!status)return;
+  status.setAttribute('role',error?'alert':'status');
+  status.setAttribute('data-tone',error?'error':'neutral');
+  if(window.MoshLanguage)window.MoshLanguage.setText(status,text,english);
+  else status.textContent=text;
+ }
+ window.MoshBoot9?.waitForLogin?.();
  async function request(path,options={}){const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),20000);try{return await api.request(path,{...options,signal:ac.signal});}finally{clearTimeout(timer);}}
 
  function showWelcome(accountId) {
@@ -70,12 +85,13 @@
  window.MoshWelcome={show:showWelcome};
 
  async function startWorkspace() {
+  showEntryPhase('workspace');
   await showWelcome(api.status.welcomeAccountId);
   await loadApplication();
  }
 
  async function loadApplication(){
-  if(modulesStarted)return;modulesStarted=true;window.MoshBoot9?.loading?.();if(form)form.hidden=true;if(retry)retry.hidden=true;say('تم التحقق بنجاح. جارٍ تحميل مساحة العمل…');performance.mark('mosh36-startup-attempt');
+  if(modulesStarted)return;modulesStarted=true;window.MoshBoot9?.loading?.();if(retry)retry.hidden=true;say('تم التحقق بنجاح. جارٍ تحميل مساحة العمل…');performance.mark('mosh36-startup-attempt');
   const manifestAbort=new AbortController(),manifestTimeout=setTimeout(()=>manifestAbort.abort(),20000);let manifest;
   try{const response=await fetch('api-map.json?v=r40-language',{cache:'no-cache',signal:manifestAbort.signal});if(!response.ok)throw new Error('تعذر تحميل قائمة ملفات التطبيق.');manifest=await response.json();}
   catch(error){throw new Error(error.name==='AbortError'?'تأخر تحميل قائمة ملفات التطبيق. أعد المحاولة.':error.message);}
@@ -219,7 +235,7 @@
   document.getElementById('appShell')?.setAttribute('inert','');
   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   if(entry&&form&&retry){
-   form.hidden=true;
+   showEntryPhase('failed');
    retry.hidden=false;
    (window.MoshLanguage?window.MoshLanguage.writeUiText(retry,window.MoshLanguage.uiCaption('العودة لتسجيل الدخول',"Back to sign in"),"textContent"):(retry.textContent='العودة لتسجيل الدخول'));
    document.body.append(entry);
@@ -265,7 +281,13 @@
   window.addEventListener('pageshow',event=>{if(event.persisted)void check();},options);
   schedule();
  }
- function failed(error){window.MoshBoot9?.waitForLogin?.();say(error?.message||'تعذر الاتصال. أعد المحاولة.',true,error?.interfaceEnglish);if(retry)retry.hidden=false;if(submit)submit.disabled=!sessionReady;}
+ function failed(error){
+  window.MoshBoot9?.waitForLogin?.();
+  showEntryPhase(sessionReady&&!accountChosen&&!api?.status?.setupRequired?'signin':'failed');
+  say(error?.message||'تعذر الاتصال. أعد المحاولة.',true,error?.interfaceEnglish);
+  if(retry)retry.hidden=false;
+  if(submit)submit.disabled=!sessionReady;
+ }
  function updateLoginRetry(){
   clearTimeout(loginRetryTimer);
   const seconds=Math.ceil((loginRetryAt-Date.now())/1000);
@@ -280,7 +302,7 @@
   say('تم إيقاف محاولات الدخول مؤقتاً. يمكنك المحاولة بعد '+seconds+' ثانية.',false,'Sign-in attempts are paused. Try again in '+seconds+(seconds===1?' second.':' seconds.'));
   loginRetryTimer=setTimeout(updateLoginRetry,Math.min(1000,loginRetryAt-Date.now()));
  }
- async function checkSession(){if(running)return;running=true;sessionReady=false;if(submit)submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ التحقق من الجلسة…');
+ async function checkSession(){if(running)return;running=true;sessionReady=false;showEntryPhase('checking');if(submit)submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ التحقق من الجلسة…');
   try{if(!api)throw new Error('تعذر تحميل الاتصال بالتطبيق.');api.status=await request('/auth/status');sessionReady=true;
    // Section links and UI revision reloads may reuse the authenticated browser session.
    const resume=window.MoshUiUpdates?.resume;
@@ -290,10 +312,10 @@
    }
    // The standard entry page still asks the user to choose an account.
    // Keep the explicit choice only in this page so startup retries remain usable.
-   if((api.status.authenticated&&accountChosen)||api.status.setupRequired)await startWorkspace();else{accountChosen=false;api.user=null;if(form)form.hidden=false;window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;}
+   if((api.status.authenticated&&accountChosen)||api.status.setupRequired)await startWorkspace();else{accountChosen=false;api.user=null;showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
   }catch(error){failed(error);}finally{running=false;}
  }
- if(form)form.addEventListener('submit',async event=>{event.preventDefault();if(running||loginRetryAt>Date.now()||!sessionReady||modulesStarted)return;for(const input of credentials)if(!input.value)input.readOnly=false;if(!form.reportValidity())return;running=true;submit.disabled=true;say('جارٍ تسجيل الدخول…');
+ if(form)form.addEventListener('submit',async event=>{event.preventDefault();if(running||loginRetryAt>Date.now()||!sessionReady||modulesStarted)return;for(const input of credentials)if(!input.value)input.readOnly=false;if(!form.reportValidity())return;running=true;credentialRejected=false;submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ تسجيل الدخول…');
   const username=form.elements.username.value.trim(),password=form.elements.password.value;
   try{
    const {user}=await request('/auth/login',{method:'POST',body:{username,password}});
@@ -305,8 +327,13 @@
    if(error.status===429&&!accountChosen){
     loginRetryAt=error.retryAt>Date.now()?error.retryAt:Date.now()+60000;
     updateLoginRetry();
+   }else if(!accountChosen&&(error.status===401||error.status===422)){
+    credentialRejected=true;
+    const passwordInput=form.elements.password;
+    passwordInput.value='';
+    say('اسم المستخدم أو كلمة المرور غير صحيحة. تأكّد من البيانات وحاول مرة ثانية.',true,'The username or password is incorrect. Check your details and try again.');
+    passwordInput.focus();
    }else failed(error);
-   if(error.status===401||error.status===422)form.elements.password.value='';
   }
   finally{running=false;if(!modulesStarted)submit.disabled=!sessionReady||loginRetryAt>Date.now();}
  });

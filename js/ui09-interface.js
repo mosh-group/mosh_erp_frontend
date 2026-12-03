@@ -206,13 +206,36 @@ function openDepartmentTaskView(app,action,kind='main'){
  const open=running?window.openProductiveRunningTasksPage:window.openProductiveDistributionPage;
  open?.(app);
 }
+function salesSidebarSources(primary, legacy){
+ const modes = new Set(primary.map(button=>button.dataset.value));
+ const parentMode = {
+  newcustomer:'customergroup', editcustomer:'customergroup',
+  newservice:'servicelist', editservice:'servicelist',
+  salesreport:'reports15', customerreport:'reports15', salespeople:'reports15', productsreport:'reports15',
+  newsalesperson:'settings15', quotetemplates:'settings15'
+ };
+ const shortcuts = legacy.filter(button=>{
+  if(['salesDistributionTab','salesRunningTab'].includes(button.id))return false;
+  const handler = button.getAttribute('onclick')||'';
+  const mode = handler.match(/^salesList\(\s*['"]([^'"]+)['"]\)/)?.[1];
+  if(mode)return !modes.has(parentMode[mode]||mode);
+  return !(modes.has('reports15')&&/^openDeptExecReportStep3\(\s*['"]sales['"]/.test(handler));
+ });
+ const dropdowns = new Set(shortcuts.filter(button=>!button.hidden&&!button.disabled&&!button.classList.contains('mosh-auth-hidden'))
+  .map(button=>button.closest('.dropdown')?.id));
+ return [...primary,...shortcuts.filter(button=>!salesDropdownId(button)||dropdowns.has(salesDropdownId(button)))];
+}
 function treeRows(app){
  const rows=[{name:'لوحة القسم',action:'dashboard',run:()=>window.MoshDepartmentDashboard.openDashboard(app)}];
  if(auth()?.canModule(app,'running'))rows.push(
   {name:'المهام الجارية',action:'running',run:()=>openDepartmentTaskView(app,'running')},
   {key:'subtasks',name:'المهام الفرعية',action:'running',run:()=>openDepartmentTaskView(app,'running','subtask')}
  );
- const v=$('#'+app+'App'),originals=[...(window.MoshGrouped35?.sources(app)||[]),...all('.menu-strip button,.menu-strip a',v||document).filter(n=>v?.contains(n))];const seen=new Set(rows.map(x=>x.name));for(const n of originals){if(app==='marketing'&&auth()?.taskScope?.()==='mine'&&auth()?.canModule(app,'running')&&(n.id==='marketingRunningTab'||n.dataset.mk33View==='tasks'))continue;const name=n.textContent.trim().replace(/\s+/g,' ');if(!name||seen.has(name)||n.classList.contains('mosh-auth-hidden')||n.hidden||n.disabled)continue;seen.add(name);rows.push({name,source:n,run:()=>{let target=n.isConnected?n:[...(window.MoshGrouped35?.sources(app)||[])].find(x=>x.textContent.trim().replace(/\s+/g,' ')===name);const mode=target?.id===app+'DistributionTab'?'dashboard':target?.id===app+'RunningTab'?'running':'';if(mode){if(!auth()?.canModule(app,mode))return false;return mode==='dashboard'?window.MoshDepartmentDashboard.openDashboard(app):openDepartmentTaskView(app,'running');}if(app==='sales'&&target?.closest('#mgr28Tab_sales'))target=$('#mgr32eApproval_sales')||target;if(target&&window.MoshGrouped35?.allowed(target))target.click();else toast('افتح لوحة القسم للوصول لهذا الإجراء.');}});}return rows;}
+ const v=$('#'+app+'App');
+ const primary=window.MoshGrouped35?.sources(app)||[];
+ const legacy=v?all('.menu-strip button,.menu-strip a',v):[];
+ const originals=app==='sales'?salesSidebarSources(primary,legacy):[...primary,...legacy];
+ const seen=new Set(rows.map(x=>x.name));for(const n of originals){if(app==='marketing'&&auth()?.taskScope?.()==='mine'&&auth()?.canModule(app,'running')&&(n.id==='marketingRunningTab'||n.dataset.mk33View==='tasks'))continue;const name=n.textContent.trim().replace(/\s+/g,' ');if(!name||seen.has(name)||n.classList.contains('mosh-auth-hidden')||n.hidden||n.disabled)continue;seen.add(name);rows.push({name,source:n,run:()=>{let target=n.isConnected?n:[...(window.MoshGrouped35?.sources(app)||[])].find(x=>x.textContent.trim().replace(/\s+/g,' ')===name);const mode=target?.id===app+'DistributionTab'?'dashboard':target?.id===app+'RunningTab'?'running':'';if(mode){if(!auth()?.canModule(app,mode))return false;return mode==='dashboard'?window.MoshDepartmentDashboard.openDashboard(app):openDepartmentTaskView(app,'running');}if(app==='sales'&&target?.closest('#mgr28Tab_sales'))target=$('#mgr32eApproval_sales')||target;if(target&&window.MoshGrouped35?.allowed(target))target.click();else toast('افتح لوحة القسم للوصول لهذا الإجراء.');}});}return rows;}
 function salesTreeGroups(){
  const groups=new Map();
  for(const {name,rows} of window.MoshGrouped35?.groups('sales')||[]){
@@ -516,14 +539,17 @@ function refreshTree(app){
   if(app==='sales'){b.dataset.salesPage=row.source?.id||row.source?.getAttribute?.('onclick')||row.name;if(b.dataset.salesPage===t.salesCurrentPage)b.setAttribute('aria-current','page');}
   if(app==='sales'&&row.source){const badge=$('.badge,.hr-count,.m15-count,.mgr28-badge',row.source),count=badge?.textContent.trim();if(badge&&!badge.hidden&&Number(count)>0)b.append(make('span','ui09-tree-count',count));}
   b.type='button';
+  const enterDepartment=(addHistory=true)=>app==='sales'&&$('#salesApp')?.classList.contains('active')
+   ? auth()?.canModule(app,'view')===true
+   : window.goApp(app,t.link,addHistory);
   b.onclick=()=>navigateSafely(()=>{
    // Capture stable group keys before routing can replace this button or its parents.
    const salesPath=app==='sales'?all('.ui09-sales-group',t.box).filter(section=>section.contains(b)).map(section=>section.dataset.salesGroup):null;
    let result;restoring=true;
-   try{result=window.goApp(app,t.link);}finally{restoring=false;}
+   try{result=enterDepartment();}finally{restoring=false;}
    if(result===false||!$('#'+app+'App')?.classList.contains('active'))return;
    row.run();
-   remember(()=>{window.goApp(app,t.link,false);row.run();if(salesPath)restoreSalesMenuPath(t,salesPath,b.dataset.salesPage);},app+':'+row.name);
+   remember(()=>{if(enterDepartment(false)===false)return;row.run();if(salesPath)restoreSalesMenuPath(t,salesPath,b.dataset.salesPage);},app+':'+row.name);
    all('.ui09-tree-leaf').forEach(x=>x.removeAttribute('aria-current'));
    b.setAttribute('aria-current','page');
    if(salesPath)restoreSalesMenuPath(t,salesPath,b.dataset.salesPage);

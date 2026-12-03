@@ -11,7 +11,6 @@
   let navigation = 0;
   let freshEntry = null;
   const requests = new Set();
-  let showTimer = null;
   let navigationError = '';
   let finishNavigationLoad = null;
   const needsData = app => pages.has(app) && window.MoshApi?.sectionPending(app);
@@ -111,7 +110,7 @@
   }
 
   function renderStatus() {
-    const loading = requests.size > 0 && showTimer === null;
+    const loading = requests.size > 0;
     const text = loading ? 'جارٍ التحميل…' : navigationError;
     status.classList.toggle('is-loading', loading);
     status.setAttribute('role', !loading && navigationError ? 'alert' : 'status');
@@ -122,18 +121,10 @@
 
   function beginLoading() {
     const request = {};
-    if (requests.size === 0) {
-      // Skip the indicator for loads that finish almost immediately.
-      showTimer = setTimeout(() => {
-        showTimer = null;
-        renderStatus();
-      }, 150);
-    }
     requests.add(request);
+    if (requests.size === 1) renderStatus();
     return () => {
       if (!requests.delete(request) || requests.size > 0) return;
-      clearTimeout(showTimer);
-      showTimer = null;
       renderStatus();
     };
   }
@@ -148,12 +139,10 @@
 
   function clearSessionLoading() {
     requests.clear();
-    clearTimeout(showTimer);
-    showTimer = null;
     cancel();
   }
 
-  function open(app, action, onError) {
+  function open(app, action, onError, trigger) {
     cancel();
     const fetchData = needsData(app);
     if (!pending(app) && !fetchData) return action();
@@ -161,10 +150,17 @@
     if (!auth?.canModule(app, 'view')) return false;
     const ticket = navigation;
     const owner = window.MoshApi?.user?.id;
-    const finishLoading = beginLoading();
+    const stopLoading = beginLoading();
+    const target = trigger instanceof HTMLElement ? trigger : pages.get(app).shell;
+    target.setAttribute('aria-busy', 'true');
+    const finishLoading = () => {
+      target.removeAttribute('aria-busy');
+      stopLoading();
+    };
     finishNavigationLoad = finishLoading;
-    const data = fetchData ? window.MoshApi.ensureSection(app) : Promise.resolve();
-    return Promise.all([load(app), data]).then(() => {
+    return Promise.resolve().then(() => Promise.all([
+      load(app), fetchData ? window.MoshApi.ensureSection(app) : null
+    ])).then(() => {
       if (ticket !== navigation || owner !== window.MoshApi?.user?.id) return false;
       if (!auth.canModule(app, 'view')) return false;
       if (fetchData) freshEntry = app;
@@ -176,7 +172,8 @@
       onError?.();
       return false;
     }).finally(() => {
-      if (finishNavigationLoad === finishLoading) finishNavigationLoad = null;
+      if (finishNavigationLoad !== finishLoading) return;
+      finishNavigationLoad = null;
       finishLoading();
     });
   }
@@ -188,7 +185,7 @@
         cancel();
         return navigate.call(this, app, ...args);
       }
-      return open(app, () => navigate.call(this, app, ...args));
+      return open(app, () => navigate.call(this, app, ...args), null, args[0]);
     };
     const goHome = window.goMainMenu;
     window.goMainMenu = function (...args) {
