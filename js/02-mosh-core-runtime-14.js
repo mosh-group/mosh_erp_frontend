@@ -2682,7 +2682,7 @@ function renderStaffWorkflowConfig(){const box=document.getElementById('staffWor
     <h2><span data-mosh-language-label="Employees"><span data-mosh-arabic-source>الموظفون</span></span></h2>
     <div class="muted"><span data-mosh-language-label="Employee records, employment status, documents, and organization structure."><span data-mosh-arabic-source>ملفات الموظفين، الحالات الوظيفية، الوثائق، والهيكل الإداري.</span></span></div>
    </div>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" onclick="window.MoshZktecoAdmin?.open()">ZKTeco</button><button type="button" class="btn primary" onclick="openStaffEmployeeForm()"><span data-mosh-language-label="+ Add Employee"><span data-mosh-arabic-source>+ إضافة موظف</span></span></button></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${window.MoshZktecoAdmin?.canOpen() ? '<button type="button" class="btn" onclick="window.MoshZktecoAdmin?.open()">ZKTeco</button>' : ''}<button type="button" class="btn primary" onclick="openStaffEmployeeForm()"><span data-mosh-language-label="+ Add Employee"><span data-mosh-arabic-source>+ إضافة موظف</span></span></button></div>
   </div>
 
   ${hrStaffStatusTabsHtml(all)}

@@ -82,6 +82,7 @@ function globalPerm(key,u=activeUser){
  if(key==='appearanceSettings'&&globalPerm('systemCustomization',u))return true;
  const r=roleOf(u),override=u.globalOverrides?.[key];
  if(override===true||override===false)return override;
+ if(Object.hasOwn(u.zktecoReadPermissions??{},key))return u.zktecoReadPermissions[key]===true;
  if(key==='editCustomers')return r?.globals?.editCustomers===true;
  if(key==='createCustomers')return r?.globals?.createCustomers===true||modulePerm('sales','create',u)||modulePerm('marketing','create',u);
  return !!r?.globals?.[key];
