@@ -47,7 +47,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     if(external?.aborted)abort();else external?.addEventListener('abort',abort,{once:true});
     const deadline=setTimeout(abort,timeout),write=method!=='GET'&&method!=='HEAD';
     if(write)requestWrites++;
-    const requestOptions={...options};delete requestOptions.timeoutMs;
+    const requestOptions={...options};delete requestOptions.timeoutMs;delete requestOptions.showLoading;
+    const finishLoading = options.showLoading && !controller.signal.aborted ? window.MoshPages?.beginLoading?.() : null;
     try {
     let response;
     try { response = await fetch(window.API_BASE_URL.replace(/\/$/, '') + path, {...requestOptions, signal:controller.signal, method, headers, body, credentials: 'include'}); }
@@ -83,7 +84,12 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     }
     if (result.data?.csrfToken) csrf = result.data.csrfToken;
     return options.envelope ? result : result.data;
-    } finally {clearTimeout(deadline);external?.removeEventListener('abort',abort);if(write)requestWrites--;}
+    } finally {
+      clearTimeout(deadline);
+      external?.removeEventListener('abort',abort);
+      if(write)requestWrites--;
+      finishLoading?.();
+    }
   };
   api.serverNow = () => Date.now() + (Number(api.serverOffset)||0);
   api.showError = error => {
@@ -107,6 +113,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       : account.taskScope;
     return scope === 'mine';
   };
+  api.usesPersonalTasksBoard = () => api.user?.canTrackCompanyTasks !== true && api.personalTaskScope();
   function bootstrapTaskMode(section, account, roles, coverage) {
     if (section === 'dashboard') return 'mine';
     if (section === 'tasks') return api.personalTaskScope(account, roles, coverage) ? 'mine' : 'omit';
@@ -414,6 +421,45 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     document.dispatchEvent(new CustomEvent('mosh:customer-created',{detail:{id:String(saved.id)}}));
     return saved;
   };
+  api.createService = async function (service, idempotencyKey) {
+    const owner = String(api.user?.id || '');
+    const assertOwner = () => {
+      if (!ready || !owner || String(api.user?.id || '') !== owner) {
+        throw new Error(window.MoshLanguage?.locale() === 'en-GB'
+          ? 'Sign in to the same account to save the service.'
+          : 'سجّل الدخول بالحساب نفسه لحفظ الخدمة.');
+      }
+    };
+    assertOwner();
+    // Wait for already-sent edits to settle without sending any other drafts.
+    await api.flush().catch(() => {});
+    assertOwner();
+    const result = await api.request('/transactions', {
+      method:'POST', showLoading:true, headers:{'Idempotency-Key':idempotencyKey},
+      body:{operations:[{resource:'services', action:'create', id:service.id, data:service}]},
+    });
+    const change = Array.isArray(result?.changes)
+      ? result.changes.find(item => item.resource === 'services' && String(item.id) === String(service.id)) : null;
+    const saved = change?.data;
+    if (!saved || String(saved.id) !== String(service.id) || !Number.isInteger(Number(saved._version)) || Number(saved._version) < 1) {
+      throw new Error(window.MoshLanguage?.locale() === 'en-GB'
+        ? 'The service save could not be confirmed. Refresh the services list before trying again.'
+        : 'تعذّر تأكيد حفظ الخدمة. حدّث قائمة الخدمات قبل إعادة المحاولة.');
+    }
+    await api.flush().catch(() => {});
+    assertOwner();
+    const prior = baseline.services?.find(row => String(row.id) === String(saved.id));
+    if (prior && Number(prior._version) >= Number(saved._version)) return copy(prior);
+    const before = copy(baseline);
+    mergeChange(baseline, change);
+    mergeChange(state, change, before);
+    if (wanted) mergeChange(wanted, change, before);
+    servicesCatalog = state.services;
+    lastSavedStateRaw = JSON.stringify(state);
+    if (result.transactionId && !api.transactions.includes(result.transactionId)) api.transactions.push(result.transactionId);
+    document.dispatchEvent(new CustomEvent('mosh:saved', {detail:result}));
+    return copy(saved);
+  };
   api.acceptCreatedTask = function (saved, ownerId) {
     if (!ready || !api.user || String(api.user.id) !== String(ownerId)) {
       throw new Error('تغيّر حساب الدخول أثناء إنشاء المهمة. افتح قائمة المهام بالحساب الصحيح.');
@@ -536,10 +582,11 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     });
     return request.promise;
   };
-  api.taskPage = function ({page, perPage, q, signal}) {
-    const query = new URLSearchParams({view:'main', page, perPage});
+  api.taskPage = function ({page, perPage, q, signal, company = false}) {
+    const query = new URLSearchParams(company ? {page, perPage} : {view:'main', page, perPage});
     if (q) query.set('q', q);
-    return api.request('/tasks?' + query, {envelope:true, cache:'no-store', signal});
+    const path = company ? '/task-views/company' : '/tasks';
+    return api.request(path + '?' + query, {envelope:true, cache:'no-store', signal, showLoading:true});
   };
   api.reserveTaskIds = async function (count = 1) {
     const owner = String(api.user?.id || '');
@@ -743,11 +790,15 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     return next;
   }
 
-  api.refresh = function ({section = activeSection()} = {}) {
-    if (sectionRequests.has(section)) return sectionRequests.get(section);
-    const request = refreshTail.then(() => refreshSection(section)).finally(() => sectionRequests.delete(section));
-    sectionRequests.set(section, request);
-    refreshTail = request.catch(() => {});
+  api.refresh = function ({section = activeSection(), showLoading = false} = {}) {
+    let request = sectionRequests.get(section);
+    if (!request) {
+      request = refreshTail.then(() => refreshSection(section)).finally(() => sectionRequests.delete(section));
+      sectionRequests.set(section, request);
+      refreshTail = request.catch(() => {});
+    }
+    const finishLoading = showLoading ? window.MoshPages?.beginLoading?.() : null;
+    if (finishLoading) void request.then(finishLoading, finishLoading);
     return request;
   };
 

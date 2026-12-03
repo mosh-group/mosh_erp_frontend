@@ -192,7 +192,7 @@
     render(current);
     try {
       const data = await api.request('/r19/hr/attendance-calendar?month=' + encodeURIComponent(current.monthInput.value), {
-        signal: request.signal, cache: 'no-store'
+        signal: request.signal, cache: 'no-store', showLoading: true
       });
       if (state !== current || current.request !== request || String(api?.user?.id ?? '') !== current.owner) return;
       if (!Array.isArray(data?.days) || !Array.isArray(data?.employees)) throw new Error('Invalid attendance response');

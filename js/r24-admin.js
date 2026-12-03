@@ -140,7 +140,7 @@ async function load(view,force=false){
   const rec={controller,timer:setTimeout(()=>{timedOut=true;controller.abort();},20000)};
   readControllers.set(requestKey,rec);
   let result;
-  try{result=await api(path,{signal:controller.signal});}
+  try{result=await api(path,{signal:controller.signal,showLoading:true});}
   catch(error){
    if(timedOut)throw Object.assign(new Error('تأخر رد بيانات الإدارة. يمكنك إعادة المحاولة أو الانتقال لقسم آخر.'),{status:408});
    throw error;

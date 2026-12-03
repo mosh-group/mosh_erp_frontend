@@ -30,8 +30,9 @@ if(_4){
 const v=Array.from(_4.querySelectorAll('select')).map(s=>s.options[s.selectedIndex]?.text||'').filter(Boolean).join(' · ');
 fold(root,key+'scope','نطاق العرض والفترة',[_4],v,'c19-filters');
 }
+const salesTeam=root.hasAttribute('data-sales-team-view');
 const kpis=_1(root,'.db9-kpis')[0],strip=_1(root,'.db9-strip')[0];
-if(kpis){
+if(kpis&&!salesTeam){
 let _6=null;
 Array.from(kpis.children).forEach(b=>{
 const sub=b.querySelector('small');if(sub)b.title=text(sub);
@@ -58,11 +59,13 @@ const ctx=(_12?.selectedOptions[0]?.textContent||'')+(search?.value?' · '+searc
 const f=fold(_9,key+'search','بحث وتصفية المهام',[_a],ctx,'c19-follow-filter c19-filters');
 if(f&&!_17.has(key+'search')&&((_12&&_12.value!=='attention')||search?.value))f.open=true;
 }
-const _b=_1(root,'.db9-kpis')[0];if(_b&&_b.nextElementSibling!==_9)_b.after(_9);
+const _b=_1(root,'.db9-kpis')[0];if(!salesTeam&&_b&&_b.nextElementSibling!==_9)_b.after(_9);
 }
 _1(root,'.db9-panel').forEach(_c=>{
 const title=text(_c.querySelector('h3'));
-if(_c.querySelector('.db9-team'))fold(root,key+'team',title||'أحمال الموظفين',[_c],text(_c.querySelector('header>span')));
+if(_c.querySelector('.db9-team')){
+if(!salesTeam)fold(root,key+'team',title||'أحمال الموظفين',[_c],text(_c.querySelector('header>span')));
+}
 else if(_c.querySelector('.db9-departments'))fold(root,key+'departments',title||'متابعة الأقسام',[_c],'عرض حالة كل قسم');
 else if(_c.querySelector('.db9-special-grid')){
 _c.querySelectorAll('.db9-special').forEach(c=>{const label=text(c.querySelector('small'));if(window.MoshLanguage)window.MoshLanguage.setAttribute(c,'title',label);else c.title=label;});

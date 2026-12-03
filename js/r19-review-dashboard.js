@@ -36,7 +36,7 @@
         const title = titleOf(panel.querySelector(':scope > header h3'));
         if (title === 'نظرة على أعمال القسم' && panel.querySelector(':scope > .db9-special-grid')) {
           hidePanel(root, panel, 'overview');
-        } else if (title === 'أحمال فريق القسم' && panel.querySelector(':scope > .db9-team')) {
+        } else if (!root.hasAttribute('data-sales-team-view') && title === 'أحمال فريق القسم' && panel.querySelector(':scope > .db9-team')) {
           hidePanel(root, panel, 'team');
         }
       });

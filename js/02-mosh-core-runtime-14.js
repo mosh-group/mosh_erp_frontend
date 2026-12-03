@@ -1721,8 +1721,9 @@ function renderNewServiceForm(){const host=document.getElementById('salesDynamic
     </div>
    </div>
 
+   <p id="newServiceError" class="muted" role="alert" hidden></p>
    <div class="customer-form-actions">
-    <button class="btn primary" onclick="saveNewService()"><span data-mosh-language-label="Save service"><span data-mosh-arabic-source>حفظ الخدمة</span></span></button>
+    <button type="button" id="newServiceSaveButton" class="btn primary" onclick="saveNewService()"><span data-mosh-language-label="Save service"><span data-mosh-arabic-source>حفظ الخدمة</span></span></button>
     <button class="btn" onclick="salesList('servicelist')"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء الأمر</span></span></button>
    </div>
   </div>`;document.getElementById('serviceName')?.focus();}
@@ -1734,8 +1735,45 @@ String(s.id)!==String(excludeId||'')&&
 String(s.name||'').trim().toLocaleLowerCase()===data.name.toLocaleLowerCase()
 );if(duplicateName){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('يوجد خدمة بهذا الاسم مسبقًا.'))??(window.MoshLanguage.uiCaption('يوجد خدمة بهذا الاسم مسبقًا.',"There's a service with that name already.")))):(window.MoshLanguage?.english('يوجد خدمة بهذا الاسم مسبقًا.') ?? 'يوجد خدمة بهذا الاسم مسبقًا.'))));document.getElementById('serviceName')?.focus();return false;}
 return true;}
-async function saveNewService(){const data=readServiceForm();if(!validateServiceForm(data))return;const code=nextServiceId();const service={id:code,serviceCode:code,...data,createdAt:new Date().toISOString(),createdBy:currentUserDisplayName()
-};pushAppUndo();state.services.push(service);servicesCatalog=state.services;try{await save();}catch(_){return;}salesList('servicelist');}
+async function saveNewService() {
+  const button = document.getElementById('newServiceSaveButton');
+  if (!button || button.disabled) return;
+  const note = document.getElementById('newServiceError');
+  note.hidden = true;
+  note.textContent = '';
+  const data = readServiceForm();
+  if (!validateServiceForm(data)) return;
+
+  const owner = String(MoshApi.user?.id || '');
+  const signature = JSON.stringify([owner, data]);
+  if (button.serviceAttempt?.signature !== signature) {
+    const code = nextServiceId();
+    button.serviceAttempt = {
+      signature,
+      key:crypto.randomUUID(),
+      service:{id:code, serviceCode:code, ...data, createdAt:new Date().toISOString(), createdBy:currentUserDisplayName()},
+    };
+  }
+  const attempt = button.serviceAttempt;
+  button.disabled = true;
+  button.setAttribute('aria-busy', 'true');
+  pushAppUndo();
+  try {
+    await MoshApi.createService(attempt.service, attempt.key);
+    delete button.serviceAttempt;
+    if (String(MoshApi.user?.id || '') === owner && button.isConnected &&
+        document.getElementById('salesApp')?.classList.contains('active')) salesList('servicelist');
+  } catch (error) {
+    if (error.status && !error.network) delete button.serviceAttempt;
+    if (String(MoshApi.user?.id || '') === owner && note.isConnected) {
+      note.textContent = error.message || (window.MoshLanguage?.locale() === 'en-GB' ? 'Could not save the service.' : 'تعذّر حفظ الخدمة.');
+      note.hidden = false;
+    }
+  } finally {
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
+}
 function setServiceFormValue(id,value){const el=document.getElementById(id);if(!el)return;el.value=value===undefined||value===null?'':String(value);}
 function renderEditServiceForm(serviceId){const service=(state.services||[]).find(s=>String(s.id)===String(serviceId));if(!service){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على الخدمة.'))??(window.MoshLanguage.uiCaption('تعذر العثور على الخدمة.',"The service could not be found.")))):(window.MoshLanguage?.english('تعذر العثور على الخدمة.') ?? 'تعذر العثور على الخدمة.'))));renderEditServiceList();return;}
 renderNewServiceForm();document.getElementById('crumb').innerHTML=
@@ -2043,8 +2081,9 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
         <button class="link-btn" onclick="addProductLine()"><span data-mosh-language-label="+ Add service"><span data-mosh-arabic-source>+ إضافة خدمة</span></span></button>
         
         <button class="link-btn" onclick="addNoteLine()"><span data-mosh-language-label="+ Add note"><span data-mosh-arabic-source>+ إضافة ملاحظة</span></span></button>
-        <button class="link-btn" title="السعر يُحدد داخل عرض السعر ولا يؤخذ من بطاقة الخدمة" data-mosh-language-attributes="{&quot;title&quot;:[&quot;السعر يُحدد داخل عرض السعر ولا يؤخذ من بطاقة الخدمة&quot;,&quot;Set the price on the quotation. The service record does not set the price.&quot;]}"><span data-mosh-language-label="Service catalog"><span data-mosh-arabic-source>كتالوج الخدمات</span></span></button>
+        <button type="button" class="link-btn" onclick="toggleQuoteServiceCatalog(this)" aria-controls="quoteServiceCatalog" aria-expanded="false" title="السعر يُحدد داخل عرض السعر ولا يؤخذ من بطاقة الخدمة" data-mosh-language-attributes="{&quot;title&quot;:[&quot;السعر يُحدد داخل عرض السعر ولا يؤخذ من بطاقة الخدمة&quot;,&quot;Set the price on the quotation. The service record does not set the price.&quot;]}"><span data-mosh-language-label="Service catalog"><span data-mosh-arabic-source>كتالوج الخدمات</span></span></button>
        </div>
+       <div id="quoteServiceCatalog" class="panel" hidden></div>
        <div class="totals">
         <div class="totalbox">
          <div class="totalrow"><span><span data-mosh-language-label="Total before tax"><span data-mosh-arabic-source>الإجمالي قبل الضريبة</span></span></span><b id="subtotal">${money(totals.subtotal)}</b></div>
@@ -2132,7 +2171,57 @@ function renderLines(q){return q.lines.map((l,i)=>{if(l.type==='section')return 
    <td>${money(sub)}</td><td><button class="btn" onclick="delLine(${i})">×</button></td>
   </tr>`;}).join('');}
 function switchTab(id,btn){document.querySelectorAll('.tabpage').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));btn.classList.add('active')}
-function addProductLine(){setDirtyState(true);const q=getQ();pushQuoteUndo();q.lines.push({type:'product',product:'',description:'',qty:'',price:0,discount:0,tax:0,cost:0});openQuote(q.id,false,true)}
+function toggleQuoteServiceCatalog(button) {
+  const quote = getQ();
+  const panel = document.getElementById('quoteServiceCatalog');
+  if (!quote || !panel) return;
+
+  const expanded = panel.hidden;
+  panel.hidden = !expanded;
+  button.setAttribute('aria-expanded', String(expanded));
+  if (!expanded) return;
+
+  if (!(state.services || []).some(service => service.active !== false)) {
+    panel.innerHTML = `<div class="empty" role="status">${taskViewMarkup('لا توجد خدمات نشطة في الكتالوج.', 'There are no active services in the catalog.')}</div>`;
+    return;
+  }
+
+  panel.innerHTML = `<form>
+    <div class="field">
+      <label for="quoteCatalogService">${taskViewMarkup('الخدمة', 'Service')}</label>
+      <select id="quoteCatalogService" required>${contractServiceOptions('')}</select>
+    </div>
+    <p data-quote-catalog-error class="muted" role="alert" hidden></p>
+    <div class="line-actions"><button class="btn primary" type="submit">${taskViewMarkup('أضف إلى عرض السعر', 'Add to Quotation')}</button></div>
+  </form>`;
+  const form = panel.querySelector('form');
+  const select = form.querySelector('select');
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (getQ() !== quote) return;
+    const service = findServiceByName(select.value);
+    if (!service || service.active === false) {
+      const error = form.querySelector('[data-quote-catalog-error]');
+      error.innerHTML = taskViewMarkup('اختر خدمة نشطة من الكتالوج.', 'Choose an active service from the catalog.');
+      error.hidden = false;
+      return;
+    }
+    addProductLine(service);
+  });
+  select.focus();
+}
+
+function addProductLine(service = null) {
+  const quote = getQ();
+  if (!quote) return;
+  pushQuoteUndo();
+  setDirtyState(true);
+  quote.lines.push({
+    type:'product', product:service?.name || '', description:service?.serviceDescription || '',
+    qty:service ? 1 : '', price:0, discount:0, tax:0, cost:0,
+  });
+  openQuote(quote.id, false, true);
+}
 function addSectionLine(){const q=getQ();q.lines.push({type:'section',description:'قسم جديد'});openQuote(q.id,false,true)}
 function addNoteLine(){setDirtyState(true);const q=getQ();pushQuoteUndo();q.lines.push({type:'note',description:''});openQuote(q.id,false,true)}
 function delLine(i){setDirtyState(true);const q=getQ();pushQuoteUndo();q.lines.splice(i,1);openQuote(q.id,false,true)}
@@ -2264,7 +2353,14 @@ function taskIdleReturnControlsHtml(t,containerId,department){const a=ensureTask
    <span class="workflow-status returned"><span data-mosh-language-label="Time tracking is paused until you classify the period away."><span data-mosh-arabic-source>الوقت متوقف تلقائياً حتى تصنّف فترة الغياب</span></span></span>
   </div>
  </div>`;}
-['mousemove','keydown','click','scroll','touchstart'].forEach(evt=>{document.addEventListener(evt,()=>registerTaskUserActivity(),{passive:true});});setInterval(taskIdleCheck,30000);function workflowEmployeeLabel(t){if(window.MoshReceiptModel49&&(t?.returnedForRevision||['new','received'].includes(t?.employeeState)))return MoshReceiptModel49.label(t);if(!t)return '-';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
+['mousemove','keydown','click','scroll','touchstart'].forEach(evt=>{document.addEventListener(evt,()=>registerTaskUserActivity(),{passive:true});});setInterval(taskIdleCheck,30000);
+function workflowEmployeeLabel(t) {
+  if (window.MoshReceiptModel49 && (t?.returnedForRevision || ['new', 'received'].includes(t?.employeeState))) {
+    return MoshReceiptModel49.label(t);
+  }
+  return taskWorkflowStateLabel(t);
+}
+function taskWorkflowStateLabel(t){if(!t)return '-';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
 ? 'منتهية — بانتظار قرار المدير'
 :'منتهية — عند المدير للمراجعة';}
 if(t.employeeState==='finished')return 'منتهية';return 'بانتظار استلام المهمة';}
@@ -3644,11 +3740,14 @@ function taskWorkflowPanelHtml(t,containerId){if(!t||t.status!=='in_progress')re
  </div>`;}
 async function renderAllTasks() {
   const box = document.getElementById('allTasksContainer');
-  if (!box || !document.getElementById('tasksApp')?.classList.contains('active') || MoshApi.personalTaskScope()) return false;
+  const view = document.getElementById('tasksApp');
+  if (!box || !view?.classList.contains('active') || MoshApi.usesPersonalTasksBoard()) return false;
+  if (view.classList.contains('auth38-task-only')) window.MoshPermissions38?.restore('tasks');
   const owner = MoshApi.user?.id;
+  const company = MoshApi.user?.canTrackCompanyTasks === true;
   const listState = getAppListState('alltasks');
-  if (listState.owner !== owner) {
-    Object.assign(listState, {owner, page:1, pageSize:APP_LIST_DEFAULT_PAGE_SIZE, search:''});
+  if (listState.owner !== owner || listState.company !== company) {
+    Object.assign(listState, {owner, company, page:1, pageSize:APP_LIST_DEFAULT_PAGE_SIZE, search:''});
     box.replaceChildren();
   } else if (box.dataset.taskPageView !== 'list') box.replaceChildren();
   box.dataset.taskPageView = 'list';
@@ -3659,8 +3758,9 @@ async function renderAllTasks() {
   box.setAttribute('aria-busy', 'true');
   allTasksFeedback(box, 'جارٍ تحميل المهام…');
   try {
-    const {data, meta} = await MoshApi.taskPage({page, perPage:pageSize, q:search, signal});
-    if (!allTasksActive(signal) || MoshApi.user?.id !== owner || listState.page !== page || listState.pageSize !== pageSize
+    const {data, meta} = await MoshApi.taskPage({page, perPage:pageSize, q:search, signal, company});
+    if (!allTasksActive(signal) || MoshApi.user?.id !== owner || (MoshApi.user?.canTrackCompanyTasks === true) !== company
+      || listState.page !== page || listState.pageSize !== pageSize
       || String(listState.search || '').trim().slice(0, 200) !== search) return false;
     if (!Array.isArray(data) || !Number.isInteger(meta?.total) || !Number.isInteger(meta?.lastPage)) {
       throw new Error('استجابة قائمة المهام غير مكتملة.');
@@ -3675,7 +3775,7 @@ async function renderAllTasks() {
     const hasSearchFocus = input && document.activeElement === input;
     const selection = hasSearchFocus ? [input.selectionStart, input.selectionEnd] : null;
     activeTaskViewContext = {source:'all', containerId:'allTasksContainer', department:''};
-    paintAllTasks(box, result);
+    paintAllTasks(box, result, company);
     if (selection) {
       const freshInput = box.querySelector('.app-list-search');
       freshInput.focus({preventScroll:true});
@@ -3684,6 +3784,7 @@ async function renderAllTasks() {
     return true;
   } catch (error) {
     if (allTasksActive(signal) && MoshApi.user?.id === owner) {
+      if (company && (error.status === 401 || error.status === 403)) box.replaceChildren();
       allTasksFeedback(box, error.message || 'تعذّر تحميل المهام.');
       if (!box.querySelector('[data-task-page-retry]')) {
         const retry = document.createElement('button');
@@ -3700,14 +3801,29 @@ async function renderAllTasks() {
     if (!signal.aborted) box.removeAttribute('aria-busy');
   }
 }
-function paintAllTasks(box, result) {
+function companyTaskStatusMarkup(task) {
+  if (['cancelled', 'canceled'].includes(task.status)) {
+    return `<span class="workflow-status new">${taskViewMarkup('ملغاة', 'Cancelled')}</span>`;
+  }
+  if (task.status === 'completed') {
+    return `<span class="workflow-status done">${taskViewMarkup('منتهية', 'Completed')}</span>`;
+  }
+  if (['archived', 'archived_invoiced', 'archived_no_invoice'].includes(task.status)) {
+    return `<span class="workflow-status done">${taskViewMarkup('مؤرشفة', 'Archived')}</span>`;
+  }
+  if (task.returnedForRevision && ['received', 'working', 'paused'].includes(task.employeeState)) {
+    return `<span class="workflow-status ${workflowStatusClass(task)}">${taskViewMarkup(taskWorkflowStateLabel(task))}</span>`;
+  }
+  return '';
+}
+function paintAllTasks(box, result, company) {
   const rows = result.items.map((task, index) => {
-    const status = task.status === 'awaiting_invoice'
+    const status = (company && companyTaskStatusMarkup(task)) || (task.status === 'awaiting_invoice'
       ? '<span class="workflow-status review"><span data-mosh-language-label="Awaiting Billing"><span data-mosh-arabic-source>بانتظار الفوترة</span></span></span>'
       : task.status === 'invoiced'
         ? '<span class="workflow-status done"><span data-mosh-language-label="Billed"><span data-mosh-arabic-source>تمت الفوترة</span></span></span>'
-        : `<span class="workflow-status ${workflowStatusClass(task)}">${taskViewMarkup(workflowEmployeeLabel(task))}</span>`;
-    return `<tr class="data" onclick="openTaskDetailsFromAll(${MoshTaskUI.arg(task.id)})">
+        : `<span class="workflow-status ${workflowStatusClass(task)}">${taskViewMarkup(workflowEmployeeLabel(task))}</span>`);
+    return `<tr${!company ? ` class="data" onclick="openTaskDetailsFromAll(${MoshTaskUI.arg(task.id)})"` : ''}>
       <td>${result.start + index + 1}</td>
       <td class="mt54-reference" hidden aria-hidden="true">${esc(task.taskNo || task.number)}</td>
       <td class="mt54-task-name">${esc(task.title)}</td>
@@ -3720,7 +3836,9 @@ function paintAllTasks(box, result) {
   const table = rows ? `<table class="list-table"><thead><tr>
     <th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th>
     <th><span data-mosh-language-label="Task title"><span data-mosh-arabic-source>عنوان المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></th><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th>
-  </tr></thead><tbody>${rows}</tbody></table>` : '<div class="empty"><span data-mosh-language-label="No tasks match."><span data-mosh-arabic-source>لا يوجد مهام مطابقة.</span></span></div>';
+  </tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">${company && !String(getAppListState('alltasks').search || '').trim()
+    ? taskViewMarkup('لا توجد مهام متاحة للعرض.', 'There are no tasks to display.')
+    : taskViewMarkup('لا يوجد مهام مطابقة.', 'No tasks match.')}</div>`;
   box.innerHTML = `<div class="panel">${table}${appListPagerHtml('alltasks', result, {placeholder:'بحث بالمهمة، العميل، القسم، الموظف...'})}</div>`;
 }
 function openTaskDetails(id){setDirtyState(false);const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t)return;closeSubTaskWorkspace();const ctx=activeTaskViewContext||{source:'all',containerId:'allTasksContainer',department:''};const containerId=ctx.containerId||'allTasksContainer';const box=document.getElementById(containerId);if(!box)return;const backAction=fullTaskBackAction();const isWorkProofView=ctx.source==='workproof';const isDepartmentView=ctx.source==='department'||isWorkProofView;const departmentLocked=isDepartmentView?'disabled':'';const assigneeLocked=isDepartmentView?'readonly':'';const basicReadonly=isDepartmentView?'readonly':'';box.innerHTML=`

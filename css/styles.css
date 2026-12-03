@@ -7090,3 +7090,39 @@ html[lang="en"] .p23-month-field input { color:transparent!important; caret-colo
 html[lang="en"] .p23-month-field input::-webkit-datetime-edit { color:transparent; }
 html[lang="en"] .p23-month-field input::-webkit-datetime-edit-fields-wrapper { color:transparent; }
 html[lang="en"] .p23-month-caption { display:block; position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); pointer-events:none; }
+
+/* Shared dashboard loading indicator. */
+#pageLoadStatus:not([hidden]) {
+  position: fixed;
+  left: 50%;
+  inset-block-end: max(1.25rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 25000;
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  max-inline-size: min(28rem, calc(100vw - 2rem));
+  padding: .65rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+#pageLoadStatus.is-loading::before {
+  content: '';
+  inline-size: .95rem;
+  block-size: .95rem;
+  flex: 0 0 auto;
+  border: 2px solid var(--gold);
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: mosh-page-loading .75s linear infinite;
+}
+@keyframes mosh-page-loading {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pageLoadStatus.is-loading::before { animation: none; }
+}

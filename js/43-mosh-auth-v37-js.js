@@ -92,6 +92,7 @@ function modulePerm(app,action,u=activeUser){
  // v40: the main employee dashboard is the universal home for every active account.
  // Department permissions still decide which department shortcuts/pages are available from it.
  if(app==='dashboard'||(app==='employeePortal'&&action==='view'))return true;
+  if(app==='tasks'&&action==='view'&&u.canTrackCompanyTasks===true)return true;
  if(isRoot(u))return true;const r=roleOf(u);let base=!!r?.modules?.[app]?.[action];
  const da=deptApp(u.department);
  if(r?.scope==='all')base=true;

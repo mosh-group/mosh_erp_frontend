@@ -128,7 +128,8 @@
    if(!view)return;
    const app=view.id.replace(/App$/,'');
    if(app==='tasks'){
-    if(api.personalTaskScope()) {
+     if(api.usesPersonalTasksBoard()) {
+      document.getElementById('allTasksContainer')?.replaceChildren();
      window.MoshPermissions38?.renderMine('tasks');
      return;
     }
@@ -158,7 +159,7 @@
    if(refreshing)return refreshing;
    refreshButton.disabled=true;
    refreshButton.setAttribute('aria-busy','true');
-   refreshing=api.refresh().then(()=>true).catch(error=>{api.showError(error);return false;}).finally(()=>{
+   refreshing=api.refresh({showLoading:true}).then(()=>true).catch(error=>{api.showError(error);return false;}).finally(()=>{
     refreshing=null;
     refreshButton.disabled=false;
     refreshButton.removeAttribute('aria-busy');
@@ -176,8 +177,10 @@
     queuedSectionRefresh=false;
    }
    if(event.detail.app === 'tasks') {
-    if(await refreshPage() && document.getElementById('tasksApp')?.classList.contains('active') && api.personalTaskScope()) {
-     window.MoshPermissions38?.renderMine('tasks');
+     const trackedCompany = api.user?.canTrackCompanyTasks === true;
+     if(await refreshPage() && document.getElementById('tasksApp')?.classList.contains('active')
+       && (api.usesPersonalTasksBoard() || trackedCompany !== (api.user?.canTrackCompanyTasks === true))) {
+      repaintActivePage();
     }
    } else await refreshVisiblePage();
   });

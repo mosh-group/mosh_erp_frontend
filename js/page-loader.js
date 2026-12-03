@@ -10,6 +10,10 @@
   ]));
   let navigation = 0;
   let freshEntry = null;
+  const requests = new Set();
+  let showTimer = null;
+  let navigationError = '';
+  let finishNavigationLoad = null;
   const needsData = app => pages.has(app) && window.MoshApi?.sectionPending(app);
 
   function linkedSection() {
@@ -106,16 +110,47 @@
     return !!page && !page.loaded;
   }
 
-  function message(text = '', error = false) {
-    status.setAttribute('role', error ? 'alert' : 'status');
+  function renderStatus() {
+    const loading = requests.size > 0 && showTimer === null;
+    const text = loading ? 'جارٍ التحميل…' : navigationError;
+    status.classList.toggle('is-loading', loading);
+    status.setAttribute('role', !loading && navigationError ? 'alert' : 'status');
     if (window.MoshLanguage) window.MoshLanguage.setText(status, text);
     else status.textContent = text;
     status.hidden = !text;
   }
 
+  function beginLoading() {
+    const request = {};
+    if (requests.size === 0) {
+      // Skip the indicator for loads that finish almost immediately.
+      showTimer = setTimeout(() => {
+        showTimer = null;
+        renderStatus();
+      }, 150);
+    }
+    requests.add(request);
+    return () => {
+      if (!requests.delete(request) || requests.size > 0) return;
+      clearTimeout(showTimer);
+      showTimer = null;
+      renderStatus();
+    };
+  }
+
   function cancel() {
     navigation++;
-    message();
+    navigationError = '';
+    finishNavigationLoad?.();
+    finishNavigationLoad = null;
+    renderStatus();
+  }
+
+  function clearSessionLoading() {
+    requests.clear();
+    clearTimeout(showTimer);
+    showTimer = null;
+    cancel();
   }
 
   function open(app, action, onError) {
@@ -126,20 +161,23 @@
     if (!auth?.canModule(app, 'view')) return false;
     const ticket = navigation;
     const owner = window.MoshApi?.user?.id;
-    message('جارٍ تحميل القسم…');
+    const finishLoading = beginLoading();
+    finishNavigationLoad = finishLoading;
     const data = fetchData ? window.MoshApi.ensureSection(app) : Promise.resolve();
     return Promise.all([load(app), data]).then(() => {
       if (ticket !== navigation || owner !== window.MoshApi?.user?.id) return false;
-      message();
       if (!auth.canModule(app, 'view')) return false;
       if (fetchData) freshEntry = app;
       try { return action(); } finally { if (fetchData) freshEntry = null; }
     }, error => {
-      if (ticket !== navigation) return false;
+      if (ticket !== navigation || owner !== window.MoshApi?.user?.id) return false;
       console.error('MOSH section load:', app, error);
+      navigationError = 'تعذر تحميل القسم. حاول فتحه مرة أخرى.';
       onError?.();
-      message('تعذر تحميل القسم. حاول فتحه مرة أخرى.', true);
       return false;
+    }).finally(() => {
+      if (finishNavigationLoad === finishLoading) finishNavigationLoad = null;
+      finishLoading();
     });
   }
 
@@ -158,10 +196,10 @@
       return goHome.apply(this, args);
     };
     for (const event of ['mosh:logout-complete', 'mosh:session-expired']) {
-      document.addEventListener(event, cancel);
+      document.addEventListener(event, clearSessionLoading);
     }
   }
 
-  window.MoshPages = {configure, load, open, pending, installNavigation, cancel,
+  window.MoshPages = {configure, load, open, pending, installNavigation, cancel, beginLoading,
     linkedSection, hasFreshEntry: app => freshEntry === app};
 })();
