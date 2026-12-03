@@ -5288,6 +5288,46 @@ font-variant-numeric:tabular-nums!important;
 .hr-v209-profile-pane{display:none}.hr-v209-profile-pane.active{display:block}
 .hr-v209-detail-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.hr-v209-detail{border:1px solid var(--ui-border,var(--line));background:var(--ui-field,#0d0f12);border-radius:13px;padding:11px}.hr-v209-detail span{display:block;color:var(--ui-muted,var(--muted));font-size:12px;margin-bottom:5px}.hr-v209-detail b{font-size:14px;line-height:1.5}
 .hr-v209-mini-list{display:grid;gap:7px}.hr-v209-mini-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;border-bottom:1px solid var(--ui-border,var(--line));padding:9px 0}.hr-v209-mini-row:last-child{border-bottom:0}.hr-v209-mini-row small{display:block;color:var(--ui-muted,var(--muted));margin-top:3px}
+.hr-v209-attendance-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hr-v209-attendance-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 8px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--ui-border, var(--line));
+  border-radius: 10px;
+}
+.hr-v209-attendance-day, .hr-v209-attendance-punch {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.hr-v209-attendance-punch > span, .hr-v209-attendance-row small, .hr-v209-attendance-note {
+  color: var(--ui-muted, var(--muted));
+  font-size: .85em;
+}
+.hr-v209-attendance-punch bdi {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.hr-v209-attendance-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .hr-v209-attendance-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hr-v209-attendance-day { grid-column: 1 / -1; }
+}
+
 .hr-v209-employee-open{white-space:nowrap}
 .hr-v209-reports-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.hr-v209-report-card{border:1px solid var(--ui-border,var(--line));background:var(--ui-panel,var(--panel));border-radius:17px;padding:16px}.hr-v209-report-card h3{margin:0 0 6px}.hr-v209-report-card p{margin:0;color:var(--ui-muted,var(--muted));line-height:1.7}.hr-v209-report-card .meta{margin-top:12px}
 .hr-v209-offboarding-summary{margin-top:12px}
