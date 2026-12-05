@@ -65,7 +65,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       const details = Object.values(result.errors || {}).flat().join('\n');
       const retryAt = response.status === 429 ? retryDeadline(response) : 0;
       if (retryAt) api.retryUntil = Math.max(api.retryUntil, retryAt);
-      const error = Object.assign(new Error(details ? details.split('\n').map(translateError).join('\n') : translateError(result.message || 'تعذر إتمام الطلب.')), {status: response.status, errors: result.errors, retryAt, retryAfter: retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) : 0});
+      const message = response.status === 429 && result.message === 'Too Many Attempts.'
+        ? 'تجاوزت حدّ الطلبات المسموح به.'
+        : result.message || 'تعذر إتمام الطلب.';
+      const error = Object.assign(new Error(details ? details.split('\n').map(translateError).join('\n') : translateError(message)), {status: response.status, errors: result.errors, retryAt, retryAfter: retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) : 0});
       if(error.errors&&method!=='GET'&&method!=='HEAD')document.dispatchEvent(new CustomEvent('mosh:validation-error',{detail:error}));
       if (response.status === 429 && error.retryAfter) error.message += window.MoshLanguage?.locale() === 'en-GB' ? '\nRetry in ' + error.retryAfter + ' seconds.' : '\nأعد المحاولة بعد ' + error.retryAfter + ' ثانية.';
       if (response.status === 401 && !publicAuthPath(path)) {

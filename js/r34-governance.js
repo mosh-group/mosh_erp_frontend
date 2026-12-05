@@ -69,6 +69,40 @@ function renderInbox(d){if(!inbox)return;const a=inbox.approval;const nav=`<nav>
  if(view==='damage')html=(a.canRequestDamage?B('طلب إتلاف مواد','damage-new','',true):'')+(a.damage||[]).map(r=>card(r.itemName,`<p>${damageWarehouseName(r)} <span data-mosh-language-label="· Quantity:"><span data-mosh-arabic-source>· الكمية:</span></span> ${E(r.qty)} · <b>${localized(status(r.status))}</b></p><p>${E(r.reason)}</p><small><span data-mosh-language-label="Requester:"><span data-mosh-arabic-source>الطالب:</span></span> ${E(r.requestedBy)} <span data-mosh-language-label="· Current supervisor:"><span data-mosh-arabic-source>· المسؤول الحالي:</span></span> ${E(r.approvers?.[r.position]?.name||'—')}</small>`,`${B('سجل الطلب','damage-details',r.id)}${r.canDecide?B('موافقة','damage-approve',r.id,true)+B('رفض','damage-reject',r.id):''}${r.canExecute?B('تنفيذ سند الإتلاف','damage-execute',r.id,true):''}`)).join('');
  $('.r34',d).innerHTML=nav+(html||U.empty((window.MoshLanguage?window.MoshLanguage.uiCaption('لا توجد طلبات إتلاف.',"There are no disposal requests."):('لا توجد طلبات إتلاف.'))))+U.note((window.MoshLanguage?window.MoshLanguage.uiCaption('القبول الإداري لا ينقص مخزوناً. تنفيذ سند الإتلاف مرحلة مستقلة بعد اكتمال الموافقات. لا اعتماد ذاتياً لأي طلب.',"Approved disposal requests have a separate execution step. Stock is deducted when the disposal is recorded. Requests require another account's approval."):('القبول الإداري لا ينقص مخزوناً. تنفيذ سند الإتلاف مرحلة مستقلة بعد اكتمال الموافقات. لا اعتماد ذاتياً لأي طلب.')))+`<div data-r34-error class="r34-error"></div>`;
 }
+async function openCancellationTaskDetails(id){
+ const s=U.snapshot();
+ const request=approvalOwner===s.owner ? inbox?.cancel.items.find(row=>row.id===id) : null;
+ if(!request)return;
+
+ const {task}=await U.request('/r34/chat?taskId='+encodeURIComponent(request.taskId),{showLoading:true},s);
+ const label=(arabic,english)=>window.MoshLanguage?.markup(arabic,english)??E(arabic);
+ const record=value=>`<bdi data-mosh-record>${E(value || '—')}</bdi>`;
+ const fields=[
+  ['رقم المهمة','Task No.',record(task.taskNo || task.number || task.id)],
+  ['العميل','Customer',record(task.customer)],
+  ['القسم الحالي','Current Department',localized(task.department || '—')],
+  ['الموظف المكلّف','Assigned Employee',record(task.assignee)]
+ ];
+ const summary=fields.map(([arabic,english,value])=>`
+  <div class="r34-card">
+   <dt class="r34-muted">${label(arabic,english)}</dt>
+   <dd style="margin:0">${value}</dd>
+  </div>`).join('');
+ const description=String(task.description ?? '').trim() || String(task.caption ?? '').trim();
+ const descriptionBlock=description ? `<section class="r34-card">
+  <h4>${label('وصف المهمة','Task Description')}</h4>
+  <div class="r34-message-text">${record(description)}</div>
+ </section>` : '';
+ const cancellationReason=`<section class="r34-note">
+  <h4>${label('سبب الإلغاء','Cancellation Reason')}</h4>
+  <div class="r34-message-text">${record(request.reason)}</div>
+ </section>`;
+ U.dialog('r34CancelTaskDetails',task.title,`
+  <dl class="r34-grid" style="margin:0">${summary}</dl>
+  ${descriptionBlock}
+  ${cancellationReason}
+  ${window.MoshChat34.readOnlyHtml(task.workChat || [])}`);
+}
 async function requestCancel(taskId){const s=U.snapshot();const out=await U.request('/r34/chat?taskId='+encodeURIComponent(taskId),{},s);if(!out.canCancel)throw new Error('لا تملك صلاحية إلغاء هذه المهمة أو أن حالتها لا تسمح.');
  U.form('r34CancelRequest',(window.MoshLanguage?window.MoshLanguage.uiCaption('طلب إلغاء المهمة',"Request Task Cancellation"):('طلب إلغاء المهمة')),U.note((window.MoshLanguage?window.MoshLanguage.uiTemplate([""," — المهمة تبقى فعالة إلى أن تؤكد الرمز الصحيح. الرمز يصل لحساب التنفيذي فقط. لا حذف للمحادثة أو المرفقات."],"[MOSH0] — The task stays active until you confirm the code sent to the Executive Director. Conversations and attachments remain in the task record.",[(out.task.title||'المهمة')]):((out.task.title||'المهمة')+' — المهمة تبقى فعالة إلى أن تؤكد الرمز الصحيح. الرمز يصل لحساب التنفيذي فقط. لا حذف للمحادثة أو المرفقات.')))+U.area((window.MoshLanguage?window.MoshLanguage.uiCaption('سبب الإلغاء',"Cancellation Reason"):('سبب الإلغاء')),'reason','','required minlength="3" maxlength="3000"'),(fd,f,h,session)=>U.commit(h,'/r34/cancellations',{taskId:String(taskId),reason:fd.get('reason')},'POST',session),()=>openInbox('cancel'),(window.MoshLanguage?window.MoshLanguage.uiCaption('إرسال طلب المصادقة',"Request a Confirmation Code"):('إرسال طلب المصادقة')));
 }
@@ -200,7 +234,7 @@ function mount(){if(!U.owner())return;const top=$('.topbar .top-actions');if(top
 }
 let mountQueued=false;new MutationObserver(()=>{if(!mountQueued){mountQueued=true;requestAnimationFrame(()=>{mountQueued=false;mount();});}}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-r34]');if(!b||b.dataset.r34==='close')return;const a=b.dataset.r34,id=b.dataset.id||'';let job;
- try{if(a==='hierarchy')job=openHierarchy();else if(a.startsWith('inbox-'))job=openInbox(a==='inbox-refresh'?view:a.slice(6));else if(a==='purchases'){window.MoshPurchasing24?.openQueue?.();return;}else if(a==='cancel-code')job=code(id);else if(a==='cancel-confirm')confirmCancel(id);else if(a==='cancel-reject')rejectCancel(id);else if(a==='cancelled')job=cancelled();else if(a==='cancelled-details')job=cancelledDetail(id);else if(a==='cancel-details'){const r=inbox?.cancel.items.find(r=>r.id===id);if(r)job=U.request('/r34/chat?taskId='+encodeURIComponent(r.taskId)).then(out=>U.dialog('r34CancelTaskDetails',out.task.title,U.note(r.reason)+window.MoshChat34.readOnlyHtml(out.task.workChat||[])));}
+ try{if(a==='hierarchy')job=openHierarchy();else if(a.startsWith('inbox-'))job=openInbox(a==='inbox-refresh'?view:a.slice(6));else if(a==='purchases'){window.MoshPurchasing24?.openQueue?.();return;}else if(a==='cancel-code')job=code(id);else if(a==='cancel-confirm')confirmCancel(id);else if(a==='cancel-reject')rejectCancel(id);else if(a==='cancelled')job=cancelled();else if(a==='cancelled-details')job=cancelledDetail(id);else if(a==='cancel-details')job=openCancellationTaskDetails(id);
  else if(a==='hr-approve'||a==='hr-reject')hrDecision(id,a.slice(3));else if(a==='hr-review')job=openHrReview(id);else if(a==='hr-details'){const r=hrRequest(id);if(r)hrRequestDetails(id,r);}else if(a==='damage-new')job=damageForm();else if(a==='damage-details'){const r=inbox?.approval.damage.find(r=>r.id===id);if(r)details('طلب الإتلاف',r);}else if(a.startsWith('damage-'))damageDecision(id,a.slice(7));else return;
  e.preventDefault();if(job?.catch)job.catch(noticeError);
  }catch(err){noticeError(err);}

@@ -194,8 +194,10 @@
    }
    if(event.detail.app === 'tasks') {
      const trackedCompany = api.user?.canTrackCompanyTasks === true;
+     const trackedPackages = api.user?.completedPackageTasksOnly === true;
      if(await refreshPage() && document.getElementById('tasksApp')?.classList.contains('active')
-       && (api.usesPersonalTasksBoard() || trackedCompany !== (api.user?.canTrackCompanyTasks === true))) {
+       && (api.usesPersonalTasksBoard() || trackedCompany !== (api.user?.canTrackCompanyTasks === true)
+         || trackedPackages !== (api.user?.completedPackageTasksOnly === true))) {
       repaintActivePage();
     }
    } else await refreshVisiblePage();

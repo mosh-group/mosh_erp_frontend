@@ -14,7 +14,7 @@
       "html": "pages/sales.html?v=0d4be479a73b"
     },
     "tasks": {
-      "html": "pages/tasks.html?v=4749105660a9"
+      "html": "pages/tasks.html?v=6ba48ebbb933"
     },
     "admin": {
       "html": "pages/admin.html?v=93dde538ee63",
@@ -239,7 +239,7 @@
     "js/55-mosh-workday-model.js?v=1a231b72578f",
     "js/01-mosh-auth-v37-prelock.js?v=86a9815e4783",
     "js/r36-customer-names.js?v=2df12746525a",
-    "js/02-mosh-core-runtime-14.js?v=cf6901e4d097",
+    "js/02-mosh-core-runtime-14.js?v=d9e222574d22",
     "js/03-inline.js?v=f7f32c72c23e",
     "js/04-v206-hr-enterprise-js.js?v=0f9143e534f7",
     "js/05-v207-safe-dashboard-js.js?v=3ae92e2f4239",
@@ -279,7 +279,7 @@
     "js/40-mosh-marketing-v33-js.js?v=7dd1c0ca9236",
     "js/41-mosh-marketing-v34-js.js?v=5d9059d94e78",
     "js/42-mosh-v36-prebeta-stability-js.js?v=3d78ee8eb519",
-    "js/43-mosh-auth-v37-js.js?v=569167c30406",
+    "js/43-mosh-auth-v37-js.js?v=ca4efac85ff2",
     "js/44-mosh-v38-my-tasks-enforcement-js.js?v=157f6e7d266c",
     "js/45-mosh-v41-employee-task-sync-js.js?v=58159a11e6cd",
     "js/46-mosh-v42-employee-link-reconcile-js.js?v=1dad9319ef17",
@@ -322,7 +322,7 @@
     "js/r34-ui.js?v=b21d76ffba6b",
     "js/r34-chat.js?v=60dd694bfebb",
     "js/r34-customers-deadline.js?v=a9e60364b49b",
-    "js/r34-governance.js?v=fe58df45d2ce",
+    "js/r34-governance.js?v=b5f6d042ca75",
     "js/r34-social.js?v=7b0329190f4d",
     "js/r34-social-publishing.js?v=4ace59d8d4f0",
     "js/r35-navigation.js?v=49da7740b139",

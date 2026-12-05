@@ -3789,9 +3789,15 @@ async function renderAllTasks() {
   if (view.classList.contains('auth38-task-only')) window.MoshPermissions38?.restore('tasks');
   const owner = MoshApi.user?.id;
   const company = MoshApi.user?.canTrackCompanyTasks === true;
+  const packagesOnly = company && MoshApi.user?.completedPackageTasksOnly === true;
+  const scopeLabel = document.getElementById('allTasksScopeLabel');
+  const scopeText = packagesOnly ? 'مهام الباقات المنجزة' : 'جميع مهام الشركة';
+  const scopeEnglish = packagesOnly ? 'Completed Package Tasks' : 'All Company Tasks';
+  if (window.MoshLanguage) window.MoshLanguage.setText(scopeLabel, scopeText, scopeEnglish);
+  else if (scopeLabel) scopeLabel.textContent = scopeText;
   const listState = getAppListState('alltasks');
-  if (listState.owner !== owner || listState.company !== company) {
-    Object.assign(listState, {owner, company, page:1, pageSize:APP_LIST_DEFAULT_PAGE_SIZE, search:''});
+  if (listState.owner !== owner || listState.company !== company || listState.packagesOnly !== packagesOnly) {
+    Object.assign(listState, {owner, company, packagesOnly, page:1, pageSize:APP_LIST_DEFAULT_PAGE_SIZE, search:''});
     box.replaceChildren();
   } else if (box.dataset.taskPageView !== 'list') box.replaceChildren();
   box.dataset.taskPageView = 'list';
@@ -3804,6 +3810,7 @@ async function renderAllTasks() {
   try {
     const {data, meta} = await MoshApi.taskPage({page, perPage:pageSize, q:search, signal, company});
     if (!allTasksActive(signal) || MoshApi.user?.id !== owner || (MoshApi.user?.canTrackCompanyTasks === true) !== company
+      || (company && MoshApi.user?.completedPackageTasksOnly === true) !== packagesOnly
       || listState.page !== page || listState.pageSize !== pageSize
       || String(listState.search || '').trim().slice(0, 200) !== search) return false;
     if (!Array.isArray(data) || !Number.isInteger(meta?.total) || !Number.isInteger(meta?.lastPage)) {
@@ -3819,7 +3826,7 @@ async function renderAllTasks() {
     const hasSearchFocus = input && document.activeElement === input;
     const selection = hasSearchFocus ? [input.selectionStart, input.selectionEnd] : null;
     activeTaskViewContext = {source:'all', containerId:'allTasksContainer', department:''};
-    paintAllTasks(box, result, company);
+    paintAllTasks(box, result, company, packagesOnly);
     if (selection) {
       const freshInput = box.querySelector('.app-list-search');
       freshInput.focus({preventScroll:true});
@@ -3860,29 +3867,37 @@ function companyTaskStatusMarkup(task) {
   }
   return '';
 }
-function paintAllTasks(box, result, company) {
+function paintAllTasks(box, result, company, packagesOnly) {
   const rows = result.items.map((task, index) => {
     const status = (company && companyTaskStatusMarkup(task)) || (task.status === 'awaiting_invoice'
       ? '<span class="workflow-status review"><span data-mosh-language-label="Awaiting Billing"><span data-mosh-arabic-source>بانتظار الفوترة</span></span></span>'
       : task.status === 'invoiced'
         ? '<span class="workflow-status done"><span data-mosh-language-label="Billed"><span data-mosh-arabic-source>تمت الفوترة</span></span></span>'
         : `<span class="workflow-status ${workflowStatusClass(task)}">${taskViewMarkup(workflowEmployeeLabel(task))}</span>`);
+    const packageCell = packagesOnly ? `<td data-mosh-record>${esc([task.parentTaskTitle, task.parentTaskNo].filter(Boolean).join(' · ') || '—')}</td>` : '';
     return `<tr${!company ? ` class="data" onclick="openTaskDetailsFromAll(${MoshTaskUI.arg(task.id)})"` : ''}>
       <td>${result.start + index + 1}</td>
       <td class="mt54-reference" hidden aria-hidden="true">${esc(task.taskNo || task.number)}</td>
       <td class="mt54-task-name">${esc(task.title)}</td>
+      ${packageCell}
       <td class="mt54-client-name">${esc(task.customer || '-')}</td>
       <td>${taskViewMarkup(departmentDisplayName(task.department) || '-')}</td>
       <td>${esc(task.assignee || '-')}</td>
       <td>${status}</td>
     </tr>`;
   }).join('');
+  let emptyMessage = taskViewMarkup('لا يوجد مهام مطابقة.', 'No tasks match.');
+  if (company && !String(getAppListState('alltasks').search || '').trim()) {
+    emptyMessage = packagesOnly
+      ? taskViewMarkup('لا توجد مهام باقات منجزة للعرض.', 'There are no completed package tasks to display.')
+      : taskViewMarkup('لا توجد مهام متاحة للعرض.', 'There are no tasks to display.');
+  }
   const table = rows ? `<table class="list-table"><thead><tr>
     <th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th>
-    <th><span data-mosh-language-label="Task title"><span data-mosh-arabic-source>عنوان المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></th><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th>
-  </tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">${company && !String(getAppListState('alltasks').search || '').trim()
-    ? taskViewMarkup('لا توجد مهام متاحة للعرض.', 'There are no tasks to display.')
-    : taskViewMarkup('لا يوجد مهام مطابقة.', 'No tasks match.')}</div>`;
+    <th><span data-mosh-language-label="Task title"><span data-mosh-arabic-source>عنوان المهمة</span></span></th>
+    ${packagesOnly ? `<th scope="col">${taskViewMarkup('الباقة', 'Package')}</th>` : ''}
+    <th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></th><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th>
+  </tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">${emptyMessage}</div>`;
   box.innerHTML = `<div class="panel">${table}${appListPagerHtml('alltasks', result, {placeholder:'بحث بالمهمة، العميل، القسم، الموظف...'})}</div>`;
 }
 function openTaskDetails(id){setDirtyState(false);const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t)return;closeSubTaskWorkspace();const ctx=activeTaskViewContext||{source:'all',containerId:'allTasksContainer',department:''};const containerId=ctx.containerId||'allTasksContainer';const box=document.getElementById(containerId);if(!box)return;const backAction=fullTaskBackAction();const isWorkProofView=ctx.source==='workproof';const isDepartmentView=ctx.source==='department'||isWorkProofView;const departmentLocked=isDepartmentView?'disabled':'';const assigneeLocked=isDepartmentView?'readonly':'';const basicReadonly=isDepartmentView?'readonly':'';box.innerHTML=`
