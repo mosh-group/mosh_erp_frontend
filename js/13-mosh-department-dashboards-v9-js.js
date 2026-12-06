@@ -37,10 +37,7 @@ function creativeDashboardTeam(k) {
 function canAssignDashboardTask(task) {
   const module = $g(task.department);
   return !!module && window.MoshAuth37?.canModule(module, 'view')
-    && window.MoshAuth37?.canModule(module, 'list') && window.MoshAuth37?.canModule(module, 'assign')
-    && task.status === 'in_progress' && !$f(task.assigneeId) && !$f(task.assignee)
-    && !task.sharedDistributionRoot && !task.sharedTeamContainer
-    && (!task.sharedDistributionChild || task.sharedNodeType === 'department');
+    && window.MoshAuth37?.canModule(module, 'list') && canDistributeDepartmentTask(task,module);
 }
 
 function $s(k){
@@ -167,7 +164,15 @@ function $br(d){if(d.k!=='admin')return'';const $bs=[...Object.values(PRODUCTIVE
   if(!button||!$bz.contains(button))return;
   if(button.hasAttribute('data-sales-team-toggle'))return toggleSalesTeamTasks(button);
   act(k,button.dataset.action,button.dataset.value);
-});$bz.addEventListener('change',e=>{const f=e.target.dataset.field;if(!f)return;v[f]=e.target.value;v.page=1;if(f==='scope'){v.employee='all';v.search='';}$bt(k);});$bz.querySelector('.db9-search').addEventListener('submit',e=>{e.preventDefault();v.search=e.target.elements.search.value.trim();v.page=1;$bt(k);});if(k==='platform')mountPlatformPrograms($bz.querySelector('[data-platform-programs]'),previousProgramHost);}function $ca(k,id){const t=arr(state.salesTasks).find(x=>String(x.id)===String(id));if(!t)return;if(k==='admin'&&t.department!=='الإدارة'){const $cb=$g(t.department);if($cb)return openAppWith($cb,()=>openProductiveTaskDetails($cb,t.id,'distribution'));return openAppWith('tasks',()=>openTaskDetailsFromAll(t.id));}const c=cfg(k);activeTaskViewContext={source:'department',containerId:c.workspaceId,department:t.department,productiveKey:k,productiveMode:'distribution'};productiveTaskViewModes[k]='distribution';openTaskDetails(t.id);}function $cc(k,id){const t=arr(state.salesTasks).find(x=>String(x.id)===String(id));if(!t||!canAssignDashboardTask(t)){$bt(k);return;}const $cd=$f(document.getElementById('db9-assign-'+k+'-'+id)?.value),$ce=getStaffProfileByName($cd),$cf=getDepartmentManager(t.department);if(!$cd){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('اختر المنفذ أولاً.'))??(window.MoshLanguage.uiCaption('اختر المنفذ أولاً.',"Select the assignee first.")))):(window.MoshLanguage?.english('اختر المنفذ أولاً.') ?? 'اختر المنفذ أولاً.'))));return;}if(!$ce||!isStaffAssignable($ce)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('هذا الموظف غير متاح لتوزيع مهام جديدة.'))??(window.MoshLanguage.uiCaption('هذا الموظف غير متاح لتوزيع مهام جديدة.',"This employee is unavailable for new tasks.")))):(window.MoshLanguage?.english('هذا الموظف غير متاح لتوزيع مهام جديدة.') ?? 'هذا الموظف غير متاح لتوزيع مهام جديدة.'))));return;}const $cg=$cf&&String($cf.id)===String($ce.id);if($ce.department!==t.department&&!$cg){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('الموظف المختار ليس ضمن قسم المهمة.'))??(window.MoshLanguage.uiCaption('الموظف المختار ليس ضمن قسم المهمة.',"The selected employee is not in the task's department.")))):(window.MoshLanguage?.english('الموظف المختار ليس ضمن قسم المهمة.') ?? 'الموظف المختار ليس ضمن قسم المهمة.'))));return;}if($cg){managerTakeTaskSelf(t.id,cfg(k).workspaceId,t.department);}else{pushAppUndo();if(!assignTaskWorkflow(t,$cd)){appUndoStack.pop();return;}save();}$bt(k);}async function refreshManagerDashboard(k){
+});$bz.addEventListener('change',e=>{const f=e.target.dataset.field;if(!f)return;v[f]=e.target.value;v.page=1;if(f==='scope'){v.employee='all';v.search='';}$bt(k);});$bz.querySelector('.db9-search').addEventListener('submit',e=>{e.preventDefault();v.search=e.target.elements.search.value.trim();v.page=1;$bt(k);});if(k==='platform')mountPlatformPrograms($bz.querySelector('[data-platform-programs]'),previousProgramHost);}function $ca(k,id){const t=arr(state.salesTasks).find(x=>String(x.id)===String(id));if(!t)return;if(k==='admin'&&t.department!=='الإدارة'){const $cb=$g(t.department);if($cb)return openAppWith($cb,()=>openProductiveTaskDetails($cb,t.id,'distribution'));return openAppWith('tasks',()=>openTaskDetailsFromAll(t.id));}const c=cfg(k);activeTaskViewContext={source:'department',containerId:c.workspaceId,department:t.department,productiveKey:k,productiveMode:'distribution'};productiveTaskViewModes[k]='distribution';openTaskDetails(t.id);}async function $cc(k,id){
+ const t=arr(state.salesTasks).find(task=>String(task.id)===String(id));
+ if(!t||!canAssignDashboardTask(t))return;
+ const module=$g(t.department);
+ const selected=$f(document.getElementById('db9-assign-'+k+'-'+id)?.value);
+ const dashboard=document.getElementById(cfg(k).workspaceId)?.querySelector('.db9');
+ if(await saveDepartmentTaskAssignment(module,t,selected)&&dashboard?.isConnected)$bt(k);
+}
+async function refreshManagerDashboard(k){
   const api=window.MoshApi;
   const owner=api.user.id;
   const config=cfg(k);

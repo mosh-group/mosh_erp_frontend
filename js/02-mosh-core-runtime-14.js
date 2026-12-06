@@ -3484,16 +3484,61 @@ function isAssignedToDistributingManager(task,key){
   : !!task.assignee&&normalizeStaffName(task.assignee)===normalizeStaffName(manager.name);
 }
 function canDistributeDepartmentTask(task,key){
- return (!task.assigneeId&&!normalizeStaffName(task.assignee))||isAssignedToDistributingManager(task,key);
+ const department=getProductiveConfig(key)?.department;
+ return !!department&&task?.department===department&&task.status==='in_progress'&&!task.deletedAt
+  &&!task.sharedDistributionRoot&&!task.sharedTeamContainer
+  &&!['submitted','finished'].includes(task.employeeState)&&!!window.MoshAuth37?.canModule(key,'assign')
+  &&((!task.assigneeId&&!normalizeStaffName(task.assignee))||isAssignedToDistributingManager(task,key));
 }
-function assignProductiveTaskFromBoard(key,taskId){const cfg=getProductiveConfig(key);if(!cfg)return;const t=(state.salesTasks||[]).find(x=>String(x.id)===String(taskId));if(!t||t.status!=='in_progress'||t.department!==cfg.department||!canDistributeDepartmentTask(t,key))return;const selected=normalizeStaffName(document.getElementById(key+'Assign_'+taskId)?.value);if(!selected){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('اختر المنفذ أولاً.'))??(window.MoshLanguage.uiCaption('اختر المنفذ أولاً.',"Select the assignee first.")))):(window.MoshLanguage?.english('اختر المنفذ أولاً.') ?? 'اختر المنفذ أولاً.'))));return;}
-const profile=getStaffProfileByName(selected);const manager=getDepartmentManager(cfg.department);if(!profile){alert((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["الاسم المختار غير موجود ضمن موظفي قسم ","."],"The selected name is absent from the [MOSH0] employee list.",[(cfg.label)])):(`الاسم المختار غير موجود ضمن موظفي قسم ${cfg.label}.`)));return;}
-if(!isStaffAssignable(profile)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('هذا الموظف غير نشط أو مستقيل ولا يمكن توزيع مهام جديدة عليه.'))??(window.MoshLanguage.uiCaption('هذا الموظف غير نشط أو مستقيل ولا يمكن توزيع مهام جديدة عليه.',"This employee is inactive or has resigned. Choose someone else for new tasks.")))):(window.MoshLanguage?.english('هذا الموظف غير نشط أو مستقيل ولا يمكن توزيع مهام جديدة عليه.') ?? 'هذا الموظف غير نشط أو مستقيل ولا يمكن توزيع مهام جديدة عليه.'))));return;}
-const isManager=!!manager&&String(manager.id)===String(profile.id);if(profile.department!==cfg.department&&!isManager){alert((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["الموظف المختار ليس ضمن قسم ","."],"The selected employee is outside the [MOSH0] department.",[(cfg.label)])):(`الموظف المختار ليس ضمن قسم ${cfg.label}.`)));return;}
-pushAppUndo();if(isManager){const previous=t.assignee||'';if(previous&&(previous!==selected||String(t.assigneeId||'')!==String(profile.id)))closeTaskWorkSession(t,'reassigned_to_manager');t.assignee=selected;t.assigneeId=String(profile.id);t.assignmentMode='manager_self';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:`تم توزيع المهمة على مدير قسم ${cfg.label} ${selected} للتنفيذ.`,time:activityTimestamp(),by:currentUserDisplayName()
-});}else{if(!assignTaskWorkflow(t,selected)){appUndoStack.pop();return;}
+function canShareDepartmentTask(task,key){
+ if(!canDistributeDepartmentTask(task,key))return false;
+ return task.sharedDistributionChild?task.sharedNodeType==='department':!task.parentTaskId;
 }
-save();renderProductiveDistributionBoard(key);}
+const departmentAssignmentsPending=new Set();
+async function saveDepartmentTaskAssignment(key,task,selected){
+ if(!canDistributeDepartmentTask(task,key)||departmentAssignmentsPending.has(String(task.id)))return false;
+ if(!selected){
+  alert(window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption('اختر المنفذ أولاً.','Select the assignee first.'))??'اختر المنفذ أولاً.');
+  return false;
+ }
+ const profile=r37AssignableProfile(selected,task.department);
+ if(!profile)return false;
+ const taskId=String(task.id),assigneeId=String(profile.id),assignee=normalizeStaffName(profile.name);
+ const manager=getDepartmentManager(task.department);
+ if(String(task.assigneeId||'')===assigneeId)return true;
+ departmentAssignmentsPending.add(taskId);
+ try{
+  const saved=await MoshApi.commitTask(taskId,fresh=>{
+   if(!canDistributeDepartmentTask(fresh,key)||String(fresh.assigneeId||'')!==String(task.assigneeId||'')){
+    throw new Error('تغيّر توزيع المهمة. حدّث القائمة قبل إعادة المحاولة.');
+   }
+   return {
+    assignee,assigneeId,assignmentMode:String(manager?.id||'')===assigneeId?'manager_self':'manager_assigned',
+    employeeState:'new',reviewManager:'',returnedForRevision:false,
+    history:[...(fresh.history||[]),{
+     text:'وزّع مدير القسم المهمة على '+assignee+'.',time:activityTimestamp(),by:currentUserDisplayName()
+    }]
+   };
+  });
+  if(String(saved.assigneeId||'')!==assigneeId)throw new Error('تعذّر تأكيد توزيع المهمة.');
+  window.MoshUI19?.toast?.('تم التوزيع على '+assignee,'Assigned to '+assignee);
+  return true;
+ }catch(error){
+  MoshApi.showError(error);
+  return false;
+ }finally{
+  departmentAssignmentsPending.delete(taskId);
+ }
+}
+async function assignProductiveTaskFromBoard(key,taskId){
+ const cfg=getProductiveConfig(key),box=cfg&&document.getElementById(cfg.workspaceId);
+ const table=box?.querySelector('.design-distribution-table');
+ const task=(state.salesTasks||[]).find(row=>String(row.id)===String(taskId));
+ const selected=normalizeStaffName(document.getElementById(key+'Assign_'+taskId)?.value);
+ if(await saveDepartmentTaskAssignment(key,task,selected)&&table?.isConnected){
+  renderProductiveDistributionBoard(key);
+ }
+}
 function renderProductiveDistributionBoard(key){const cfg=getProductiveConfig(key);if(!cfg)return;const box=document.getElementById(cfg.workspaceId);if(!box)return;setProductiveTopTab(key,'distribution');const all=(state.salesTasks||[]).filter(t=>t.department===cfg.department&&t.status==='in_progress');const needs=all.filter(t=>canDistributeDepartmentTask(t,key));const assigned=all.filter(t=>normalizeStaffName(t.assignee));const working=assigned.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=assigned.filter(t=>productiveTaskStateKey(t)==='review').length;const pageKey=`prod_${key}_distribution`;const result=filterAndPageAppList(pageKey,needs,t=>[t.taskNo,t.number,t.title,t.customer,t.dueDate,t.origin
 ].join(' '));const manager=getDepartmentManager(cfg.department);box.innerHTML=`
   <div class="design-board-head">
@@ -3550,12 +3595,10 @@ function sharedDepartmentLabel(t){
  return `<small class="muted"><span data-mosh-language-label="Shared assignment ·"><span data-mosh-arabic-source>توزيع مشترك ·</span></span> ${taskViewMarkup([...new Set(participating)].join("، "),[...new Set(participating)].map(taskViewDepartmentEnglish).join(", "))}</small>`;
 }
 function departmentAssignmentButtons(key,t){
- if(!window.MoshAuth37?.canModule(key,'assign')||!window.MoshSharedDistribution32||
-    t.status!=='in_progress'||t.assigneeId||normalizeStaffName(t.assignee)||t.employeeState==='finished'||
-    t.sharedDistributionRoot||t.sharedTeamContainer||(t.sharedDistributionChild&&t.sharedNodeType!=='department'))return '';
+ if(!window.MoshSharedDistribution32||!canShareDepartmentTask(t,key))return '';
  const id=MoshTaskUI.arg(t.id);
  const team=`<button type="button" class="btn" onclick="event.stopPropagation();MoshSharedDistribution32.openTeam(${id})">${taskViewMarkup("أكثر من موظف")}</button>`;
- return t.sharedDistributionChild?team:team+` <button type="button" class="btn" onclick="event.stopPropagation();MoshSharedDistribution32.openDepartments(${id})">${taskViewMarkup("أكثر من قسم")}</button>`;
+ return t.sharedDistributionChild||productiveTaskHasAssignment(t)?team:team+` <button type="button" class="btn" onclick="event.stopPropagation();MoshSharedDistribution32.openDepartments(${id})">${taskViewMarkup("أكثر من قسم")}</button>`;
 }
 function productiveCustomerTaskCard(customer,tasks,taskAction,start=0){
  if(!customer||!tasks.length)return '';

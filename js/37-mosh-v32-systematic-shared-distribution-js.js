@@ -75,7 +75,7 @@ function makeRoot(t,mode,leadDep){
  if(isRoot(t))return t;
  var dep=clean(t.department);
  t.sharedDistributionRoot=true;t.sharedDistributionMode=mode;t.sharedDistributionVersion=VERSION;t.sharedOriginalDepartment=dep;t.sharedLeadDepartment=leadDep||dep;t.sharedCreatedAt=nowText();t.sharedCreatedBy=currentName();t.sharedReady=false;
- t.sharedPreviousDepartment=dep;t.department='المهمات';t.assignee='';t.assignmentMode='shared';t.employeeState='new';t.reviewManager='';t.returnedForRevision=false;
+ t.sharedPreviousDepartment=dep;t.department='المهمات';t.assignee='';t.assigneeId='';t.assignmentMode='shared';t.employeeState='new';t.reviewManager='';t.returnedForRevision=false;
  t.history=arr(t.history);t.history.push({text:mode==='departments'?'تم تحويل المهمة إلى مهمة مشتركة بين عدة أقسام.':'تم تحويل المهمة إلى مهمة مشتركة بين عدة موظفين.',time:nowText(),by:currentName()});
  return t;
 }
@@ -171,8 +171,12 @@ function ensureModal(){
 var modalState=null;
 function closeModal(){var m=document.getElementById('sd32Modal');if(m)m.classList.remove('show');modalState=null}
 function teamCard(p){var n=clean(p.name);return '<label class="sd32-choice"><input type="checkbox" data-sd32-person="'+esc2(p.id)+'"><span><b>'+esc2(n)+'</b><small>'+L(p.department||'')+'</small></span><label class="sd32-lead"><input type="radio" name="sd32Lead" value="'+esc2(p.id)+'" disabled>' +L('مسؤول رئيسي')+'</label></label>'}
+function canUseBoardDistribution(t,mode){
+ const key=t&&Object.keys(PRODUCTIVE_DEPARTMENTS).find(app=>PRODUCTIVE_DEPARTMENTS[app].department===t.department);
+ return !!key&&canShareDepartmentTask(t,key)&&(mode==='team'||(!isShared(t)&&!productiveTaskHasAssignment(t)));
+}
 function openTeamModal(id){
- var t=task(id);if(!t||t.status!=='in_progress')return;var dep=isShared(t)?deptOfUnit(t):clean(t.department);
+ var t=task(id);if(!canUseBoardDistribution(t,'team'))return;var dep=isShared(t)?deptOfUnit(t):clean(t.department);
  if(!taskCreationDepartmentAllowed(dep)){MoshApi.showError(new Error('لا تملك صلاحية إنشاء مهمة لهذا القسم.'));return;}
  var people=staffFor(dep);if(people.length<2){alert((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["لا يوجد موظفان متاحان على الأقل ضمن ","."],"At least two employees in [MOSH0] must be available.",[(displayDepartment(dep))])):('لا يوجد موظفان متاحان على الأقل ضمن '+displayDepartment(dep)+'.')));return}
  ensureModal();modalState={type:'team',taskId:String(id),department:dep};setL(document.getElementById('sd32ModalKicker'),displayDepartment(dep));window.MoshLanguage ? window.MoshLanguage.setText(document.getElementById('sd32ModalTitle'),'توزيع على أكثر من موظف') : (document.getElementById('sd32ModalTitle').textContent='توزيع على أكثر من موظف');
@@ -237,12 +241,12 @@ function enhanceBoard(){
    if(isRoot(t)){
     var cells=row.children;if(cells.length>=5){var assigneeCell=cells.length===6?cells[2]:cells[1],statusCell=cells.length===6?cells[3]:cells[2];if(assigneeCell)assigneeCell.innerHTML='<span class="sd32-inline"><span data-mosh-language-label="Several sections/groups"><span data-mosh-arabic-source>عدة أقسام / فريق</span></span></span>';if(statusCell)statusCell.innerHTML='<span class="db9-tag gold">'+esc2(t.sharedReady?'جاهزة للاعتماد':'مهمة مشتركة')+'</span>'}return;
    }
-   var assign=row.querySelector('.db9-assign');if(!assign||assign.dataset.sd32Ready==='1')return;
+   var assign=row.querySelector('.db9-assign');if(!assign||assign.dataset.sd32Ready==='1'||!canUseBoardDistribution(t,'team'))return;
    var oldSelect=assign.querySelector('select'),oldButton=assign.querySelector('button[data-action="assign"]');if(!oldSelect||!oldButton)return;
-   var unit=isShared(t)&&nodeType(t)==='department';
-   var bar=document.createElement('div');bar.className='sd32-modebar';bar.innerHTML='<button type="button" class="active" data-sd32-mode="single"><span data-mosh-language-label="One Employee"><span data-mosh-arabic-source>موظف واحد</span></span></button><button type="button" data-sd32-mode="team"><span data-mosh-language-label="Multiple Employees"><span data-mosh-arabic-source>أكثر من موظف</span></span></button>'+(unit?'':'<button type="button" data-sd32-mode="departments"><span data-mosh-language-label="Multiple Departments"><span data-mosh-arabic-source>أكثر من قسم</span></span></button>');
+   var canSplitDepartments=canUseBoardDistribution(t,'departments');
+   var bar=document.createElement('div');bar.className='sd32-modebar';bar.innerHTML='<button type="button" class="active" data-sd32-mode="single"><span data-mosh-language-label="One Employee"><span data-mosh-arabic-source>موظف واحد</span></span></button><button type="button" data-sd32-mode="team"><span data-mosh-language-label="Multiple Employees"><span data-mosh-arabic-source>أكثر من موظف</span></span></button>'+(canSplitDepartments?'<button type="button" data-sd32-mode="departments"><span data-mosh-language-label="Multiple Departments"><span data-mosh-arabic-source>أكثر من قسم</span></span></button>':'');
    var picker=oldSelect.closest('.mosh-dropdown-search-field')||oldSelect;var single=document.createElement('div');single.className='sd32-single';picker.parentNode.insertBefore(single,picker);single.appendChild(picker);single.appendChild(oldButton);assign.insertBefore(bar,single);
-   var hint=document.createElement('small');hint.className='sd32-hint';setL(hint,unit?'اختر منفذاً واحداً أو فريقاً لهذا القسم.':'حدد طريقة التوزيع أولاً.');assign.appendChild(hint);
+   var hint=document.createElement('small');hint.className='sd32-hint';setL(hint,canSplitDepartments?'حدد طريقة التوزيع أولاً.':'اختر منفذاً واحداً أو فريقاً لهذا القسم.');assign.appendChild(hint);
    bar.addEventListener('click',function(e){var b=e.target.closest('[data-sd32-mode]');if(!b)return;bar.querySelectorAll('button').forEach(function(x){x.classList.toggle('active',x===b)});var mode=b.dataset.sd32Mode;if(mode==='single'){single.style.display='grid';window.MoshLanguage ? window.MoshLanguage.setText(hint,'اختر الموظف ثم اضغط توزيع.') : (hint.textContent='اختر الموظف ثم اضغط توزيع.');return}single.style.display='none';if(mode==='team'){window.MoshLanguage ? window.MoshLanguage.setText(hint,'اختر أعضاء الفريق والمسؤول الرئيسي.') : (hint.textContent='اختر أعضاء الفريق والمسؤول الرئيسي.');openTeamModal(t.id)}else{window.MoshLanguage ? window.MoshLanguage.setText(hint,'اختر الأقسام المشاركة.') : (hint.textContent='اختر الأقسام المشاركة.');openDepartmentsModal(t.id,'create')}});
    assign.dataset.sd32Ready='1';
   });
@@ -395,6 +399,10 @@ function createDistributionUI(dep,mode){
 async function distributeFromBoard(t,mode,selected,lead){
  const saveButton=document.getElementById('sd32SaveBtn');
  if(saveButton.disabled)return;
+ if(!canUseBoardDistribution(t,mode)){
+  MoshApi.showError(new Error('المهمة لم تعد متاحة للتوزيع.'));
+  return;
+ }
  const owner=String(MoshApi.user?.id||'');
  const department=isShared(t)?deptOfUnit(t):t.department;
  const ordered=[lead,...selected.filter(value=>value!==lead)];

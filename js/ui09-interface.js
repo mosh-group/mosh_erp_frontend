@@ -439,6 +439,9 @@ function departmentHeaderRows(app){
   const row=sourceRow(source,'#m15Tabs_'+app+' button,#m15Tabs_'+app+' a',action);
   if(row&&action==='running')row.run=()=>openDepartmentTaskView(app,'running');
   add(row);
+  if(action==='dashboard'&&['design','photo','editing'].includes(app)&&auth()?.canModule(app,'assign')&&!represented.has('assignment')){
+   add({key:'assignment',name:'توزيع المهام',action:'assign',run:()=>openDepartmentTaskView(app,'assign')});
+  }
   if(action==='running'&&auth()?.canModule(app,'running')&&!represented.has('subtasks'))add({key:'subtasks',name:'المهام الفرعية',action:'running',run:()=>openDepartmentTaskView(app,'running','subtask')});
  }
  if(app==='marketing'&&!represented.has('department-menu'))addDepartmentMenu('قائمة القسم');
