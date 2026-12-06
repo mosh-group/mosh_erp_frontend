@@ -361,7 +361,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   api.isSaving = () => !!(pending || taskPending || requestWrites);
   api.flush = async () => { while (pending || taskPending) await Promise.all([pending, taskPending].filter(Boolean)); };
   // Narrow, server-confirmed task actions. Existing unrelated records/drafts stay intact.
-  api.commitTask = function (id, buildPatch, {latest = false} = {}) {
+  api.commitTask = function (id, buildPatch, {latest = false, confirmDepartmentTransfer = false} = {}) {
     const predecessor = taskPending || Promise.resolve();
     const saving = pending || Promise.resolve();
     const run = predecessor.catch(() => {}).then(() => saving).then(async () => {
@@ -378,25 +378,35 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       if(latest && (String(source?.id)!==String(id)||!Number.isInteger(source._version)))throw new Error('تعذّر التحقق من نسخة المهمة الحالية.');
       const data = buildPatch(copy(source));
       if (!data) return current;
-      const key = crypto.randomUUID();
-      const options = {method:'PATCH',headers:{'Idempotency-Key':key},body:{...data,_version:latest?source._version:original._version}};
-      let saved;
-      try { saved = await api.request('/tasks/'+encodeURIComponent(id), options); }
+      const version=latest?source._version:original._version;
+      const transfer=confirmDepartmentTransfer&&typeof data.department==='string'&&data.department!==source.department;
+      const path=transfer?'/transactions':'/tasks/'+encodeURIComponent(id);
+      const body=transfer?{operations:[{resource:'tasks',action:'update',id:String(id),version,data}]}:{...data,_version:version};
+      const options={method:transfer?'POST':'PATCH',headers:{'Idempotency-Key':crypto.randomUUID()},body};
+      let receipt;
+      try { receipt = await api.request(path, options); }
       catch (error) {
         // Retrying uses exactly the same key and payload, never repeats the business event.
         if (!error.network) throw error;
         if(String(api.user?.id||'')!==taskOwner)throw new Error('تغيّر حساب الدخول أثناء الحفظ.');
-        saved = await api.request('/tasks/'+encodeURIComponent(id), options);
+        receipt = await api.request(path, options);
       }
       if(String(api.user?.id||'')!==taskOwner) throw new Error('تغيّر حساب الدخول أثناء الحفظ.');
+      if(transfer&&(!receipt?.transactionId||!Array.isArray(receipt.changes))){
+        throw new Error('لم يؤكد الخادم نقل المهمة. حدّث القائمة للتحقق.');
+      }
+      const saved=transfer?receipt.changes.find(change=>change.resource==='tasks'&&String(change.id)===String(id))?.data:receipt;
+      // A confirmed transfer can move the task outside the actor's current read scope.
+      const movedToOtherDepartment=transfer&&!saved;
       const movedToFollowUp=saved?.outcome==='follow_up';
-      if(!saved||String(saved.id)!==String(id)||(!movedToFollowUp&&!Number.isFinite(Number(saved._version))))throw new Error('لم يؤكد الخادم حفظ المهمة. حدّثها للتحقق.');
-      const change = {resource:'tasks',id:String(id),data:movedToFollowUp?null:saved};
+      if(!movedToOtherDepartment&&(!saved||String(saved.id)!==String(id)||(!movedToFollowUp&&!Number.isFinite(Number(saved._version)))))throw new Error('لم يؤكد الخادم حفظ المهمة. حدّثها للتحقق.');
+      const change = {resource:'tasks',id:String(id),data:movedToFollowUp||movedToOtherDepartment?null:saved};
       mergeChange(baseline, change);
       mergeChange(state, change, before);
       if (wanted) mergeChange(wanted, change, before);
       lastSavedStateRaw = JSON.stringify(state);
       document.dispatchEvent(new CustomEvent('mosh:saved',{detail:{changes:[change],taskAction:true}}));
+      if(movedToOtherDepartment)return {id:String(id),department:data.department,assigneeId:data.assigneeId};
       return movedToFollowUp?{id:String(id),department:'المهمات',status:'in_progress',employeeState:'finished'}:saved;
     });
     taskPending = run;

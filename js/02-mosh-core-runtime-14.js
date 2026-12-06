@@ -3452,9 +3452,39 @@ function getProductiveTeamPeople(key){const cfg=getProductiveConfig(key);if(!cfg
 .forEach(t=>{const name=normalizeStaffName(t.assignee);if(!people.some(x=>x.name===name)){const profile=getStaffProfileByName(name);const manager=getDepartmentManager(cfg.department);people.push({name,isManager:!!(profile&&manager&&String(profile.id)===String(manager.id)),profile,historical:true
 });}
 });return people;}
-function productiveAssigneeOptions(key,selected=''){const current=normalizeStaffName(selected);return['<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose an assignee&quot;]}">اختر المنفذ</option>']
-.concat(getProductiveAssignablePeople(key).map(p=>`<option value="${esc(p.name)}" ${p.name===current?'selected':''}${taskViewAssigneeOptionAttributes(p)}>${esc(p.name)}${p.isManager?' — مدير القسم':''}</option>`))
-.join('');}
+const creativeAssignmentDepartments=['التصميم','التصوير','المونتاج'];
+function creativeAssignmentRoster(sourceDepartment){
+ const available=profile=>!!profile?.id&&!!normalizeStaffName(profile.name)&&isStaffAssignable(profile)
+  &&profile.active!==false&&!profile.archivedAt;
+ const staff=new Map();
+ for(const department of creativeAssignmentDepartments){
+  for(const profile of getDepartmentStaff(department)){
+   if(available(profile))staff.set(String(profile.id),{profile,department});
+  }
+ }
+ for(const department of creativeAssignmentDepartments){
+  const profile=getDepartmentManager(department);
+  if(available(profile)&&(!staff.has(String(profile.id))||department===sourceDepartment)){
+   staff.set(String(profile.id),{profile,department});
+  }
+ }
+ return [...staff.values()].sort((a,b)=>creativeAssignmentDepartments.indexOf(a.department)
+  -creativeAssignmentDepartments.indexOf(b.department)||a.profile.name.localeCompare(b.profile.name,'ar'));
+}
+function productiveAssigneeOptions(key,selected=''){
+ const current=normalizeStaffName(selected);
+ const placeholder='<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose an assignee&quot;]}">اختر المنفذ</option>';
+ const department=getProductiveConfig(key)?.department;
+ if(creativeAssignmentDepartments.includes(department)){
+  return placeholder+creativeAssignmentRoster(department).map(({profile,department:destination})=>{
+   const label=profile.name+' — '+departmentDisplayName(destination);
+   const english=profile.name+' — '+taskViewDepartmentEnglish(destination);
+   const attributes=window.MoshLanguage?.translatedAttributes('label',label,english)??'';
+   return `<option value="${esc(profile.id)}"${String(profile.id)===current?' selected':''}${attributes}>${esc(label)}</option>`;
+  }).join('');
+ }
+ return placeholder+getProductiveAssignablePeople(key).map(p=>`<option value="${esc(p.name)}" ${p.name===current?'selected':''}${taskViewAssigneeOptionAttributes(p)}>${esc(p.name)}${p.isManager?' — مدير القسم':''}</option>`).join('');
+}
 function productiveTeamReportHtml(key,tasks,people=getProductiveTeamPeople(key)){const cfg=getProductiveConfig(key);if(!cfg)return '';if(!people.length){return `<div class="panel" style="margin-bottom:12px"><div class="empty"><span data-mosh-language-label="No team"><span data-mosh-arabic-source>لا يوجد فريق</span></span> ${taskViewDepartmentMarkup(cfg.label)} <span data-mosh-language-label="not set up yet. Add employees and a department manager in Human Resources."><span data-mosh-arabic-source>معرف بعد. أضف الموظفين ومدير القسم من الموارد البشرية.</span></span></div></div>`;}
 return `<div class="design-team-report">
   ${people.map(p=>{const own=tasks.filter(t=>normalizeStaffName(t.assignee)===p.name);const working=own.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=own.filter(t=>productiveTaskStateKey(t)==='review').length;const fresh=own.filter(t=>productiveTaskStateKey(t)==='new').length;const inactive=p.profile&&!isStaffAssignable(p.profile);return `<div class="design-team-card">
@@ -3501,11 +3531,18 @@ async function saveDepartmentTaskAssignment(key,task,selected){
   alert(window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption('اختر المنفذ أولاً.','Select the assignee first.'))??'اختر المنفذ أولاً.');
   return false;
  }
- const profile=r37AssignableProfile(selected,task.department);
- if(!profile)return false;
+ const creative=creativeAssignmentDepartments.includes(task.department);
+ const entry=creative?creativeAssignmentRoster(task.department).find(row=>String(row.profile.id)===String(selected)):null;
+ const profile=creative?entry?.profile:r37AssignableProfile(selected,task.department);
+ if(!profile){
+  if(creative)MoshApi.showError(new Error('الموظف المختار غير متاح للتوزيع.'));
+  return false;
+ }
+ const department=entry?.department??task.department;
  const taskId=String(task.id),assigneeId=String(profile.id),assignee=normalizeStaffName(profile.name);
- const manager=getDepartmentManager(task.department);
- if(String(task.assigneeId||'')===assigneeId)return true;
+ const manager=getDepartmentManager(department);
+ const transfer=department!==task.department;
+ if(!transfer&&String(task.assigneeId||'')===assigneeId)return true;
  departmentAssignmentsPending.add(taskId);
  try{
   const saved=await MoshApi.commitTask(taskId,fresh=>{
@@ -3514,13 +3551,14 @@ async function saveDepartmentTaskAssignment(key,task,selected){
    }
    return {
     assignee,assigneeId,assignmentMode:String(manager?.id||'')===assigneeId?'manager_self':'manager_assigned',
+    ...(transfer?{department,...(task.sharedDistributionChild?{sharedDepartment:department}:{})}:{}),
     employeeState:'new',reviewManager:'',returnedForRevision:false,
     history:[...(fresh.history||[]),{
      text:'وزّع مدير القسم المهمة على '+assignee+'.',time:activityTimestamp(),by:currentUserDisplayName()
     }]
    };
-  });
-  if(String(saved.assigneeId||'')!==assigneeId)throw new Error('تعذّر تأكيد توزيع المهمة.');
+  },{confirmDepartmentTransfer:transfer});
+  if(String(saved.assigneeId||'')!==assigneeId||saved.department!==department)throw new Error('تعذّر تأكيد توزيع المهمة.');
   window.MoshUI19?.toast?.('تم التوزيع على '+assignee,'Assigned to '+assignee);
   return true;
  }catch(error){
