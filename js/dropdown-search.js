@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const choices = 'select, input[list]:not([type="hidden"])';
+  const choices = 'select:not([data-mosh-select-search="off"]), input[list]:not([type="hidden"])';
   const fieldClass = 'mosh-dropdown-search-field';
   const dialogId = 'moshDropdownSearchDialog';
   const searchLabel = 'بحث في خيارات القائمة';

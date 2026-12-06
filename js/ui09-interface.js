@@ -231,6 +231,10 @@ function treeRows(app){
   {name:'المهام الجارية',action:'running',run:()=>openDepartmentTaskView(app,'running')},
   {key:'subtasks',name:'المهام الفرعية',action:'running',run:()=>openDepartmentTaskView(app,'running','subtask')}
  );
+ if(app==='sales'&&window.MoshSalesTaskBilling?.available())rows.push({
+  key:'sales-task-billing',name:'فوترة مهام المبيعات',english:'Sales Task Billing',
+  action:'view',run:()=>window.MoshSalesTaskBilling.open()
+ });
  const v=$('#'+app+'App');
  const primary=window.MoshGrouped35?.sources(app)||[];
  const legacy=v?all('.menu-strip button,.menu-strip a',v):[];
@@ -536,6 +540,7 @@ function refreshTree(app){
   const label=app==='sales'&&row.source?salesMenuLabel(row.source):app==='hr'&&/^الطلبات والموافقات\s*[0-9٠-٩۰-۹]+$/.test(row.name)
    ?'الطلبات والموافقات':row.name;
   const b=make('button','ui09-tree-leaf r35-ui-navigation',label);
+  if(row.english)window.MoshLanguage?.setText(b,label,row.english);
   if(app==='sales'){b.dataset.salesPage=row.source?.id||row.source?.getAttribute?.('onclick')||row.name;if(b.dataset.salesPage===t.salesCurrentPage)b.setAttribute('aria-current','page');}
   if(app==='sales'&&row.source){const badge=$('.badge,.hr-count,.m15-count,.mgr28-badge',row.source),count=badge?.textContent.trim();if(badge&&!badge.hidden&&Number(count)>0)b.append(make('span','ui09-tree-count',count));}
   b.type='button';
@@ -659,10 +664,10 @@ const oldSave=window.saveStaffProfile;if(typeof oldSave==='function')window.save
  if(status==='active'){const mode=$('#staffAttendanceMode')?.value,number=$('#staffZktecoEnrollmentNumber'),hours=$('#staffWorkdayHours');if(mode==='fingerprint'&&!number?.value.trim()&&!number?.hasAttribute('data-employee-enrollment'))errors.push([number,'أدخل رقم التسجيل في جهاز البصمة.']);if(mode&&hours&&(!(Number(hours.value)>0)||Number(hours.value)>24))errors.push([hours,'أدخل عدد ساعات أكبر من صفر وحتى 24.']);}if(!report(errors))return false;return oldSave.apply(this,args);};
 
 const oldStandaloneSave=window.saveStandaloneTask;
-if(typeof oldStandaloneSave==='function')window.saveStandaloneTask=function(...args){const errors=[],title=$('#standaloneTaskTitle'),customer=$('#standaloneTaskCustomer'),person=$('#standaloneTaskAssignee'),dept=$('#standaloneTaskDepartment')?.value,mode=$('#standaloneTaskAssignmentMode')?.value;
+if(typeof oldStandaloneSave==='function')window.saveStandaloneTask=function(...args){const errors=[],title=$('#standaloneTaskTitle'),customer=$('#standaloneTaskCustomer'),person=$('#standaloneTaskAssignee'),mode=$('#standaloneTaskAssignmentMode')?.value;
  if(!title?.value.trim())errors.push([title,'اكتب اسم المهمة.']);
- if(!customer?.value.trim())errors.push([customer,'اختر العميل.']);else if(!getCatalogCustomerByName(customer.value))errors.push([customer,'اختر عميلاً مسجلاً من القائمة، أو أضفه أولاً.']);
- if(mode==='direct'){const p=getStaffProfileByName(person?.value||'');if(!p?.id)errors.push([person,'اختر موظفاً مسجلاً في الموارد البشرية.']);else if(!isStaffAssignable(p))errors.push([person,'اختر موظفاً نشطاً.']);}
+ if(customer?.disabled&&!customer.value.trim())errors.push([customer,'اختر العميل.']);else if(customer?.value.trim()&&!getCatalogCustomerByName(customer.value))errors.push([customer,'اختر عميلاً مسجلاً من القائمة، أو أضفه أولاً.']);
+ if(mode==='direct'&&canChooseTaskAssignees()&&person?.value.trim()){const p=getStaffProfileByName(person.value);if(!p?.id)errors.push([person,'اختر موظفاً مسجلاً في الموارد البشرية.']);else if(!isStaffAssignable(p))errors.push([person,'اختر موظفاً نشطاً.']);}
  if(!report(errors))return false;return oldStandaloneSave.apply(this,args);};
 function departmentAssignmentEntry(){
  const view=$('.view.active'),app=view?.id.replace(/App$/,'');

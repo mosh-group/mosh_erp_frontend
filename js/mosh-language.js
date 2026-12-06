@@ -103,6 +103,7 @@
   "إجازة ساعية": "Hourly Leave",
   "إجازة سنوية": "Annual Leave",
   "إجازة يوم واحد": "One-Day Annual Leave",
+  "طلب تغيير صورة الحساب": "Profile photo change request",
   "إجراء غير معروف.": "Unknown action.",
   "إجراء مطلوب منك": "Action Required",
   "إجراءات الموظف": "Employee Actions",

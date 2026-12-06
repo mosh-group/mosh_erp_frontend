@@ -3,6 +3,7 @@
 
   const api = window.MoshApi;
   const months = /^\d{4}-(0[1-9]|1[0-2])$/;
+  const detailDialogId = 'r19HrAttendanceDayDetails';
   const labels = {
     ar: {
       title: 'الدوام الشهري', month: 'الشهر', refresh: 'تحديث الدوام', employee: 'الموظف',
@@ -11,8 +12,13 @@
       error: 'تعذّر تحميل الدوام. اضغط على «تحديث الدوام» للمحاولة مجدداً.',
       denied: 'عرض الدوام الشهري متاح للموارد البشرية فقط.',
       checkIn: 'الدخول', checkOut: 'الخروج', profile: 'فتح سجل الدوام',
+      details: 'تفاصيل الدوام', schedule: 'جدول الدوام', worked: 'مدة العمل',
+      delay: 'مدة التأخير', source: 'طريقة التسجيل', leaveDays: 'عدد أيام الإجازة', leavePeriod: 'فترة الإجازة',
+      close: 'إغلاق', hour: 'س', minute: 'د',
+      sources: {zkteco: 'جهاز البصمة', self_r29: 'البصمة الميدانية', hr: 'سجل الموارد البشرية'},
       statuses: {
-        present: ['✓', 'حاضر'], leave: ['إ', 'إجازة معتمدة'], sick: ['م', 'إجازة مرضية'],
+        present: ['✓', 'بصمة الدخول مسجّلة'], left: ['↗', 'بصمة الخروج مسجّلة'],
+        leave: ['إ', 'إجازة معتمدة'], sick: ['م', 'إجازة مرضية'],
         absent: ['غ', 'غائب'], off: ['—', 'يوم راحة'], waiting: ['…', 'بانتظار البصمة'],
         future: ['·', 'يوم قادم'], unscheduled: ['○', 'بدون جدول'], review: ['!', 'بحاجة للمراجعة']
       }
@@ -24,8 +30,13 @@
       error: 'Could not load attendance. Select Refresh attendance to try again.',
       denied: 'Monthly attendance is only available to Human Resources.',
       checkIn: 'Check-in', checkOut: 'Check-out', profile: 'Open attendance history',
+      details: 'Attendance Details', schedule: 'Schedule', worked: 'Time Worked',
+      delay: 'Late By', source: 'Attendance Source', leaveDays: 'Leave Days', leavePeriod: 'Leave Period',
+      close: 'Close', hour: 'h', minute: 'min',
+      sources: {zkteco: 'Fingerprint terminal', self_r29: 'Field attendance', hr: 'HR attendance record'},
       statuses: {
-        present: ['✓', 'Present'], leave: ['L', 'Approved leave'], sick: ['S', 'Sick leave'],
+        present: ['✓', 'Check-in recorded'], left: ['↗', 'Check-out recorded'],
+        leave: ['L', 'Approved leave'], sick: ['S', 'Sick leave'],
         absent: ['A', 'Absent'], off: ['—', 'Day off'], waiting: ['…', 'Awaiting punch'],
         future: ['·', 'Future day'], unscheduled: ['○', 'No schedule'], review: ['!', 'Needs review']
       }
@@ -80,12 +91,130 @@
     return new Intl.DateTimeFormat(locale(), {weekday: width, timeZone: 'UTC'});
   }
 
-  function dataCell(entry, day, dateLabel, text) {
+  function dayStatus(entry, text) {
     const kind = Object.hasOwn(text.statuses, entry?.status) ? entry.status : 'unscheduled';
+    if (kind !== 'present') return kind;
+    const checkedOut = Object.hasOwn(entry, 'attendanceState')
+      ? entry.attendanceState === 'checked_out' : Boolean(entry.outTime);
+    return checkedOut ? 'left' : kind;
+  }
+
+  function formatDate(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '')) return '';
+    const parsed = new Date(date + 'T00:00:00Z');
+    return Number.isNaN(parsed.getTime()) ? '' : new Intl.DateTimeFormat(locale(), {
+      dateStyle: 'medium', timeZone: 'UTC'
+    }).format(parsed);
+  }
+
+  function formatPunch(time, punchDate, workDate) {
+    if (!time) return '—';
+    const differentDate = punchDate && punchDate !== workDate ? formatDate(punchDate) : '';
+    return differentDate ? time + ' · ' + differentDate : time;
+  }
+
+  function formatAmount(amount) {
+    return new Intl.NumberFormat(locale(), {maximumFractionDigits: 2}).format(amount);
+  }
+
+  function formatDuration(minutes, text) {
+    if (!Number.isFinite(minutes) || minutes < 0) return '—';
+    const fullHours = Math.floor(minutes / 60);
+    const remaining = Math.floor(minutes % 60);
+    const hoursText = fullHours ? formatAmount(fullHours) + ' ' + text.hour : '';
+    const minutesText = remaining || !fullHours ? formatAmount(remaining) + ' ' + text.minute : '';
+    return [hoursText, minutesText].filter(Boolean).join(' ');
+  }
+
+  function renderDetails(current, dialog) {
+    const {entry, employee, date} = current.details;
+    const text = words();
+    const kind = dayStatus(entry, text);
+    const [symbol, status] = text.statuses[kind];
+    const title = dialog.querySelector('.r19-dialog-head h2');
+    const headerClose = dialog.querySelector('[data-r19-close]');
+    title.textContent = text.details;
+    headerClose?.setAttribute('aria-label', text.close);
+    dialog.dir = language() === 'en' ? 'ltr' : 'rtl';
+
+    const header = create('div', 'hr-attendance-detail-heading');
+    const identity = create('div');
+    identity.append(create('bdi', 'hr-attendance-detail-name', employee.name), create('small', '', formatDate(date)));
+    if (employee.department) {
+      const department = window.MoshLanguage?.english(employee.department) ?? employee.department;
+      identity.append(create('small', '', department));
+    }
+    const statusBadge = create('bdi', 'hr-attendance-detail-status', symbol + ' ' + status);
+    statusBadge.dataset.status = kind;
+    header.append(identity, statusBadge);
+
+    const fields = create('dl', 'hr-attendance-detail-fields');
+    const add = (key, label, value) => {
+      const field = create('div');
+      const item = create('dd');
+      item.dataset.attendanceDetail = key;
+      item.append(create('bdi', '', value));
+      field.append(create('dt', '', label), item);
+      fields.append(field);
+    };
+    if (entry.inTime || entry.outTime || ['present', 'left', 'review'].includes(kind)) {
+      add('inTime', text.checkIn, formatPunch(entry.inTime, entry.inDate, date));
+      add('outTime', text.checkOut, formatPunch(entry.outTime, entry.outDate, date));
+      add('workedMinutes', text.worked, formatDuration(entry.workedMinutes, text));
+      add('delayMinutes', text.delay, formatDuration(entry.delayMinutes, text));
+    }
+    if (entry.scheduledStart && entry.scheduledEnd) {
+      add('schedule', text.schedule, entry.scheduledStart + ' – ' + entry.scheduledEnd);
+    }
+    if (Object.hasOwn(text.sources, entry.source)) add('source', text.source, text.sources[entry.source]);
+    if (Number.isFinite(entry.leaveDays) && entry.leaveDays > 0) {
+      add('leaveDays', text.leaveDays, formatAmount(entry.leaveDays));
+    }
+    const leaveDates = [...new Set([entry.leaveStart, entry.leaveEnd].map(formatDate).filter(Boolean))];
+    if (leaveDates.length) add('leavePeriod', text.leavePeriod, leaveDates.join(' – '));
+
+    const footer = create('footer', 'r19-dialog-actions');
+    const close = create('button', '', text.close);
+    close.type = 'button';
+    close.dataset.hrAttendanceDetailsClose = '';
+    close.addEventListener('click', () => window.MoshUI19?.close(detailDialogId));
+    footer.append(close);
+    dialog.querySelector('.r19-dialog-body').replaceChildren(header, fields, footer);
+  }
+
+  function closeDetails(current) {
+    if (!current?.details) return;
+    const dialog = document.getElementById(detailDialogId);
+    current.details = null;
+    if (dialog?.open) window.MoshUI19?.close(detailDialogId, true);
+    dialog?.querySelector('.r19-dialog-body')?.replaceChildren();
+  }
+
+  function openDetails(employee, entry, date) {
+    const current = state;
+    if (!current || current.owner !== String(api?.user?.id ?? '') || !window.MoshUI19) return;
+    const dialog = window.MoshUI19.dialog(detailDialogId, words().details, '');
+    current.details = {employee, entry, date};
+    renderDetails(current, dialog);
+    dialog.addEventListener('close', () => {
+      const restoreFocus = current === state && current.details;
+      closeDetails(current);
+      if (restoreFocus) {
+        current.content.querySelector(
+          'tr[data-employee-id="' + CSS.escape(String(employee.id)) + '"] td[data-date="' + CSS.escape(date) + '"] [data-hr-attendance-details]'
+        )?.focus();
+      }
+    }, {once: true});
+  }
+
+  function dataCell(employee, entry, day, dateLabel, text) {
+    const kind = dayStatus(entry, text);
     const [symbol, label] = text.statuses[kind];
     const detail = [dateLabel, label];
     if (entry?.inTime) detail.push(text.checkIn + ' ' + entry.inTime);
     if (entry?.outTime) detail.push(text.checkOut + ' ' + entry.outTime);
+    const hasLeaveCount = Number.isFinite(entry?.leaveDays) && entry.leaveDays > 0;
+    if (hasLeaveCount) detail.push(text.leaveDays + ' ' + formatAmount(entry.leaveDays));
 
     const cell = create('td', 'hr-attendance-day');
     cell.dataset.date = day.date;
@@ -93,8 +222,25 @@
     cell.title = detail.join(' · ');
     const badge = create('span', 'hr-attendance-symbol', symbol);
     badge.setAttribute('aria-hidden', 'true');
-    const screenReaderText = create('span', 'hr-attendance-sr-only', detail.join(' · '));
-    cell.append(badge, screenReaderText);
+    const interactive = entry && (entry.inTime || entry.outTime || hasLeaveCount
+      || ['present', 'left', 'review', 'leave', 'sick'].includes(kind));
+    if (interactive) {
+      const button = create('button', 'hr-attendance-day-button');
+      button.type = 'button';
+      button.dataset.hrAttendanceDetails = '';
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-label', [employee.name, ...detail, text.details].join(' · '));
+      button.append(badge);
+      if (hasLeaveCount) {
+        const count = create('span', 'hr-attendance-leave-count', formatAmount(entry.leaveDays));
+        count.setAttribute('aria-hidden', 'true');
+        button.append(count);
+      }
+      button.addEventListener('click', () => openDetails(employee, entry, day.date));
+      cell.append(button);
+    } else {
+      cell.append(badge, create('span', 'hr-attendance-sr-only', detail.join(' · ')));
+    }
     return cell;
   }
 
@@ -163,7 +309,7 @@
       row.append(employeeCell(employee, text));
       const employeeDays = employee.days || [];
       days.forEach((day, index) => {
-        row.append(dataCell(employeeDays[index], day, dateLabels[index], text));
+        row.append(dataCell(employee, employeeDays[index], day, dateLabels[index], text));
       });
     }
     scroll.append(table);
@@ -184,6 +330,7 @@
   }
 
   async function refresh(current) {
+    closeDetails(current);
     current.request?.abort();
     const request = new AbortController();
     current.request = request;
@@ -214,6 +361,7 @@
     }
     const host = owner && document.querySelector('#hrApp.active [data-hr-attendance-calendar]');
     if (state?.host === host && state.owner === owner) return;
+    closeDetails(state);
     state?.request?.abort();
     state?.host.replaceChildren();
     state = null;
@@ -276,6 +424,7 @@
     document.addEventListener(event, () => {
       selectedMonth = null;
       monthOwner = null;
+      closeDetails(state);
       state?.request?.abort();
       state?.host.replaceChildren();
       state = null;
@@ -285,6 +434,11 @@
     if (!state) return;
     localize(state);
     render(state);
+    const dialog = document.getElementById(detailDialogId);
+    if (dialog?.open && state.details) {
+      renderDetails(state, dialog);
+      dialog.querySelector('[data-r19-close]')?.focus();
+    }
   });
 
   window.MoshHrAttendanceCalendar = {mount};

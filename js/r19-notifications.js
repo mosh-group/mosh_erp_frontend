@@ -107,6 +107,14 @@
   const setLabelAttr = (node,name,source,translated) => { if(window.MoshLanguage)window.MoshLanguage.setAttribute(node,name,source,translated);else node.setAttribute(name,source); };
   function noticeTitle(notice, fallback = '', plain = false) {
     const title = str(notice.title);
+    const deadlinePrefix = 'تذكير بموعد التسليم:';
+    if (notice.taskEvent === 'deadline' && title.startsWith(deadlinePrefix)) {
+      const taskTitle = title.slice(deadlinePrefix.length);
+      const english = 'Task deadline reminder:';
+      return plain
+        ? (window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(deadlinePrefix,english)) ?? deadlinePrefix) + taskTitle
+        : viewLabel(deadlinePrefix,english) + E(taskTitle);
+    }
     const format = plain ? source => window.MoshLanguage?.english(source) ?? source : viewLabel;
     if (!title) return format(fallback);
     const prefix = notice.type === 'task' ? taskTitlePrefixes.find(value => title.startsWith(value)) : '';
@@ -115,6 +123,12 @@
   }
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
+    if (notice.taskEvent === 'deadline' && notice.details?.dueDate) {
+      const date = str(notice.details.dueDate);
+      const source = 'موعد تسليم المهمة: '+date;
+      const english = 'Task due date: '+date;
+      return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(source,english)) ?? source : viewLabel(source,english);
+    }
     const format = plain ? source => window.MoshLanguage?.english(source) ?? source : viewLabel;
     if (!message) return format(fallback);
     if (notice.type === 'task' && taskBodyPhrases.has(message)) return format(message);
@@ -513,7 +527,7 @@
     const all = rows(), n = all.find(x => x.id === currentId);
     const linkedTask = n ? task(n.taskId) : null;
     const canOpenLinkedTask = !!n?.taskId && n.taskEvent !== 'approval' && (
-      linkedTask ? canViewTask(linkedTask) : n.type === 'task' && ['assignment','update'].includes(n.taskEvent)
+      linkedTask ? canViewTask(linkedTask) : n.type === 'task' && ['assignment','update','deadline'].includes(n.taskEvent)
     );
     const sig = currentId
       ? JSON.stringify([currentId,n,n && isRead(n),canOpenLinkedTask,linkedTask?._version,acknowledging])

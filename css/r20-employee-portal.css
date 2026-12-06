@@ -12,6 +12,12 @@
 #employeePortalApp.r202-portal .employee-portal-profile-main { min-width:0; }
 #employeePortalApp.r202-portal .employee-portal-profile-main b { font-size:18px!important; line-height:1.45!important; }
 #employeePortalApp.r202-portal .employee-portal-profile-main span { font-size:15px!important; line-height:1.5!important; margin-top:2px!important; color:var(--r202-muted)!important; }
+#employeePortalApp.r202-portal .employee-portal-photo-change,
+#employeePortalApp.r202-portal .employee-portal-photo-status { display:table; margin-block-start:6px; }
+#employeePortalApp.r202-portal .employee-portal-photo-change { padding:4px 9px; }
+#employeePortalApp.r202-portal .employee-portal-photo-status { color:var(--r202-muted); }
+#r34EmployeePhoto .r14-photo-preview { display:block; max-width:100%; max-height:180px; margin-block:12px; object-fit:contain; border-radius:8px; }
+#r34EmployeePhoto .r14-photo-preview[hidden] { display:none; }
 #employeePortalApp.r202-portal .employee-portal-status { grid-column:auto!important; justify-self:end; font-size:13px!important; padding:5px 9px!important; }
 #employeePortalApp.r202-portal #employeePortalKpis { display:grid!important; grid-template-columns:repeat(4,minmax(0,1fr))!important; grid-auto-rows:1fr; align-items:stretch; gap:10px!important; margin:0!important; }
 #employeePortalApp.r202-portal #employeePortalKpis > .employee-portal-kpi { display:grid!important; grid-template-columns:minmax(0,1fr) auto; align-content:center; align-items:center; gap:4px 8px; box-sizing:border-box; padding:12px 15px!important; min-width:0; min-height:110px!important; background:var(--r202-surface)!important; border:1px solid var(--r202-line)!important; border-radius:10px!important; }
@@ -20,6 +26,9 @@
 #employeePortalApp.r202-portal #employeePortalKpis > .employee-portal-kpi > small { grid-column:1; display:block; font-size:13px!important; line-height:1.45!important; margin:0!important; color:var(--r202-muted)!important; }
 #employeePortalApp.r202-portal #employeePortalKpis .r202-summary-link { grid-column:2; grid-row:2/4; align-self:center; border:1px solid #39434e!important; border-radius:7px!important; background:#1d252d!important; color:var(--r202-text)!important; padding:6px 9px!important; min-height:36px!important; font:500 14px/1.5 Arial,Tahoma,sans-serif!important; cursor:pointer; white-space:nowrap; }
 #employeePortalApp.r202-portal #employeePortalKpis .r202-summary-link:hover { background:#28323d!important; }
+#employeePortalApp.r202-portal .r202-entry-button { cursor:pointer; text-align:start; width:100%; }
+#employeePortalApp.r202-portal #employeePortalKpis .r202-entry-button:hover { border-color:#607083!important; }
+#employeePortalApp.r202-portal .r202-entry-button > svg { grid-column:2; grid-row:2/4; width:17px; height:17px; color:var(--r202-muted); }
 #employeePortalApp.r202-portal .employee-portal-grid { display:grid!important; grid-template-columns:minmax(0,1fr)!important; gap:9px!important; }
 #employeePortalApp.r202-portal .r202-portal-section { margin:0!important; min-width:0; background:var(--r202-surface)!important; color:var(--r202-text); border:1px solid var(--r202-line)!important; border-radius:10px!important; overflow:hidden; }
 #employeePortalApp.r202-portal .r202-portal-section > summary { display:flex; align-items:center; gap:11px; list-style:none; min-height:56px; padding:12px 16px; cursor:pointer; font-size:16px!important; line-height:1.5!important; }
@@ -47,21 +56,34 @@
 #employeePortalApp.r202-portal .employee-portal-row b,#employeePortalApp.r202-portal .employee-portal-document b,#employeePortalApp.r202-portal .employee-portal-statline-head b { font-size:16px!important; line-height:1.5!important; }
 #employeePortalApp.r202-portal :is(.employee-portal-row small,.employee-portal-document span,.employee-portal-statline .muted) { font-size:14px!important; line-height:1.6!important; }
 #employeePortalApp.r202-portal .employee-portal-statline-head span { font-size:15px!important; }
+#employeePortalApp.r202-portal .employee-portal-leave-used { display:block; font-size:14px; margin-block:5px; }
+#employeePortalApp.r202-portal .employee-portal-request-days { white-space:nowrap; }
 #employeePortalApp.r202-portal .employee-portal-progress { height:5px!important; margin-top:7px!important; }
 #employeePortalApp.r202-portal .employee-portal-progress > span { background:#8896a6!important; }
 #employeePortalApp.r202-portal .employee-portal-badge { font-size:13px!important; padding:4px 8px!important; }
 #employeePortalApp.r202-portal .r202-portal-punches { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px 16px; padding:0 0 12px; border-bottom:1px solid var(--r202-line); }
-#employeePortalApp.r202-portal .r202-portal-punches > div { display:grid; align-content:start; gap:4px; min-width:0; }
+#employeePortalApp.r202-portal .r202-portal-punches > :is(div,button) { display:grid; align-content:start; gap:4px; min-width:0; }
 #employeePortalApp.r202-portal .r202-portal-punches span { color:var(--r202-muted); font-size:14px; }
 #employeePortalApp.r202-portal .r202-portal-punches bdi { justify-self:start; font:600 20px/1.5 Arial,Tahoma,sans-serif; font-variant-numeric:tabular-nums; }
 #employeePortalApp.r202-portal .r202-portal-punches b { font-size:15px; font-weight:600; line-height:1.5; }
+#employeePortalApp.r202-portal .r202-punch-action { grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; align-self:start; border:1px solid var(--r202-line); border-radius:8px; padding:6px 9px; background:transparent; color:inherit; font:inherit; text-align:start; cursor:pointer; }
+#employeePortalApp.r202-portal .r202-punch-action:hover { border-color:#607083; background:#1b222a; }
+#employeePortalApp.r202-portal .r202-punch-action > svg { grid-column:2; grid-row:1/3; align-self:center; width:17px; height:17px; color:var(--r202-muted); }
+#employeePortalApp.r202-portal .r202-exit-badge { display:inline-flex; align-items:center; gap:5px; justify-self:start; padding:3px 6px; border:1px solid #876c3c; border-radius:6px; color:var(--r202-text); font-size:12px; }
+#employeePortalApp.r202-portal .r202-exit-badge > svg { width:14px; height:14px; flex:none; color:#d5ad42; }
+#employeePortalApp.r202-portal .r202-work-schedule { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; grid-column:1/-1; }
+#employeePortalApp.r202-portal .r202-work-schedule bdi { font-size:14px; }
 #employeePortalApp.r202-portal .r202-work-scale { grid-column:1/-1; margin-block-start:5px; }
 #employeePortalApp.r202-portal .r202-work-scale progress { display:block; width:100%; height:8px; appearance:none; border:0; border-radius:4px; background:#252e37; color:#d5ad42; accent-color:#d5ad42; overflow:hidden; }
 #employeePortalApp.r202-portal .r202-work-scale progress::-webkit-progress-bar { background:#252e37; }
 #employeePortalApp.r202-portal .r202-work-scale progress::-webkit-progress-value { background:#d5ad42; }
 #employeePortalApp.r202-portal .r202-work-scale progress::-moz-progress-bar { background:#d5ad42; }
-#employeePortalApp.r202-portal .r202-work-hours { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); text-align:end; }
+#employeePortalApp.r202-portal .r202-work-hours { display:grid; grid-template-columns:repeat(var(--r202-ticks,1),minmax(0,1fr)); text-align:end; }
 #employeePortalApp.r202-portal :is(summary,button):focus-visible { outline:2px solid #a9bbce!important; outline-offset:-3px!important; }
+#r202AttendanceDetails .r202-attendance-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 18px; margin:0; }
+#r202AttendanceDetails .r202-attendance-details > div { border:1px solid var(--line,#38414b); border-radius:8px; padding:9px 11px; }
+#r202AttendanceDetails .r202-attendance-details dt { font-size:13px; color:var(--muted,#aeb7c0); }
+#r202AttendanceDetails .r202-attendance-details dd { margin:4px 0 0; font-weight:700; unicode-bidi:plaintext; }
 @media(max-width:900px) {
   #employeePortalApp.r202-portal .r202-portal-punches { grid-template-columns:repeat(3,minmax(0,1fr)); }
   #employeePortalApp.r202-portal .employee-portal-head { grid-template-columns:minmax(0,1fr) auto; gap:13px!important; }
@@ -86,6 +108,7 @@
   #employeePortalApp.r202-portal .employee-portal-statline-head { align-items:flex-start; flex-wrap:wrap; gap:4px; }
 }
 @media(max-width:400px) {
+  #r202AttendanceDetails .r202-attendance-details { grid-template-columns:minmax(0,1fr); }
   #employeePortalApp.r202-portal #employeePortalKpis > .employee-portal-kpi { gap:4px 6px; }
   #employeePortalApp.r202-portal #employeePortalKpis .r202-summary-link { padding:5px 6px!important; min-height:32px!important; font-size:13px!important; }
   #employeePortalApp.r202-portal .r202-portal-actions > button { padding:9px 7px!important; }

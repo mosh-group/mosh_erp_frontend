@@ -37,7 +37,8 @@ function taskTab(k,mode){
  if(!Q(getProductiveConfig(k)?.appId)?.classList.contains('active'))goApp(k);
  if(k==='hr'&&mode==='distribution'){const result=MoshHR13.go('home');tabState(k,'distribution');return result;}
  if(k==='hr'&&mode==='assign'){const result=MoshDepartmentDashboard.openAssignment(k);tabState(k,'assign');return result;}
- if(mode==='running')openProductiveRunningTasksPage(k);else window.MoshDepartmentDashboard.openDashboard(k);
+ if(mode==='running')return window.MoshDepartmentDashboard.openRunning(k);
+ return window.MoshDepartmentDashboard.openDashboard(k);
 }
 api.taskTab=taskTab;
 /* 2. Sales workspace: all old forms remain the source of truth. */

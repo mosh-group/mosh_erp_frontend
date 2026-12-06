@@ -161,6 +161,100 @@ function enableImageZoom(image, source=()=>image.currentSrc||image.src){
  });
 }
 
+function openEmployeePhotoChange(){
+ const api=window.MoshApi,U=window.Mosh34;
+ const employeeId=String(api?.user?.employeeId||'');
+ if(!employeeId||!U)return;
+ const session=U.snapshot(),id='r34EmployeePhoto';
+ const label=(ar,en)=>window.MoshLanguage?.markup(ar,en)??U.E(ar);
+ const caption=(ar,en)=>window.MoshLanguage?.uiCaption(ar,en)??ar;
+ const message=(ar,en)=>window.MoshLanguage?.uiPlain(caption(ar,en))??ar;
+ const dialog=U.dialog(id,caption('تغيير الصورة الشخصية','Change profile photo'),
+  `<form><p>${label('يمكن تغيير الصورة مرة واحدة بعد اعتماد الموارد البشرية.','You can change your photo once, with HR approval.')}</p>
+   <label>${label('اختر صورة بصيغة JPG أو PNG أو WebP','Choose a JPG, PNG, or WebP image')}
+    <input required name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+   <img class="r14-photo-preview" alt="" hidden>
+   <p role="status" data-photo-progress></p>
+   <div data-r34-error class="r34-error" role="alert"></div>
+   <footer class="r34-actions"><button type="submit" class="r34-btn primary" disabled>${label('إرسال الطلب','Send request')}</button>
+   ${U.B(caption('إلغاء','Cancel'),'close',id)}</footer></form>`,true);
+ const form=q('form',dialog),input=form.elements.photo,preview=q('img',form);
+ const send=q('[type=submit]',form),progress=q('[data-photo-progress]',form),error=q('[data-r34-error]',form);
+ let selection;
+ const setProgress=(ar='',en='')=>{progress.innerHTML=ar?label(ar,en):'';};
+ input.addEventListener('change',async()=>{
+  const file=input.files[0];
+  const chosen=selection=file?{file}:null;
+  preview.hidden=true;
+  preview.removeAttribute('src');
+  error.textContent='';
+  send.disabled=true;
+  setProgress();
+  if(!file)return;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024){
+   error.innerHTML=label('اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 10 ميغابايت.','Choose a JPG, PNG, or WebP image up to 10 MB.');
+   return;
+  }
+  setProgress('جارٍ تجهيز الصورة…','Preparing the photo…');
+  try{
+   const blob=await normalizeProfilePhoto(file);
+   const src=await imagePreview(blob);
+   U.guard(session);
+   if(selection!==chosen||!dialog.open)return;
+   await new Promise((resolve,reject)=>{
+    const image=new Image();
+    image.onload=resolve;
+    image.onerror=reject;
+    image.src=src;
+   });
+   if(selection!==chosen||!dialog.open)return;
+   chosen.upload={blob,name:blob.name,key:'HRPHOTO-'+U.uid(),kind:'hr-profile-photo'};
+   chosen.id='HRR/'+U.uid();
+   preview.src=src;
+   preview.hidden=false;
+   send.disabled=false;
+  }catch(_){
+   if(selection===chosen&&dialog.open)error.innerHTML=label('تعذّر قراءة الصورة. اختر صورة أخرى.','Could not read the photo. Choose another image.');
+  }finally{if(selection===chosen)setProgress();}
+ });
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(send.disabled||!selection?.upload)return;
+  const chosen=selection;
+  error.textContent='';
+  U.busy(dialog,true);
+  try{
+   U.guard(session);
+   if(!chosen.uploaded){
+    setProgress('جارٍ رفع الصورة…','Uploading the photo…');
+    try{
+     chosen.uploaded=await api.upload(chosen.upload)===chosen.upload.key;
+    }catch(uploadError){
+     U.guard(session);
+     if(uploadError.status!==409)throw uploadError;
+     const file=await U.request('/files/'+encodeURIComponent(chosen.upload.key),{},session);
+     chosen.uploaded=file?.kind===chosen.upload.kind&&Number(file.size)===chosen.upload.blob.size;
+    }
+    if(!chosen.uploaded)throw new Error(message('تعذّر تأكيد رفع الصورة.','Could not confirm the photo upload.'));
+   }
+   setProgress('جارٍ إرسال الطلب…','Submitting the request…');
+   const saved=await U.request('/hr-requests',{method:'POST',headers:{'Idempotency-Key':chosen.id},body:{
+    id:chosen.id,type:'profile_photo_change',employeeId,reason:'',data:{profilePhotoKey:chosen.upload.key}
+   }},session);
+   if(saved?.id!==chosen.id||saved.type!=='profile_photo_change')throw new Error(message('تعذّر تأكيد إرسال الطلب.','Could not confirm submission.'));
+   U.accept('hr-requests',saved,session);
+   U.busy(dialog,false);
+   U.close(id);
+   window.renderEmployeePortal?.();
+   window.MoshUI19?.toast('تم إرسال طلب تغيير الصورة للموارد البشرية.','Photo change request sent to HR.');
+  }catch(e){if(dialog.open)U.error(dialog,e);}
+  finally{U.busy(dialog,false);setProgress();}
+ });
+}
+document.addEventListener('click',event=>{
+ if(event.target.closest?.('[data-employee-photo-change]'))openEmployeePhotoChange();
+});
+
 function showStaffPhotoPreview(photo) {
  const im=q('#r14StaffPhotoPreview');
  if(im){im.src=photo.preview;im.hidden=false;enableImageZoom(im);}

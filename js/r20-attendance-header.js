@@ -31,6 +31,7 @@
     const date = M.dateKey(now,zone), begin = M.wallTime(date,'00:00',zone), finish = M.wallTime(M.nextDate(date),'00:00',zone);
     if (snap.date !== date || !Number.isFinite(begin) || !Number.isFinite(finish)) return {...blank,status:'جارٍ تحديث حضور اليوم'};
     blank.attendanceToday = snap.attendanceToday || null;
+    blank.date = date;
     const intervals = [], issues = [], seen = new Set();
     let firstAt = null, lastOut = null, live = false, reviewRecord = false;
     for (const row of list(snap.attendance)) {
@@ -153,7 +154,7 @@
         group.setAttribute('aria-label',accessible);
       }
     }
-    const signature = JSON.stringify([result.userId,result.employeeId,result.entry,result.entryLabel,result.duration,result.state,result.status,result.lastOut,result.issues,result.attendanceToday]);
+    const signature = JSON.stringify([result.userId,result.employeeId,result.date,result.entry,result.entryLabel,result.duration,result.state,result.status,result.lastOut,result.issues,result.attendanceToday]);
     if (signature !== publishedSignature) {
       publishedSignature = signature;
       document.dispatchEvent(new CustomEvent('mosh:r20-presence-updated',{detail:copyResult(result)}));

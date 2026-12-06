@@ -64,7 +64,7 @@ html[data-mosh-theme="light"].mosh-booting #moshBootScreen9 strong,html[data-mos
 })();
 </script>
 
-<link rel="stylesheet" href="css/styles.css?v=072bfbe2c3f4" media="print" data-r36-deferred-style>
+<link rel="stylesheet" href="css/styles.css?v=f23d5b1b64a5" media="print" data-r36-deferred-style>
 
 
 
@@ -114,7 +114,7 @@ if(new URLSearchParams(location.search).get("moshMini")==="1")document.documentE
 <link rel="stylesheet" href="css/r19-review-dashboard.css?v=be7aee119a31" data-mosh-review="r19-review-dashboard" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r19-review-nav.css?v=c2bc1ebc8c84" data-mosh-review="r19-review-nav" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r20-attendance-header.css?v=5c2fe4ddc574" data-mosh-review="r20-attendance-header" media="print" data-r36-deferred-style>
-<link rel="stylesheet" href="css/r20-employee-portal.css?v=f51b150b20d9" data-mosh-review="r20-employee-portal" media="print" data-r36-deferred-style>
+<link rel="stylesheet" href="css/r20-employee-portal.css?v=6b6022f06d3a" data-mosh-review="r20-employee-portal" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r21-theme.css?v=cede419de324" media="print" data-r36-deferred-style>
 <meta data-page-style="admin">
 <meta data-page-style="hr">
@@ -161,7 +161,7 @@ html[data-mosh-theme=light] #entry36Status[data-tone="error"]{background:#fff0f1
 html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:#f7f3ea;--welcome-border:#d8cbb3;--welcome-text:#282115;--welcome-muted:#594f42;--welcome-accent:#785626}
 </style>
 <link rel="stylesheet" href="css/r36-fixes.css?v=52f4e2ee986a" media="print" data-r36-deferred-style>
-<link rel="stylesheet" href="css/r37-rebuild.css?v=7f95bcdec5e8" media="print" data-r36-deferred-style>
+<link rel="stylesheet" href="css/r37-rebuild.css?v=79ec5d17b0f2" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r38.css?v=2ec7c208d30e" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r39.css?v=800dbbeeb269" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/sidebar-readability.css?v=47801bedbf71" media="print" data-r36-deferred-style>
@@ -372,12 +372,10 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <div class="field-grid r38-task-grid">
 <div class="field r38-task-primary"><label for="standaloneTaskTitle">اسم المهمة <span class="customer-required">*</span></label><input id="standaloneTaskTitle" placeholder="اسم واضح ومختصر للمهمة"></div>
 <div class="field">
-<label for="standaloneTaskCustomer">العميل <span style="color:#d4af37">*</span></label>
-<input id="standaloneTaskCustomer"
-list="standaloneCustomersList"
-autocomplete="off"
-placeholder="ابحث واختر العميل">
-<datalist id="standaloneCustomersList"></datalist>
+<label for="standaloneTaskCustomer">العميل</label>
+<select id="standaloneTaskCustomer">
+<option value="" selected data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No customer&quot;]}">بدون عميل</option>
+</select>
 </div>
 <div class="field r38-department-field"><label for="standaloneTaskDepartment">القسم المنفّذ</label>
 <select id="standaloneTaskDepartment" onchange="refreshStandaloneAssignmentUI()">
@@ -405,12 +403,13 @@ placeholder="ابحث واختر العميل">
 </div>
 <div class="field" id="standaloneAssigneeField" style="display:none">
 <label for="standaloneTaskAssignee">الموظف المنفذ</label>
-<select id="standaloneTaskAssignee"><option value="">اختر المنفّذ</option></select>
+<select id="standaloneTaskAssignee"><option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No assignee&quot;]}">بدون منفّذ</option></select>
 </div>
 <div class="field r38-deadline-field"><label for="standaloneTaskDueDate">موعد التسليم</label><input id="standaloneTaskDueDate" type="date"></div>
 </div>
 <div class="field r38-task-description"><label for="standaloneTaskDescription">تفاصيل المهمة</label><textarea id="standaloneTaskDescription" rows="3" placeholder="اكتب المطلوب من الفريق، والمرجع، وأي تفاصيل مهمة…"></textarea></div>
 <details class="r38-optional-notes"><summary><span class="r40-notes-chevron" aria-hidden="true">⌄</span>ملاحظات قبل التنفيذ <span class="muted">اختياري</span></summary><div class="field"><textarea id="standaloneTaskNotes" rows="3" aria-label="ملاحظات يجب الاطلاع عليها قبل تنفيذ المهمة" placeholder="أي تعليمات يجب الاطلاع عليها قبل البدء…"></textarea></div></details>
+<div id="standaloneTaskServices" hidden></div>
 </section>
 <section data-create-panel="chat" hidden><div class="field"><label for="standaloneOpeningComment">التعليق الأول</label><textarea id="standaloneOpeningComment" rows="4" placeholder="اكتب تعليقاً يُحفظ مع المهمة"></textarea></div></section>
 <section data-create-panel="files" hidden><div class="task-attachments-box">
@@ -867,11 +866,11 @@ placeholder="ابحث واختر العميل">
 
 
 
-<script src="js/mosh-language.js?v=f4f49e8d1684"></script>
+<script src="js/mosh-language.js?v=da03ce5b72dd"></script>
 <script src="config.js"></script>
 <script src="js/api-client.js?v=37af2a006646"></script>
 <script src="js/ui-auto-update.js?v=ee42763d9b39"></script>
 <script src="js/page-loader.js?v=78aab349ceaf"></script>
-<script src="js/api-boot.js?v=6ff01bc86868"></script>
+<script src="js/api-boot.js?v=d46b9f52c191"></script>
 </body>
 </html>

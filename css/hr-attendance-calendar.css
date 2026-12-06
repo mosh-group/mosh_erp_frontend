@@ -175,6 +175,31 @@
   background: var(--attendance-panel);
 }
 
+[data-hr-attendance-calendar] .hr-attendance-day-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .22rem;
+  min-block-size: 1.65rem;
+  padding: .05rem .16rem;
+  border: 0;
+  border-radius: .35rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-day-button:hover .hr-attendance-symbol {
+  border-color: currentColor;
+}
+
+[data-hr-attendance-calendar] .hr-attendance-leave-count {
+  color: var(--attendance-status-text, var(--attendance-text));
+  font-size: .73rem;
+  font-weight: 700;
+}
+
 [data-hr-attendance-calendar] .hr-attendance-symbol {
   display: inline-grid;
   place-items: center;
@@ -193,6 +218,12 @@
   --attendance-status-bg: #174331;
   --attendance-status-edge: #2c7258;
   --attendance-status-text: #a9efd1;
+}
+
+[data-hr-attendance-calendar] [data-status="left"] {
+  --attendance-status-bg: #1c344b;
+  --attendance-status-edge: #497391;
+  --attendance-status-text: #b7ddff;
 }
 
 [data-hr-attendance-calendar] [data-status="leave"] {
@@ -242,6 +273,55 @@
   white-space: nowrap;
 }
 
+#r19HrAttendanceDayDetails .hr-attendance-detail-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+  flex-wrap: wrap;
+}
+
+#r19HrAttendanceDayDetails .hr-attendance-detail-heading small {
+  display: block;
+  margin-block-start: .2rem;
+  color: var(--muted, #a9b3bf);
+}
+
+#r19HrAttendanceDayDetails .hr-attendance-detail-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+#r19HrAttendanceDayDetails .hr-attendance-detail-status {
+  padding: .35rem .65rem;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  color: var(--muted, #a9b3bf);
+}
+
+#r19HrAttendanceDayDetails .hr-attendance-detail-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .6rem;
+  margin-block: 1rem;
+}
+
+#r19HrAttendanceDayDetails .hr-attendance-detail-fields > div {
+  padding: .6rem .75rem;
+  border: 1px solid var(--border, #343b44);
+  border-radius: .5rem;
+}
+
+#r19HrAttendanceDayDetails .hr-attendance-detail-fields dt {
+  color: var(--muted, #a9b3bf);
+}
+
+#r19HrAttendanceDayDetails .hr-attendance-detail-fields dd {
+  margin: .2rem 0 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 680px) {
   [data-hr-attendance-calendar] {
     --attendance-employee-width: clamp(7rem, 32vw, 9rem);
@@ -274,6 +354,12 @@ html[data-mosh-theme="light"] [data-hr-attendance-calendar] [data-status="presen
   --attendance-status-bg: #daefe5;
   --attendance-status-edge: #a8ccba;
   --attendance-status-text: #164c35;
+}
+
+html[data-mosh-theme="light"] [data-hr-attendance-calendar] [data-status="left"] {
+  --attendance-status-bg: #dcecfb;
+  --attendance-status-edge: #93b7d4;
+  --attendance-status-text: #214663;
 }
 
 html[data-mosh-theme="light"] [data-hr-attendance-calendar] [data-status="leave"] {

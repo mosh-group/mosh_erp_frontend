@@ -159,11 +159,13 @@
    if(app==='employeePortal'){renderEmployeePortal();return;}
    if(app==='hr'&&visible(view.querySelector('.h13-metrics'))){window.MoshHR13.go('home');return;}
    if(app==='accounting'&&visible(view.querySelector('#f21Page'))){window.MoshFinance21.render();return;}
-   const board=Array.from(view.querySelectorAll('.db9')).find(visible);
-   if(board){
-    if(view.dataset.taskView==='assign')window.MoshDepartmentDashboard.openAssignment(app);
-    else if(productiveTaskViewModes[app]==='running')renderProductiveRunningTasks(app);
-    else renderProductiveDistributionBoard(app);
+   const workspace=document.getElementById(getProductiveConfig(app)?.workspaceId);
+   if(visible(workspace?.querySelector('.design-running-filter'))){
+    renderProductiveRunningTasks(app);
+    return;
+   }
+   if(visible(workspace?.querySelector('.design-distribution-table'))||visible(workspace?.querySelector('.db9'))){
+    renderProductiveDistributionBoard(app);
    }
   }
   function refreshPage(){

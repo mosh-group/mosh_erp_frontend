@@ -13,6 +13,8 @@
   ];
   const paths = {
     clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
+    details:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8h.01"/>',
+    exit:'<path d="M13 5H5v14h8m-3-7h10m-4-4 4 4-4 4"/>',
     location:'<path d="M20 10c0 5.5-8 10.5-8 10.5S4 15.5 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
     calendar:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 10h16m-11 4h2m3 0h2m-7 3h2"/>',
     request:'<path d="M14 3H5v18h14V8Z"/><path d="M14 3v6h5M8 13h8m-8 4h5"/>',
@@ -25,6 +27,7 @@
   const records = new WeakMap(), foldStates = new Map();
   let mountedPortal = null, observer = null, queued = false, deferredRender = null, presence = null;
   const text = (node,value,translated) => { value = str(value); if (!node) return; if(window.MoshLanguage)window.MoshLanguage.setText(node,value,translated);else if(node.textContent!==value)node.textContent=value; };
+  const caption = (source,english) => window.MoshLanguage?.markup(source,english) ?? source;
   const attr=(node,name,source)=>window.MoshLanguage ? window.MoshLanguage.setAttribute(node,name,source) : node.setAttribute(name,source);
   function profile() { try { return window.employeePortalCurrentProfile?.() || null; } catch (_) { return null; } }
   function identity() { const user = window.MoshApi?.user || {}; return str(user.id)+':'+str(user.employeeId || user.employee_id || profile()?.id); }
@@ -292,17 +295,26 @@
     const attendance = record.folds.attendance;
     if (!$('r202PortalPunches')) {
       const punches = document.createElement('div'); punches.id = 'r202PortalPunches'; punches.className = 'r202-portal-punches';
-      const caption = (source,english) => window.MoshLanguage?.markup(source,english) ?? source;
       punches.innerHTML = `
-        <div><span id="r203PortalPunchInLabel">${caption('بصمة الدخول','Clock-in')}</span><bdi id="r202PortalPunchIn">—</bdi></div>
-        <div><span>${caption('بصمة الخروج','Clock-out')}</span><bdi id="r202PortalPunchOut">—</bdi></div>
+        <button type="button" class="r202-punch-action" id="r202PortalPunchInAction" aria-haspopup="dialog">
+          <span id="r203PortalPunchInLabel">${caption('بصمة الدخول','Clock-in')}</span><bdi id="r202PortalPunchIn">—</bdi>${icon('details')}
+        </button>
+        <div><span>${caption('بصمة الخروج','Clock-out')}</span><bdi id="r202PortalPunchOut">—</bdi>
+          <span id="r202PortalExitBadge" class="r202-exit-badge" role="status" hidden>${icon('exit')}${caption('خروج مسجّل','Clock-out recorded')}</span>
+        </div>
         <div><span>${caption('مدة التأخير','Late By')}</span><bdi id="r202PortalDelay">—</bdi></div>
         <div><span id="r202PortalWorkedLabel">${caption('عدد ساعات العمل','Hours Worked')}</span><bdi id="r202PortalWorked">—</bdi></div>
         <div class="r202-punch-status"><span>${caption('حالة الحضور','Attendance Status')}</span><b id="r202PortalPresenceState">${caption('جارٍ قراءة الحضور…','Loading attendance…')}</b></div>
-        <div class="r202-work-scale">
-          <progress id="r202PortalWorkProgress" max="480" value="0" aria-labelledby="r202PortalWorkedLabel" aria-describedby="r202PortalWorked"></progress>
-          <div class="r202-work-hours" aria-hidden="true"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span></div>
+        <div id="r202PortalSchedule" class="r202-work-schedule" hidden>
+          <span>${caption('الدوام المقرر','Scheduled Shift')}</span>
+          <bdi id="r202PortalScheduleWindow" dir="ltr"></bdi>
+          <bdi id="r202PortalScheduleLength"></bdi>
+        </div>
+        <div class="r202-work-scale" hidden>
+          <progress id="r202PortalWorkProgress" max="1" value="0" aria-labelledby="r202PortalWorkedLabel" aria-describedby="r202PortalWorked"></progress>
+          <div class="r202-work-hours" aria-hidden="true"></div>
         </div>`;
+      punches.querySelector('#r202PortalPunchInAction').addEventListener('click',openAttendanceDetails);
       attendance.body.prepend(punches);
     }
     if (!$('r202FieldClock')) {
@@ -346,8 +358,11 @@
     if (pendingValue && pendingValue.id !== 'r202PortalPending') pendingValue.id = 'r202PortalPending';
     let entry = $('r203EntryKpi');
     if (!entry) {
-      entry = document.createElement('div'); entry.id = 'r203EntryKpi'; entry.className = 'employee-portal-kpi'; entry.dataset.r202Kpi = 'entry';
+      entry = document.createElement('button'); entry.type = 'button'; entry.id = 'r203EntryKpi'; entry.className = 'employee-portal-kpi r202-entry-button'; entry.dataset.r202Kpi = 'entry';
+      entry.setAttribute('aria-haspopup','dialog');
       entry.innerHTML = '<span id="r203PortalEntryLabel"><span data-mosh-language-label="Clock-in"><span data-mosh-arabic-source>بصمة الدخول</span></span></span><bdi id="r203PortalEntry" dir="auto">—</bdi><small id="r203PortalEntryNote"><span data-mosh-language-label="Loading attendance…"><span data-mosh-arabic-source>جارٍ قراءة الحضور…</span></span></small>';
+      entry.insertAdjacentHTML('beforeend',icon('details'));
+      entry.addEventListener('click',openAttendanceDetails);
     }
     let duration = $('r202PresenceKpi');
     if (!duration) {
@@ -386,6 +401,74 @@
   function currentPresence() {
     try { return window.MoshPresenceHeader20?.current?.() || presence; } catch (_) { return presence; }
   }
+  function shiftWindow(attendance) {
+    return attendance?.scheduledStart && attendance?.scheduledEnd
+      ? attendance.scheduledStart+' – '+attendance.scheduledEnd
+      : '';
+  }
+  function updateWorkScale(attendance) {
+    const schedule = $('r202PortalSchedule'), progress = $('r202PortalWorkProgress');
+    const hours = shiftWindow(attendance);
+    if (schedule) schedule.hidden = !hours;
+    text($('r202PortalScheduleWindow'),hours);
+    renderMinutes('r202PortalScheduleLength',attendance?.scheduledMinutes);
+    if (!progress) return;
+    const scale = progress.parentElement;
+    const minutes = attendance?.scheduledMinutes ?? (attendance && attendance.status !== 'off' ? 480 : null);
+    const show = Number.isInteger(minutes) && minutes > 0;
+    scale.hidden = !show;
+    if (!show) return;
+    if (progress.max !== minutes) {
+      progress.max = minutes;
+      const count = Math.ceil(minutes / 60);
+      const ticks = Array.from({length:count},(_,index) => {
+        const tick = document.createElement('span');
+        tick.textContent = String(Math.round(Math.min((index+1)*60,minutes)/60*100)/100);
+        return tick;
+      });
+      const labels = scale.querySelector('.r202-work-hours');
+      labels.style.setProperty('--r202-ticks',String(count));
+      labels.replaceChildren(...ticks);
+    }
+    progress.value = Math.min(minutes,attendance?.workedMinutes ?? 0);
+  }
+  function openAttendanceDetails() {
+    const ui = window.MoshUI19;
+    if (!ui || !window.MoshApi?.user?.id) return;
+    const fields = [
+      ['Date','تاريخ الدوام','Work Date'],
+      ['Schedule','الدوام المقرر','Scheduled Shift'],
+      ['In','بصمة الدخول','Clock-in'],
+      ['Out','بصمة الخروج','Clock-out'],
+      ['Delay','مدة التأخير','Late By'],
+      ['Worked','عدد ساعات العمل','Hours Worked'],
+      ['Status','حالة الحضور','Attendance Status']
+    ];
+    const body = fields.map(([key,label,english]) =>
+      `<div><dt>${caption(label,english)}</dt><dd id="r202AttendanceDetail${key}" data-r202-attendance-detail="${key.toLowerCase()}">—</dd></div>`
+    ).join('');
+    const title = window.MoshLanguage?.uiCaption('تفاصيل بصمة الدوام','Attendance Punch Details') ?? 'تفاصيل بصمة الدوام';
+    const dialog = ui.dialog('r202AttendanceDetails',title,`<dl class="r202-attendance-details">${body}</dl>`);
+    dialog.dataset.attendanceOwner = identity();
+    updatePresence();
+  }
+  function updateAttendanceDetails(result, attendance, status) {
+    const dialog = $('r202AttendanceDetails');
+    if (!dialog?.open) return;
+    if (dialog.dataset.attendanceOwner !== identity()) {
+      window.MoshUI19?.close(dialog.id,true);
+      return;
+    }
+    const date = str(attendance?.inDate || result?.date);
+    const dateLabel = date.replace(/^(\d{4})-(\d{2})-(\d{2})$/,'$3 / $2 / $1');
+    text($('r202AttendanceDetailDate'),dateLabel || '—');
+    text($('r202AttendanceDetailSchedule'),shiftWindow(attendance) || '—');
+    text($('r202AttendanceDetailIn'),attendance?.inTime || '—');
+    text($('r202AttendanceDetailOut'),attendance?.outTime || '—');
+    renderMinutes('r202AttendanceDetailDelay',attendance?.delayMinutes);
+    renderMinutes('r202AttendanceDetailWorked',attendance?.workedMinutes);
+    text($('r202AttendanceDetailStatus'),...status);
+  }
   function updatePresence(value) {
     presence = value || currentPresence();
     const currentUser = window.MoshApi?.user || {}, currentProfile = profile();
@@ -402,17 +485,19 @@
     const clock = $('r202FieldClock');
     if (clock) clock.hidden = !fieldEligible;
     updateLiveLocation(fieldEligible,attendance,result);
-    const status = (result?.state !== 'unconfirmed' && attendanceLabels[attendance?.status])
+    const attendanceStatus = attendance?.status === 'left' && !attendance.outTime ? 'review' : attendance?.status;
+    const status = (result?.state !== 'unconfirmed' && attendanceLabels[attendanceStatus])
       || [result?.status || 'جارٍ قراءة الحضور…'];
     text($('r203PortalPunchInLabel'),result?.entryLabel || 'بصمة الدخول');
     text($('r202PortalPunchIn'),attendance ? attendance.inTime || '—' : result?.entry || '—');
     text($('r202PortalPunchOut'),attendance?.outTime || '—');
+    const exitBadge = $('r202PortalExitBadge');
+    if (exitBadge) exitBadge.hidden = !(attendance?.outTime && attendance.status === 'left');
     text($('r202PortalPresenceState'),...status);
     renderMinutes('r202PortalDelay',attendance?.delayMinutes);
     renderMinutes('r202PortalWorked',attendance?.workedMinutes);
-
-    const progress = $('r202PortalWorkProgress');
-    if (progress) progress.value = Math.min(progress.max,attendance?.workedMinutes ?? 0);
+    updateWorkScale(attendance);
+    updateAttendanceDetails(result,attendance,status);
     for (const card of [$('r203EntryKpi'),$('r202PresenceKpi')]) if (card && card.dataset.presenceState !== (result?.state || 'loading')) card.dataset.presenceState = result?.state || 'loading';
     const part = records.get($('employeePortalApp'))?.folds.attendance;
     if (part) text(part.hint,...status);
@@ -475,6 +560,7 @@
   ['mosh:ui-ready','mosh:refreshed','mosh:saved','mosh:r19-change','mosh:r19-hr-updated'].forEach(type => document.addEventListener(type,schedule));
   for (const event of ['mosh:session-expired','mosh:logout-complete']) {
     document.addEventListener(event,() => {
+      window.MoshUI19?.close('r202AttendanceDetails',true);
       stopSharingLocation(null,false); liveEligible=false; liveNotice=null; liveAttendanceStatus=null; renderLiveLocation();
     });
   }

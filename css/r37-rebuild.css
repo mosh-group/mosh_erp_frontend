@@ -7,10 +7,10 @@ html.mosh-meta #appShell .view .m15-dept-tabs .pv-menu-trigger{
  flex:0 0 auto!important;width:auto!important;min-width:0!important;
  padding:4px 12px!important;white-space:nowrap!important;max-width:100%;
 }
-/* Keep the Sales manager’s team summary inside its collapsible panel. */
-#appShell .db9-kpis:not([data-sales-team-view] *),
-#appShell .db9-strip:not([data-sales-team-view] *),
-#appShell .db9-panel:has(>.db9-team):not([data-sales-team-view] *),
+/* Show team summaries for departmental managers inside their collapsible panel. */
+#appShell .db9-kpis:not(:is([data-sales-team-view], [data-department-team-view]) *),
+#appShell .db9-strip:not(:is([data-sales-team-view], [data-department-team-view]) *),
+#appShell .db9-panel:has(>.db9-team):not(:is([data-sales-team-view], [data-department-team-view]) *),
 #appShell .db9-panel:has(>.db9-outcomes),
 #appShell #marketingApp .mk33-kpis,
 #appShell #marketingApp .mk33-task-cards{display:none!important}
