@@ -1,0 +1,387 @@
+.mosh-scoll {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+  --scoll-blue: #416cae;
+  --scoll-blue-dark: #2e5290;
+  --scoll-blue-border: #b7c8e3;
+  --scoll-blue-pale: #dce5f6;
+  --scoll-yellow: #ffff00;
+  --scoll-ink: #172136;
+}
+
+.mosh-scoll [hidden] {
+  display: none !important;
+}
+
+.mosh-scoll-slicers {
+  display: grid;
+  grid-template-columns: minmax(9.6rem, 1fr) minmax(0, 2.7fr);
+  gap: .75rem;
+  direction: ltr;
+}
+
+.mosh-scoll-slicer,
+.mosh-scoll-credit {
+  min-width: 0;
+  padding: .8rem;
+  background: #141a22;
+  border: 1px solid #384963;
+  border-radius: .65rem;
+}
+
+.mosh-scoll-slicer {
+  background: #f3f7fd;
+  color: var(--scoll-ink);
+  border-color: #9db5d7;
+}
+
+.mosh-scoll-slicer-heading,
+.mosh-scoll-credit > header,
+.mosh-scoll-actions,
+.mosh-scoll-column-controls,
+.mosh-scoll-pager {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+}
+
+.mosh-scoll-slicer-heading,
+.mosh-scoll-credit > header {
+  justify-content: space-between;
+  margin-bottom: .65rem;
+}
+
+.mosh-scoll-credit > header h3 {
+  margin: 0;
+}
+
+.mosh-scoll-slicer-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: .3rem;
+  max-height: 10.8rem;
+  overflow: auto;
+  padding: .15rem;
+  color-scheme: light;
+  scrollbar-gutter: stable;
+}
+
+.mosh-scoll-slicer:nth-child(2) .mosh-scoll-slicer-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mosh-scoll-slicer-options > p {
+  grid-column: 1 / -1;
+  margin: .25rem;
+}
+
+.mosh-scoll-slicer .mosh-scoll-choice,
+.mosh-scoll-slicer .mosh-scoll-clear,
+.mosh-scoll-slicer .mosh-scoll-more,
+.mosh-scoll .mosh-scoll-filter-trigger {
+  padding: .24rem .46rem;
+  min-height: 1.9rem;
+  font-size: .79rem;
+  line-height: 1.35;
+}
+
+.mosh-scoll-slicer .mosh-scoll-choice {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--scoll-ink) !important;
+  background: #fff !important;
+  border: 1px solid #9db3d3 !important;
+  border-radius: .28rem;
+}
+
+.mosh-scoll-slicer .mosh-scoll-choice[aria-pressed="true"] {
+  color: #152945 !important;
+  background: #c5dafa !important;
+  border-color: #6293d6 !important;
+}
+
+.mosh-scoll-slicer .mosh-scoll-choice:hover {
+  border-color: #3b6bb2 !important;
+}
+
+.mosh-scoll-slicer :is(.mosh-scoll-clear, .mosh-scoll-more) {
+  color: #223b67 !important;
+  background: #fff !important;
+  border: 1px solid #9db3d3 !important;
+}
+
+.mosh-scoll-slicer .mosh-scoll-client-search {
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: .4rem;
+  color: var(--scoll-ink) !important;
+  background: #fff !important;
+  border-color: #9db3d3 !important;
+  color-scheme: light;
+}
+
+.mosh-scoll .mosh-scoll-add {
+  border-color: #6587bc;
+  background: var(--scoll-blue-dark);
+  color: #fff;
+}
+
+.mosh-scoll button[aria-disabled="true"] {
+  opacity: .48;
+  cursor: default;
+}
+
+.mosh-scoll-column-controls {
+  padding: .55rem;
+  border: 1px solid #384963;
+  border-radius: .45rem;
+}
+
+.mosh-scoll-column-controls > label {
+  display: grid;
+  gap: .25rem;
+  flex: 1 1 13rem;
+}
+
+.mosh-scoll-column-controls input,
+.mosh-scoll-column-controls select {
+  min-width: 0;
+}
+
+.mosh-scoll-error {
+  margin: 0;
+  padding: .55rem .7rem;
+  background: #421e28;
+  color: #ffd5db;
+  border: 1px solid #b56674;
+  border-radius: .35rem;
+}
+
+.mosh-scoll-scroll,
+.mosh-scoll-funding-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior-inline: contain;
+  border: 1px solid #47658e;
+  border-radius: .45rem;
+}
+
+#moshPublishingCalendar .mosh-scoll-table,
+#moshPublishingCalendar .mosh-scoll-funding {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  text-align: left;
+  table-layout: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+#moshPublishingCalendar .mosh-scoll-table {
+  min-width: 75rem;
+}
+
+#moshPublishingCalendar .mosh-scoll-funding {
+  min-width: 30rem;
+}
+
+#moshPublishingCalendar .mosh-scoll-table :is(th, td),
+#moshPublishingCalendar .mosh-scoll-funding :is(th, td) {
+  padding: .32rem .45rem;
+  border: 1px solid var(--scoll-blue-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-table thead th,
+#socialApp #moshPublishingCalendar .mosh-scoll-funding thead th {
+  background: var(--scoll-blue) !important;
+  color: #fff !important;
+  white-space: nowrap;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-totals th {
+  background: var(--scoll-blue-dark) !important;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-totals th:nth-child(2),
+#socialApp #moshPublishingCalendar .mosh-scoll-totals th:nth-child(3) {
+  background: var(--scoll-yellow) !important;
+  color: var(--scoll-ink) !important;
+  text-align: right;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-table tbody tr td {
+  background: #fff !important;
+  color: var(--scoll-ink) !important;
+  overflow-wrap: anywhere;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-table tbody tr:nth-child(odd) td {
+  background: var(--scoll-blue-pale) !important;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-table tbody tr:hover td {
+  background: #cbdcf5 !important;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-table tr.mosh-scoll-pending-row td {
+  box-shadow: inset 0 -2px #4e77b3;
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-table td:nth-child(2),
+#socialApp #moshPublishingCalendar .mosh-scoll-table td:nth-child(3),
+#socialApp #moshPublishingCalendar .mosh-scoll-table td:nth-child(9) {
+  white-space: nowrap;
+}
+
+#moshPublishingCalendar .mosh-scoll-table td:nth-child(10),
+#moshPublishingCalendar .mosh-scoll-table td:nth-child(11),
+#moshPublishingCalendar .mosh-scoll-funding td:nth-child(2) {
+  text-align: right;
+  white-space: nowrap;
+}
+
+#moshPublishingCalendar .mosh-scoll-table td:nth-child(7),
+#moshPublishingCalendar .mosh-scoll-table td:nth-child(8) {
+  max-width: 13rem;
+}
+
+#moshPublishingCalendar .mosh-scoll-table td > a {
+  color: #16478d !important;
+  text-decoration: underline;
+  text-underline-offset: .13em;
+}
+
+#moshPublishingCalendar .mosh-scoll-table td.mosh-scoll-empty {
+  height: 3.4rem;
+  text-align: center;
+}
+
+#moshPublishingCalendar .mosh-scoll-header .mosh-scoll-filter-trigger {
+  padding: 0 .36rem;
+  margin-inline-start: .25rem;
+  min-width: 1.75rem;
+  background: #eff5ff !important;
+  color: var(--scoll-blue-dark) !important;
+  border: 1px solid #c1d4f5 !important;
+  border-radius: .2rem;
+}
+
+#moshPublishingCalendar .mosh-scoll-header .mosh-scoll-filter-trigger[data-filter-active="true"] {
+  background: var(--scoll-yellow) !important;
+  color: var(--scoll-ink) !important;
+}
+
+#moshPublishingCalendar .mosh-scoll-table td :is(input, select),
+#moshPublishingCalendar .mosh-scoll-funding td :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 5.25rem;
+  min-height: 2rem;
+  padding: .2rem .34rem;
+  background: #fff !important;
+  color: var(--scoll-ink) !important;
+  border: 1px solid #6888b6 !important;
+  border-radius: .23rem;
+  font: inherit;
+  color-scheme: light;
+}
+
+#moshPublishingCalendar .mosh-scoll-table td :is(input, select)[aria-invalid="true"],
+#moshPublishingCalendar .mosh-scoll-funding td input[aria-invalid="true"],
+#moshPublishingCalendar .mosh-scoll-credit-summary input[aria-invalid="true"] {
+  outline: 2px solid #c94753;
+  outline-offset: -2px;
+}
+
+#moshPublishingCalendar .mosh-scoll-table td button,
+#moshPublishingCalendar .mosh-scoll-funding td button {
+  min-height: 2rem;
+  padding: .25rem .4rem;
+  color: #223b67 !important;
+  background: #f0f5ff !important;
+  border: 1px solid #8da7cf !important;
+  white-space: nowrap;
+}
+
+.mosh-scoll-pager {
+  justify-content: flex-end;
+}
+
+.mosh-scoll-credit-body {
+  display: grid;
+  gap: .65rem;
+  min-width: 0;
+}
+
+.mosh-scoll-credit-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .45rem;
+  margin: 0;
+  direction: ltr;
+}
+
+.mosh-scoll-credit-summary > div {
+  min-width: 0;
+  padding: .42rem .55rem;
+  border: 1px solid #4a6486;
+  border-radius: .3rem;
+  background: #202c3f;
+  color: #eff5fd;
+}
+
+.mosh-scoll-credit-summary dd {
+  margin: .2rem 0 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.mosh-scoll-credit-summary input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.mosh-scoll-credit-summary > div:last-child {
+  background: var(--scoll-yellow);
+  color: var(--scoll-ink);
+}
+
+.mosh-scoll-funding-scroll {
+  width: min(100%, 53rem);
+}
+
+#socialApp #moshPublishingCalendar .mosh-scoll-funding tbody tr td {
+  background: var(--scoll-yellow) !important;
+  color: var(--scoll-ink) !important;
+}
+
+.mosh-scoll-credit-body > button {
+  justify-self: start;
+}
+
+@media (max-width: 750px) {
+  .mosh-scoll-slicers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mosh-scoll-slicer:nth-child(2) .mosh-scoll-slicer-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mosh-scoll-credit-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 400px) {
+  .mosh-scoll-slicer:nth-child(2) .mosh-scoll-slicer-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

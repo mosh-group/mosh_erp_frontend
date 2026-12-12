@@ -111,7 +111,7 @@ function mountDates(){for(const input of $$('input[type=date]')){if(!supported(i
   <option value="month" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;After one calendar month&quot;]}">بعد شهر تقويمي</option>
   <option value="custom" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Custom number of business days&quot;]}">عدد أيام عمل مخصص</option>
  </select><input type="number" min="1" max="3660" value="3" aria-label="عدد أيام العمل" hidden style="max-width:130px" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;عدد أيام العمل&quot;,&quot;Number of working days&quot;]}"><small role="status"></small>`;
- const anchor=input.id==='standaloneTaskDueDate'?(input.closest('.m14-date')||input):input;
+ const anchor=input.closest('.m14-date')||input;
  anchor.insertAdjacentElement('afterend',wrap);const c={select:$('select',wrap),custom:$('input',wrap),label:$('small',wrap),ticket:0};controls.set(input,c);
  manualDeadline(input,c);
  if(input.id==='standaloneTaskDueDate'){

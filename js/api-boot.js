@@ -23,6 +23,7 @@
   clearCredentials();
  });
  let running=false,modulesStarted=false,sessionReady=false,accountChosen=false;
+ let chosenAccountId='';
  let loginRetryAt=0,loginRetryTimer=0;
  const styles=[...document.querySelectorAll('link[data-r36-deferred-style]')];
  const stylesheetState=new WeakMap();
@@ -234,6 +235,7 @@
  }
  function endSession(event){
   const frozen=event.detail?.reason==='frozen';
+  const changed=event.detail?.reason==='account_changed';
   api.user=null;
   document.documentElement.classList.add('mosh-booting');
   document.getElementById('appShell')?.setAttribute('inert','');
@@ -241,12 +243,15 @@
   if(entry&&form&&retry){
    showEntryPhase('failed');
    retry.hidden=false;
-   (window.MoshLanguage?window.MoshLanguage.writeUiText(retry,window.MoshLanguage.uiCaption('العودة لتسجيل الدخول',"Back to sign in"),"textContent"):(retry.textContent='العودة لتسجيل الدخول'));
+   const label=changed?'فتح الجلسة الحالية':'العودة لتسجيل الدخول';
+   if(window.MoshLanguage)window.MoshLanguage.setText(retry,label,changed?'Open current session':'Back to sign in');
+   else retry.textContent=label;
    document.body.append(entry);
-   say(frozen?'تم تجميد حسابك. تواصل مع الموارد البشرية.':'انتهت جلسة الدخول. أعد تسجيل الدخول.',true);
+   if(changed)say('تغيّر الحساب المسجّل دخوله في هذا المتصفح.',true,'The signed-in account changed in this browser.');
+   else say(frozen?'تم تجميد حسابك. تواصل مع الموارد البشرية.':'انتهت جلسة الدخول. أعد تسجيل الدخول.',true);
    retry.focus();
   }
-  if(!frozen||!entry||!retry)location.reload();
+  if(!entry||!form||!retry)location.reload();
  }
  function watchSession(){
   if(!api.user)return;
@@ -266,9 +271,9 @@
    try{
     const status=await api.request('/auth/session',{...options,cache:'no-store',timeoutMs:4500});
     if(lifetime.signal.aborted||api.user?.id!==account.id)return;
-    if(status?.authenticated===false||
-       (status?.authenticated===true&&status.accountId&&status.accountId!==account.id)){
-     document.dispatchEvent(new CustomEvent('mosh:session-expired',{detail:{reason:status.frozen?'frozen':'expired'}}));
+    const changed=status?.authenticated===true&&status.accountId&&String(status.accountId)!==String(account.id);
+    if(status?.authenticated===false||changed){
+     document.dispatchEvent(new CustomEvent('mosh:session-expired',{detail:{reason:changed?'account_changed':status.frozen?'frozen':'expired'}}));
     }
    }catch(_){
     // A failed connection on its own cannot establish that the session has ended.
@@ -307,24 +312,31 @@
   loginRetryTimer=setTimeout(updateLoginRetry,Math.min(1000,loginRetryAt-Date.now()));
  }
  async function checkSession(){if(running)return;running=true;sessionReady=false;showEntryPhase('checking');if(submit)submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ التحقق من الجلسة…');
-  try{if(!api)throw new Error('تعذر تحميل الاتصال بالتطبيق.');api.status=await request('/auth/status');sessionReady=true;
-   // Section links and UI revision reloads may reuse the authenticated browser session.
-   const resume=window.MoshUiUpdates?.resume;
-   if(api.status.authenticated&&!accountChosen&&!api.status.welcomeAccountId){
-    if(window.MoshPages.linkedSection())accountChosen=true;
-    else if(resume){try{const user=await request('/auth/me');accountChosen=String(user.id)===resume.id;}catch(_){accountChosen=false;}}
+  try{
+   if(!api)throw new Error('تعذر تحميل الاتصال بالتطبيق.');
+   const verified=await request('/auth/status');
+   if(verified.authenticated&&!verified.accountId){
+    const current=await request('/auth/session');
+    verified.authenticated=!!(current?.authenticated&&current.accountId);
+    verified.accountId=verified.authenticated?current.accountId:null;
+    if(verified.welcomeAccountId!==verified.accountId)verified.welcomeAccountId=null;
    }
-   // The standard entry page still asks the user to choose an account.
-   // Keep the explicit choice only in this page so startup retries remain usable.
-   if((api.status.authenticated&&accountChosen)||api.status.setupRequired)await startWorkspace();else{accountChosen=false;api.user=null;showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
+   api.status=verified;sessionReady=true;
+   const accountId=String(verified.accountId??'');
+   const expected=chosenAccountId||String(window.MoshUiUpdates?.resume?.id??'');
+   accountChosen=!!(verified.authenticated&&accountId&&(!expected||expected===accountId));
+   if(accountChosen){chosenAccountId=accountId;await startWorkspace();}
+   else if(verified.setupRequired)await startWorkspace();
+   else{chosenAccountId='';api.user=null;showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
   }catch(error){failed(error);}finally{running=false;}
  }
  if(form)form.addEventListener('submit',async event=>{event.preventDefault();if(running||loginRetryAt>Date.now()||!sessionReady||modulesStarted)return;for(const input of credentials)if(!input.value)input.readOnly=false;if(!form.reportValidity())return;running=true;credentialRejected=false;submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ تسجيل الدخول…');
   const username=form.elements.username.value.trim(),password=form.elements.password.value;
   try{
    const {user}=await request('/auth/login',{method:'POST',body:{username,password}});
-   form.elements.password.value='';accountChosen=true;
-   api.status={...api.status,authenticated:true,welcomeAccountId:user.welcomeAcknowledgedAt?null:user.id};
+   if(!user?.id)throw new Error('تعذّر تأكيد الحساب بعد تسجيل الدخول.');
+   form.elements.password.value='';accountChosen=true;chosenAccountId=String(user.id);
+   api.status={...api.status,authenticated:true,accountId:user.id,welcomeAccountId:user.welcomeAcknowledgedAt?null:user.id};
    await startWorkspace();
   }
   catch(error){

@@ -308,18 +308,32 @@ function setup(){setupWarehouse();['purchases','logistics','warehouses'].forEach
 function refreshBadges(){const badge=Q('o18ApprovalBadge');if(badge){const n=A(state.supportRequests).filter(r=>r.type==='purchase'&&phase(r)==='review').length;badge.textContent=n||'';}if(Q('o18WarehousesNav'))Q('o18WarehousesNav').style.display=canStock()?'flex':'none';if(Q('o18WarehouseHomeCard'))Q('o18WarehouseHomeCard').style.display=canStock()?'block':'none';}
 function mark(area,view){Q('o18Rail_'+area)?.querySelectorAll('button[data-o18="nav"]').forEach(b=>{const on=b.dataset.value===area+'|'+(view==='overdue'?'custody':view);b.classList.toggle('active',on);if(on){b.setAttribute('aria-current','page');const fold=b.closest('details');if(fold)fold.open=true;}else b.removeAttribute('aria-current');});}
 function cleanAdmin(){Q('adminApp')?.classList.remove('o18-admin-active');if(Q('o18AdminPage'))Q('o18AdminPage').hidden=true;Q('o18AdminPurchases')?.classList.remove('active');}
+function isOperationPageOpen(area){
+ const section=Q(area+'App');
+ return current.area===area&&Q('o18Page_'+area)?.hidden===false&&
+  section?.classList.contains('active')&&!section.classList.contains('auth38-task-only');
+}
+function showOperationPage(area){
+ setup();
+ if(Q(area+'App').classList.contains('auth38-task-only'))window.MoshPermissions38?.restore(area);
+ [area+'AppContent',area+'RequestsContent'].forEach(id=>{if(Q(id))Q(id).style.display='none';});
+ const page=Q('o18Page_'+area);
+ page.hidden=false;
+ return page;
+}
 function openArea(area,view='requests',filter){
  // Old inventory links remain valid but now enter the independent warehouse workspace.
  if(area==='logistics'&&stockViews.has(view))area='warehouses';
  if(area==='warehouses'&&view==='requests')view='warehouses';
  guard(['purchases','logistics','warehouses'].includes(area));
- if(window.MoshPages?.pending(area))return openAppWith(area,()=>openArea(area,view,filter));
  guard(area==='purchases'?isBuyer()||canApprove():area==='warehouses'?canStock():isLog()||canStock(),'عرض القسم يحتاج حساباً مخولاً. يمكنك إنشاء طلبك من الشريط العلوي.');
+ if(window.MoshPages?.pending(area)||!Q(area+'App')?.classList.contains('active')){
+  return openAppWith(area,()=>view==='home'||openArea(area,view,filter));
+ }
+ if(view==='home')return openProductiveDistributionPage(area);
  if(filter){U.filter=filter;U.search='';U.pages={};}else if(current.area&&current.area!==area){U.filter='open';U.search='';U.pages={};}
- setup();if(!Q(area+'App').classList.contains('active'))goApp(area);
- if(view==='home'){openProductiveDistributionPage(area);return;}
- setup();[area+'AppContent',area+'RequestsContent'].forEach(id=>{if(Q(id))Q(id).style.display='none';});
- MoshUI15.tabState(area,'');mark(area,view);const page=Q('o18Page_'+area);page.hidden=false;current={area,view,id:''};
+ const page=showOperationPage(area);
+ MoshUI15.tabState(area,'');mark(area,view);current={area,view,id:''};
  if(view==='exec'){openDeptExecReportStep3(area,areaNames[area]);return;}
  let html='';
  if(['requests','orders','schedule'].includes(view))html=listPage(area,view);
@@ -339,10 +353,9 @@ function openArea(area,view='requests',filter){
 function showDetail(id){const r=request(id);guard(mayView(r),'هذه المعاملة غير متاحة لهذا الحساب.');
  const fromStock=current.area==='warehouses'&&Q('warehousesApp')?.classList.contains('active')&&r.type==='purchase'&&meta(r).approval;
  const area=fromStock?'warehouses':r.type==='purchase'?'purchases':'logistics';
- if(window.MoshPages?.pending(area))return openAppWith(area,()=>showDetail(id));
- setup();if(!Q(area+'App').classList.contains('active'))goApp(area);
- [area+'AppContent',area+'RequestsContent'].forEach(id=>{if(Q(id))Q(id).style.display='none';});
- current={area,view:'detail',id};const p=Q('o18Page_'+area);p.hidden=false;p.innerHTML=purchaseOrLog(r);
+ if(window.MoshPages?.pending(area)||!Q(area+'App')?.classList.contains('active'))return openAppWith(area,()=>showDetail(id));
+ const page=showOperationPage(area);
+ current={area,view:'detail',id};page.innerHTML=purchaseOrLog(r);
  mark(area,fromStock?'inbound':r.type==='purchase'&&meta(r).approval?'orders':'requests');MoshUI15.tabState(area,'');
  Q('crumb').innerHTML='<b>'+localLabel(fromStock?'المستودعات العامة / الاستلامات':r.destinationDepartment)+'</b> / '+E(r.requestNo);
 }
@@ -389,7 +402,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-o18]
  else if(action==='cancel-purchase-form'){guard(isAdmin());modal(systemTitle('إلغاء طلب شراء'),ta('سبب الإلغاء *','o18CancelReason'),btn('تأكيد الإلغاء','cancel-purchase-save',v,'danger'));}
  else if(action==='cancel-purchase-save'){if(await ask('إلغاء المعاملة مع الاحتفاظ بسجلها وعدم حذف أي مستند؟')){if(await tx(()=>orderAction(v,'cancel',{reason:val('o18CancelReason')})).ok){busy=false;closeModal();showDetail(v);}}}
  else if(action==='delete-draft'){if(await ask('حذف هذه المسودة من القوائم؟')){if(await tx(()=>{const r=request(v);guard(r&&canEdit(r)&&phase(r)==='draft');writable(r).deletedAt=now();track(r,'حذف المسودة');}).ok)openArea('purchases','requests','all');}}
- else if(action==='nav'){const [a,view,f]=v.split('|');if(['stock','customers'].includes(view)){U.stockWarehouse='';U.stockOwner=view==='customers'?'customer':'all';U.stockQuery='';U.pages={};}openArea(a,view,f);} 
+ else if(action==='nav'){const [a,view,f]=v.split('|');if(['stock','customers'].includes(view)){U.stockWarehouse='';U.stockOwner=view==='customers'?'customer':'all';U.stockQuery='';U.pages={};}await openArea(a,view,f);}
  else if(action==='new')requestEditor(v||'purchase');
  else if(action==='edit-request'){const r=request(v);requestEditor(r.type,r.taskId,v);}
  else if(action==='save-request'||action==='save-draft')await saveRequestForm(action==='save-draft');
@@ -397,7 +410,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-o18]
  else if(action==='line-add')Q('o18Lines').insertAdjacentHTML('beforeend',lineEditor());
  else if(action==='line-delete')b.closest('.o18-line')?.remove();
  else if(action==='supplier-form')supplierForm(v);else if(action==='supplier-save')await saveSupplierForm();
- else if(action==='detail')showDetail(v);
+ else if(action==='detail')await showDetail(v);
  else if(action==='filter'){U.filter=val('o18Filter');U.search=val('o18Search');U.pages={};rerender();}
  else if(action==='page'){const [key,page]=v.split('|');U.pages[key]=Number(page);rerender();}
  else if(action==='quote-edit'){const [id,q]=v.split('|');quoteEditor(id,q||'');}
@@ -455,6 +468,6 @@ function openEmployeeIssue(employeeId){
   moveFormHints();
  });
 }
-window.MoshOps18={warehouseEnglishName,warehouseNameHtml,version:'18.1',open:openArea,openEmployeeIssue,showDetail,requestEditor,db,meta,phase,createRequest,editRequest,saveQuote,quoteTotal,submitPurchase,decidePurchase,directApproval,orderAction,receivePurchase,addItem,moveStock,balances,available,outstanding,planLogistics,logisticsAction,issueReservation,saveWarehouse,reverseMove,tx,isAdmin,isBuyer,isLog,canStock,canApprove,approvalPage,closeModal,validDate,printOrder,printMove,cleanupPrint,setup};
+window.MoshOps18={warehouseEnglishName,warehouseNameHtml,version:'18.1',open:openArea,isOperationPageOpen,openEmployeeIssue,showDetail,requestEditor,db,meta,phase,createRequest,editRequest,saveQuote,quoteTotal,submitPurchase,decidePurchase,directApproval,orderAction,receivePurchase,addItem,moveStock,balances,available,outstanding,planLogistics,logisticsAction,issueReservation,saveWarehouse,reverseMove,tx,isAdmin,isBuyer,isLog,canStock,canApprove,approvalPage,closeModal,validDate,printOrder,printMove,cleanupPrint,setup};
 db();setup();['purchases','logistics','warehouses'].forEach(k=>{const box=Q(getProductiveConfig(k).workspaceId);if(box)new MutationObserver(()=>{if(Q(k+'App')?.classList.contains('active'))enhanceHome(k);}).observe(box,{childList:true});});
 })();

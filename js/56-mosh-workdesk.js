@@ -27,7 +27,7 @@ const today=()=>M.dateKey(now(),zone());
 function employee(){const p=profile(),u=user();return p?{id:String(p.id),name:p.name,employeeNo:p.employeeNo}:u?.employeeId?{id:String(u.employeeId),name:u.name||u.username}:null;}
 function own(t){const e=employee();if(!t||!e||!user())return false;const assignedId=txt(t.assigneeId||t.assignedEmployeeId||t.assignedToId);if(assignedId)return assignedId===e.id||assignedId===txt(e.employeeNo);return txt(t.assignee)===txt(e.name);}
 const taskApp=t=>depMap[txt(t?.sharedDepartment||t?.department)]||window.MoshAuth37?.departmentApp?.()||'';
-function allowed(t){const app=taskApp(t);return own(t)&&!!app&&['view','details','status'].every(a=>window.MoshAuth37?.canModule?.(app,a));}
+function allowed(t){const app=taskApp(t);return own(t)&&(window.MoshPersonalTask?.owns(t)||!!app&&['view','details','status'].every(a=>window.MoshAuth37?.canModule?.(app,a)));}
 function rows(){return arr(state.salesTasks).filter(t=>own(t)&&['new','active','review'].includes(R.category(t)));}
 function running(){return rows().filter(t=>t.status==='in_progress'&&t.employeeState==='working');}
 function find(id){return arr(state.salesTasks).find(t=>String(t.id)===String(id));}
@@ -126,6 +126,7 @@ function renderPicker(force=false){
 }
 function actionButtons(t){
  if(!t)return '<div class="wd50-empty wd06-empty">'+icon('bag')+'<strong><span data-mosh-language-label="Choose a task in My Tasks"><span data-mosh-arabic-source>اختر مهمة من «مهامي»</span></span></strong></div>';
+ if(t.keyAccountFlow?.status==='pending')return window.MoshKeyAccountFlow?.button(t,'wd50-task-btn')||'<p class="wd50-empty">'+labels('بانتظار موافقة العميل')+'</p>';
  if(!allowed(t))return '<p class="wd50-empty"><span data-mosh-language-label="View only. This account cannot perform the task."><span data-mosh-arabic-source>للاطلاع فقط. لا يملك هذا الحساب صلاحية تنفيذ المهمة.</span></span></p>';
  if(t.status!=='in_progress')return '<p class="wd50-empty"><span data-mosh-language-label="This task is currently unavailable."><span data-mosh-arabic-source>المهمة ليست متاحة للتنفيذ حالياً.</span></span></p>';
  const cat=R.category(t),st=t.employeeState,off=busy||A.workdeskUncertain();

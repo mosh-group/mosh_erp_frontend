@@ -179,9 +179,10 @@
      } catch (_) { /* Keep in-tab receipts if storage is unavailable. */ }
      if (saved.includes(id) || localReceipts.includes(id)) return;
      const [ar,en]=reminder.prayer.name;
+     const variant=reminder.prayer.key+':'+reminder.kind;
      const delivered=reminder.kind==='start'
-       ? alerts.notifyLocalReminder(id,'دخل وقت صلاة '+ar+'.','It is time for '+en+' prayer.')
-       : alerts.notifyLocalReminder(id,'بقيت خمس دقائق على نهاية وقت صلاة '+ar+'.','Five minutes left for '+en+' prayer.');
+       ? alerts.notifyLocalReminder(id,'دخل وقت صلاة '+ar+'.','It is time for '+en+' prayer.',variant)
+       : alerts.notifyLocalReminder(id,'بقيت خمس دقائق على نهاية وقت صلاة '+ar+'.','Five minutes left for '+en+' prayer.',variant);
      if (!delivered) return;
      localReceipts=[...saved,id].slice(-30);
      try { localStorage.setItem(storageKey,JSON.stringify(localReceipts)); } catch (_) {}
@@ -211,6 +212,7 @@
  document.addEventListener('click',event=>{
    if (event.target.closest('#moshPrayerClock')) openSchedule();
  });
+ document.addEventListener('mosh:desktop-prayer-open',openSchedule);
  for (const event of ['mosh:ui-ready','mosh:page-mounted','mosh:section-enter','visibilitychange']) document.addEventListener(event,tick);
  window.addEventListener('focus',tick);
  document.addEventListener('close',event=>{

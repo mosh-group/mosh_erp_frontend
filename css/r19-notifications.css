@@ -18,6 +18,7 @@
 .r19-bell-count{position:absolute;inset-block-start:-5px;inset-inline-start:-7px;background:#c1a262;color:#10191f;min-width:21px;height:21px;display:grid;place-items:center;border:2px solid #151d22;border-radius:14px;font:800 11px/1 Arial,sans-serif;padding-inline:3px;box-sizing:border-box;pointer-events:none}
 .r19-bell-count[hidden]{display:none!important}
 #r19Alerts{width:min(860px,calc(100vw - 28px));text-align:start}
+#r19Alerts.r19-alerts-client-layout{width:min(1180px,calc(100vw - 28px));max-width:calc(100vw - 28px)}
 #r19Alerts .r19-dialog-body{padding:22px!important}
 .r19-alerts-center,.r19-alert-detail{font-family:inherit;color:#eae8df;min-width:0}
 #r19Alerts :is(button,input,select){font-family:inherit;font-size:14px}
@@ -47,6 +48,19 @@
 .r19-alert-row p{font-size:15px;line-height:1.9;color:#bcc6ca;margin:5px 0 12px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .r19-alert-row-foot{display:flex;align-items:center;justify-content:space-between;gap:12px}.r19-alert-row-foot small{font-size:12px;color:#96a7af;line-height:1.8}
 #r19Alerts .r19-alert-row-foot button{font-size:13px;background:#121b21;white-space:nowrap}
+.r19-alert-client-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));align-items:start;gap:14px}
+.r19-alert-client-group{min-width:0;padding:14px;border:1px solid var(--line,#48575f);border-radius:11px;background:var(--panel,#151d22)}
+.r19-alert-client-group>h3{margin:0;padding-block-end:10px;font-size:17px;font-weight:700;color:var(--text,#f2eada);overflow-wrap:anywhere}
+.r19-alert-client-task{min-width:0;border-top:1px solid var(--line,#38474e);padding-block:10px}
+.r19-alert-client-task:last-child{padding-block-end:0}
+.r19-alert-client-reference{color:var(--muted,#a5b3b9);font-size:12px;overflow-wrap:anywhere;margin-block-end:6px}
+.r19-alert-client-task .r19-alert-row{padding:10px 11px;margin:0}
+.r19-alert-client-task .r19-alert-row+.r19-alert-row{margin-block-start:6px}
+.r19-alert-client-task h4{margin:6px 0 2px}
+#r19Alerts .r19-alert-client-task h4 button{border:0;padding:0;background:none;color:var(--text,#f2eada);text-align:start;font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.r19-alert-client-task .r19-alert-row p{font-size:13px;margin:3px 0 8px}
+.r19-alert-client-task .r19-alert-row-foot{flex-wrap:wrap;gap:6px 10px}
+#r19Alerts .r19-alert-client-task .r19-alert-row-foot button{font-size:12px;padding:4px 8px}
 .r19-alert-pagination{border-top:1px solid #34444c;padding-top:16px;margin-top:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;color:#a5b3b9;font-size:13px}
 .r19-alert-pagination>div{display:flex;gap:6px}.r19-alert-empty{text-align:center;padding:48px 18px;color:#b6c0c4;font-size:16px;line-height:1.9;border:1px dashed #415159;border-radius:10px;margin-top:12px}
 #r19Alerts .r19-alert-back{padding:4px 0;background:none;border:0;color:#d0bd91;margin-bottom:19px}
@@ -115,6 +129,9 @@ html[data-mosh-theme=light] #r19IncomingPopup .r19-popup-close{color:#344c55}
 @keyframes r19-popup-countdown{to{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){#r19IncomingPopup,#r19IncomingPopup .r19-popup-progress{animation:none}}
 @media(max-width:480px){#r19IncomingPopup.r19-incoming-popup{left:12px;bottom:max(12px,env(safe-area-inset-bottom));width:calc(100vw - 24px)}}
+#r19IncomingPopup.r19-incoming-popup.is-task{inset:0;margin:auto;width:min(520px,calc(100vw - 24px));height:max-content}
+#r19IncomingPopup .r19-popup-task-client{margin-block:9px 0;color:#e5c975;font-weight:700;overflow-wrap:anywhere}
+html[data-mosh-theme=light] #r19IncomingPopup .r19-popup-task-client{color:#6b501b}
 
 /* Keep circular actions visible when the form or decision needs to scroll. */
 :is(#r19CircularComposer,#r19AdministrativeCircular)[open]{

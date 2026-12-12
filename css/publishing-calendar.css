@@ -1,0 +1,385 @@
+#employeeSpaceV11 #moshPublishingCalendarEntry {
+  min-height: 2.45rem;
+  grid-column: 1;
+  grid-row: 3;
+  justify-content: center;
+  font-weight: 700;
+}
+
+#socialApp.mosh-pubcal-active > #socialAppContent,
+#socialApp.mosh-pubcal-active > #marketingSocialHubContent {
+  display: none !important;
+}
+
+#socialApp.mosh-pubcal-active > [data-auth38-host="social"] {
+  --auth38-task-host-display: none;
+}
+
+#moshPublishingCalendar {
+  width: 100%;
+  min-width: 0;
+  margin-block-start: .5rem;
+  --pubcal-panel: #11171b;
+  --pubcal-field: #0e1114;
+  --pubcal-border: #34434c;
+  --pubcal-muted: #a9b5be;
+  --pubcal-accent: #d7ae43;
+}
+
+.mosh-pubcal-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  margin-block-end: 1rem;
+}
+
+.mosh-pubcal-header h2 {
+  margin: 0;
+  margin-inline-end: auto;
+  font-size: clamp(1.25rem, 2vw, 1.65rem);
+}
+
+.mosh-pubcal-filters,
+.mosh-pubcal-client-form,
+.mosh-pubcal-metrics,
+.mosh-pubcal-metric {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .75rem;
+}
+
+.mosh-pubcal-filters > label,
+.mosh-pubcal-client-form > label,
+.mosh-pubcal-metric > label {
+  display: grid;
+  gap: .3rem;
+  color: var(--pubcal-muted);
+}
+
+.mosh-pubcal-filters input,
+.mosh-pubcal-filters select,
+.mosh-pubcal-metric input,
+.mosh-pubcal-grid textarea {
+  min-width: 0;
+  min-height: 2.45rem;
+  padding: .4rem .55rem;
+  border: 1px solid var(--pubcal-border);
+  border-radius: .45rem;
+  background: var(--pubcal-field);
+  color: inherit;
+  font: inherit;
+  color-scheme: dark;
+}
+
+.mosh-pubcal-filters [type=number],
+.mosh-pubcal-metric [type=number] {
+  width: 7rem;
+}
+
+.mosh-pubcal-filters select {
+  min-width: 8rem;
+  max-width: 17rem;
+}
+
+.mosh-pubcal-add {
+  align-self: stretch;
+}
+
+.mosh-pubcal-add summary {
+  display: list-item;
+  width: fit-content;
+  padding: .5rem;
+  color: var(--pubcal-accent);
+  cursor: pointer;
+}
+
+.mosh-pubcal-client-form {
+  margin-block-start: .35rem;
+}
+
+.mosh-pubcal-status {
+  margin-block: .6rem;
+  color: var(--pubcal-muted);
+}
+
+.mosh-pubcal-status:empty {
+  display: none;
+}
+
+.mosh-pubcal-status.mosh-pubcal-error {
+  color: #ffb3af;
+}
+
+.mosh-pubcal-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .85rem;
+  margin-block: .85rem;
+}
+
+.mosh-pubcal-metric {
+  flex: 1 1 19rem;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: .55rem .75rem;
+  border: 1px solid var(--pubcal-border);
+  border-radius: .6rem;
+  background: var(--pubcal-panel);
+}
+
+.mosh-pubcal-summary-number {
+  display: grid;
+  gap: .15rem;
+  color: var(--pubcal-muted);
+  text-align: center;
+}
+
+.mosh-pubcal-summary-number output {
+  color: var(--pubcal-accent);
+  font-weight: 700;
+}
+
+.mosh-pubcal-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--pubcal-border);
+  border-radius: .65rem;
+  color-scheme: dark;
+}
+
+.mosh-pubcal-grid {
+  width: 100%;
+  min-width: 43rem;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--pubcal-panel);
+}
+
+.mosh-pubcal-grid :is(th, td) {
+  padding: .4rem .6rem;
+  border-block-end: 1px solid var(--pubcal-border);
+  border-inline-end: 1px solid var(--pubcal-border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.mosh-pubcal-grid thead th {
+  background: #1c2329;
+  white-space: nowrap;
+}
+
+.mosh-pubcal-grid td[dir=ltr] {
+  white-space: nowrap;
+}
+
+.mosh-pubcal-grid .mosh-pubcal-text {
+  width: 22%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mosh-pubcal-grid tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--pubcal-panel), white 3%);
+}
+
+.mosh-pubcal-grid textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  display: block;
+}
+
+.mosh-pubcal-published {
+  color: #83dcb1;
+  font-weight: 700;
+}
+
+.mosh-pubcal-grid .mosh-pubcal-check {
+  text-align: center;
+}
+
+.mosh-pubcal-check input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--pubcal-accent);
+}
+
+#moshPublishingCalendar .mosh-pubcal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+
+#moshPublishingCalendar button[hidden] {
+  display: none;
+}
+
+.mosh-pubcal-sidebar {
+  border-block-start: 1px solid var(--border, #34434c);
+  margin-block-start: .25rem;
+  padding-block-start: .25rem;
+}
+
+.mosh-pubcal-sidebar > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.mosh-pubcal-sidebar > summary::-webkit-details-marker {
+  display: none;
+}
+
+.mosh-pubcal-sidebar > summary::after {
+  content: '‹';
+  margin-inline-start: auto;
+  transition: transform .15s;
+}
+
+.mosh-pubcal-sidebar[open] > summary::after {
+  transform: rotate(-90deg);
+}
+
+.mosh-pubcal-sidebar-list {
+  max-block-size: 15rem;
+  overflow: auto;
+  padding-inline-start: .45rem;
+}
+
+.mosh-pubcal-sidebar-list p {
+  padding-inline: .5rem;
+  font-size: .82em;
+}
+
+.mosh-pubcal-table-link {
+  justify-content: space-between;
+}
+
+.mosh-pubcal-table-link small {
+  margin-inline-start: auto;
+  flex: none;
+}
+
+.mosh-pubcal-report-link {
+  margin-block-start: .25rem;
+}
+
+.mosh-pubcal-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+
+.mosh-pubcal-report > label {
+  display: grid;
+  gap: .35rem;
+  width: min(100%, 28rem);
+  color: var(--pubcal-muted);
+}
+
+.mosh-pubcal-report > button {
+  justify-self: start;
+}
+
+.mosh-pubcal-report .mosh-pubcal-grid {
+  min-width: 48rem;
+}
+
+.mosh-pubcal-report-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mosh-pubcal-report input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 6rem;
+  min-height: 2.45rem;
+  padding: .4rem .55rem;
+  border: 1px solid var(--pubcal-border);
+  border-radius: .45rem;
+  background: var(--pubcal-field);
+  color: inherit;
+  font: inherit;
+  color-scheme: dark;
+}
+
+.mosh-pubcal-report :is(textarea, input[type=date]) {
+  min-width: 8rem;
+}
+
+.mosh-pubcal-publication {
+  table-layout: fixed;
+}
+
+.mosh-pubcal-publication thead :is(th, td) {
+  text-align: center;
+  white-space: normal;
+}
+
+.mosh-pubcal-publication .mosh-pubcal-publication-banner > :is(th, td) {
+  border-inline-end: 0;
+  background: var(--pubcal-panel);
+  font-weight: 700;
+}
+
+.mosh-pubcal-publication-brand img {
+  display: block;
+  width: 100%;
+  height: 2.85rem;
+  margin-inline: auto;
+  object-fit: contain;
+}
+
+.mosh-pubcal-publication tbody td {
+  overflow-wrap: anywhere;
+}
+
+.mosh-pubcal-publication tbody td:nth-child(2) {
+  text-align: center;
+}
+
+.mosh-pubcal-report .mosh-pubcal-publication :is(input, select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.mosh-pubcal-publication-period input {
+  max-width: 14rem;
+}
+
+.mosh-pubcal-publication-totals input {
+  max-width: 7rem;
+  text-align: center;
+}
+
+.mosh-pubcal-saved-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  align-items: end;
+  margin-block-start: 1rem;
+  padding-block-start: .8rem;
+  border-block-start: 1px solid var(--pubcal-border);
+}
+
+.mosh-pubcal-saved-periods > label {
+  display: grid;
+  gap: .3rem;
+  width: min(100%, 24rem);
+  min-width: 0;
+  color: var(--pubcal-muted);
+}
+
+.mosh-pubcal-saved-periods select {
+  width: 100%;
+  min-width: 0;
+}
+
+.mosh-pubcal-saved-periods > .mosh-pubcal-status {
+  flex-basis: 100%;
+  margin: 0;
+}

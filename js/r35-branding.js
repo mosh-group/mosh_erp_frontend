@@ -8,7 +8,7 @@ function draw(){const logo=$('#appLogo');if(!logo)return;
  if(value?.mode==='image'&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value.image||'')){
   if(logo.dataset.r35Image===value.image)return;logo.replaceChildren();logo.classList.add('r35-image-logo');logo.dataset.r35Image=value.image;
   const img=document.createElement('img');img.src=value.image;img.alt=(()=>{try{return state.systemSettings?.companyName||'MOSH GROUP';}catch(_){return 'MOSH GROUP';}})();
-  const version=document.createElement('small');version.className='app-version';version.textContent=window.MOSH_UI_RELEASE||'R35';logo.append(img,version);
+  logo.append(img);
  }else {const old=logo.classList.contains('r35-image-logo');logo.classList.remove('r35-image-logo');delete logo.dataset.r35Image;if(old&&typeof originalRender==='function'){try{originalRender(state.systemSettings?.appName||'MOSH ERP');}catch(_){originalRender('MOSH ERP');}}}
 }
 const originalRender=window.renderAppLogo;
@@ -19,7 +19,7 @@ async function load(force=false){if(!actor())return;if(readJob&&!force)return re
  try{return await job;}finally{if(readJob===job)readJob=null;}
 }
 function install(){const settings=$('#systemSettingsModal');if(!settings)return;let box=$('#r35BrandSettings',settings);
- if(!box){box=document.createElement('div');box.className='settings-section';box.id='r35BrandSettings';const text=document.createElement('b');window.MoshLanguage ? window.MoshLanguage.setText(text,'هوية النظام والشعار') : (text.textContent='هوية النظام والشعار');const p=document.createElement('p');p.className='muted';window.MoshLanguage ? window.MoshLanguage.setText(p,'اسم مكتوب أو صورة شعار الشركة، مع إبقاء رقم الإصدار منفصلاً.') : (p.textContent='اسم مكتوب أو صورة شعار الشركة، مع إبقاء رقم الإصدار منفصلاً.');const button=document.createElement('button');button.type='button';button.className='btn r35-ui-navigation';window.MoshLanguage ? window.MoshLanguage.setText(button,'تغيير الشعار') : (button.textContent='تغيير الشعار');button.onclick=open;box.append(text,p,button);(settings.querySelector('.system-settings-head')||settings.firstElementChild)?.after(box);}
+ if(!box){box=document.createElement('div');box.className='settings-section';box.id='r35BrandSettings';const text=document.createElement('b');window.MoshLanguage ? window.MoshLanguage.setText(text,'هوية النظام والشعار') : (text.textContent='هوية النظام والشعار');const p=document.createElement('p');p.className='muted';window.MoshLanguage ? window.MoshLanguage.setText(p,'اسم مكتوب أو صورة شعار الشركة.','Show the company name or logo.') : (p.textContent='اسم مكتوب أو صورة شعار الشركة.');const button=document.createElement('button');button.type='button';button.className='btn r35-ui-navigation';window.MoshLanguage ? window.MoshLanguage.setText(button,'تغيير الشعار') : (button.textContent='تغيير الشعار');button.onclick=open;box.append(text,p,button);(settings.querySelector('.system-settings-head')||settings.firstElementChild)?.after(box);}
  box.hidden=!canEdit();
 }
 async function open(){if(!canEdit())return;const user=actor(),sequence=++openSeq;

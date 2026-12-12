@@ -1,0 +1,124 @@
+.mosh-package-cards {
+  display: grid;
+  gap: .75rem;
+  min-width: 0;
+  margin-block: .85rem;
+  padding: clamp(.85rem, 2vw, 1.25rem);
+  border: 1px solid var(--pubcal-border);
+  border-radius: .65rem;
+  background: var(--pubcal-panel);
+}
+
+.mosh-package-cards-header,
+.mosh-package-cards-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .6rem;
+}
+
+.mosh-package-cards-header {
+  align-items: center;
+}
+
+.mosh-package-cards-header [hidden] {
+  display: none !important;
+}
+
+.mosh-package-cards-status:empty,
+.mosh-package-cards-content:empty {
+  display: none;
+}
+
+.mosh-package-cards :is(p, dl) {
+  margin: 0;
+}
+
+.mosh-package-cards-actions label {
+  display: grid;
+  flex: 0 1 17rem;
+  gap: .2rem;
+  color: var(--pubcal-muted);
+}
+
+.mosh-package-cards-actions select {
+  width: 100%;
+  min-width: 0;
+}
+
+.mosh-package-cards-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .6rem;
+  padding-block: .75rem;
+}
+
+.mosh-package-cards-stats > div {
+  min-width: 0;
+  padding: .5rem .7rem;
+  border: 1px solid var(--pubcal-border);
+  border-radius: .5rem;
+}
+
+.mosh-package-cards-stats dt {
+  font-size: .86rem;
+  color: var(--pubcal-muted);
+}
+
+.mosh-package-cards-stats dd {
+  margin: .2rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: match-parent;
+  overflow-wrap: anywhere;
+}
+
+.mosh-package-cards-stats .mosh-package-card-balance {
+  border-color: color-mix(in srgb, var(--pubcal-accent), var(--pubcal-border) 55%);
+  background: color-mix(in srgb, var(--pubcal-accent) 9%, var(--pubcal-panel));
+}
+
+.mosh-package-card-balance dd {
+  color: var(--pubcal-accent);
+}
+
+.mosh-package-card-history > summary {
+  width: fit-content;
+  color: var(--pubcal-accent);
+  cursor: pointer;
+}
+
+.mosh-package-card-history-scroll {
+  max-block-size: 22rem;
+  max-inline-size: 100%;
+  margin-block-start: .45rem;
+  overflow: auto;
+  border: 1px solid var(--pubcal-border);
+  border-radius: .5rem;
+}
+
+.mosh-package-card-history table {
+  width: 100%;
+  min-width: 35rem;
+  border-collapse: collapse;
+}
+
+.mosh-package-card-history :is(th, td) {
+  padding: .4rem .55rem;
+  border-block-end: 1px solid var(--pubcal-border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.mosh-package-card-history th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--pubcal-panel);
+}
+
+.mosh-package-card-actual {
+  display: inline-block;
+  margin-inline-end: .4rem;
+  white-space: nowrap;
+}

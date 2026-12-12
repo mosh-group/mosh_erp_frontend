@@ -1,0 +1,202 @@
+#moshCompanyFollowupApp.cf-page {
+  min-width: 0;
+  padding: clamp(14px, 2vw, 26px);
+}
+.cf-header, .cf-controls, .cf-actions, .cf-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cf-header, .cf-controls {
+  justify-content: space-between;
+  margin-block-end: 14px;
+}
+.cf-header h1, .cf-controls h2 {
+  margin: 0;
+  font-size: clamp(18px, 2vw, 24px);
+  overflow-wrap: anywhere;
+}
+.cf-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-block-end: 20px;
+  padding-block-end: 14px;
+  border-bottom: 1px solid var(--line, #485760);
+}
+.cf-tabs button[aria-pressed="true"], .cf-page button[data-cf="save"] {
+  background: var(--accent, #d2b363);
+  color: var(--on-accent, #171a1b);
+  border-color: var(--accent, #d2b363);
+  font-weight: 700;
+}
+.cf-page button[data-cf="delete"]:enabled {
+  border-color: #9c564e;
+}
+.cf-fields {
+  justify-content: start;
+  align-items: end;
+}
+.cf-fields label {
+  display: grid;
+  gap: 5px;
+  min-width: min(100%, 135px);
+}
+.cf-fields label[hidden], .cf-page [data-cf-status]:empty {
+  display: none;
+}
+.cf-filters {
+  margin: 0;
+  justify-content: start;
+}
+.cf-filters:empty {
+  display: none;
+}
+.cf-page [data-cf-status] {
+  margin-block: 0 14px;
+  color: var(--text, #eae8df);
+}
+.cf-page [data-cf-status].is-error {
+  color: var(--danger, #eb9a8b);
+}
+.cf-page :is(input, select, textarea):not([hidden]) {
+  box-sizing: border-box;
+  color: var(--text, #eae8df);
+  background: var(--input, #11191e);
+  border: 1px solid var(--line, #485760);
+  border-radius: 7px;
+  padding: 6px 8px;
+  font: inherit;
+}
+.cf-fields input[data-cf-year] {
+  width: 120px;
+}
+.cf-table-scroll {
+  max-width: 100%;
+  max-height: min(64vh, 720px);
+  overflow: auto;
+  border: 1px solid var(--line, #485760);
+  border-radius: 10px;
+}
+.cf-table-scroll table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+  font-size: 13px;
+}
+.cf-table-scroll :is(th, td) {
+  min-width: 95px;
+  padding: 8px 10px;
+  text-align: start;
+  border-inline-end: 1px solid var(--line, #485760);
+  border-block-end: 1px solid var(--line, #485760);
+}
+.cf-table-scroll :is(th, td):last-child {
+  border-inline-end: 0;
+}
+.cf-table-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--text, #eae8df);
+  background: var(--panel2, #1d272e);
+  min-height: 36px;
+}
+.cf-table-scroll td {
+  vertical-align: middle;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cf-table-scroll tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--text, #eae8df) 5%, var(--panel, #131b21));
+}
+.cf-table-scroll .cf-company-cell {
+  background: color-mix(in srgb, var(--text, #eae8df) 4%, var(--panel, #131b21));
+}
+.cf-row-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.cf-row-actions button {
+  white-space: nowrap;
+}
+.cf-table-scroll td input, .cf-table-scroll td select {
+  width: 100%;
+  min-width: 92px;
+}
+.cf-table-scroll td textarea {
+  width: 100%;
+  min-width: 220px;
+  resize: vertical;
+}
+.cf-table-scroll .cf-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted, #a5b3b9);
+}
+.cf-pagination {
+  margin-block-start: 12px;
+}
+.cf-pagination span {
+  margin-inline-end: auto;
+}
+.cf-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.cf-chart {
+  margin: 0;
+  padding: 14px;
+  min-width: 0;
+  border: 1px solid var(--line, #485760);
+  border-radius: 10px;
+  background: var(--panel, #131b21);
+}
+.cf-chart figcaption {
+  font-weight: 700;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.cf-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(28%, 55px) auto;
+  align-items: center;
+  gap: 6px;
+  margin-block: 4px;
+}
+.cf-bar progress {
+  width: 100%;
+  accent-color: var(--accent, #d2b363);
+}
+.cf-donut {
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  width: 78px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: conic-gradient(var(--accent, #d2b363) var(--cf-percent), var(--line, #485760) 0);
+}
+.cf-donut b {
+  display: grid;
+  place-items: center;
+  width: 61px;
+  aspect-ratio: 1;
+  font-size: 13px;
+  border-radius: 50%;
+  background: var(--panel, #131b21);
+}
+.cf-bundle-chart dl {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  margin: 10px 0 0;
+  text-align: center;
+}
+.cf-bundle-chart dd {
+  margin: 0;
+}

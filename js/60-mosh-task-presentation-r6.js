@@ -6,6 +6,21 @@
  const fallbackLabel=(record,fallback)=>text(record)?esc(record):(window.MoshLanguage?.markup(fallback)??esc(fallback));
  const titleDisplay=t=>fallbackLabel(t?.title||t?.name,'مهمة بدون عنوان');
  const clientDisplay=t=>fallbackLabel(t?.customer||t?.customerName,'بدون عميل محدد');
+ function customerGroupingKey(customers){
+  const normalize=name=>text(name).replace(/\s+/gu,' ').toLocaleLowerCase('ar');
+  const idsByName=new Map();
+  for(const entry of customers){
+   const name=normalize(entry.customer),id=text(entry.customerId);
+   if(!name||!id)continue;
+   if(!idsByName.has(name))idsByName.set(name,new Set());
+   idsByName.get(name).add(id);
+  }
+  return entry=>{
+   const name=normalize(entry.customer),known=idsByName.get(name);
+   const id=text(entry.customerId)||(known?.size===1?known.values().next().value:'');
+   return id?'id:'+id:'name:'+name;
+  };
+ }
  const all=()=>{try{return Array.isArray(state.salesTasks)?state.salesTasks:[]}catch(_){return []}};
  const relatedTitle=r=>title(all().find(t=>String(t.id)===String(r?.taskId))||{title:r?.taskTitle||'بدون مهمة مرتبطة'});
  function historyText(value){let s=text(value);const refs=[];for(const t of all())for(const v of [t.taskNo,t.number,typeof t.id==='string'&&t.id.length>=12?t.id:null]){const k=text(v);if(k.length>=6)refs.push([k,title(t)]);}refs.sort((a,b)=>b[0].length-a[0].length);for(const [k,label]of refs){s=s.split('#'+k).join(label);s=s.split(k).join(label);}return s;}
@@ -59,7 +74,7 @@
   return exact===source?esc(source):language.markup(source,exact)??esc(source);
  }
 
- window.MoshTaskUI={title,client,label:t=>[title(t),text(t?.customer)].filter(Boolean).join(' — '),relatedTitle,
+ window.MoshTaskUI={title,client,customerGroupingKey,label:t=>[title(t),text(t?.customer)].filter(Boolean).join(' — '),relatedTitle,
   nameHtml:t=>'<span class="mt54-task-name">'+titleDisplay(t)+'</span>',
   clientHtml:t=>'<span class="mt54-client-name">'+clientDisplay(t)+'</span>',
   identityHtml:t=>'<div class="mt54-identity"><b class="mt54-task-name">'+titleDisplay(t)+'</b><span class="mt54-client-name">'+clientDisplay(t)+'</span></div>',

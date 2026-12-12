@@ -175,34 +175,48 @@ async function move(s){const d=ui().dialog('c09Move',window.MoshLanguage?.uiCapt
 async function handle(s,b){const act=b.dataset.c09;if(act==='download')return download(b.dataset.key);if(!alive(s))return;if(act==='mail'||act==='chat')return open(act,s.oversight);if(act==='oversight')return open(s.kind,true);if(act==='refresh')return loadList(s);if(act==='new')return s.kind==='mail'?compose(s):newChat(s);if(act==='folders')return folders(s);if(act==='folder'){s.folder=b.dataset.id;s.page=1;s.selected=null;s.message=null;s.items=[];(window.MoshLanguage?window.MoshLanguage.writeUiText($('.c09-list',s.dialog),window.MoshLanguage.uiTemplate(["جارٍ تحميل ","…"],"Loading [MOSH0]…",[folderCaption(s)]),"textContent"):($('.c09-list',s.dialog).textContent='جارٍ تحميل '+folderName(s)+'…'));$('.c09-reader',s.dialog).innerHTML=empty('اختر رسالة لقراءتها.','Select a message to read.');renderFolders(s);return loadList(s);}if(act==='select')return select(s,b.dataset.id);if(act==='prev'||act==='next'){s.page+=act==='next'?1:-1;return loadList(s);}if(act==='older')return loadChat(s,false,false,true);if(act==='bottom'){const sc=$('.c09-chat-scroll',s.dialog);sc.scrollTop=sc.scrollHeight;b.hidden=true;return;}if(!s.message||s.oversight)return;const m=s.message;
  if(['reply','reply-all','forward'].includes(act)){let ids=act==='forward'?[]:act==='reply-all'?[m.sender_id,...m.recipients.map(p=>p.id)]:[String(m.sender_id)===s.owner?m.recipients[0]?.id:m.sender_id];ids=[...new Set(ids)].filter(x=>x&&x!==s.owner&&s.people.some(p=>p.id===x));return compose(s,{recipientIds:ids,subject:(act==='forward'?'تحويل: ':'رد: ')+m.subject,body:'\n\n—— '+m.sender_name+' · '+stamp(m.created_at)+' ——\n'+m.body,replyTo:act==='forward'?null:m.id,attachmentKeys:act==='forward'?m.attachments.map(f=>f.key):[]});}
  if(act==='move')return move(s);let payload;if(act==='star')payload={starred:!m.starred};if(act==='archive')payload={box:'archive'};if(act==='trash')payload={box:s.folder==='trash'?'inbox':'trash'};if(act==='unread')payload={unread:true};if(payload){await request('/messages/'+enc(m.id),{method:'PATCH',body:payload});if(!alive(s))return;if(act==='star'){m.starred=!m.starred;(window.MoshLanguage?window.MoshLanguage.writeUiText(b,((m.starred)?(window.MoshLanguage.uiCaption('★ مميزة',"★ Starred")):(window.MoshLanguage.uiCaption('☆ تمييز',"☆ Star"))),"textContent"):(b.textContent=m.starred?'★ مميزة':'☆ تمييز'));}else{s.selected=null;$('.c09-reader',s.dialog).innerHTML=empty('تم تحديث الرسالة.','Message updated.');}await loadList(s);counts();}}
-let lastCounts=null,countsBusy=false;
+let lastCounts=null,countsBusy=false,lastBackgroundCount=-Infinity;
 function newerIncoming(marker,previous){
  if(typeof marker?.id!=='string'||!marker.id||typeof marker.at!=='string'||!marker.at)return false;
  return !previous||marker.at>previous.at||(marker.at===previous.at&&marker.id>previous.id);
 }
 async function counts(){
- const who=owner(),session=generation;if(!who||document.hidden||countsBusy)return;
+ const who=owner(),session=generation,background=document.hidden;
+ const alerts=window.MoshAlerts19;
+ if(!who||countsBusy||(background&&(!alerts?.desktopEnabled?.()||Date.now()-lastBackgroundCount<15000)))return;
+ if(background)lastBackgroundCount=Date.now();
  countsBusy=true;
  try{
-  const n=await request('/counts');if(who!==owner()||session!==generation)return;
+  const n=await request(background?'/counts?background=1':'/counts');if(who!==owner()||session!==generation)return;
   const previous=lastCounts?.who===who?lastCounts:null;
   const latestIncoming={...previous?.latestIncoming};
-  const notices=[];
+  const notices=[],incoming=[];
   for(const kind of ['chat','mail']){
    all('[data-c09-count='+kind+']').forEach(b=>{b.textContent=n[kind]>99?'99+':String(n[kind]||'');b.hidden=!n[kind];});
    const marker=n.latestIncoming?.[kind];
    // Retain the newest observed message when older unread mail resurfaces.
    const arrived=newerIncoming(marker,latestIncoming[kind]);
    if(arrived)latestIncoming[kind]=marker;
-   if(previous&&(marker===undefined?n[kind]>previous[kind]:arrived))notices.push(kind==='mail'?'وصلك بريد جديد':'وصلتك رسالة دردشة');
+   if(previous&&(marker===undefined?n[kind]>previous[kind]:arrived)){
+    notices.push(kind==='mail'?'وصلك بريد جديد':'وصلتك رسالة دردشة');
+    const english=document.documentElement?.lang==='en';
+    const [title,body]=kind==='mail'
+     ? english?['New email','Open your inbox to read the message.']:['بريد جديد','افتح الوارد لقراءة الرسالة.']
+     : english?['New chat message','Open chat to read the message.']:['رسالة دردشة جديدة','افتح الدردشة لقراءة الرسالة.'];
+    incoming.push({id:'communication:'+kind+':'+(marker?.id??Date.now()),title,body,onClick:()=>{void open(kind);}});
+   }
   }
   const notificationVersion=Number.isSafeInteger(n.notificationVersion)&&n.notificationVersion>=0?n.notificationVersion:null;
   lastCounts={who,chat:n.chat,mail:n.mail,latestIncoming,notificationVersion};
   if(notificationVersion!==null&&notificationVersion!==(previous?.notificationVersion??0)){
    void window.MoshAlerts19?.push?.();
   }
-  if(notices.length)ui().toast(notices.join(' · '));
-  if(!api().isSaving?.()&&typeof state!=='undefined'){
+  if(notices.length){
+   if(!document.hidden)ui().toast(notices.join(' · '));
+   if(alerts?.notifyIncoming)alerts.notifyIncoming(incoming);
+   else alerts?.queueSound?.(incoming.map(entry=>entry.id));
+  }
+  if(!document.hidden&&!api().isSaving?.()&&typeof state!=='undefined'){
    const local=new Map((state.salesTasks||[]).map(t=>[String(t.id),t]));
    const taskNotices=[];
    let changed=false;
@@ -227,8 +241,8 @@ async function counts(){
  }catch(_){}finally{countsBusy=false;}
 }
 function install(){if(!owner()||!window.MoshAuth37)return;const nav=$('#appSidebar .nav');if(nav&&!$('#c09Nav')){const block=document.createElement('div');block.id='c09Nav';block.innerHTML='<small><span data-mosh-language-label="Communication"><span data-mosh-arabic-source>التواصل</span></span></small>'+button('✉ '+showLabel('البريد الإلكتروني')+' <span data-c09-count="mail" hidden></span>','mail')+button('◌ '+showLabel('الدردشة')+' <span data-c09-count="chat" hidden></span>','chat');block.onclick=e=>{const b=e.target.closest('[data-c09]');if(b)open(b.dataset.c09);};nav.append(block);}const top=$('.top-actions');if(top&&!$('#c09Shortcut')){const b=document.createElement('button');b.id='c09Shortcut';b.className='btn r35-ui-navigation';b.type='button';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,"title",window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.title='الدردشة'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.setAttribute('aria-label','الدردشة')));b.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg><span data-c09-count="chat" hidden></span>';b.onclick=()=>open('chat');top.append(b);}counts();}
-async function poll(){if(pollBusy||!owner()||document.hidden)return;pollBusy=true;try{await counts();if(current&&alive(current)&&current.dialog.getAttribute('aria-busy')!=='true')await loadList(current,true);}finally{pollBusy=false;}}
-setInterval(poll,5000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll();});
-for(const type of ['mosh:ui-ready','mosh:login-complete'])document.addEventListener(type,install);for(const type of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(type,()=>{generation++;lastCounts=null;current=null;all('dialog[id^=c09]').forEach(d=>{d._r19AfterSave=null;ui().close(d.id,true);d.replaceChildren();});all('[data-c09-count]').forEach(b=>b.hidden=true);});
+async function poll(){if(pollBusy||!owner())return;pollBusy=true;try{await counts();if(!document.hidden&&current&&alive(current)&&current.dialog.getAttribute('aria-busy')!=='true')await loadList(current,true);}finally{pollBusy=false;}}
+setInterval(poll,5000);document.addEventListener('visibilitychange',poll);
+for(const type of ['mosh:ui-ready','mosh:login-complete'])document.addEventListener(type,install);for(const type of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(type,()=>{generation++;lastCounts=null;lastBackgroundCount=-Infinity;current=null;all('dialog[id^=c09]').forEach(d=>{d._r19AfterSave=null;ui().close(d.id,true);d.replaceChildren();});all('[data-c09-count]').forEach(b=>b.hidden=true);});
 window.MoshCommunication09={open};install();
 })();

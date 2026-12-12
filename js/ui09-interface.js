@@ -503,12 +503,21 @@ function refreshDepartmentHeaderTree(app,t){
    const activate=()=>{
     if(!auth()?.canModule(app,'view')||(row.action&&!auth()?.canModule(app,row.action))||(row.available&&!row.available()))return false;
     let result;
-    restoring=true;try{result=window.goApp(app,t.link);}finally{restoring=false;}
-    if(result===false||!$('#'+app+'App')?.classList.contains('active'))return false;
-    if(row.run()===false)return false;
-    opened.clear();ancestors.forEach(entry=>opened.add(entry));t.headerCurrentKey=key;sync();return true;
+    const wasRestoring=restoring;
+    restoring=true;try{result=window.goApp(app,t.link);}finally{restoring=wasRestoring;}
+    const showPage=entered=>{
+     if(entered===false||!$('#'+app+'App')?.classList.contains('active'))return false;
+     if(row.action&&!auth()?.canModule(app,row.action))return false;
+     if(row.run()===false)return false;
+     opened.clear();ancestors.forEach(entry=>opened.add(entry));t.headerCurrentKey=key;sync();return true;
+    };
+    return typeof result?.then==='function'?result.then(showPage):showPage(result);
    };
-   button.onclick=()=>navigateSafely(()=>{if(!activate())return;remember(activate,key);schedule();});parent.append(button);
+   button.onclick=()=>navigateSafely(()=>{
+    const result=activate();
+    const rememberPage=opened=>{if(opened){remember(activate,key);schedule();}};
+    return typeof result?.then==='function'?result.then(rememberPage):rememberPage(result);
+   });parent.append(button);
   }
  }
  render(rows,t.box,app,[]);
@@ -526,7 +535,11 @@ function refreshTree(app){
   if(!t.box.hidden&&window.MoshPages?.pending(app))return;
  if(t.box.hidden){if(app==='sales')all('.ui09-sales-group',t.box).forEach(section=>setSalesGroupOpen(section,false));if(headerTree)t.headerOpenKeys?.clear();return;}
  if(app==='hr'){refreshHRTree(t);return;}
- if(headerTree){refreshDepartmentHeaderTree(app,t);return;}
+ if(headerTree){
+  refreshDepartmentHeaderTree(app,t);
+  if(app==='social')window.MoshPublishingCalendar?.mountSidebar(t.box);
+  return;
+ }
  const groups=app==='sales'?salesTreeGroups():null;
  const rows=treeRows(app).filter(row=>!row.action||auth()?.canModule(app,row.action));
  const groupFor=row=>groups&&!row.action?(groups.get(row.name)||'خيارات المبيعات'):'';

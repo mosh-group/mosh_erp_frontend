@@ -14,6 +14,17 @@
   const role = () => P.role?.() || 'employee';
   const owner = () => str(user()?.employeeId || user()?.id);
   const identity = () => str(user()?.id) + ':' + owner();
+  const desktopBridge = window.MoshDesktopAlerts;
+  let desktopAccount = null, endedDesktopUser = null;
+  function desktopAccountId() {
+    const account = user();
+    return account && account !== endedDesktopUser && account.active !== false && !account.mustChange ? str(account.id) : '';
+  }
+  function syncDesktopAccount(accountId = desktopAccountId()) {
+    if (!desktopBridge || desktopAccount === accountId) return;
+    try { desktopBridge.setAccount(accountId); desktopAccount = accountId; } catch (_) {}
+  }
+  function useDesktopBridge() { return !!desktopBridge && !!desktopAccountId(); }
   const tasks = () => list(stateNow().salesTasks);
   const task = id => tasks().find(t => str(t.id) === str(id));
   const presentation = () => window.MoshTaskPresentation || window.MoshTaskUI || {};
@@ -24,7 +35,12 @@
   const deptMap = {'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات':'warehouses','المستودعات العامة':'warehouses','MOSH MEDIA':'platform'};
   let lastIdentity = '', currentId = '', tab = 'unread', type = 'all', query = '', page = 1;
   let frame = 0, painting = false, scanning = false, acknowledging = false, dialogSignature = '';
-  let audioContext = null, audioUnlocked = false, lastSound = 0;
+  const soundInterval = 550, soundHistoryLimit = 1000;
+  const pendingSounds = new Set();
+  let audioContext = null, soundTimer = null, soundClaim = null, nextSoundAt = 0;
+  let sounded = new Set();
+  const desktopNotices = new Set();
+  let deliveredDesktop = new Set(), desktopPermissionRequest = null;
 
   let inbox = {items:[], _version:0}, loadPending = null, lastLoaded = 0, loaded = false, loadError = '';
   let refreshWanted = true, inboxEpoch = 0;
@@ -45,7 +61,8 @@
     const prior = new Set(inbox.items.map(n => n.id)), wasLoaded = loaded;
     const promise = (async () => {
       try {
-        const response = await MoshApi.request('/r19/notifications', {cache:'no-store'});
+        const background = document.visibilityState === 'hidden';
+        const response = await MoshApi.request('/r19/notifications' + (background ? '?background=1' : ''), {cache:'no-store'});
         if (identity() !== who || epoch !== inboxEpoch) return false;
         if (inbox !== startingInbox) {
           refreshWanted = true;
@@ -54,9 +71,22 @@
         if (!response || !Array.isArray(response.items)) throw new Error('رد الإشعارات غير مكتمل.');
         inbox = {items:response.items, _version:Number(response._version)||0};
         loaded = true; loadError = ''; lastLoaded = Date.now();
-        if (wasLoaded) {
-          const arriving = inbox.items.filter(n => !prior.has(n.id) && belongsToCurrent(n) && !isRead(n));
-          if (arriving.length) { chime(); notifyDesktop(arriving[0]); }
+        const arriving = inbox.items.filter(n => n.id && !prior.has(n.id) && belongsToCurrent(n) && !isRead(n)
+          && (n.type !== 'administrative-circular' || currentCircular(n)));
+        const incoming = arriving.map(n => ({
+          id:'inbox:' + n.id, kind:n.taskEvent === 'deadline' ? 'deadline' : n.type === 'task' ? 'task' : 'notice',
+          variant:n.taskEvent === 'assignment' ? 'assignment' : undefined,
+          title:noticeTitle(n,'إشعار جديد',true), body:noticeBody(n,'',true), onClick:() => openIncoming(n.id),
+        }));
+        if (wasLoaded) notifyIncoming(incoming);
+        else if (useDesktopBridge()) notifyIncoming(incoming.filter((entry, index) => !popupSeen.has(str(arriving[index].id))));
+        else {
+          const ids = arriving.filter(n => !popupSeen.has(str(n.id))).map(n => 'inbox:' + n.id);
+          const filter = window.MoshPushNotifications?.filterUnpresented(ids);
+          if (filter) void filter.then(unpresented => {
+            if (identity() === who && epoch === inboxEpoch) queueSound(unpresented);
+          }).catch(() => {});
+          else queueSound(ids);
         }
         showCircular();
         queuePopups();
@@ -71,7 +101,7 @@
     loadPending = promise;
     try { return await promise; } finally { if (loadPending === promise) loadPending = null; }
   }
-  function options() { return {sound:true,desktop:false,...P.get('alerts19.options.' + owner(), {})}; }
+  function options() { return {sound:true,desktop:true,...P.get('alerts19.options.' + owner(), {})}; }
   function saveOptions(next) { P.set('alerts19.options.' + owner(), {...options(), ...next}); }
   function knownUsers() { return list(window.MoshApi?.auth?.users); }
   function recipientKey(value) {
@@ -107,6 +137,10 @@
   const setLabelAttr = (node,name,source,translated) => { if(window.MoshLanguage)window.MoshLanguage.setAttribute(node,name,source,translated);else node.setAttribute(name,source); };
   function noticeTitle(notice, fallback = '', plain = false) {
     const title = str(notice.title);
+    if (notice.type === 'key-account-client-approval') {
+      const english = 'Tasks awaiting client approval';
+      return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title, english)) ?? title : viewLabel(title, english);
+    }
     const deadlinePrefix = 'تذكير بموعد التسليم:';
     if (notice.taskEvent === 'deadline' && title.startsWith(deadlinePrefix)) {
       const taskTitle = title.slice(deadlinePrefix.length);
@@ -123,6 +157,10 @@
   }
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
+    if (notice.type === 'key-account-client-approval') {
+      const english = 'Tasks awaiting client approval: ' + Number(notice.details?.pendingCount ?? 0);
+      return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message, english)) ?? message : viewLabel(message, english);
+    }
     if (notice.taskEvent === 'deadline' && notice.details?.dueDate) {
       const date = str(notice.details.dueDate);
       const source = 'موعد تسليم المهمة: '+date;
@@ -143,13 +181,14 @@
   function availablePopup(id) { return inbox.items.find(n => str(n.id) === id && belongsToCurrent(n) && !isRead(n)); }
   function showNextPopup() {
     if (lastIdentity !== identity()) { syncOwner(); return; }
-    if (popupNode || !user() || user().mustChange || document.visibilityState === 'hidden' || document.documentElement.classList.contains('mosh-booting')) return;
+    if (popupNode || $('r19Alerts')?.open || !user() || user().mustChange || document.visibilityState === 'hidden' || document.documentElement.classList.contains('mosh-booting')) return;
     while (popupQueue.length) {
       const id = popupQueue.shift(); popupQueued.delete(id);
       const n = availablePopup(id);
       if (!n || !rememberPopup(id)) continue;
       const who = identity(), epoch = inboxEpoch, node = document.createElement('article');
-      node.id = 'r19IncomingPopup'; node.className = 'r19-incoming-popup' + (n.urgent ? ' is-urgent' : '');
+      const taskInfo = noticeTaskInfo(n);
+      node.id = 'r19IncomingPopup'; node.className = 'r19-incoming-popup' + (taskInfo ? ' is-task' : '') + (n.urgent ? ' is-urgent' : '');
       node.dir = 'rtl'; node.dataset.noticeId = id;
       node.setAttribute('role','status'); node.setAttribute('aria-live','polite'); node.setAttribute('aria-atomic','true');
       node.setAttribute('popover','manual');
@@ -158,6 +197,13 @@
         event.preventDefault(); event.stopPropagation();
         if (identity() === who && epoch === inboxEpoch) dismissPopup();
       });
+      if (taskInfo) {
+        const label = taskInfo.customer
+          ? '<bdi data-mosh-record>' + E(taskInfo.customer) + '</bdi>'
+          : viewLabel('بدون عميل محدد', 'No client assigned');
+        const number = taskInfo.number ? ' · <bdi dir="ltr">' + E(taskInfo.number) + '</bdi>' : '';
+        node.querySelector('h3')?.insertAdjacentHTML('beforebegin','<div class="r19-popup-task-client">' + label + number + '</div>');
+      }
       popupNode = node; document.body.appendChild(node);
       // A manual popover remains visible above open forms without blocking them,
       // moving keyboard focus, or requiring browser notification permission.
@@ -407,71 +453,222 @@
   }
   function unread() { return rows().filter(n => !isRead(n)).length; }
 
-  // A permission prompt is never created by initialization, refresh, or push.
-  // Audio is unlocked by the first actual gesture, as browsers require.
-  function unlockAudio() {
-    if (!options().sound) return;
+  const soundReceiptKey = who => 'mosh-notification-sounds-v1:' + encodeURIComponent(who);
+  const desktopReceiptKey = who => 'mosh-desktop-notifications-v1:' + encodeURIComponent(who);
+  const deliveryLockKey = who => 'mosh-notification-delivery:' + encodeURIComponent(who);
+  function readDeliveryHistory(key) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || '[]');
+      return Array.isArray(saved) ? saved.filter(id => typeof id === 'string').slice(-soundHistoryLimit) : [];
+    } catch (_) { return []; }
+  }
+  function storeDeliveryHistory(key, ids) {
+    try { localStorage.setItem(key, JSON.stringify([...ids])); } catch (_) {}
+  }
+  function stillPending(id) {
+    if (!id.startsWith('inbox:')) return true;
+    const notice = availablePopup(id.slice('inbox:'.length));
+    return !!notice && (notice.type !== 'administrative-circular' || currentCircular(notice));
+  }
+  function cancelPendingSound() {
+    pendingSounds.clear();
+    clearTimeout(soundTimer); soundTimer = null; soundClaim = null;
+  }
+  function soundEnabled() { return !!user() && !user().mustChange && options().sound; }
+  function queueSound(ids) {
+    if (!ids.length || !soundEnabled()) return false;
+    syncOwner();
+    for (const id of ids) if (id && !sounded.has(id)) pendingSounds.add(id);
+    flushSound();
+    return true;
+  }
+  function canPlaySound() {
+    return soundEnabled() && audioContext?.state === 'running'
+      && !document.documentElement.classList.contains('mosh-booting');
+  }
+  function flushSound() {
+    if (lastIdentity !== identity()) { syncOwner(); return; }
+    if (!pendingSounds.size || soundTimer !== null || soundClaim || !canPlaySound()) return;
+    const delay = nextSoundAt - Date.now();
+    if (delay > 0) {
+      soundTimer = setTimeout(() => { soundTimer = null; flushSound(); }, delay);
+      return;
+    }
+    const who = identity(), epoch = inboxEpoch, claim = {};
+    const storageKey = soundReceiptKey(who);
+    soundClaim = claim;
+    const play = () => {
+      if (soundClaim !== claim || identity() !== who || inboxEpoch !== epoch || !canPlaySound()) return;
+      sounded = new Set([...sounded, ...readDeliveryHistory(storageKey)].slice(-soundHistoryLimit));
+      const native = new Set([...deliveredDesktop, ...readDeliveryHistory(desktopReceiptKey(who))]);
+      const ids = [...pendingSounds].filter(id => !sounded.has(id) && !native.has(id) && stillPending(id));
+      pendingSounds.clear();
+      if (!ids.length || !playChime()) return;
+      nextSoundAt = Date.now() + soundInterval;
+      sounded = new Set([...sounded, ...ids].slice(-soundHistoryLimit));
+      storeDeliveryHistory(storageKey, sounded);
+    };
+    const release = () => {
+      if (soundClaim !== claim) return;
+      soundClaim = null;
+      flushSound();
+    };
+    const locks = window.navigator?.locks;
+    if (locks?.request) {
+      void locks.request(deliveryLockKey(who), play).catch(play).finally(release);
+    } else {
+      try { play(); } finally { release(); }
+    }
+  }
+  // Keep the batch pending until an actual browser activation unlocks audio.
+  function unlockAudio(event) {
+    if (!event.isTrusted || event.repeat || !options().sound) return;
     try {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (!Audio) return;
-      audioContext = audioContext || new Audio();
-      if (audioContext.state === 'suspended') {
-        Promise.resolve(audioContext.resume()).then(() => { audioUnlocked = audioContext.state === 'running'; }).catch(() => {});
+      if (!audioContext || audioContext.state === 'closed') {
+        audioContext = new Audio();
+        audioContext.addEventListener?.('statechange', flushSound);
       }
-      audioUnlocked = audioContext.state === 'running';
-    } catch (_) { audioUnlocked = false; }
+      if (audioContext.state === 'running') flushSound();
+      else void Promise.resolve(audioContext.resume()).then(flushSound).catch(() => {});
+    } catch (_) {}
   }
-  function chime() {
-    if (!options().sound || !audioContext) return;
-    if (audioContext.state === 'suspended') {
-      Promise.resolve(audioContext.resume()).then(() => { audioUnlocked = audioContext.state === 'running'; if (audioUnlocked) chime(); }).catch(() => {});
-      return;
-    }
-    if (!audioUnlocked || audioContext.state !== 'running') return;
-    if (Date.now() - lastSound < 550) return;
-    lastSound = Date.now();
+  function playChime() {
     try {
       const start = audioContext.currentTime;
       [660,880].forEach((frequency, i) => {
         const oscillator = audioContext.createOscillator(), gain = audioContext.createGain(), at = start + i * .13;
         oscillator.type = 'sine'; oscillator.frequency.value = frequency;
-        gain.gain.setValueAtTime(0,at); gain.gain.linearRampToValueAtTime(.055,at+.025);
+        gain.gain.setValueAtTime(0,at); gain.gain.linearRampToValueAtTime(.09,at+.025);
         gain.gain.exponentialRampToValueAtTime(.001,at+.28);
         oscillator.connect(gain); gain.connect(audioContext.destination);
         oscillator.start(at); oscillator.stop(at+.30);
       });
-    } catch (_) { /* The browser may suspend audio when it loses foreground. */ }
-  }
-  function desktopPopup(id, title, body, onClick) {
-    if (!options().desktop || !window.Notification || Notification.permission !== 'granted') return false;
-    const who = identity();
-    try {
-      const popup = new Notification('MOSH · ' + title, {body, tag:'mosh-' + id, silent:true});
-      popup.onclick = () => { window.focus(); popup.close(); if (identity() === who) onClick?.(); };
       return true;
     } catch (_) { return false; }
   }
-  function notifyDesktop(n) {
-    return desktopPopup(n.id,noticeTitle(n,'',true),noticeBody(n,'',true),()=>open(n.id));
+  function desktopEnabled() {
+    if (desktopBridge) return useDesktopBridge();
+    return !!user() && !user().mustChange && options().desktop && window.isSecureContext !== false
+      && window.Notification?.permission === 'granted';
   }
-  function notifyLocalReminder(id, message, english) {
+  function clearDesktopNotices() {
+    for (const item of desktopNotices) {
+      try { item.close(); } catch (_) {}
+    }
+    desktopNotices.clear();
+  }
+  function desktopPopup({id,title,body,onClick}, who, epoch, alreadySounded) {
+    try {
+      const popup = new window.Notification('MOSH · ' + title, {
+        body, tag:'mosh-' + encodeURIComponent(who) + '-' + id, requireInteraction:true,
+        dir:document.documentElement.lang === 'en' ? 'ltr' : 'rtl', silent:!options().sound || alreadySounded,
+      });
+      desktopNotices.add(popup);
+      popup.onclose = () => desktopNotices.delete(popup);
+      popup.onclick = () => {
+        if (!desktopNotices.delete(popup)) return;
+        popup.close();
+        if (identity() !== who || inboxEpoch !== epoch) return;
+        window.focus(); onClick?.();
+      };
+      return true;
+    } catch (_) { return false; }
+  }
+  function showTaskInActivePage(entry) {
+    return (entry.kind === 'task' || entry.kind === 'deadline')
+      && document.visibilityState === 'visible' && document.hasFocus();
+  }
+  function notifyIncoming(entries) {
+    if (!entries.length || !user() || user().mustChange) return;
+    if (desktopBridge && !useDesktopBridge()) return;
+    syncOwner();
+    if (!desktopEnabled()) { queueSound(entries.map(entry => entry.id)); return; }
+    const who = identity(), epoch = inboxEpoch, key = desktopReceiptKey(who);
+    const deliver = async () => {
+      if (identity() !== who || inboxEpoch !== epoch) return;
+      const pending = entries.filter(entry => entry.id && stillPending(entry.id));
+      if (!desktopEnabled()) { queueSound(pending.map(entry => entry.id)); return; }
+      deliveredDesktop = new Set([...deliveredDesktop, ...readDeliveryHistory(key)].slice(-soundHistoryLimit));
+      const pastSound = new Set([...sounded, ...readDeliveryHistory(soundReceiptKey(who))]);
+      const fallback = [];
+      let delivered = false;
+      for (const entry of pending) {
+        if (deliveredDesktop.has(entry.id)) continue;
+        if (desktopBridge) {
+          if (sendToDesktopBridge(entry)) { deliveredDesktop.add(entry.id); delivered = true; }
+          else fallback.push(entry.id);
+          continue;
+        }
+        if (showTaskInActivePage(entry)) {
+          fallback.push(entry.id);
+          continue;
+        }
+        const alreadySounded = pastSound.has(entry.id);
+        const viaWorker = window.MoshPushNotifications?.showLocal({...entry, silent:!options().sound || alreadySounded});
+        const shown = viaWorker ? await viaWorker : false;
+        if (identity() !== who || inboxEpoch !== epoch) return;
+        if (shown || desktopEnabled() && stillPending(entry.id) && !showTaskInActivePage(entry)
+          && desktopPopup(entry, who, epoch, alreadySounded)) {
+          deliveredDesktop.add(entry.id); delivered = true;
+        } else fallback.push(entry.id);
+      }
+      if (delivered) {
+        deliveredDesktop = new Set([...deliveredDesktop].slice(-soundHistoryLimit));
+        storeDeliveryHistory(key, deliveredDesktop);
+      }
+      queueSound(fallback);
+    };
+    const locks = window.navigator?.locks;
+    if (locks?.request) void locks.request(deliveryLockKey(who), deliver).catch(deliver);
+    else void deliver();
+  }
+  function sendToDesktopBridge({id,kind,variant}) {
+    const accountId = desktopAccountId();
+    if (!accountId || accountId !== desktopAccount) return false;
+    kind ??= id.startsWith('communication:chat:') ? 'chat' : id.startsWith('communication:mail:') ? 'mail' : kind;
+    try {
+      return desktopBridge.show({id,kind,...(variant ? {variant} : {}),
+        language:document.documentElement.lang === 'en' ? 'en' : 'ar', accountId, sound:!!options().sound}) === true;
+    } catch (_) { return false; }
+  }
+  function notifyLocalReminder(id, message, english, variant) {
     if (!user() || user().mustChange) return false;
-    const content=document.documentElement.lang==='en'?english:message;
-    const desktop=desktopPopup('prayer-'+id,content,'');
-    if (document.visibilityState === 'hidden') return desktop;
-    P.toast(message,english);
-    chime();
+    if (desktopBridge && !useDesktopBridge()) return false;
+    const visible = document.visibilityState !== 'hidden';
+    if (!visible && !desktopEnabled() && (audioContext?.state !== 'running' || !options().sound)) return false;
+    if (visible) P.toast(message,english);
+    notifyIncoming([{id:'prayer:' + id, kind:'prayer', variant, title:document.documentElement.lang === 'en' ? english : message, body:''}]);
     return true;
   }
   async function enableDesktop() {
+    if (desktopBridge) return false;
+    if (!user() || user().mustChange || desktopPermissionRequest) return false;
+    if (window.isSecureContext === false) { P.toast('لتفعيل إشعارات سطح المكتب افتح MOSH عبر HTTPS.','Open MOSH over HTTPS to enable desktop notifications.'); return false; }
     if (!window.Notification) { P.toast('إشعارات سطح المكتب غير مدعومة في هذا المتصفح.'); return false; }
-    if (options().desktop) { saveOptions({desktop:false}); renderDialog(true); return true; }
-    if (Notification.permission === 'denied') { P.toast('المتصفح حظر الإشعارات. يمكنك السماح بها من إعدادات هذا الملف أو الموقع.'); return false; }
+    if (desktopEnabled()) {
+      const who = identity(), epoch = inboxEpoch;
+      const push = window.MoshPushNotifications;
+      if (push?.status().active && !await push.revoke()) return false;
+      if (who !== identity() || epoch !== inboxEpoch) return false;
+      saveOptions({desktop:false}); clearDesktopNotices(); renderDialog(true); return true;
+    }
+    if (window.Notification.permission === 'denied') { P.toast('المتصفح حظر الإشعارات. يمكنك السماح بها من إعدادات هذا الملف أو الموقع.'); return false; }
+    syncOwner();
+    const who = identity(), epoch = inboxEpoch, request = {};
+    desktopPermissionRequest = request;
     try {
-      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      const permission = window.Notification.permission === 'granted' ? 'granted' : await window.Notification.requestPermission();
+      if (identity() !== who || inboxEpoch !== epoch) return false;
       if (permission !== 'granted') { P.toast('بقيت الإشعارات داخل MOSH مفعّلة.'); return false; }
-      saveOptions({desktop:true}); P.toast('تم تفعيل إشعارات سطح المكتب لهذا الحساب.'); renderDialog(true); return true;
-    } catch (_) { P.toast('المتصفح لا يسمح بإشعارات سطح المكتب من هذا الموقع.'); return false; }
+      saveOptions({desktop:true}); P.toast('تم تفعيل إشعارات سطح المكتب لهذا الحساب.'); mount(); return true;
+    } catch (_) {
+      if (identity() === who && inboxEpoch === epoch) P.toast('المتصفح لا يسمح بإشعارات سطح المكتب من هذا الموقع.');
+      return false;
+    } finally {
+      if (desktopPermissionRequest === request) desktopPermissionRequest = null;
+    }
   }
 
   // A workflow event asks for a server refresh; clients cannot create notices
@@ -492,11 +689,14 @@
     const department = str(u.department);
     return taskMine(t) || !!department && [str(t.department),str(t.sharedDepartment)].includes(department);
   }
-  function scan() { if (!scanning && user() && document.visibilityState !== 'hidden') void refresh(); }
+  function scan() { if (!scanning && user() && (document.visibilityState !== 'hidden' || desktopEnabled())) void refresh(); }
 
   function syncOwner() {
+    syncDesktopAccount();
     if (lastIdentity === identity()) return;
     clearPopups(); clearCirculars(); inboxEpoch++; lastIdentity = identity();
+    cancelPendingSound(); sounded.clear(); nextSoundAt = 0;
+    clearDesktopNotices(); deliveredDesktop.clear(); desktopPermissionRequest = null;
     if (user()) for (const id of dismissedCirculars()) presentedCirculars.add(id);
     popupSeen = popupHistory.get(lastIdentity) || readPopupHistory(); popupHistory.set(lastIdentity,popupSeen);
     inbox = {items:[],_version:0}; loaded = false; lastLoaded = 0; loadError = ''; loadPending = null; refreshWanted = true; acknowledgementKeys.clear(); currentId = ''; tab = 'unread'; type = 'all'; query = ''; page = 1; dialogSignature = '';
@@ -506,22 +706,86 @@
     return '<span class="r19-alert-type ' + E(n.type) + '">'  + viewLabel(typeLabels[n.type]) + '</span>' + (n.urgent ? '<span class="r19-urgent-badge"><span data-mosh-language-label="Important"><span data-mosh-arabic-source>مهم</span></span></span>' : '');
   }
   function centerFrame() {
-    return '<div class="r19-alerts-center" dir="rtl"><div class="r19-alert-toolbar"><div class="r19-alert-tabs" role="tablist" aria-label="حالة الإشعارات" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;حالة الإشعارات&quot;,&quot;Notification Status&quot;]}"></div><div class="r19-alert-preferences"><button type="button" data-r19-alert-action="sound"></button><button type="button" data-r19-alert-action="desktop"></button></div></div><div class="r19-alert-filters"><label><span><span data-mosh-language-label="Search"><span data-mosh-arabic-source>البحث</span></span></span><input id="r19AlertSearch" type="search" autocomplete="off" placeholder="ابحث بالعنوان أو نص الإشعار…" ' + (window.MoshLanguage?.translatedAttributes('placeholder','ابحث بالعنوان أو نص الإشعار…','ابحث بالعنوان أو نص الإشعار…','Search by title or notification text…') ?? '') + ' value="' + E(query) + '"></label><label><span><span data-mosh-language-label="Notification Type"><span data-mosh-arabic-source>نوع الإشعار</span></span></span><select id="r19AlertType"><option value="all" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;All types&quot;]}">جميع الأنواع</option><option value="task" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Tasks&quot;]}">المهام</option><option value="hr" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Notifications&quot;]}">إشعارات إدارية</option><option value="announcement" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Announcements&quot;]}">التعاميم</option><option value="administrative-circular" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Announcements&quot;]}">التعاميم الإدارية</option></select></label></div><div id="r19AlertRows" aria-live="polite"></div><footer class="r19-alert-pagination"><span id="r19AlertPage"></span><div><button type="button" data-r19-alert-action="previous"><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button><button type="button" data-r19-alert-action="next"><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div></footer></div>';
+    return '<div class="r19-alerts-center" dir="rtl"><div class="r19-alert-toolbar"><div class="r19-alert-tabs" role="tablist" aria-label="حالة الإشعارات" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;حالة الإشعارات&quot;,&quot;Notification Status&quot;]}"></div><div class="r19-alert-preferences"><button type="button" data-r19-alert-action="sound"></button><button type="button" data-r19-alert-action="desktop"></button></div></div><div class="r19-alert-filters"><label><span><span data-mosh-language-label="Search"><span data-mosh-arabic-source>البحث</span></span></span><input id="r19AlertSearch" type="search" autocomplete="off" placeholder="ابحث بالعميل أو المهمة أو نص الإشعار…" ' + (window.MoshLanguage?.translatedAttributes('placeholder','ابحث بالعميل أو المهمة أو نص الإشعار…','ابحث بالعميل أو المهمة أو نص الإشعار…','Search by client, task, or notification text…') ?? '') + ' value="' + E(query) + '"></label><label><span><span data-mosh-language-label="Notification Type"><span data-mosh-arabic-source>نوع الإشعار</span></span></span><select id="r19AlertType"><option value="all" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;All types&quot;]}">جميع الأنواع</option><option value="task" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Tasks&quot;]}">المهام</option><option value="hr" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Notifications&quot;]}">إشعارات إدارية</option><option value="announcement" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Announcements&quot;]}">التعاميم</option><option value="administrative-circular" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Announcements&quot;]}">التعاميم الإدارية</option></select></label></div><div id="r19AlertRows" aria-live="polite"></div><footer class="r19-alert-pagination"><span id="r19AlertPage"></span><div><button type="button" data-r19-alert-action="previous"><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button><button type="button" data-r19-alert-action="next"><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div></footer></div>';
   }
-  function open(value) {
+  function open(value, {groupTask = false} = {}) {
     syncOwner(); refreshWanted = true; scan();
     if (!user()) return false;
     const all = rows();
     const match = all.find(n => n.id === str(value) || n.sourceId && n.sourceId === str(value));
-    currentId = match ? match.id : '';
+    const focusedTask = groupTask && match?.type === 'task' ? match : null;
+    currentId = match && !focusedTask ? match.id : '';
+    if (focusedTask) {
+      tab = isRead(focusedTask) ? 'all' : 'unread';
+      type = 'all';
+    }
     if (!match && ['unread','all','archive'].includes(value)) tab = value;
     if (!match && !value) tab = 'unread';
     page = 1; query = ''; dialogSignature = '';
+    removePopup();
     P.dialog('r19Alerts','مركز الإشعارات','<div id="r19AlertBody"></div>',{wide:true});
-    renderDialog(true); mount(); return true;
+    renderDialog(true, focusedTask?.id); mount(); return true;
   }
+  function openIncoming(id) { return open(id, {groupTask:true}); }
   function dialogBody() { return $('r19AlertBody') || $('r19Alerts')?.querySelector('.r19-dialog-body'); }
-  function renderDialog(force = false) {
+
+  function noticeTaskInfo(notice) {
+    if (notice.type !== 'task') return null;
+    const source = Object.hasOwn(notice, 'customer') ? null : task(notice.taskId);
+    const local = source && canViewTask(source) ? source : null;
+    return {
+      customerId: str(notice.customerId ?? local?.customerId).trim(),
+      customer: str(notice.customer ?? local?.customer).trim(),
+      number: str(notice.taskNumber ?? (local?.taskNo || local?.number || notice.taskId)),
+    };
+  }
+
+  function groupTaskNotices(notices, info) {
+    const clientKey = window.MoshTaskUI.customerGroupingKey(info.values());
+    const groups = new Map(), panels = [];
+    for (const notice of notices) {
+      const client = info.get(notice.id);
+      if (!client) {
+        panels.push({notice});
+        continue;
+      }
+      const key = clientKey(client);
+      if (!groups.has(key)) {
+        const group = {customer: client.customer, tasks: new Map()};
+        groups.set(key, group);
+        panels.push(group);
+      }
+      const group = groups.get(key);
+      if (!group.customer && client.customer) group.customer = client.customer;
+      const taskId = notice.taskId || notice.id;
+      if (!group.tasks.has(taskId)) group.tasks.set(taskId, {number: client.number, notices: []});
+      group.tasks.get(taskId).notices.push(notice);
+    }
+    return panels;
+  }
+
+  function alertRow(notice, grouped = false) {
+    const read = isRead(notice);
+    const heading = grouped ? 'h4' : 'h3';
+    const open = ' data-r19-alert-open="' + E(notice.id) + '"';
+    return '<article class="r19-alert-row ' + (read ? 'is-read' : 'is-unread') + '"><div class="r19-alert-row-meta">' +
+      badge(notice) + '<span class="r19-alert-read-state">' + viewLabel(read ? 'تم الاطلاع' : 'غير مقروء') + '</span></div><' +
+      heading + '><button type="button" data-mosh-record' + open + '>' + noticeTitle(notice) + '</button></' + heading +
+      '><p>' + noticeBody(notice) + '</p><div class="r19-alert-row-foot"><small>' + sourceLabel(notice.source) +
+      ' · ' + E(formatDate(notice.createdAt)) + '</small><button type="button"' + open + '>' +
+      viewLabel('عرض التفاصيل ←', 'View Details →') + '</button></div></article>';
+  }
+
+  function clientCard(group) {
+    const title = group.customer ? '<bdi data-mosh-record>' + E(group.customer) + '</bdi>' : viewLabel('بدون عميل محدد', 'No client assigned');
+    const tasks = Array.from(group.tasks.values(), ({number, notices}) =>
+      '<div class="r19-alert-client-task">' + (number ? '<div class="r19-alert-client-reference">' +
+        viewLabel('رقم المهمة', 'Task Number') + ' <bdi dir="ltr">' + E(number) + '</bdi></div>' : '') +
+      notices.map(notice => alertRow(notice, true)).join('') + '</div>').join('');
+    return '<section class="r19-alert-client-group"><h3>' + title + '</h3>' + tasks + '</section>';
+  }
+
+  function renderDialog(force = false, focusId = '') {
     const d = $('r19Alerts'), body = dialogBody();
     if (!d?.open || !body) return;
     const all = rows(), n = all.find(x => x.id === currentId);
@@ -529,18 +793,25 @@
     const canOpenLinkedTask = !!n?.taskId && n.taskEvent !== 'approval' && (
       linkedTask ? canViewTask(linkedTask) : n.type === 'task' && ['assignment','update','deadline'].includes(n.taskEvent)
     );
-    const sig = currentId
-      ? JSON.stringify([currentId,n,n && isRead(n),canOpenLinkedTask,linkedTask?._version,acknowledging])
-      : JSON.stringify([tab,type,query,page,all.map(x => [x.id,x.title,x.body,x.urgent,isRead(x)]),options(),acknowledging,loaded,loadError]);
+    const taskInfo = currentId ? null : new Map(all.filter(x => x.type === 'task').map(x => [x.id, noticeTaskInfo(x)]));
+    const snapshot = currentId
+      ? [currentId,n,n && isRead(n),canOpenLinkedTask,linkedTask?._version,acknowledging]
+      : [tab,type,query,all.map(x => [x.id,x.title,x.body,x.urgent,isRead(x),taskInfo.get(x.id)]),options(),desktopEnabled(),window.MoshPushNotifications?.status(),acknowledging,loaded,loadError];
+    const signature = () => JSON.stringify([page,snapshot]);
+    const sig = signature();
     if (!force && sig === dialogSignature) return;
     dialogSignature = sig;
     if (currentId) {
+      d.classList.remove('r19-alerts-client-layout');
       if (!n) { body.innerHTML = '<p class="r19-alert-empty"><span data-mosh-language-label="This notification is not available to your account."><span data-mosh-arabic-source>هذا الإشعار غير متاح لحسابك.</span></span></p><button type="button" class="btn" data-r19-alert-action="back"><span data-mosh-language-label="Back to Notifications"><span data-mosh-arabic-source>العودة إلى الإشعارات</span></span></button>'; return; }
       const read = isRead(n), readAt = n.readAt || boxFor(owner()).read[n.id] || sourceAnnouncement(n)?.readAtBy?.[owner()];
       const details = typeof n.details === 'string' ? n.details : '';
       const taskAction = canOpenLinkedTask ? '<div class="r19-alert-linked-task"><span><span data-mosh-language-label="Linked Task"><span data-mosh-arabic-source>المهمة المرتبطة</span></span></span>' +
         (linkedTask ? '<b data-mosh-record>' + E(taskTitle(linkedTask)) + '</b><small data-mosh-record>' + E(taskClient(linkedTask)) + '</small>' + taskBadges(linkedTask) : '') +
-        '<button type="button" data-r19-alert-task="' + E(n.taskId) + '"><span data-mosh-language-label="Open Task Details ←"><span data-mosh-arabic-source>فتح تفاصيل المهمة ←</span></span></button></div>' : '';
+        '<button type="button" data-r19-alert-task="' + E(n.taskId) + '"><span data-mosh-language-label="Open Task Details ←"><span data-mosh-arabic-source>فتح تفاصيل المهمة ←</span></span></button></div>'
+        : n.type === 'key-account-client-approval' && window.MoshKeyAccountFlow?.available()
+          ? '<div class="r19-alert-linked-task"><button type="button" class="r35-ui-navigation" data-r19-alert-action="client-approvals">' +
+            viewLabel('فتح المهام المنتظرة', 'Open Pending Tasks') + '</button></div>' : '';
       const procedure = n.type === 'hr' && str(n.details?.requestId).trim() && belongsToCurrent(n);
       const procedureAction = procedure ? '<div class="r19-alert-linked-task"><b><span data-mosh-language-label="Linked Administrative Action"><span data-mosh-arabic-source>الإجراء الإداري المرتبط</span></span></b><small><span data-mosh-language-label="Attachments, Full Details, and Action History"><span data-mosh-arabic-source>المرفقات والتفاصيل الكاملة وسجل الإجراء</span></span></small><button type="button" data-r19-alert-procedure="' + E(n.id) + '"><span data-mosh-language-label="View Full Action ←"><span data-mosh-arabic-source>عرض الإجراء كاملاً ←</span></span></button></div>' : '';
       const reviewAction = n.taskEvent==='approval' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-review="'+E(n.id)+'">'+viewLabel('فتح المهمة للمراجعة ←','Open Task for Review →')+'</button></div>' : '';
@@ -560,14 +831,51 @@
     body.querySelector('.r19-alert-tabs').innerHTML = [['unread','غير المقروءة',unreadCount],['all','الكل',all.length],['archive','الأرشيف',all.length-unreadCount]].map(([key,label,count]) => '<button type="button" role="tab" aria-selected="' + (tab === key) + '" class="' + (tab === key ? 'active' : '') + '" data-r19-alert-tab="' + key + '">' + viewLabel(label) + '<b>' + count + '</b></button>').join('');
     const opts = options(), soundBtn = body.querySelector('[data-r19-alert-action="sound"]'), desktopBtn = body.querySelector('[data-r19-alert-action="desktop"]');
     setLabel(soundBtn,opts.sound ? 'الصوت مفعّل' : 'الصوت مكتوم'); soundBtn.setAttribute('aria-pressed',str(!!opts.sound));
-    setLabel(desktopBtn,opts.desktop ? 'سطح المكتب مفعّل' : 'تفعيل إشعار سطح المكتب'); desktopBtn.setAttribute('aria-pressed',str(!!opts.desktop));
+    const desktop = desktopEnabled();
+    desktopBtn.hidden = !!desktopBridge;
+    setLabel(desktopBtn,desktop ? 'سطح المكتب مفعّل' : 'تفعيل إشعارات سطح المكتب',desktop ? 'Desktop notifications on' : 'Enable desktop notifications');
+    desktopBtn.setAttribute('aria-pressed',str(!!desktop));
+    const push = window.MoshPushNotifications?.status();
+    if (!desktopBridge && push?.supported) {
+      let pushBtn = body.querySelector('[data-r19-alert-action="push"]');
+      if (!pushBtn) {
+        pushBtn = document.createElement('button');
+        pushBtn.type = 'button';
+        pushBtn.dataset.r19AlertAction = 'push';
+        desktopBtn.after(pushBtn);
+      }
+      setLabel(pushBtn,push.active ? 'الإشعارات خارج MOSH مفعّلة' : 'تفعيل الإشعارات خارج MOSH',
+        push.active ? 'Notifications outside MOSH on' : 'Enable notifications outside MOSH');
+      pushBtn.disabled = push.pending;
+      pushBtn.setAttribute('aria-pressed',str(push.active));
+    }
     const q = query.trim().toLocaleLowerCase('ar');
-    const filtered = all.filter(x => (tab === 'all' || tab === 'archive' && isRead(x) || tab === 'unread' && !isRead(x)) && (type === 'all' || x.type === type || (type === 'hr' && ['r24-alert','r24-admin-reply','r24-decision'].includes(x.type))) && (!q || [x.title,x.body,x.source].join(' ').toLocaleLowerCase('ar').includes(q)));
-    const pages = Math.max(1,Math.ceil(filtered.length / 10)); page = Math.max(1,Math.min(page,pages));
-    $('r19AlertRows').innerHTML = filtered.slice((page-1)*10,page*10).map(x => '<article class="r19-alert-row ' + (isRead(x) ? 'is-read' : 'is-unread') + '"><div class="r19-alert-row-meta">' + badge(x) + '<span class="r19-alert-read-state">' + viewLabel(isRead(x) ? 'تم الاطلاع' : 'غير مقروء') + '</span></div><h3><button type="button" data-mosh-record data-r19-alert-open="' + E(x.id) + '">' + noticeTitle(x) + '</button></h3><p>' + noticeBody(x) + '</p><div class="r19-alert-row-foot"><small>'  + sourceLabel(x.source) + ' · ' + E(formatDate(x.createdAt)) + '</small><button type="button" data-r19-alert-open="' + E(x.id) + '">' + viewLabel('عرض التفاصيل ←','View Details →') + '</button></div></article>').join('') || '<div class="r19-alert-empty">' + (!loaded ? (loadError ? viewLabel(loadError) : viewLabel('جارٍ تحميل الإشعارات…','Loading notifications…')) : q || type !== 'all' ? viewLabel('لا توجد إشعارات تطابق البحث والفلترة.','No notifications match your search or filters.') : tab === 'archive' ? viewLabel('سيظهر هنا كل إشعار أكدت الاطلاع عليه.','Notifications you have acknowledged will appear here.') : tab === 'unread' ? viewLabel('اطلعت على جميع الإشعارات الموجهة إليك.','You have read all your notifications.') : viewLabel('لا توجد إشعارات موجهة إلى هذا الحساب حالياً.','You have no notifications right now.')) + '</div>';
+    const filtered = all.filter(x => (tab === 'all' || tab === 'archive' && isRead(x) || tab === 'unread' && !isRead(x)) && (type === 'all' || x.type === type || (type === 'hr' && ['r24-alert','r24-admin-reply','r24-decision'].includes(x.type))) && (!q || [x.title,x.body,x.source,taskInfo.get(x.id)?.customer,taskInfo.get(x.id)?.number].join(' ').toLocaleLowerCase('ar').includes(q)));
+    const panels = groupTaskNotices(filtered, taskInfo);
+    if (focusId) {
+      const index = panels.findIndex(panel => panel.tasks && Array.from(panel.tasks.values()).some(
+        task => task.notices.some(notice => notice.id === focusId)
+      ));
+      if (index >= 0) page = Math.floor(index / 10) + 1;
+    }
+    const pages = Math.max(1,Math.ceil(panels.length / 10)); page = Math.max(1,Math.min(page,pages));
+    dialogSignature = signature();
+    const visible = panels.slice((page-1)*10,page*10);
+    const cards = visible.filter(panel => panel.tasks);
+    const notices = visible.filter(panel => panel.notice);
+    d.classList.toggle('r19-alerts-client-layout', cards.length > 1);
+    const rowList = $('r19AlertRows');
+    rowList.innerHTML = ((cards.length ? '<div class="r19-alert-client-grid">' + cards.map(clientCard).join('') + '</div>' : '') +
+      notices.map(panel => alertRow(panel.notice)).join('')) || '<div class="r19-alert-empty">' + (!loaded ? (loadError ? viewLabel(loadError) : viewLabel('جارٍ تحميل الإشعارات…','Loading notifications…')) : q || type !== 'all' ? viewLabel('لا توجد إشعارات تطابق البحث والفلترة.','No notifications match your search or filters.') : tab === 'archive' ? viewLabel('سيظهر هنا كل إشعار أكدت الاطلاع عليه.','Notifications you have acknowledged will appear here.') : tab === 'unread' ? viewLabel('اطلعت على جميع الإشعارات الموجهة إليك.','You have read all your notifications.') : viewLabel('لا توجد إشعارات موجهة إلى هذا الحساب حالياً.','You have no notifications right now.')) + '</div>';
     setLabel($('r19AlertPage'),loadError ? 'تعذر تحديث الإشعارات: ' + loadError : filtered.length + ' إشعار · صفحة ' + page + ' من ' + pages,loadError ? 'Could not refresh notifications: '+(window.MoshLanguage?.translation(loadError)??loadError) : filtered.length+' '+(filtered.length===1?'notification':'notifications')+' · Page '+page+' of '+pages);
     body.querySelector('[data-r19-alert-action="previous"]').disabled = page <= 1;
     body.querySelector('[data-r19-alert-action="next"]').disabled = page >= pages;
+    if (focusId) {
+      const taskButton = Array.from(rowList.querySelectorAll('h4 button[data-r19-alert-open]'))
+        .find(button => button.dataset.r19AlertOpen === focusId);
+      taskButton?.scrollIntoView({block:'nearest'});
+      taskButton?.focus({preventScroll:true});
+    }
   }
 
   async function acknowledge(id) {
@@ -802,18 +1110,43 @@
   function mount() {
     if (painting) return;
     painting = true;
-    try { syncOwner(); mountCircularButton(); scan(); showCircular(); showNextPopup(); mountStrip(); mountTaskFlags(); renderDialog(); }
+    try { syncOwner(); mountDesktopActivation(); mountCircularButton(); scan(); showCircular(); showNextPopup(); mountStrip(); mountTaskFlags(); renderDialog(); flushSound(); }
     finally { painting = false; }
+  }
+  function mountDesktopActivation() {
+    const existing = $('r19EnableDesktop');
+    const offer = !desktopBridge && user() && !user().mustChange && options().desktop && window.isSecureContext !== false
+      && window.Notification?.permission === 'default';
+    if (!offer) { existing?.remove(); return; }
+    const top = document.querySelector?.('.top-actions');
+    if (existing || !top) return;
+    const button = document.createElement('button');
+    button.id = 'r19EnableDesktop'; button.type = 'button'; button.className = 'btn r35-ui-navigation';
+    button.dataset.r19AlertAction = 'desktop';
+    setLabel(button,'تفعيل إشعارات سطح المكتب','Enable desktop notifications');
+    top.appendChild(button);
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; mount(); }); }
 
   document.addEventListener('pointerdown',unlockAudio,{capture:true,passive:true});
-  document.addEventListener('keydown',e => { if (e.isTrusted && !e.repeat) unlockAudio(); },true);
+  document.addEventListener('click',unlockAudio,true);
+  document.addEventListener('keydown',unlockAudio,true);
   document.addEventListener('click',e => {
     const b = e.target.closest?.('[data-r19-alert-action],[data-r19-alert-open],[data-r19-alert-ack],[data-r19-alert-tab],[data-r19-alert-task],[data-r19-alert-review],[data-r19-alert-procedure],[data-r19-task-urgency],[data-r19-alert-reply],[data-r19-alert-decision],[data-r19-alert-admin-record],[data-r19-alert-purchase]');
     if (!b || b.disabled) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (b.hasAttribute('data-r19-alert-open')) { if (b.closest('.r19-incoming-popup')) dismissPopup(); currentId = b.dataset.r19AlertOpen; if (!$('r19Alerts')?.open) open(currentId); else { dialogSignature = ''; renderDialog(true); } }
+    if (b.hasAttribute('data-r19-alert-open')) {
+      const id = b.dataset.r19AlertOpen;
+      if (b.closest('.r19-incoming-popup')) {
+        openIncoming(id);
+      } else if (!$('r19Alerts')?.open) {
+        openIncoming(id);
+      } else {
+        currentId = id;
+        dialogSignature = '';
+        renderDialog(true);
+      }
+    }
     else if (b.hasAttribute('data-r19-alert-ack')) void acknowledge(b.dataset.r19AlertAck);
     else if (b.hasAttribute('data-r19-alert-task')) void openLinkedTask(b.dataset.r19AlertTask);
     else if (b.hasAttribute('data-r19-alert-review')) openLinkedReview(b.dataset.r19AlertReview);
@@ -826,11 +1159,19 @@
     else if (b.hasAttribute('data-r19-task-urgency')) { const t = task(b.dataset.r19TaskUrgency); setUrgent(t?.id,!isUrgent(t)); }
     else {
       const action = b.dataset.r19AlertAction;
+      if (action === 'client-approvals') { P.close('r19Alerts'); window.MoshKeyAccountFlow?.open('', true); }
       if (action === 'all') open('all');
       if (action === 'back') { currentId = ''; dialogSignature = ''; renderDialog(true); }
       if (action === 'previous' || action === 'next') { page += action === 'next' ? 1 : -1; renderDialog(true); }
-      if (action === 'sound') { const enabled = !options().sound; saveOptions({sound:enabled}); if (enabled) unlockAudio(); renderDialog(true); }
+      if (action === 'sound') { const enabled = !options().sound; saveOptions({sound:enabled}); window.MoshPushNotifications?.updatePreferences(enabled); if (enabled) unlockAudio(e); else cancelPendingSound(); renderDialog(true); }
       if (action === 'desktop') void enableDesktop();
+      if (action === 'push') {
+        const who = identity(), epoch = inboxEpoch;
+        const push = window.MoshPushNotifications;
+        if (push) void push.toggle(options().sound).then(enabled => {
+          if (enabled && who === identity() && epoch === inboxEpoch) { saveOptions({desktop:true}); renderDialog(true); }
+        });
+      }
     }
   },true);
   document.addEventListener('input',e => { if (e.target.id === 'r19AlertSearch') { query = e.target.value; page = 1; renderDialog(true); } });
@@ -840,24 +1181,43 @@
   // Only the business events above invalidate its server snapshot.
   document.addEventListener('mosh:page-refreshed',repeatCircularsAfterRefresh);
   document.addEventListener('mosh:r19-change',schedule);
+  document.addEventListener('mosh:interface-language',() => window.MoshPushNotifications?.updatePreferences(options().sound));
   window.addEventListener('mosh:r19-change',schedule);
-  ['mosh:session-expired','mosh:logout-complete'].forEach(event => document.addEventListener(event,() => { clearPopups(); clearCirculars(); $('r19CircularNavigation')?.remove(); inboxEpoch++; lastIdentity = ''; inbox = {items:[],_version:0}; loaded = false; loadPending = null; P.close('r19Alerts'); }));
+  ['mosh:session-expired','mosh:logout-complete'].forEach(event => document.addEventListener(event,() => {
+    endedDesktopUser = user(); syncDesktopAccount('');
+    clearPopups(); clearCirculars(); cancelPendingSound(); clearDesktopNotices(); desktopPermissionRequest = null;
+    $('r19CircularNavigation')?.remove(); $('r19EnableDesktop')?.remove();
+    inboxEpoch++; lastIdentity = ''; inbox = {items:[],_version:0}; loaded = false; loadPending = null; P.close('r19Alerts');
+  }));
   function refreshVisibleInbox() {
     if (document.visibilityState !== 'hidden' && Date.now() - lastLoaded >= 1000) void refresh(true);
   }
   document.addEventListener('visibilitychange', () => {
     syncOwner();
-    if (document.visibilityState === 'hidden') return;
+    if (document.visibilityState === 'hidden') { scan(); return; }
     showNextPopup();
     refreshVisibleInbox();
   });
   window.addEventListener('focus', refreshVisibleInbox);
-  window.addEventListener('online', () => { if (document.visibilityState !== 'hidden') void refresh(true); });
+  window.addEventListener('online', () => { if (document.visibilityState !== 'hidden' || desktopEnabled()) void refresh(true); });
   document.addEventListener('close', schedule, true);
+  async function openDesktopAlert({id,kind} = {}) {
+    const accountId = desktopAccountId(), epoch = inboxEpoch;
+    if (!accountId || accountId !== desktopAccount || typeof id !== 'string') return;
+    if (kind === 'prayer' && id.startsWith('prayer:')) {
+      document.dispatchEvent(new Event('mosh:desktop-prayer-open'));
+    } else if ((kind === 'chat' || kind === 'mail') && id.startsWith('communication:' + kind + ':')) {
+      await window.MoshCommunication09?.open(kind);
+    } else if (['task','deadline','notice'].includes(kind) && id.startsWith('inbox:')) {
+      await refresh(true);
+      if (accountId === desktopAccountId() && epoch === inboxEpoch) openIncoming(id.slice('inbox:'.length));
+    }
+  }
+  desktopBridge?.onOpen(event => { void openDesktopAlert(event).catch(() => {}); });
   new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
   window.openEmployeeAnnouncements = open;
-  window.MoshAlerts19 = {version:'19.1.0',push,refresh,open,mount,unread,rows,isRead,acknowledge,canViewTask,notifyLocalReminder};
+  window.MoshAlerts19 = {version:'19.1.0',push,refresh,open,openIncoming,mount,unread,rows,isRead,acknowledge,canViewTask,notifyLocalReminder,queueSound,notifyIncoming,desktopEnabled};
   window.MoshTaskFlags19 = {version:'19.0.0',canManage:canManageUrgency,isUrgent,needsRevision,badgesHtml:taskBadges,setUrgent,mount:mountTaskFlags};
   mount();
-  setInterval(mount,3000);
+  setInterval(() => { if (document.visibilityState === 'hidden') scan(); else mount(); },3000);
 })();

@@ -446,7 +446,7 @@ function displayDepartmentLabels(){
  const aliases={'اللوجستيات':'الخدمات الإدارية','قسم اللوجستيات':'قسم الخدمات الإدارية','لوحة اللوجستيات':'لوحة الخدمات الإدارية'};
  for(const el of $$('.nav-label,.o18-rail-title b,#crumb b,[id^="m15Tabs_"] > span,h1,h2,h3,h4,select option')){
   if(el.children.length)continue;
-  if(el.tagName==='OPTION'&&el.closest('#staffDepartment, #h13EmployeeDepartment, #r29NewDraft [name=department], #r29ProfileEdit [name=department], #r29Career [name=department]'))continue;
+  if(el.tagName==='OPTION'&&el.closest('#standaloneTaskDepartment, #staffDepartment, #h13EmployeeDepartment, #r29NewDraft [name=department], #r29ProfileEdit [name=department], #r29Career [name=department]'))continue;
   const next=aliases[el.textContent.trim()];if(!next)continue;
   if(el.tagName==='OPTION'&&!el.hasAttribute('value'))el.value=el.textContent;
   if(el.tagName==='OPTION'){el.textContent=next;if(window.MoshLanguage)window.MoshLanguage.setAttribute(el,'label',next);}else if(window.MoshLanguage)window.MoshLanguage.setText(el,next);else el.textContent=next;

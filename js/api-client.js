@@ -19,6 +19,20 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   const pendingFileRemovals = new Set();
   const api = window.MoshApi = {initialState: {}, auth: {version: 2, users: [], roles: [], security: {minLength: 8}, audit: []}, resources: {}, settingPaths: {}, settings: {}, transactions: [], status: null, retryUntil: 0};
   const publicAuthPath = path => ['/auth/status', '/auth/login', '/auth/setup'].includes(path.split('?')[0]);
+  const accountId = () => String(api.user?.id ?? api.status?.accountId ?? '');
+  let sessionBlocked = false;
+  document.addEventListener?.('mosh:session-expired', () => { sessionBlocked = true; });
+  function accountChanged(blockSession = true) {
+    if (blockSession && !sessionBlocked) {
+      sessionBlocked = true;
+      document.dispatchEvent(new CustomEvent('mosh:session-expired', {detail: {reason:'account_changed'}}));
+    }
+    return Object.assign(new Error('تغيّر الحساب المسجّل دخوله في هذا المتصفح.'), {status:409, reason:'account_changed'});
+  }
+  function assertRequestAccount(expected) {
+    if (expected && expected !== accountId()) throw accountChanged(false);
+    if (sessionBlocked) throw accountChanged();
+  }
   const retryDeadline = response => {
     const value = response.headers.get('Retry-After');
     if (!value) return 0;
@@ -32,6 +46,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const translateError = text => (window.MoshLanguage?.englishError?.(text) ?? window.MoshLanguage?.english(text)) ?? text;
     headers.set('Accept', 'application/json');
     const method = options.method || 'GET';
+    const accountBound = !publicAuthPath(path) && path.split('?')[0] !== '/auth/session';
+    const expectedAccount = accountBound ? accountId() : '';
+    if (accountBound) assertRequestAccount(expectedAccount);
+    if (expectedAccount) headers.set('X-Mosh-Account', encodeURIComponent(expectedAccount));
     if (method !== 'GET' && method !== 'HEAD') headers.set('X-CSRF-TOKEN', csrf);
     let body = options.body;
     if (typeof Blob !== 'undefined' && body instanceof Blob) {
@@ -55,13 +73,19 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     catch (cause) { if(cause?.name==='AbortError')throw Object.assign(new Error(translateError(write?'انتهت مهلة انتظار رد الخادم. تعذر تأكيد الحفظ؛ تحقق من العملية قبل المحاولة مجدداً.':'انتهت مهلة الاتصال؛ أعد المحاولة.')),{name:'AbortError',network:true,aborted:true}); throw Object.assign(new Error(translateError('تعذر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.')), {network: true}); }
     const serverDate=Date.parse(response.headers.get('Date')||'');
     if(Number.isFinite(serverDate)) { api.serverOffset=serverDate-Date.now(); api.serverClockConfirmed=true; }
-    if (options.binary && response.ok) return await response.blob();
+    if (options.binary && response.ok) {
+      const blob = await response.blob();
+      if (accountBound) assertRequestAccount(expectedAccount);
+      return blob;
+    }
     let result; try { result = await response.json(); } catch (cause) {
       if(cause?.name==='AbortError')throw Object.assign(new Error(translateError(write?'انتهت مهلة انتظار رد الخادم. تعذر تأكيد الحفظ؛ تحقق من العملية قبل المحاولة مجدداً.':'انتهت مهلة الاتصال؛ أعد المحاولة.')),{name:'AbortError',network:true,aborted:true});
       if(response.ok)throw Object.assign(new Error(translateError('لم يكتمل استلام رد الخادم. أعد المحاولة.')),{network:true});
       result = {};
     }
+    if (accountBound) assertRequestAccount(expectedAccount);
     if (!response.ok || result.success === false) {
+      if (response.status === 409 && result.reason === 'account_changed') throw accountChanged();
       const details = Object.values(result.errors || {}).flat().join('\n');
       const retryAt = response.status === 429 ? retryDeadline(response) : 0;
       if (retryAt) api.retryUntil = Math.max(api.retryUntil, retryAt);
@@ -84,6 +108,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         document.dispatchEvent(new CustomEvent('mosh:session-expired'));
       }
       throw error;
+    }
+    if (path === '/auth/login' && result.data?.user?.id) {
+      sessionBlocked = false;
+      api.status = {...api.status, authenticated:true, accountId:result.data.user.id};
     }
     if (result.data?.csrfToken) csrf = result.data.csrfToken;
     return options.envelope ? result : result.data;
@@ -125,9 +153,12 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   }
 
   async function readBootstrap(section, options, taskMode = bootstrapTaskMode(section)) {
+    const expected = accountId();
     const query = new URLSearchParams({section});
     if (taskMode !== 'all') query.set('tasks', taskMode);
     const data = await api.request('/bootstrap?' + query, {...options, cache:'no-store', timeoutMs:60000});
+    assertRequestAccount(expected);
+    if (expected && String(data?.user?.id ?? '') !== expected) throw accountChanged();
     data.state.departmentManagers = Object.assign({}, data.state.departmentManagers || {});
     if (data.settings?.['department-managers']) data.settings['department-managers'].value = Object.assign({}, data.settings['department-managers'].value || {});
     return data;

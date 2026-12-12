@@ -25,10 +25,11 @@ function fixture({tabs=false,sourceCode=source}={}){
   const legacy=selector.match(/goApp\('\s*([a-z]+)'/);if(selector.startsWith('[onclick*=')&&legacy)return [...Object.values(links),...extraLinks].filter(el=>el.getAttribute('onclick').includes("goApp('"+legacy[1]+"'"));
   return [];
  }
- Object.assign(context,{activeUser:user,MoshApi:{user,auth:{roles:[role]}},ROOT_ROLE:'app_programmer',state:{staffProfiles:[],departmentManagers:{}},norm:v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' '),clean:v=>String(v??'').trim(),loadDb:()=>context.MoshApi.auth,
+ Object.assign(context,{activeUser:user,runningLanding:'',MoshApi:{user,auth:{roles:[role]}},ROOT_ROLE:'app_programmer',state:{staffProfiles:[],departmentManagers:{}},norm:v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' '),clean:v=>String(v??'').trim(),loadDb:()=>context.MoshApi.auth,
   $:selector=>ids.get(selector)||select(selector)[0]||null,$$:select,registerCoreRole(){},updateIdentity(){},currentApp:()=>'',setTimeout(){},safeToast:message=>toasts.push(message),
   document:{addEventListener:(name,fn)=>listeners.set(name,fn),dispatchEvent:event=>{events.push(event.type);listeners.get(event.type)?.(event);}},CustomEvent:class{constructor(type){this.type=type;}}
  });
+ context.window=context;
  vm.runInContext(between('function roleOf(','function taskScopeOf('),context);
  const start=sourceCode.indexOf('function semanticAction('),end=sourceCode.indexOf('function startObserver(',start);
  vm.runInContext(sourceCode.slice(start,end),context);
@@ -58,6 +59,41 @@ test('root account retains access and a subsequently denied account cannot reuse
 });
 test('permission refresh cannot adopt another account identity',()=>{
  const f=fixture();f.context.MoshApi.user={id:'another-account',roleId:'app_programmer',active:true};f.refresh();assert.equal(f.context.activeUser.id,f.user.id);assert.equal(f.context.modulePerm('sales','view'),false);
+});
+test('permission updates leave an open warehouse screen in place',()=>{
+ const f=fixture(),calls=[],timers=[];
+ f.user.moduleOverrides.warehouses={view:true,running:true,dashboard:false};
+ f.context.currentApp=()=> 'warehouses';
+ f.context.setTimeout=callback=>timers.push(callback);
+ f.context.openProductiveRunningTasksPage=app=>calls.push(app);
+ f.context.applyPermissions();
+ f.context.MoshOps18={isOperationPageOpen:app=>app==='warehouses'};
+ assert.equal(timers.length,1);
+ timers.shift()();
+ for(let i=0;i<3;i++)f.context.applyPermissions();
+ assert.deepEqual(timers,[]);
+ assert.deepEqual(calls,[]);
+
+ f.context.currentApp=()=> 'dashboard';
+ f.context.applyPermissions();
+ f.context.MoshOps18.isOperationPageOpen=()=>false;
+ f.context.currentApp=()=> 'warehouses';
+ f.context.applyPermissions();
+ timers.shift()();
+ f.context.applyPermissions();
+ assert.deepEqual(calls,['warehouses']);
+ assert.deepEqual(timers,[]);
+});
+test('personal task actions are separate account toggles and follow the effective grants',()=>{
+ const f=fixture();
+ const labels=vm.runInContext('ACCOUNT_GLOBALS.filter(([key])=>key.startsWith("personalTask")).map(([,label])=>label).join(" | ")',f.context);
+ assert.equal(labels,'مهمة لنفسي | مهامي المنجزة');
+ f.context.MoshApi.user={...f.user,personalTaskCreate:true,personalTaskCompleted:false};f.refresh();
+ assert.equal(f.context.globalPerm('personalTaskCreate'),true);
+ assert.equal(f.context.globalPerm('personalTaskCompleted'),false);
+ f.context.MoshApi.user={...f.user,personalTaskCreate:false,personalTaskCompleted:true};f.refresh();
+ assert.equal(f.context.globalPerm('personalTaskCreate'),false);
+ assert.equal(f.context.globalPerm('personalTaskCompleted'),true);
 });
 test('regression fixture reproduces the former single-element forEach crash',()=>{
  const old=source.replaceAll("$$('#m15Tabs_'+app+' [data-mode=\"running\"]')","$('#m15Tabs_'+app+' [data-mode=\"running\"]')").replaceAll("$$('#m15Tabs_'+app+' [data-mode=\"assign\"]')","$('#m15Tabs_'+app+' [data-mode=\"assign\"]')");

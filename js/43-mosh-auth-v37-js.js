@@ -10,12 +10,17 @@ const APPS=[
 ];
 const ACTIONS=[['view','دخول / ظهور القسم'],['dashboard','لوحة التحكم'],['running','مهام جارية'],['approvals','اعتماد المدير'],['list','عرض القوائم والسجلات'],['details','فتح التفاصيل'],['create','إضافة / إنشاء'],['edit','تعديل / حفظ'],['status','تغيير الحالة'],['assign','توزيع / إسناد'],['delete','حذف'],['approve','اعتماد / رفض'],['attachments','المرفقات والرفع'],['reports','التقارير'],['print','طباعة / PDF'],['export','تصدير']];
 const GLOBALS=[['communicationOversight','رقابة البريد الإلكتروني والدردشة — قراءة فقط'],["connectFacebook", "ربط صفحات Facebook الرسمية"],["publishFacebookDirect", "نشر Facebook مباشرة"],["scheduleFacebookDirect", "جدولة Facebook مباشرة"],["approveFacebookPosts", "اعتماد محتوى Facebook"],["viewFacebookInsights", "عرض إحصائيات Facebook"],['viewITSecrets','IT — إظهار ونسخ كلمات سر حسابات الشركة'],['manageITAccounts','IT — إدارة حسابات الشركة وتحديث أسرارها'],['connectInstagram','ربط حساب Instagram الرسمي'],['publishInstagramDirect','نشر Instagram مباشرة'],['scheduleInstagramDirect','جدولة Instagram مباشرة'],['approveInstagramPosts','اعتماد محتوى Instagram'],['viewInstagramInsights','عرض إحصائيات Instagram'],['appearanceSettings','ضبط المظهر والخطوط'],['systemCustomization','إعدادات النظام الكاملة'],['manageUsers','إدارة الحسابات'],['managePermissions','تعديل الصلاحيات'],['viewPasswords','إدارة كلمات السر'],['auditLog','سجل الدخول والتغييرات'],['createTasks','إنشاء مهمة عامة'],['createCustomers','إضافة عميل موحّد من التسويق أو المبيعات'],['editCustomers','تعديل بيانات العملاء الأساسية وحذفهم'],['manageOfficialStationery','إدارة ورقيات وختم موش الرسمي'],['approveOfficialSeal','اعتماد تغيير ختم موش الرسمي'],['publishAdministrativeCirculars','نشر تعميم إداري'],['notifications','التعاميم والتنبيهات'],['viewAllTasks','رؤية كامل المهام'],['editCoreTaskData','تعديل بيانات المهمة الأساسية'],['deleteTasks','حذف المهام'],['viewArchive','أرشيف المحذوف'],['zktecoStatus','البصمة — حالة الأجهزة'],['zktecoSyncActivity','البصمة — نشاط المزامنة'],['zktecoUnmapped','البصمة — سجلات غير مربوطة'],['zktecoRetry','البصمة — إعادة المحاولة'],['zktecoReconciliation','البصمة — المطابقة والتسوية'],['zktecoErrors','البصمة — أخطاء المزامنة'],['zktecoDeviceDetails','البصمة — تفاصيل الأجهزة'],['zktecoRawAudit','البصمة — السجل الخام'],['zktecoMappings','البصمة — ربط الموظفين'],['zktecoMappingActions','البصمة — تعديل الربط']];
-const ACCOUNT_GLOBALS=[...GLOBALS,['completedPackageTasksOnly','مهام الباقات المنجزة فقط']];
-const GLOBAL_HELP={viewITSecrets:'صلاحية مستقلة لكشف ونسخ أسرار حسابات الشركة عبر HTTPS وبعد تأكيد كلمة مرور موش. لا تكشف كلمات مرور دخول موش.',manageITAccounts:'إدارة بيانات حسابات الشركة وتحديث أسرارها. لا تمنح الاطلاع على الأسرار المحفوظة.',connectInstagram:'ربط وفصل حساب Instagram للعميل؛ لا يمنح النشر المباشر.',publishInstagramDirect:'إرسال المحتوى للنشر الفوري دون اعتماد آخر.',scheduleInstagramDirect:'اعتماد جدولة المحتوى مباشرة، منفصلة عن النشر الفوري.',approveInstagramPosts:'مراجعة واعتماد المحتوى المحال من مستخدم آخر. صلاحية مستقلة عن ربط الحساب.',viewInstagramInsights:'قراءة إحصائيات الحسابات والمنشورات من Instagram؛ لا يمنح النشر.',appearanceSettings:'يفتح فقط ضبط الخط، أحجام الكتابة، الألوان وراحة الواجهة. لا يفتح الحسابات أو تعديل الصلاحيات.',systemCustomization:'يفتح إعدادات النظام الكاملة مثل هوية النظام والسياسات. لا يمنح تعديل الصلاحيات إلا إذا سمحت بها منفصلة.',manageUsers:'إنشاء الحسابات وتعديلها وإيقافها وربطها بملفات الموظفين.',managePermissions:'فتح لوحة الصلاحيات وتغيير ما يراه ويفعله المستخدمون والأدوار.',viewPasswords:'إعادة تعيين كلمات السر من إدارة الحسابات؛ كلمات السر الحالية لا يمكن كشفها.',auditLog:'مشاهدة سجل الدخول والتغييرات الأمنية.',createTasks:'إظهار زر إنشاء مهمة عامة من أعلى التطبيق.',createCustomers:'صلاحية مستقلة لإضافة عميل من التسويق والمبيعات دون الدخول لقسم آخر.',editCustomers:'حق تعديل بطاقة العميل الأساسية، منفصل عن تعديل الملف التسويقي. يمنح عادة للمدير العام والمدير التنفيذي.',manageOfficialStationery:'تقديم طلب تغيير ختم موش الرسمي؛ الختم الحالي لا يتغير إلا بعد اعتماد المدير العام.',approveOfficialSeal:'الموافقة أو الرفض النهائي لطلب تغيير ختم الشركة الرسمي.',publishAdministrativeCirculars:'نشر قرار إداري لجميع الموظفين ورؤساء الأقسام لمدة محددة.',notifications:'إنشاء ومتابعة التعاميم والتنبيهات المسموح بها.',viewAllTasks:'رؤية مهمات أوسع من نطاق الموظف عندما تسمح صلاحيات القسم.',completedPackageTasksOnly:'يحصر المتابعة العامة للمهام بالخدمات المنجزة من الباقات. فعّل رؤية كامل المهام والمشاهدة والقائمة في قسم المهام.',editCoreTaskData:'تعديل عنوان المهمة والعميل والموعد والبيانات الأساسية.',deleteTasks:'الصلاحية القديمة محفوظة للتوافق. إلغاء المهام أصبح بطلب مصادقة التنفيذي ولا يجيز حذف سجل المهمة نهائياً.',viewArchive:'فتح أرشيف العناصر المحذوفة.',zktecoStatus:'عرض حالة أجهزة ZKTeco في الموارد البشرية.',zktecoSyncActivity:'عرض آخر نشاط ومزامنة للبصمة.',zktecoUnmapped:'عرض أحداث بصمة لم يتم ربطها بموظف.',zktecoRetry:'إعادة معالجة أحداث البصمة المعلقة.',zktecoReconciliation:'فتح أدوات المطابقة والتسوية.',zktecoErrors:'عرض أخطاء تكامل البصمة.',zktecoDeviceDetails:'عرض التفاصيل التقنية لأجهزة البصمة.',zktecoRawAudit:'عرض السجل الخام لتكامل البصمة.',zktecoMappings:'عرض ربط أرقام البصمة بملفات الموظفين.',zktecoMappingActions:'إضافة أو تعديل ربط الموظفين مع أجهزة البصمة.'};
-const GLOBAL_GROUPS=[['رقابة التواصل',['communicationOversight']],["Facebook الرسمي", ["connectFacebook", "publishFacebookDirect", "scheduleFacebookDirect", "approveFacebookPosts", "viewFacebookInsights"]],['تكنولوجيا المعلومات وخزنة الشركة',['viewITSecrets','manageITAccounts']],['Instagram الرسمي',['connectInstagram','publishInstagramDirect','scheduleInstagramDirect','approveInstagramPosts','viewInstagramInsights']],['الواجهة والإعدادات',['appearanceSettings','systemCustomization']],['الحسابات والأمان',['manageUsers','managePermissions','auditLog']],['المهام والتواصل',['createTasks','publishAdministrativeCirculars','notifications','viewAllTasks','completedPackageTasksOnly','editCoreTaskData','deleteTasks','viewArchive']],['إدارة العملاء',['createCustomers','editCustomers']],['الورقيات الرسمية',['manageOfficialStationery','approveOfficialSeal']],['تكامل البصمة ZKTeco',['zktecoStatus','zktecoSyncActivity','zktecoUnmapped','zktecoRetry','zktecoReconciliation','zktecoErrors','zktecoDeviceDetails','zktecoRawAudit','zktecoMappings','zktecoMappingActions']]];
+const PERSONAL_TASK_GLOBALS=[
+ ['personalTaskCreate','مهمة لنفسي','إظهار زر إنشاء مهمة للموظف نفسه ضمن مهامي.'],
+ ['personalTaskCompleted','مهامي المنجزة','إظهار زر وقائمة المهام التي أنجزها الموظف.'],
+];
+const ACCOUNT_GLOBALS=[...GLOBALS,...PERSONAL_TASK_GLOBALS,['completedPackageTasksOnly','مهام الباقات المنجزة فقط']];
+const GLOBAL_HELP={...Object.fromEntries(PERSONAL_TASK_GLOBALS.map(([key,,help])=>[key,help])),viewITSecrets:'صلاحية مستقلة لكشف ونسخ أسرار حسابات الشركة عبر HTTPS وبعد تأكيد كلمة مرور موش. لا تكشف كلمات مرور دخول موش.',manageITAccounts:'إدارة بيانات حسابات الشركة وتحديث أسرارها. لا تمنح الاطلاع على الأسرار المحفوظة.',connectInstagram:'ربط وفصل حساب Instagram للعميل؛ لا يمنح النشر المباشر.',publishInstagramDirect:'إرسال المحتوى للنشر الفوري دون اعتماد آخر.',scheduleInstagramDirect:'اعتماد جدولة المحتوى مباشرة، منفصلة عن النشر الفوري.',approveInstagramPosts:'مراجعة واعتماد المحتوى المحال من مستخدم آخر. صلاحية مستقلة عن ربط الحساب.',viewInstagramInsights:'قراءة إحصائيات الحسابات والمنشورات من Instagram؛ لا يمنح النشر.',appearanceSettings:'يفتح فقط ضبط الخط، أحجام الكتابة، الألوان وراحة الواجهة. لا يفتح الحسابات أو تعديل الصلاحيات.',systemCustomization:'يفتح إعدادات النظام الكاملة مثل هوية النظام والسياسات. لا يمنح تعديل الصلاحيات إلا إذا سمحت بها منفصلة.',manageUsers:'إنشاء الحسابات وتعديلها وإيقافها وربطها بملفات الموظفين.',managePermissions:'فتح لوحة الصلاحيات وتغيير ما يراه ويفعله المستخدمون والأدوار.',viewPasswords:'إعادة تعيين كلمات السر من إدارة الحسابات؛ كلمات السر الحالية لا يمكن كشفها.',auditLog:'مشاهدة سجل الدخول والتغييرات الأمنية.',createTasks:'إظهار زر إنشاء مهمة عامة من أعلى التطبيق.',createCustomers:'صلاحية مستقلة لإضافة عميل من التسويق والمبيعات دون الدخول لقسم آخر.',editCustomers:'حق تعديل بطاقة العميل الأساسية، منفصل عن تعديل الملف التسويقي. يمنح عادة للمدير العام والمدير التنفيذي.',manageOfficialStationery:'تقديم طلب تغيير ختم موش الرسمي؛ الختم الحالي لا يتغير إلا بعد اعتماد المدير العام.',approveOfficialSeal:'الموافقة أو الرفض النهائي لطلب تغيير ختم الشركة الرسمي.',publishAdministrativeCirculars:'نشر قرار إداري لجميع الموظفين ورؤساء الأقسام لمدة محددة.',notifications:'إنشاء ومتابعة التعاميم والتنبيهات المسموح بها.',viewAllTasks:'رؤية مهمات أوسع من نطاق الموظف عندما تسمح صلاحيات القسم.',completedPackageTasksOnly:'يحصر المتابعة العامة للمهام بالخدمات المنجزة من الباقات. فعّل رؤية كامل المهام والمشاهدة والقائمة في قسم المهام.',editCoreTaskData:'تعديل عنوان المهمة والعميل والموعد والبيانات الأساسية.',deleteTasks:'الصلاحية القديمة محفوظة للتوافق. إلغاء المهام أصبح بطلب مصادقة التنفيذي ولا يجيز حذف سجل المهمة نهائياً.',viewArchive:'فتح أرشيف العناصر المحذوفة.',zktecoStatus:'عرض حالة أجهزة ZKTeco في الموارد البشرية.',zktecoSyncActivity:'عرض آخر نشاط ومزامنة للبصمة.',zktecoUnmapped:'عرض أحداث بصمة لم يتم ربطها بموظف.',zktecoRetry:'إعادة معالجة أحداث البصمة المعلقة.',zktecoReconciliation:'فتح أدوات المطابقة والتسوية.',zktecoErrors:'عرض أخطاء تكامل البصمة.',zktecoDeviceDetails:'عرض التفاصيل التقنية لأجهزة البصمة.',zktecoRawAudit:'عرض السجل الخام لتكامل البصمة.',zktecoMappings:'عرض ربط أرقام البصمة بملفات الموظفين.',zktecoMappingActions:'إضافة أو تعديل ربط الموظفين مع أجهزة البصمة.'};
+const GLOBAL_GROUPS=[['رقابة التواصل',['communicationOversight']],["Facebook الرسمي", ["connectFacebook", "publishFacebookDirect", "scheduleFacebookDirect", "approveFacebookPosts", "viewFacebookInsights"]],['تكنولوجيا المعلومات وخزنة الشركة',['viewITSecrets','manageITAccounts']],['Instagram الرسمي',['connectInstagram','publishInstagramDirect','scheduleInstagramDirect','approveInstagramPosts','viewInstagramInsights']],['الواجهة والإعدادات',['appearanceSettings','systemCustomization']],['الحسابات والأمان',['manageUsers','managePermissions','auditLog']],['المهام والتواصل',['createTasks',...PERSONAL_TASK_GLOBALS.map(([key])=>key),'publishAdministrativeCirculars','notifications','viewAllTasks','completedPackageTasksOnly','editCoreTaskData','deleteTasks','viewArchive']],['إدارة العملاء',['createCustomers','editCustomers']],['الورقيات الرسمية',['manageOfficialStationery','approveOfficialSeal']],['تكامل البصمة ZKTeco',['zktecoStatus','zktecoSyncActivity','zktecoUnmapped','zktecoRetry','zktecoReconciliation','zktecoErrors','zktecoDeviceDetails','zktecoRawAudit','zktecoMappings','zktecoMappingActions']]];
 const APP_HELP={it:'أرشيف المعدات والعهد وحسابات الشركة والاشتراكات ومهام قسم IT. كشف الأسرار يحتاج صلاحية مستقلة.',tasks:'كل شاشات المهمات العامة وتفاصيلها ومرفقاتها.',admin:'لوحة الإدارة والتقارير والقرارات الإدارية.',hr:'الموظفون، الدوام، الإجازات، الطلبات، التقارير والبصمة حسب الصلاحيات الخاصة.',sales:'العملاء، الخدمات، عروض الأسعار، أوامر البيع وتقارير المبيعات.',marketing:'العملاء التسويقيون، الحملات وSocial Hub والتقارير.',design:'لوحة التصميم، المهام الجارية، المراجعات وتقارير الإنتاجية.',photo:'لوحة التصوير والمهام والتسليمات.',editing:'لوحة المونتاج والمهام والتسليمات.',promotion:'الترويج والحجوزات والمهام.',logistics:'طلبات اللوجستيات والحركة والعهد.',purchases:'طلبات وأوامر الشراء والموردون.',accounting:'الفواتير، السندات، القيود والتقارير المالية.',warehouses:'المستودعات والأصناف وحركات المخزون.',platform:'منصة MOSH MEDIA وما يرتبط بها.',archive:'أرشيف العناصر المحذوفة.',instructions:'دليل وسياسات الشركة.',dashboard:'الصفحة الرئيسية للموظف.'};
 const ROLE_NAMES={role_admin:'مدير نظام',role_manager:'مدير قسم',role_employee:'موظف'};
 let activeUser=null, adminTab='users', editorState=null, observer=null, lastActivitySave=0;
+let runningLanding='';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const authCaption=(source,english)=>window.MoshLanguage?.markup(source,english)??esc(source);
@@ -79,6 +84,7 @@ function deptApp(dept){const n=norm(dept);if(!n)return '';const map={
 function tri(v,base){return v===true?true:v===false?false:base}
 function globalPerm(key,u=activeUser){
  if(!u||u.active===false)return false;
+ if(PERSONAL_TASK_GLOBALS.some(([permission])=>permission===key)&&typeof u[key]==="boolean")return u[key];
  if(isRoot(u))return true;
  if(key==='appearanceSettings'&&globalPerm('systemCustomization',u))return true;
  const r=roleOf(u),override=u.globalOverrides?.[key];
@@ -188,8 +194,125 @@ function renderAdmin(tab='users'){adminTab=tab;const a=$('#moshAuthAdmin');if(!a
  $$('[data-auth-tab]').forEach(b=>b.onclick=()=>renderAdmin(b.dataset.authTab));$('#auth37AdminClose').onclick=closeAdmin;({users:renderUsers,roles:renderRoles,security:renderSecurity,audit:renderAudit}[tab]||renderUsers)();
 }
 function linkedStaff(u){try{const rows=Array.isArray(state?.staffProfiles)?state.staffProfiles:[];if(u?.employeeId){const p=rows.find(x=>String(x?.id)===String(u.employeeId)||String(x?.employeeNo||'')===String(u.employeeId));if(p)return p;}const n=norm(u?.name||u?.username||'');if(!n)return null;return rows.find(x=>norm(x?.name)===n||norm(x?.username)===n||norm(x?.email)===n)||null}catch(e){return null}}
-function renderUsers(){const d=loadDb(),c=$('#auth37AdminContent');if(!c)return;c.innerHTML='<div class="auth37-toolbar"><div><h3>'+d.users.length+' <span data-mosh-language-label="Account"><span data-mosh-arabic-source>حساب</span></span></h3><div class="auth37-help"><span data-mosh-language-label="An account has been established for each staff member and determines what appears and what can be modified or deleted."><span data-mosh-arabic-source>أنشئ حساباً لكل موظف وحدد ما يظهر له وما يمكنه تعديله أو حذفه.</span></span></div></div><button class="auth37-btn primary" id="auth37AddUser"><span data-mosh-language-label="+ user addition"><span data-mosh-arabic-source>+ إضافة مستخدم</span></span></button></div><div class="auth37-cards" style="margin-bottom:14px"><div class="auth37-stat"><small><span data-mosh-language-label="Active Accounts"><span data-mosh-arabic-source>الحسابات المفعّلة</span></span></small><b>'+d.users.filter(x=>x.active!==false).length+'</b></div><div class="auth37-stat"><small><span data-mosh-language-label="Suspended Accounts"><span data-mosh-arabic-source>الحسابات الموقوفة</span></span></small><b>'+d.users.filter(x=>x.active===false).length+'</b></div><div class="auth37-stat"><small><span data-mosh-language-label="Last entry"><span data-mosh-arabic-source>آخر دخول</span></span></small><b style="font-size:13px">'+esc(d.users.map(x=>x.lastLogin).filter(Boolean).sort().slice(-1)[0]||'—')+'</b></div></div><div class="auth37-tablewrap"><table class="auth37-table"><thead><tr><th><span data-mosh-language-label="User"><span data-mosh-arabic-source>المستخدم</span></span></th><th><span data-mosh-language-label="Username"><span data-mosh-arabic-source>اسم الدخول</span></span></th><th><span data-mosh-language-label="Role/Section"><span data-mosh-arabic-source>الدور / القسم</span></span></th><th><span data-mosh-language-label="Linked Employee"><span data-mosh-arabic-source>الموظف المرتبط</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Last entry"><span data-mosh-arabic-source>آخر دخول</span></span></th><th><span data-mosh-language-label="Actions"><span data-mosh-arabic-source>إجراءات</span></span></th></tr></thead><tbody>'+d.users.map(u=>{const r=d.roles.find(x=>x.id===u.roleId),lp=linkedStaff(u);return '<tr><td><b data-mosh-record>'+esc(u.name||u.username)+'</b>'+(u.isRoot?'<div class="auth37-help"><span data-mosh-language-label="Basic account"><span data-mosh-arabic-source>الحساب الأساسي</span></span></div>':'')+'</td><td><bdi dir="ltr">'+esc(u.username)+'</bdi></td><td>'+authRoleCaption(r,u.roleId)+'<div class="auth37-help">'+authCaption(u.department||'بدون قسم')+'</div></td><td class="auth43-employee-cell">'+(lp?'<span class="auth43-linked" data-mosh-record>'+esc(lp.name)+'</span>':'<span class="auth43-unlinked"><span data-mosh-language-label="Unmapped"><span data-mosh-arabic-source>غير مربوط</span></span></span>')+'</td><td><span class="auth37-status '+(u.active!==false?'on':'off')+'">'+authCaption(u.active!==false?'مفعّل':'موقوف')+'</span></td><td>'+esc(u.lastLogin?new Date(u.lastLogin).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY')):'—')+'</td><td><div class="auth37-rowactions"><button class="auth37-btn auth37-mini" data-edit-user="'+esc(u.id)+'"><span data-mosh-language-label="Edit"><span data-mosh-arabic-source>تعديل</span></span></button><button class="auth37-btn auth37-mini" data-user-perm="'+esc(u.id)+'"><span data-mosh-language-label="Permissions"><span data-mosh-arabic-source>الصلاحيات</span></span></button>'+(u.isRoot?'':'<button class="auth37-btn auth37-mini" data-toggle-user="'+esc(u.id)+'">'+authCaption(u.active!==false?'إيقاف':'تفعيل')+'</button><button class="auth37-btn danger auth37-mini" data-del-user="'+esc(u.id)+'">'+authCaption('حذف')+'</button>')+'</div></td></tr>'}).join('')+'</tbody></table></div>';
- $('#auth37AddUser').onclick=()=>openUserEditor();$$('[data-edit-user]').forEach(b=>b.onclick=()=>openUserEditor(b.dataset.editUser));$$('[data-user-perm]').forEach(b=>b.onclick=()=>openPermissionEditor(b.dataset.userPerm));$$('[data-toggle-user]').forEach(b=>b.onclick=()=>toggleUser(b.dataset.toggleUser));$$('[data-del-user]').forEach(b=>b.onclick=()=>deleteUser(b.dataset.delUser));
+function hasCompanyAccountDirectory(){
+ return globalPerm('manageUsers') && activeUser?.canViewCompanyAccountDirectory===true;
+}
+function accountDate(value){
+ return value?new Date(value).toLocaleString(window.MoshLanguage?.locale('ar-SY')??'ar-SY'):'—';
+}
+function userAccountRow(user, db, serial){
+ const role=db.roles.find(item=>item.id===user.roleId);
+ const linked=user.employeeId?linkedStaff(user):null;
+ const own=user.id===activeUser.id;
+ const flags=user.accountActions;
+ const permitted=(key, fallback)=>flags ? flags[key]===true : fallback;
+ const editable=db.users.some(item=>item.id===user.id);
+ const id=esc(user.id);
+ const actions=[];
+ if(editable&&permitted('edit',!user.isRoot||isRoot()))actions.push(
+  '<button class="auth37-btn auth37-mini" data-edit-user="'+id+'">'+authCaption('تعديل','Edit')+'</button>');
+ if(editable&&permitted('permissions',!user.isRoot&&globalPerm('managePermissions')))actions.push(
+  '<button class="auth37-btn auth37-mini" data-user-perm="'+id+'">'+authCaption('الصلاحيات','Permissions')+'</button>');
+ if(editable&&!own&&permitted('toggle',!user.isRoot))actions.push(
+  '<button class="auth37-btn auth37-mini" data-toggle-user="'+id+'">'+authCaption(user.active!==false?'إيقاف':'تفعيل')+'</button>');
+ if(editable&&!own&&permitted('delete',!user.isRoot))actions.push(
+  '<button class="auth37-btn danger auth37-mini" data-del-user="'+id+'">'+authCaption('حذف','Delete')+'</button>');
+ const staff=linked?.name||user.employeeName||user.employeeId;
+ return '<tr data-account-row="'+id+'"><td data-account-serial>'+serial+'</td><td><b data-mosh-record>'+esc(user.name||user.username)+'</b>'+
+  (user.isRoot?'<div class="auth37-help">'+authCaption('الحساب الأساسي','Primary account')+'</div>':'')+
+  '</td><td><bdi dir="ltr" data-mosh-record>'+esc(user.username)+'</bdi></td><td>'+authRoleCaption(role,user.roleId)+
+  '<div class="auth37-help">'+authCaption(user.department||'بدون قسم')+'</div></td><td class="auth43-employee-cell">'+
+  (staff?'<span class="auth43-linked" data-mosh-record>'+esc(staff)+'</span>':
+   '<span class="auth43-unlinked">'+authCaption('غير مربوط','Unlinked')+'</span>')+
+  '</td><td><span class="auth37-status '+(user.active!==false?'on':'off')+'">'+
+  authCaption(user.active!==false?'مفعّل':'موقوف')+'</span></td><td>'+esc(accountDate(user.lastLogin))+
+  '</td><td><div class="auth37-rowactions">'+(actions.join('')||authCaption('عرض فقط','View only'))+'</div></td></tr>';
+}
+function paintUserAccounts(content, users){
+ const db=loadDb();
+ const enabled=users.filter(user=>user.active!==false).length;
+ const lastLogin=users.map(user=>user.lastLogin).filter(Boolean).sort().at(-1);
+ const stat=(ar,en,value)=>'<div class="auth37-stat"><small>'+authCaption(ar,en)+'</small><b>'+esc(value)+'</b></div>';
+ const headings=[['التسلسل','No.'],['المستخدم','User'],['اسم الدخول','Username'],['الدور / القسم','Role / Department'],
+  ['الموظف المرتبط','Linked employee'],['الحالة','Status'],['آخر دخول','Last sign-in'],['إجراءات','Actions']];
+ content.querySelector('#auth37UserCount').textContent=users.length;
+ const list=content.querySelector('#auth37UsersList');
+ list.innerHTML='<div class="auth37-cards" style="margin-bottom:14px">'+
+  stat('الحسابات المفعّلة','Active accounts',enabled)+stat('الحسابات الموقوفة','Suspended accounts',users.length-enabled)+
+  stat('آخر دخول','Last sign-in',accountDate(lastLogin))+
+  '</div><div class="auth37-tablewrap"><table class="auth37-table"><thead><tr>'+
+  headings.map(label=>'<th scope="col">'+authCaption(...label)+'</th>').join('')+
+  '</tr></thead><tbody>'+users.map((user,index)=>userAccountRow(user,db,index+1)).join('')+
+  '<tr id="auth37AccountNoMatches" hidden><td colspan="'+headings.length+'">'+
+  authCaption('لا توجد حسابات مطابقة.','No matching accounts.')+'</td></tr></tbody></table></div>';
+ const bind=(attribute, action)=>list.querySelectorAll('['+attribute+']').forEach(button=>{
+  button.onclick=()=>action(button.getAttribute(attribute));
+ });
+ bind('data-edit-user',openUserEditor);
+ bind('data-user-perm',openPermissionEditor);
+ bind('data-toggle-user',toggleUser);
+ bind('data-del-user',deleteUser);
+
+ const input=content.querySelector('#auth37AccountSearch');
+ const empty=list.querySelector('#auth37AccountNoMatches');
+ const normalize=value=>norm(value.replace(/[_-]+/g,' '));
+ const rows=Array.from(list.querySelectorAll('[data-account-row]'),row=>({
+  row,
+  search: normalize(Array.from(row.cells).slice(1, 6).map(authSearchText).join(' ')),
+ }));
+ const filter=()=>{
+  const terms=normalize(input.value).split(' ').filter(Boolean);
+  let hasResults=false;
+  for(const {row,search} of rows){
+   row.hidden=!terms.every(term=>search.includes(term));
+   hasResults ||= !row.hidden;
+  }
+  empty.hidden=hasResults;
+ };
+ input.oninput=filter;
+ filter();
+}
+async function renderUsers(){
+ const content=$('#auth37AdminContent');
+ if(!content||!globalPerm('manageUsers'))return;
+ const owner=activeUser.id;
+ const directory=hasCompanyAccountDirectory();
+ const query=content.querySelector('#auth37AccountSearch')?.value ?? '';
+ content.innerHTML='<div class="auth37-toolbar"><h3><span id="auth37UserCount"></span> '+authCaption('حساب','Accounts')+
+  '</h3><button class="auth37-btn primary" id="auth37AddUser">'+authCaption('+ إضافة مستخدم','Add user')+
+  '</button></div><div class="auth37-field" style="max-width:28rem"><label for="auth37AccountSearch">'+
+  authCaption('بحث في الحسابات','Search accounts')+'</label><input id="auth37AccountSearch" type="search" autocomplete="off"></div>'+
+  '<div id="auth37UsersList"></div>';
+ content.querySelector('#auth37AccountSearch').value=query;
+ content.querySelector('#auth37AddUser').onclick=()=>openUserEditor();
+ if(!directory){
+  paintUserAccounts(content,loadDb().users);
+  return;
+ }
+ const list=content.querySelector('#auth37UsersList');
+ list.innerHTML='<p role="status">'+authCaption('جارٍ تحميل الحسابات…','Loading accounts…')+'</p>';
+ const current=()=>list.isConnected&&!$('#moshAuthAdmin')?.hidden&&activeUser?.id===owner
+  && hasCompanyAccountDirectory();
+ try{
+  const users=[];
+  let page=1,lastPage;
+  do{
+   const result=await MoshApi.request('/users?page='+page+'&perPage=100',{envelope:true,cache:'no-store'});
+   if(!current())return;
+   lastPage=Number(result?.meta?.lastPage);
+   if(!Array.isArray(result?.data)||!Number.isInteger(lastPage)||lastPage<1){
+    throw new Error('تعذّر تحميل قائمة الحسابات.');
+   }
+   users.push(...result.data);
+   page++;
+  }while(page<=lastPage);
+  paintUserAccounts(content,users);
+ }catch(error){
+  if(!current())return;
+  list.innerHTML='<p role="alert">'+esc(error.message)+'</p><button type="button" class="auth37-btn">'+
+   authCaption('إعادة المحاولة','Try again')+'</button>';
+  list.querySelector('button').onclick=()=>renderUsers();
+ }
 }
 function staffOptions(selected='',eligible=null){
  const rows=(eligible??state.staffProfiles??[]).filter(profile=>profile?.name).sort((a,b)=>
@@ -389,7 +512,11 @@ async function saveRole(id,isNew){try{const d=loadDb(),old=d.roles.find(x=>x.id=
 async function deleteRole(id){try{const d=loadDb(),r=d.roles.find(x=>x.id===id);if(!r||r.protected)return;if(d.users.some(u=>u.roleId===id))return safeToast('لا يمكن حذف دور مستخدم حالياً.',true);if(!confirm((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["حذف الدور ","؟"],"Delete the [MOSH0] role?",[(r.name)])):('حذف الدور '+r.name+'؟'))))return;d.roles=d.roles.filter(x=>x.id!==id);await saveDb(d);audit('حذف دور',r.name);renderRoles()}catch(error){safeToast(error.message,true);}}
 function renderSecurity(){const d=loadDb(),s=d.security,c=$('#auth37AdminContent');c.innerHTML='<div class="auth37-section"><h3><span data-mosh-language-label="Sign-in Policy"><span data-mosh-arabic-source>سياسة الدخول</span></span></h3><p><span data-mosh-language-label="Standardized preparation for all accounts."><span data-mosh-arabic-source>إعدادات موحدة لكل الحسابات.</span></span></p><div class="auth37-grid"><div class="auth37-field"><label><span data-mosh-language-label="Minimum password length"><span data-mosh-arabic-source>الحد الأدنى لطول كلمة السر</span></span></label><input id="auth37SecMin" type="number" min="6" max="128" value="'+s.minLength+'"></div><div class="auth37-field"><label><span data-mosh-language-label="Number of attempts before lock"><span data-mosh-arabic-source>عدد المحاولات قبل القفل</span></span></label><input id="auth37SecAttempts" type="number" min="1" max="20" value="'+s.maxAttempts+'"></div><div class="auth37-field"><label><span data-mosh-language-label="Lock time in minutes"><span data-mosh-arabic-source>مدة القفل بالدقائق</span></span></label><input id="auth37SecLock" type="number" min="1" max="1440" value="'+s.lockMinutes+'"></div><div class="auth37-field"><label><span data-mosh-language-label="Entry registration after delinquency — minute"><span data-mosh-arabic-source>تسجيل خروج بعد الخمول — دقيقة</span></span></label><input id="auth37SecSession" type="number" min="5" max="10080" value="'+s.sessionMinutes+'"></div><div class="auth37-field"><label><span data-mosh-language-label="The new user changes the password with the first entry"><span data-mosh-arabic-source>المستخدم الجديد يغيّر كلمة السر بأول دخول</span></span></label><select id="auth37SecForce"><option value="1" '+(s.forceNewPassword?'selected':'')+authOptionAttr("نعم")+'>نعم</option><option value="0" '+(!s.forceNewPassword?'selected':'')+authOptionAttr("لا")+'>لا</option></select></div></div><div class="auth37-actions"><button class="auth37-btn primary" id="auth37SaveSecurity"><span data-mosh-language-label="Maintenance of safety preparations"><span data-mosh-arabic-source>حفظ إعدادات الأمان</span></span></button></div></div><div class="auth37-warn"><b><span data-mosh-language-label="Important for the experimental version:"><span data-mosh-arabic-source>مهم للنسخة التجريبية:</span></span></b> <span data-mosh-language-label="The passwords are kept on the server with a safe, undeliverable and retrievable retail."><span data-mosh-arabic-source>كلمات السر محفوظة على الخادم بتجزئة آمنة غير قابلة للعرض والاسترجاع. يمكن تعيين كلمة سر جديدة من تعديل الحساب.</span></span></div>';$('#auth37SaveSecurity').onclick=async()=>{try{const d=loadDb();d.security.minLength=Math.max(6,Math.min(128,Number($('#auth37SecMin').value)||8));d.security.maxAttempts=Math.max(1,Math.min(20,Number($('#auth37SecAttempts').value)||5));d.security.lockMinutes=Math.max(1,Math.min(1440,Number($('#auth37SecLock').value)||10));d.security.sessionMinutes=Math.max(5,Math.min(10080,Number($('#auth37SecSession').value)||480));d.security.forceNewPassword=$('#auth37SecForce').value==='1';await saveDb(d);audit('تعديل الأمان','تم تحديث سياسة تسجيل الدخول');safeToast('تم حفظ إعدادات الأمان.')}catch(error){safeToast(error.message,true);}};}
 async function renderAudit(){const d=loadDb();try{const rows=await MoshApi.listAll('auth/audit');d.audit=rows.map(x=>({id:x.id,at:x.created_at,type:x.action,detail:x.message,user:x.actor_name}));MoshApi.auth.audit=d.audit;}catch(error){safeToast(error.message,true);return;}const c=$('#auth37AdminContent');c.innerHTML='<div class="auth37-toolbar"><div><h3><span data-mosh-language-label="Safety record and changes"><span data-mosh-arabic-source>سجل الأمان والتغييرات</span></span></h3><div class="auth37-help"><span data-mosh-language-label="Another"><span data-mosh-arabic-source>آخر</span></span> '+d.audit.length+' <span data-mosh-language-label="Reserved operation."><span data-mosh-arabic-source>عملية محفوظة.</span></span></div></div><button class="auth37-btn" id="auth37ClearAudit"><span data-mosh-language-label="Survey of the registry"><span data-mosh-arabic-source>مسح السجل</span></span></button></div><div class="auth37-audit">'+(d.audit.length?d.audit.map(x=>'<div class="auth37-audit-row"><time>'+esc(new Date(x.at).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY')))+'</time><span>'+esc(x.user)+'</span><b>'+esc(x.type)+' — '+esc(x.detail)+'</b></div>').join(''):'<div class="auth37-empty"><span data-mosh-language-label="No recorded operations."><span data-mosh-arabic-source>لا توجد عمليات مسجلة.</span></span></div>')+'</div>';$('#auth37ClearAudit').onclick=async()=>{try{if(!isRoot())return safeToast('الحساب الأساسي فقط يستطيع مسح السجل.',true);if(!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('مسح سجل الأمان والتغييرات؟'))??(window.MoshLanguage.uiCaption('مسح سجل الأمان والتغييرات؟',"Clear the safety record and changes?")))):(window.MoshLanguage?.english('مسح سجل الأمان والتغييرات؟') ?? 'مسح سجل الأمان والتغييرات؟')))))return;await MoshApi.request('/auth/audit',{method:'DELETE'});await renderAudit();}catch(error){safeToast(error.message,true);}};}
-function semanticAction(el){const t=clean((window.MoshLanguage?.sourceText(el) || el.innerText || el.textContent)||el.getAttribute?.('title')||'');if(!t)return '';
+function semanticAction(el){
+ if(el.closest('[data-chat34-task]')&&el.matches('[data-chat34="choose"],[data-chat34="link"],[data-chat34="remove"],[data-chat34="voice"],[data-chat34="view"][data-view="files"]'))return '';
+ if(el.matches('[data-file34-link]')&&el.closest('[data-chat34-task],.mw08-task-files,.r34-chat-readonly'))return '';
+ if(el.matches('[data-chat34-url]')&&el.closest('[data-chat34-task],.r34-chat-readonly'))return '';
+ const t=clean((window.MoshLanguage?.sourceText(el) || el.innerText || el.textContent)||el.getAttribute?.('title')||'');if(!t)return '';
  if(/حذف|مسح|إلغاء الأمر|إلغاء العرض|إلغاء الطلب/.test(t))return 'delete';
  if(/اعتماد|موافقة|رفض/.test(t))return 'approve';
  if(/توزيع|إسناد|تعيين موظف|تحديد المسؤول/.test(t))return 'assign';
@@ -412,8 +539,27 @@ function refreshPermissions(){
  activeUser=user;applyPermissions();
  document.dispatchEvent(new CustomEvent('mosh:permissions-applied'));
 }
+function applyRunningLanding(){
+ const app=currentApp();
+ const required=app&&modulePerm(app,'view')&&!modulePerm(app,'dashboard')&&modulePerm(app,'running');
+ const next=required?JSON.stringify([activeUser.id,app]):'';
+ if(next===runningLanding)return;
+ runningLanding=next;
+ if(!next)return;
+ const user=activeUser.id;
+ setTimeout(()=>{
+  if(activeUser?.id!==user||currentApp()!==app||runningLanding!==next)return;
+  if(!modulePerm(app,'view')||modulePerm(app,'dashboard')||!modulePerm(app,'running'))return;
+  const section=$('#'+app+'App');
+  if(section?.classList.contains('auth38-task-only')||section?.dataset.r36EmployeeTask)return;
+  if(section?.dataset.taskView==='assign'&&modulePerm(app,'assign'))return;
+  if(window.MoshOps18?.isOperationPageOpen?.(app))return;
+  if(typeof productiveTaskViewModes!=='undefined'&&productiveTaskViewModes[app]==='running')return;
+  window.openProductiveRunningTasksPage?.(app);
+ },0);
+}
 function applyPermissions(){
- if(!activeUser)return;registerCoreRole(activeUser);
+ if(!activeUser){runningLanding='';return}registerCoreRole(activeUser);
  for(const [app] of APPS){const allow=modulePerm(app,'view');$$('[onclick*="goApp(\''+app+'\'"] , [onclick*="goApp(&quot;'+app+'&quot;"] ').forEach(el=>applyElement(el,!allow));const sec=$('#'+app+'App');if(sec){$$('#'+app+'App button, #'+app+'App a, #'+app+'App [role="button"]').forEach(el=>{if(el.classList.contains('r35-ui-navigation'))return;if(el.closest('#moshAuthAdmin,#moshAccountModal,#moshAuthEditor,#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;const sp=specialAction(el),ac=semanticAction(el);let hide=false;if(sp)hide=!modulePerm(app,sp);else if(ac)hide=!modulePerm(app,ac);if(hide)applyElement(el,true);else if(el.classList.contains('mosh-auth-hidden'))applyElement(el,false);});}
   const d1=$('#'+app+'DistributionTab');if(d1)applyElement(d1,!modulePerm(app,'dashboard'));const r1=$('#'+app+'RunningTab');if(r1)applyElement(r1,!modulePerm(app,'running'));$$('#m15Tabs_'+app+' [data-mode="distribution"]').forEach(x=>applyElement(x,!modulePerm(app,'dashboard')));$$('#m15Tabs_'+app+' [data-mode="running"]').forEach(x=>applyElement(x,!modulePerm(app,'running')));$$('#m15Tabs_'+app+' [data-mode="assign"]').forEach(x=>applyElement(x,!modulePerm(app,'assign')));const mg=$('#mgr28Tab_'+app);if(mg)applyElement(mg,!modulePerm(app,'approvals'));
  }
@@ -424,7 +570,7 @@ function applyPermissions(){
  const create=$('.top-actions .btn.primary[onclick*="openStandaloneTaskModal"]');if(create)applyElement(create,!globalPerm('createTasks'));
  $$('.top-actions [onclick*="openEmployeeAnnouncements"]').forEach(el=>applyElement(el,!globalPerm('notifications')));
  const panel=$('#auth37SettingsPanel');if(panel)panel.style.display=(globalPerm('manageUsers')||globalPerm('managePermissions'))?'':'none';updateIdentity();
- const app=currentApp();if(app&&!modulePerm(app,'dashboard')&&modulePerm(app,'running'))setTimeout(()=>{try{if(currentApp()===app&&typeof openProductiveRunningTasksPage==='function')openProductiveRunningTasksPage(app)}catch(e){}},0);
+ applyRunningLanding();
 }
 function blockUnauthorizedClick(e){if(!activeUser)return;if(e.target.closest?.('dialog[id^=c09]'))return;if(e.target.closest?.('#r14UnsavedDialog'))return;if(e.target.closest('#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;if(e.target.closest('#moshAuthGate,#moshAuthAdmin,#moshAccountModal,#moshAuthEditor'))return;const el=e.target.closest('button,a,[role="button"],[onclick]');if(!el)return;
  if(el.id==='standaloneTaskModal'||el.closest('#standaloneTaskModal')&&el.getAttribute('onclick')==='cancelStandaloneTask()')return;

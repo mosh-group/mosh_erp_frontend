@@ -183,8 +183,44 @@ function boardTeamStaff(department){
   ?creativeAssignmentRoster(department).map(({profile,department})=>({...profile,department}))
   :staffFor(department);
 }
-function installBoardTeamSearch(body){
+function installBoardTeamControls(body,searchable){
  const choices=body.querySelector('.sd32-choices');
+ const bulk=document.createElement('label');
+ bulk.className='sd32-choice';
+ bulk.style.marginBlock='8px';
+ bulk.innerHTML='<input type="checkbox" data-sd32-select-all><span><b>'+L('تحديد الكل','Select all')+'</b></span>';
+ choices.before(bulk);
+
+ const selectAll=bulk.querySelector('input');
+ const rows=[...choices.children].map(card=>({
+  card,member:card.querySelector('[data-sd32-person]'),lead:card.querySelector('input[type=radio]')
+ }));
+ const visibleRows=()=>rows.filter(({card,member})=>card.style.display!=='none'&&!member.disabled);
+ function syncSelectAll(){
+  const visible=visibleRows();
+  const selected=visible.filter(({member})=>member.checked).length;
+  selectAll.disabled=visible.length===0;
+  selectAll.checked=selected>0&&selected===visible.length;
+  selectAll.indeterminate=selected>0&&selected<visible.length;
+ }
+ function syncLead({member,lead}){
+  lead.disabled=!member.checked;
+  if(!member.checked)lead.checked=false;
+ }
+ rows.forEach(row=>row.member.addEventListener('change',()=>{
+  syncLead(row);
+  syncSelectAll();
+ }));
+ selectAll.addEventListener('change',()=>{
+  for(const row of visibleRows()){
+   row.member.checked=selectAll.checked;
+   syncLead(row);
+  }
+  syncSelectAll();
+ });
+ syncSelectAll();
+ if(!searchable)return null;
+
  const search=document.createElement('input');
  search.type='search';
  search.className='app-list-search';
@@ -196,11 +232,11 @@ function installBoardTeamSearch(body){
  empty.setAttribute('role','status');
  empty.hidden=true;
  setL(empty,'ما في موظفين مطابقين للبحث.','No employees match your search.');
- choices.before(search);
+ bulk.before(search);
  choices.after(empty);
  const normalize=value=>value.normalize('NFKD').replace(/[\p{M}\u0640]/gu,'')
   .replace(/[ىی]/g,'ي').replace(/ة/g,'ه').toLocaleLowerCase().trim();
- const cards=[...choices.children].map(card=>({
+ const cards=rows.map(({card})=>({
   card,text:normalize(card.querySelector('b').textContent+' '+card.querySelector('small').textContent)
  }));
  search.addEventListener('input',()=>{
@@ -212,6 +248,8 @@ function installBoardTeamSearch(body){
    if(visible)matches++;
   }
   empty.hidden=matches!==0;
+  setL(bulk.querySelector('b'),terms.length?'تحديد كل نتائج البحث':'تحديد الكل',terms.length?'Select all search results':'Select all');
+  syncSelectAll();
  });
  return search;
 }
@@ -221,8 +259,7 @@ function openTeamModal(id){
  var people=boardTeamStaff(dep);if(people.length<2){alert(window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption('يلزم موظفان متاحان على الأقل لتوزيع المهمة على فريق.','At least two employees must be available to assign a team.'))??'يلزم موظفان متاحان على الأقل لتوزيع المهمة على فريق.');return}
  ensureModal();modalState={type:'team',taskId:String(id),department:dep};setL(document.getElementById('sd32ModalKicker'),displayDepartment(dep));window.MoshLanguage ? window.MoshLanguage.setText(document.getElementById('sd32ModalTitle'),'توزيع على أكثر من موظف') : (document.getElementById('sd32ModalTitle').textContent='توزيع على أكثر من موظف');
  document.getElementById('sd32ModalBody').innerHTML='<p class="sd32-help"><span data-mosh-language-label="Choose two or more employees and designate one as the lead assignee. Each employee will see their role in the shared task."><span data-mosh-arabic-source>اختر موظفين أو أكثر، وحدد واحداً منهم كمسؤول رئيسي. كل موظف سيظهر عنده دوره بشكل مستقل ضمن نفس المهمة.</span></span></p><div class="sd32-choices">'+people.map(teamCard).join('')+'</div>';
- var body=document.getElementById('sd32ModalBody');body.querySelectorAll('[data-sd32-person]').forEach(function(ch){ch.addEventListener('change',function(){var radio=ch.closest('.sd32-choice').querySelector('input[type=radio]');radio.disabled=!ch.checked;if(!ch.checked&&radio.checked)radio.checked=false})});
- const search=usesCreativeBoardRoster(dep)?installBoardTeamSearch(body):null;
+ const search=installBoardTeamControls(document.getElementById('sd32ModalBody'),usesCreativeBoardRoster(dep));
  document.getElementById('sd32SaveBtn').onclick=saveTeamModal;document.getElementById('sd32Modal').classList.add('show');
  search?.focus();
 }

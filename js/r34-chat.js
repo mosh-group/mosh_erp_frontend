@@ -2,8 +2,20 @@
 (function(){'use strict';
 const U=window.Mosh34,{E,B,$,$$,snapshot,guard}=U;const drafts=new Map(),permissions=new Map(),cancelRights=new Map();let session='';
 const stateNow=()=>{try{return state;}catch(_){return{};}},task=id=>(stateNow().salesTasks||[]).find(t=>String(t.id)===String(id));
-const key=id=>U.owner()+'|'+String(id),current=id=>{if(session!==U.owner()){drafts.clear();permissions.clear();cancelRights.clear();session=U.owner();}const k=key(id);if(!drafts.has(k))drafts.set(k,{text:'',files:[],busy:false,pending:null,error:'',status:''});return drafts.get(k);};
+const key=id=>U.owner()+'|'+String(id),current=id=>{if(session!==U.owner()){drafts.clear();permissions.clear();cancelRights.clear();session=U.owner();}const k=key(id);if(!drafts.has(k))drafts.set(k,{text:'',link:'',linkOpen:false,files:[],busy:false,pending:null,error:'',status:''});return drafts.get(k);};
 const frozen=t=>['cancelled','invoiced','archived_invoiced','archived_no_invoice'].includes(t?.status);
+const canPost=t=>!!t&&!frozen(t)&&current(t.id).canPost===true;
+const canAttach=t=>canPost(t)&&current(t.id).canAttach===true;
+function webUrl(value){
+ try{
+  const url=new URL(value);
+  return ['http:','https:'].includes(url.protocol)&&url.hostname?url.href:'';
+ }catch{return '';}
+}
+function linkMarkup(message){
+ const url=!message.deletedAt&&webUrl(message.url);
+ return url?`<a data-chat34-url href="${E(url)}" target="_blank" rel="noopener noreferrer" dir="ltr">${E(message.url)}</a>`:E(message.url);
+}
 const label=(text,english)=>window.MoshLanguage?.markup(text,english)??E(text);
 const attrs=(text,names,other=[])=>{const attrs={};for(const [name,source]of [...names.map(name=>[name,text]),...other]){const english=window.MoshLanguage?.translation(source);if(english&&english!==source)attrs[name]=[source,english];}return Object.keys(attrs).length?' data-mosh-language-attributes="'+E(JSON.stringify(attrs))+'"':'';};
 const stampMarkup=value=>{const date=new Date(value);return Number.isFinite(date.getTime())?label(U.stamp(value,'ar-SY'),date.toLocaleString("en-GB",{dateStyle:"short",timeStyle:"short"})):E(U.stamp(value));};
@@ -20,8 +32,11 @@ const progressEnglish=value=>{
  return translated&&translated!==match[1]?prefix+translated+' '+match[2]+'%':undefined;
 };
 const button=(title,act,t,id='',primary=false)=>`<button type="button" class="r34-btn${primary?' primary':''}" data-chat34="${act}" data-task="${E(t)}" data-message="${E(id)}">${label(title)}</button>`;
-const icons36={choose:'<path d="m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/>',voice:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>'};
-function mediaControl36(title,action,id){return `<button type="button" class="r34-btn r36-chat-icon" data-chat34="${action}" data-task="${E(id)}" aria-label="${E(title)}" title="${E(title)}"${attrs(title,['aria-label','title'])}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons36[action]}</svg></button>`;}
+const icons36={choose:'<path d="m8 12 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/>',voice:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>',link:'<path d="M10 13a4 4 0 0 0 6 .5l4-4a4 4 0 0 0-5.7-5.7l-2 2M14 11a4 4 0 0 0-6-.5l-4 4a4 4 0 0 0 5.7 5.7l2-2"/>'};
+function mediaControl36(title,action,id,english){
+ const translation=english?' data-mosh-language-attributes="'+E(JSON.stringify({'aria-label':[title,english],title:[title,english]}))+'"':attrs(title,['aria-label','title']);
+ return `<button type="button" class="r34-btn r36-chat-icon" data-chat34="${action}" data-task="${E(id)}" aria-label="${E(title)}" title="${E(title)}"${translation}><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons36[action]}</svg></button>`;
+}
 function closeMenus36(focus=false){$$('.r36-message-options:not([hidden])').forEach(menu=>{menu.hidden=true;const b=menu.previousElementSibling;b?.setAttribute('aria-expanded','false');if(focus)b?.focus();});}
 document.addEventListener('click',e=>{if(!e.target.closest?.('.r36-message-menu'))closeMenus36();},true);
 window.addEventListener('keydown',e=>{const menu=$('.r36-message-options:not([hidden])');if(!menu)return;
@@ -29,15 +44,15 @@ window.addEventListener('keydown',e=>{const menu=$('.r36-message-options:not([hi
  if(e.key==='Tab'){closeMenus36();return;}
  if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){const bs=$$('button',menu).filter(x=>!x.disabled);if(!bs.length)return;const i=bs.indexOf(document.activeElement),n=e.key==='Home'?0:e.key==='End'?bs.length-1:(i+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length;e.preventDefault();e.stopImmediatePropagation();bs[n].focus();}
 },true);
-function canChange(t,m){if(!m.id||m.system||m.deletedAt||frozen(t))return false;const p=permissions.get(key(t.id))?.find(x=>x.id===m.id);if(p)return !!p.canModify;return String(m.byId||'')===U.owner();}
+function canChange(t,m){if(!m.id||m.system||m.deletedAt||!canPost(t))return false;const p=permissions.get(key(t.id))?.find(x=>x.id===m.id);if(p)return !!p.canModify;return String(m.byId||'')===U.owner();}
 function chatStamp36(value){return value&&Number.isFinite(new Date(value).getTime())?stampMarkup(value):label('وقت غير مسجل');}
-function row(t,m){const media=m.kind==='media'||!!m.attachmentKey,deleted=!!m.deletedAt,mine=String(m.byId||'')===U.owner();
+function row(t,m){const media=m.kind==='media'||!!m.attachmentKey,link=m.kind==='link',deleted=!!m.deletedAt,mine=String(m.byId||'')===U.owner();
  const revisions=(m.revisions||[]).map(r=>`<div class="r34-old-message"><s>${E(r.text)}</s><small><span data-mosh-language-label="Edited by"><span data-mosh-arabic-source>عُدّل بواسطة</span></span> ${E(r.replacedBy)} · ${stampMarkup(r.replacedAt)}</small></div>`).join('');
- let content=media?`<span class="r34-file-label">${fallbackLabel(m.name,'مرفق')} ${m.size?'· '+sizeMarkup(m.size):''}</span>`:`<span class="r34-message-text">${window.MoshTaskUI?.conversationMarkup?.(m)??E(m.text||m.message||m.body||m.note||'')}</span>`;
+ let content=media?`<span class="r34-file-label">${fallbackLabel(m.name,'مرفق')} ${m.size?'· '+sizeMarkup(m.size):''}</span>`:`<span class="r34-message-text">${link?linkMarkup(m):window.MoshTaskUI?.conversationMarkup?.(m)??E(m.text||m.message||m.body||m.note||'')}</span>`;
  if(deleted)content=`<s>${content}</s><small class="r34-change-meta">${label(media?'ملف محذوف':'رسالة محذوفة')} — ${fallbackLabel(m.deletedBy,'غير مسجل')} · ${stampMarkup(m.deletedAt)}${m.deletionReason?' · '+E(m.deletionReason):''}</small>`;
  else if(media)content+=`<div class="r34-actions">${t.id==='readonly'?fileButtons(m):button('تحميل الملف الأصلي','download',t.id,m.id)+viewButton(m)}</div>`;
  if(!deleted&&m.editedAt)content+=`<small class="r34-change-meta"><span data-mosh-language-label="Edited by"><span data-mosh-arabic-source>عُدّلت بواسطة</span></span> ${E(m.editedBy)} · ${stampMarkup(m.editedAt)}</small>`;
- const actions=canChange(t,m)?`<div class="r36-message-menu"><button type="button" class="r34-btn r36-message-more" data-chat34="more" data-task="${E(t.id)}" data-message="${E(m.id)}" aria-label="خيارات الرسالة" aria-haspopup="menu" aria-expanded="false" title="خيارات الرسالة"${attrs('خيارات الرسالة',['aria-label','title'])} data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;خيارات الرسالة&quot;,&quot;Message Options&quot;],&quot;title&quot;:[&quot;خيارات الرسالة&quot;,&quot;Message Options&quot;]}">⋯</button><div class="r36-message-options" role="menu" hidden>${!media?button('تعديل','edit',t.id,m.id):''}${button('حذف','delete',t.id,m.id)}</div></div>`:'';
+ const actions=canChange(t,m)?`<div class="r36-message-menu"><button type="button" class="r34-btn r36-message-more" data-chat34="more" data-task="${E(t.id)}" data-message="${E(m.id)}" aria-label="خيارات الرسالة" aria-haspopup="menu" aria-expanded="false" title="خيارات الرسالة"${attrs('خيارات الرسالة',['aria-label','title'])} data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;خيارات الرسالة&quot;,&quot;Message Options&quot;],&quot;title&quot;:[&quot;خيارات الرسالة&quot;,&quot;Message Options&quot;]}">⋯</button><div class="r36-message-options" role="menu" hidden>${!media&&!link?button('تعديل','edit',t.id,m.id):''}${button('حذف','delete',t.id,m.id)}</div></div>`:'';
  return `<article class="task-chat-row ${mine?'mine':'other'} r34-message${deleted?' deleted':''}" data-message34="${E(m.id||'')}"><div class="task-chat-line"><div class="task-chat-bubble">${actions}<div class="r34-message-meta">${E(m.by||m.author||m.userName||m.sender||'—')} · ${chatStamp36(m.time||m.at||m.createdAt)}</div>${revisions}${content}</div></div></article>`;
 }
 function readOnlyHtml(messages){return '<div class="r34 r34-chat-readonly">'+(messages||[]).map(m=>row({id:'readonly',status:'cancelled'},m)).join('')+'</div>';}
@@ -54,25 +69,73 @@ function feed(t,view){
  if(view==='events')return (t.history||[]).map(h=>`<article class="mw08-event"><small>${E(h.by||'')} · ${E(h.time||'')}</small>${window.MoshTaskUI?.historyMarkup?.(h.text)??E(h.text||'')}</article>`).join('')||empty('لا توجد نشاطات بعد.');
  return (t.workChat||[]).filter(m=>view!=='files'||m.kind==='media'||m.attachmentKey).map(m=>row(t,m)).join('')||empty(view==='files'?'لا توجد مرفقات في المحادثة.':'لا توجد رسائل بعد.');
 }
-function html(t,preserveView=false){const d=current(t.id);if(!preserveView)d.view='messages';const readOnly=frozen(t),view=d.view||'messages';return `<section class="task-running-chat r34-chat" data-chat34-task="${E(t.id)}"><div class="mw08-chat-head"><h3><span data-mosh-language-label="Conversation and Work Log"><span data-mosh-arabic-source>المحادثة وبيان العمل</span></span></h3><div class="mw08-chat-tabs" role="group" aria-label="عرض المحادثة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;عرض المحادثة&quot;,&quot;Conversation View&quot;]}">${[['messages','المحادثة'],['files','المرفقات'],['events','سجل العمل']].map(([v,label])=>`<button type="button" class="r34-btn" data-chat34="view" data-task="${E(t.id)}" data-view="${v}" aria-pressed="${view===v}">${window.MoshLanguage?.markup(label)??E(label)}</button>`).join('')}</div></div><div class="r34-chat-toolbar">${button('تحديث','refresh',t.id)}${!readOnly&&cancelRights.get(key(t.id))?button('إلغاء المهمة','cancel-task',t.id):''}</div><div class="mw08-feed-area"><div class="task-running-thread" id="taskChatThread_${E(t.id)}" tabindex="0" aria-label="${view==='events'?'سجل العمل':view==='files'?'مرفقات المحادثة':'المحادثة'}"${attrs(view==='events'?'سجل العمل':view==='files'?'مرفقات المحادثة':'المحادثة',['aria-label'])}>${feed(t,view)}</div><button type="button" class="r34-btn mw08-latest" data-chat34="latest" data-task="${E(t.id)}" hidden><span data-mosh-language-label="Latest Messages ↓"><span data-mosh-arabic-source>آخر الرسائل ↓</span></span></button></div>${readOnly?note('مهمة مؤرشفة أو ملغاة؛ المحادثة للقراءة فقط.'):`<div class="r34-staged" data-staged34>${staged(t.id)}</div><div class="task-chat-composer"><div class="task-chat-media-actions">${mediaControl36('إرفاق ملفات','choose',t.id)}${mediaControl36('تسجيل صوت','voice',t.id)}<input id="taskChatAttachment_${E(t.id)}" data-file34 type="file" multiple hidden></div><textarea class="task-chat-input" id="taskChatInput_${E(t.id)}" data-text34 aria-label="رسالة للمهمة" placeholder="اكتب رسالة أو جهّز مرفقات…"${attrs('رسالة للمهمة',['aria-label'],[['placeholder','اكتب رسالة أو جهّز مرفقات…']])} rows="2" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;رسالة للمهمة&quot;,&quot;Task Message&quot;],&quot;placeholder&quot;:[&quot;اكتب رسالة أو جهّز مرفقات…&quot;,&quot;Write a message or add attachments…&quot;]}">${E(d.text)}</textarea>${button(d.busy?'جارٍ الإرسال…':d.pending?'إعادة تأكيد نفس الإرسال':'إرسال','send',t.id,'',true)}</div><div class="r34-progress" data-progress34 role="status" aria-live="polite">${label(d.status,progressEnglish(d.status))}</div><div class="r34-error" data-chat34-error role="alert">${label(d.error)}</div>`}</section>`;}
+function composer(t,d){
+ const id=E(t.id);
+ const media=canAttach(t)?`${mediaControl36('إرفاق ملفات','choose',t.id)}${mediaControl36('تسجيل صوت','voice',t.id)}<input id="taskChatAttachment_${id}" data-file34 type="file" multiple hidden>`:'';
+ const link=d.linkOpen?`<div class="auth37-field"><label for="taskChatLink_${id}">${label('رابط للمحادثة','Conversation link')}</label><input id="taskChatLink_${id}" data-link34 type="url" dir="ltr" placeholder="https://" maxlength="2048" value="${E(d.link)}"></div>`:'';
+ return `<div class="r34-staged" data-staged34>${staged(t.id)}</div>${link}<div class="task-chat-composer">
+  <div class="task-chat-media-actions">${media}${mediaControl36('إرفاق رابط','link',t.id,'Attach link')}</div>
+  <textarea class="task-chat-input" id="taskChatInput_${id}" data-text34 aria-label="رسالة للمهمة" placeholder="اكتب رسالة…" rows="2" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;رسالة للمهمة&quot;,&quot;Task Message&quot;],&quot;placeholder&quot;:[&quot;اكتب رسالة…&quot;,&quot;Write a message…&quot;]}">${E(d.text)}</textarea>
+  ${button(d.busy?'جارٍ الإرسال…':d.pending?'إعادة تأكيد نفس الإرسال':'إرسال','send',t.id,'',true)}
+ </div>`;
+}
+function html(t,preserveView=false){
+ const d=current(t.id);
+ if(!preserveView)d.view='messages';
+ const id=E(t.id),view=d.view||'messages';
+ const viewLabel=view==='events'?'سجل العمل':view==='files'?'مرفقات المحادثة':'المحادثة';
+ const controls=frozen(t)?note('مهمة مؤرشفة أو ملغاة؛ المحادثة للقراءة فقط.'):canPost(t)?composer(t,d):
+  d.canPost===false?note('المحادثة في هذه النافذة للاطلاع فقط.'):
+  d.error?'':`<p role="status">${label('جارٍ تحميل المحادثة…','Loading conversation…')}</p>`;
+ return `<section class="task-running-chat r34-chat" data-chat34-task="${id}">
+  <div class="mw08-chat-head"><h3>${label('المحادثة وبيان العمل','Conversation and Work Log')}</h3>
+   <div class="mw08-chat-tabs" role="group" aria-label="عرض المحادثة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;عرض المحادثة&quot;,&quot;Conversation View&quot;]}">
+    ${[['messages','المحادثة'],['files','المرفقات'],['events','سجل العمل']].map(([v,title])=>`<button type="button" class="r34-btn" data-chat34="view" data-task="${id}" data-view="${v}" aria-pressed="${view===v}">${label(title)}</button>`).join('')}
+   </div>
+  </div>
+  <div class="r34-chat-toolbar">${button('تحديث','refresh',t.id)}${!frozen(t)&&cancelRights.get(key(t.id))?button('إلغاء المهمة','cancel-task',t.id):''}</div>
+  <div class="mw08-feed-area">
+   <div class="task-running-thread" id="taskChatThread_${id}" tabindex="0" aria-label="${viewLabel}"${attrs(viewLabel,['aria-label'])}>${feed(t,view)}</div>
+   <button type="button" class="r34-btn mw08-latest" data-chat34="latest" data-task="${id}" hidden>${label('آخر الرسائل ↓','Latest Messages ↓')}</button>
+  </div>
+  ${controls}
+  <div class="r34-progress" data-progress34 role="status" aria-live="polite">${label(d.status,progressEnglish(d.status))}</div>
+  <div class="r34-error" data-chat34-error role="alert">${label(d.error)}</div>
+ </section>`;
+}
 function root(id){const matches=$$('[data-chat34-task]').filter(e=>e.dataset.chat34Task===String(id));return matches.find(e=>e.getClientRects().length)||matches[0];}
 const prepared=new WeakSet();
 function atBottom(th){return !th||th.scrollHeight-th.clientHeight-th.scrollTop<48;}
 function positionFeed(r,bottom,scroll=0){const th=$('.task-running-thread',r);if(!th)return;th.scrollTop=bottom?th.scrollHeight:scroll;const latest=$('[data-chat34="latest"]',r);if(latest)latest.hidden=atBottom(th)||(current(r.dataset.chat34Task).view||'messages')!=='messages';}
 function bindFeed(r){if(!r||prepared.has(r))return;prepared.add(r);const th=$('.task-running-thread',r);th?.addEventListener('scroll',()=>{const latest=$('[data-chat34="latest"]',r);if(latest)latest.hidden=atBottom(th)||(current(r.dataset.chat34Task).view||'messages')!=='messages';},{passive:true});}
-function repaint(id,latest=false){const t=task(id),r=root(id);if(!t||!r)return;const focus=r.contains(document.activeElement)?document.activeElement?.id:'',old=$('.task-running-thread',r),scroll=old?.scrollTop||0,bottom=latest||atBottom(old),d=current(id);if(latest)d.view='messages';r.outerHTML=html(t,true);const n=root(id);bindFeed(n);U.busy(n,d.busy);if(n&&d.pending){const input=$('[data-text34]',n);if(input)input.disabled=true;$$('[data-chat34="remove"],[data-chat34="choose"],[data-chat34="voice"]',n).forEach(x=>x.disabled=true);}const restore=()=>{if(!n?.isConnected)return;positionFeed(n,bottom,scroll);if(latest)$('[data-text34]',n)?.focus({preventScroll:true});else if(focus)document.getElementById(focus)?.focus({preventScroll:true});};restore();requestAnimationFrame(restore);}
+function repaint(id,latest=false){const t=task(id),r=root(id);if(!t||!r)return;const focus=r.contains(document.activeElement)?document.activeElement?.id:'',old=$('.task-running-thread',r),scroll=old?.scrollTop||0,bottom=latest||atBottom(old),d=current(id);if(latest)d.view='messages';r.outerHTML=html(t,true);const n=root(id);bindFeed(n);U.busy(n,d.busy);if(n&&d.pending){$$('[data-text34],[data-link34],[data-chat34="link"],[data-chat34="remove"],[data-chat34="choose"],[data-chat34="voice"]',n).forEach(x=>x.disabled=true);}const restore=()=>{if(!n?.isConnected)return;positionFeed(n,bottom,scroll);if(latest)$('[data-text34]',n)?.focus({preventScroll:true});else if(focus)document.getElementById(focus)?.focus({preventScroll:true});};restore();requestAnimationFrame(restore);}
 function progress(id){const r=root(id);if(!r)return;const d=current(id);const p=$('[data-progress34]',r);if(p)setUi(p,d.status,progressEnglish(d.status));const s=$('[data-staged34]',r);if(s)s.innerHTML=staged(id);$$('[data-chat34="remove"]',r).forEach(x=>x.disabled=d.busy||!!d.pending);const e=$('[data-chat34-error]',r);if(e)setUi(e,d.error);}
-async function stage(id,list){const t=task(id);if(!t||frozen(t))throw new Error('المهمة غير متاحة للإرفاق.');const d=current(id);if(d.busy||d.pending){d.error='أكمل أو أكد الإرسال الجاري قبل تغيير المرفقات.';progress(id);return;}
+async function stage(id,list){const t=task(id);if(!canAttach(t))throw new Error('المهمة غير متاحة للإرفاق.');const d=current(id);if(d.busy||d.pending){d.error='أكمل أو أكد الإرسال الجاري قبل تغيير المرفقات.';progress(id);return;}
  for(const f of Array.from(list||[])){const issue=typeof validateTaskAttachmentFile==='function'?validateTaskAttachmentFile({name:f.name||'recording.webm',size:f.size}):'';if(issue){d.error=issue;continue;}if(!(f instanceof Blob)||f.size===0){d.error='لا يمكن إرفاق ملف فارغ.';continue;}d.files.push({key:'taskchat/'+U.uid(),name:f.name||'recording.webm',size:f.size,type:f.type||'application/octet-stream',blob:f,kind:'task-chat',uploaded:false});}progress(id);return d.files.length;
 }
-async function refresh(id){const s=snapshot(),r=root(id);try{const out=await U.request('/r34/chat?taskId='+encodeURIComponent(id),{},s);if(!out?.task)return;permissions.set(key(id),out.messagePermissions||[]);cancelRights.set(key(id),!!out.canCancel);U.accept('tasks',out.task,s);if(root(id))repaint(id);const btn=root(id)?.querySelector('[data-chat34="cancel-task"]');if(btn)btn.hidden=!out.canCancel;}catch(e){if(r?.isConnected){current(id).error=e.message;progress(id);}}}
-async function send(id){const d=current(id);if(d.busy)return;const s=snapshot(),t=task(id);if(!t||frozen(t))return;const input=root(id)?.querySelector('[data-text34]');if(input&&!d.pending)d.text=input.value;const text=d.text.trim();if(!text&&!d.files.length)return;
+async function refresh(id){const s=snapshot(),r=root(id);try{const out=await U.request('/r34/chat?taskId='+encodeURIComponent(id),{},s);if(!out?.task)return;const draft=current(id);draft.canPost=out.canPost;draft.canAttach=out.canAttach;permissions.set(key(id),out.messagePermissions||[]);cancelRights.set(key(id),!!out.canCancel);U.accept('tasks',out.task,s);if(root(id))repaint(id);const btn=root(id)?.querySelector('[data-chat34="cancel-task"]');if(btn)btn.hidden=!out.canCancel;}catch(e){if(r?.isConnected){current(id).error=e.message;progress(id);}}}
+async function send(id){
+ const d=current(id),t=task(id);
+ if(d.busy||!canPost(t))return;
+ const s=snapshot(),chat=root(id);
+ if(!d.pending){
+  d.text=chat?.querySelector('[data-text34]')?.value??d.text;
+  d.link=chat?.querySelector('[data-link34]')?.value??d.link;
+ }
+ const text=d.text.trim(),link=d.link.trim(),url=link&&webUrl(link);
+ if(!text&&!link&&!d.files.length)return;
+ if(link&&(!url||url.length>2048)){
+  d.error='أدخل رابطاً صالحاً يبدأ بـ HTTP أو HTTPS.';progress(id);return;
+ }
+ if(d.files.length&&!canAttach(t)){
+  d.error='لا تملك صلاحية إرفاق الملفات.';progress(id);return;
+ }
  d.busy=true;d.error='';d.status='جارٍ تجهيز الإرسال…';repaint(id);
  try{await window.MoshApi.flush?.();guard(s);
  for(const file of d.files){if(file.uploaded)continue;file.onProgress=p=>{guard(s);file.progress=({hashing:'فحص الملف',uploading:'رفع الملف',verifying:'التحقق من اكتماله',stored:'مرفق مكتمل بانتظار إرسال الرسالة',rate_limit:'انتظار السماح من الخادم؛ سيُستكمل الرفع تلقائياً'}[p.phase]||p.phase)+' '+p.percent+'٪';d.status=file.name+' — '+file.progress;progress(id);};await window.MoshUpload31.upload(file);guard(s);file.uploaded=true;}
  d.status='جارٍ حفظ الرسالة وربط المرفقات…';progress(id);
- const out=await U.commit(d,'/r34/chat/send',{taskId:String(id),text,files:d.files.map(f=>f.key)},'POST',s);U.accept('tasks',out,s);
- d.text='';d.files=[];d.error='';d.status='تم الإرسال والحفظ.';
+ const out=await U.commit(d,'/r34/chat/send',{taskId:String(id),text,files:d.files.map(f=>f.key),...(url?{links:[url]}:{})},'POST',s);U.accept('tasks',out,s);
+ d.text='';d.link='';d.linkOpen=false;d.files=[];d.error='';d.status='تم الإرسال والحفظ.';
  }catch(e){try{guard(s);d.error=e.message||'تعذر الإرسال؛ الملفات المختارة محفوظة هنا لإعادة المحاولة.';d.status=d.pending?'قد يكون الخادم استلم الرسالة؛ اضغط إعادة التأكيد بنفس الطلب لمنع التكرار.':'لم تُرسل الرسالة؛ أعد المحاولة.';}catch(_){} }
  finally{d.busy=false;try{guard(s);repaint(id,!d.error);root(id)?.querySelector('[data-text34]')?.focus({preventScroll:true});if(!d.error)await refresh(id);}catch(_){}}
 }
@@ -93,9 +156,26 @@ async function download(id,mid){const m=task(id)?.workChat?.find(m=>m.id===mid);
  const a=document.createElement('a');a.href=url.href;a.download=m.name||'attachment';a.rel='noopener';a.target='_blank';document.body.appendChild(a);a.click();a.remove();
  }catch(e){current(id).error=e.message;progress(id);}}
 window.taskRunningChatHtml=html;window.sendTaskChatMessage=send;window.MoshChat34={stage,send,refresh,html,readOnlyHtml,attachmentHtml,inspect:id=>({files:current(id).files.length,busy:current(id).busy,pending:!!current(id).pending})};
-document.addEventListener('input',e=>{const r=e.target.closest?.('[data-chat34-task]');if(r&&e.target.matches('[data-text34]')){const d=current(r.dataset.chat34Task);d.text=e.target.value;if(d.error&&!d.busy&&!d.pending){d.error='';d.status='';progress(r.dataset.chat34Task);}}});
-document.addEventListener('change',e=>{const r=e.target.closest?.('[data-chat34-task]');if(r&&e.target.matches('[data-file34]')){void stage(r.dataset.chat34Task,e.target.files);e.target.value='';}});
+document.addEventListener('input',e=>{
+ const r=e.target.closest?.('[data-chat34-task]');
+ if(!r||!e.target.matches('[data-text34],[data-link34]'))return;
+ const id=r.dataset.chat34Task,d=current(id);
+ if(d.busy||d.pending)return;
+ if(e.target.matches('[data-link34]'))d.link=e.target.value;
+ else d.text=e.target.value;
+ if(d.error){d.error='';d.status='';progress(id);}
+});
+document.addEventListener('change',e=>{const r=e.target.closest?.('[data-chat34-task]');if(r&&e.target.matches('[data-file34]')){const id=r.dataset.chat34Task;void stage(id,e.target.files).catch(error=>{current(id).error=error.message;progress(id);});e.target.value='';}});
 document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-chat34]');if(!b)return;const id=b.dataset.task,act=b.dataset.chat34,mid=b.dataset.message;e.preventDefault();
+ if(act==='link'){
+  const draft=current(id);
+  if(!canPost(task(id))||draft.busy||draft.pending)return;
+  draft.linkOpen=true;
+  repaint(id);
+  root(id)?.querySelector('[data-link34]')?.focus();
+  return;
+ }
+ if((act==='choose'||act==='voice')&&!canAttach(task(id)))return;
  try{if(act==='view'){current(id).view=b.dataset.view;repaint(id);return;}if(act==='latest'){positionFeed(root(id),true);return;}if(act==='more'){const menu=b.nextElementSibling,opening=menu.hidden;closeMenus36();if(opening){menu.hidden=false;const feed=b.closest('.task-running-thread');menu.classList.toggle('mw08-menu-up',!!feed&&menu.getBoundingClientRect().bottom>feed.getBoundingClientRect().bottom);b.setAttribute('aria-expanded','true');menu.querySelector('button')?.focus({preventScroll:true});}return;}if(act==='edit'||act==='delete')closeMenus36();if(act==='send')await send(id);else if(act==='choose')document.getElementById('taskChatAttachment_'+id)?.click();else if(act==='remove'){const d=current(id);if(d.busy||d.pending)return;d.files=d.files.filter(f=>f.key!==mid);progress(id);}else if(act==='refresh')await refresh(id);else if(act==='voice')await window.toggleTaskChatVoice?.(id);else if(act==='edit'||act==='delete')await modify(id,mid,act);else if(act==='download')await download(id,mid);else if(act==='cancel-task')window.MoshGovernance34?.requestCancel(id);}catch(err){current(id).error=err.message;progress(id);}
 });
 let scheduled=false;const hydrated=new WeakSet();function mount(){scheduled=false;$$('[data-chat34-task]').forEach(r=>{if(hydrated.has(r))return;hydrated.add(r);const initial=!prepared.has(r);bindFeed(r);U.busy(r,current(r.dataset.chat34Task).busy);if(initial){positionFeed(r,true);requestAnimationFrame(()=>{if(r.isConnected)positionFeed(r,true);});}
@@ -105,5 +185,5 @@ let scheduled=false;const hydrated=new WeakSet();function mount(){scheduled=fals
  });}
 new MutationObserver(()=>{if(!scheduled){scheduled=true;requestAnimationFrame(mount);}}).observe(document.body,{childList:true,subtree:true});
 for(const event of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(event,()=>{drafts.clear();permissions.clear();cancelRights.clear();session='';});
-window.addEventListener('beforeunload',e=>{if([...drafts.values()].some(d=>d.busy||d.text.trim()||d.files.length)){e.preventDefault();e.returnValue='';}});
+window.addEventListener('beforeunload',e=>{if([...drafts.values()].some(d=>d.busy||d.text.trim()||d.link.trim()||d.files.length)){e.preventDefault();e.returnValue='';}});
 })();

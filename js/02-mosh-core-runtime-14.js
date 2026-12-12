@@ -80,13 +80,13 @@ function applyCurrentUserUI(){const role=getCurrentRole();const displayName=curr
 if(archiveNavLink){archiveNavLink.style.display=hasPermission('viewArchive')?'flex':'none';}
 if(archiveDashboardCard){archiveDashboardCard.style.display=hasPermission('viewArchive')?'block':'none';}
 }
-function renderAppLogo(appName){const logo=document.getElementById('appLogo');if(!logo)return;const parts=String(appName||'MOSH ERP').trim().split(/\s+/);if(parts.length>1){const last=parts.pop();logo.innerHTML=`${esc(parts.join(' '))} <span>${esc(last)}</span><small class="app-version">${esc(window.MOSH_UI_RELEASE||'R31.1')}</small>`;}else{logo.innerHTML=`${esc(appName||'MOSH ERP')}<small class="app-version">${esc(window.MOSH_UI_RELEASE||'R31.1')}</small>`;}
+function renderAppLogo(appName){const logo=document.getElementById('appLogo');if(!logo)return;const parts=String(appName||'MOSH ERP').trim().split(/\s+/);if(parts.length>1){const last=parts.pop();logo.innerHTML=`${esc(parts.join(' '))} <span>${esc(last)}</span>`;}else{logo.textContent=appName||'MOSH ERP';}
 }
 function normalizeSystemAppearance(source={}){const d=SYSTEM_APPEARANCE_DEFAULTS;const clamp=(v,min,max,fallback)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;};const validColor=(v,fallback)=>/^#[0-9a-fA-F]{6}$/.test(String(v||''))?String(v):fallback;const fontKeys=['arial','tahoma','system'];const fontFamily=fontKeys.includes(String(source.fontFamily||''))?String(source.fontFamily):d.fontFamily;return{fontFamily,headingSize:clamp(source.headingSize,20,38,d.headingSize),bodySize:clamp(source.bodySize,13,22,d.bodySize),smallSize:clamp(source.smallSize,11,18,d.smallSize),headingColor:validColor(source.headingColor,d.headingColor),textColor:validColor(source.textColor,d.textColor),mutedColor:validColor(source.mutedColor,d.mutedColor),bgColor:validColor(source.bgColor,d.bgColor),sidebarColor:validColor(source.sidebarColor,d.sidebarColor),panelColor:validColor(source.panelColor,d.panelColor),panel2Color:validColor(source.panel2Color,d.panel2Color),fieldColor:validColor(source.fieldColor,d.fieldColor),borderColor:validColor(source.borderColor,d.borderColor),accentColor:validColor(source.accentColor,d.accentColor),accentColor2:validColor(source.accentColor2,d.accentColor2)
 };}
 function applyAppearanceSettings(source={}){const normalized=normalizeSystemAppearance(source),s=effectiveAppearancePalette(normalized);const root=document.documentElement;const fontMap={arial:'Arial, Helvetica, sans-serif',tahoma:'Tahoma, Arial, Helvetica, sans-serif',system:'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif'
 };root.style.colorScheme=moshAppearanceTheme()==='light'?'light':'dark';root.style.setProperty('--ui-font-family',fontMap[normalized.fontFamily]||fontMap.arial);root.style.setProperty('--ui-heading-size',normalized.headingSize+'px');root.style.setProperty('--ui-body-size',normalized.bodySize+'px');root.style.setProperty('--ui-small-size',normalized.smallSize+'px');root.style.setProperty('--ui-heading',s.headingColor);root.style.setProperty('--ui-text',s.textColor);root.style.setProperty('--ui-muted',s.mutedColor);root.style.setProperty('--ui-bg',s.bgColor);root.style.setProperty('--ui-sidebar',s.sidebarColor);root.style.setProperty('--ui-panel',s.panelColor);root.style.setProperty('--ui-panel2',s.panel2Color);root.style.setProperty('--ui-field',s.fieldColor);root.style.setProperty('--ui-border',s.borderColor);root.style.setProperty('--gold',s.accentColor,'important');root.style.setProperty('--gold2',s.accentColor2,'important');root.style.setProperty('--bg',s.bgColor,'important');root.style.setProperty('--sidebar',s.sidebarColor,'important');root.style.setProperty('--panel',s.panelColor,'important');root.style.setProperty('--panel2',s.panel2Color,'important');root.style.setProperty('--field',s.fieldColor,'important');root.style.setProperty('--line',s.borderColor,'important');root.style.setProperty('--text',s.textColor,'important');root.style.setProperty('--muted',s.mutedColor,'important');updateAppearancePreview(normalized);}
-function applySystemSettings(){const s=state.systemSettings||{};applyAppearanceSettings(s);renderAppLogo(s.appName||'MOSH ERP');document.title=(s.appName||'MOSH ERP')+' — '+(window.MOSH_UI_RELEASE||'R31.1');currentUser.company=s.companyName||currentUser.company||'Mosh Group';applyCurrentUserUI();}
+function applySystemSettings(){const s=state.systemSettings||{};applyAppearanceSettings(s);renderAppLogo(s.appName||'MOSH ERP');document.title=s.appName||'MOSH ERP';currentUser.company=s.companyName||currentUser.company||'Mosh Group';applyCurrentUserUI();}
 function setSettingInputValue(id,value){const el=document.getElementById(id);if(el)el.value=value;}
 function populateAppearanceForm(source={}){const s=normalizeSystemAppearance(source);setSettingInputValue('systemSettingFontFamily',s.fontFamily);setSettingInputValue('systemSettingHeadingSize',s.headingSize);setSettingInputValue('systemSettingBodySize',s.bodySize);setSettingInputValue('systemSettingSmallSize',s.smallSize);setSettingInputValue('systemSettingHeadingColor',s.headingColor);setSettingInputValue('systemSettingTextColor',s.textColor);setSettingInputValue('systemSettingMutedColor',s.mutedColor);setSettingInputValue('systemSettingBgColor',s.bgColor);setSettingInputValue('systemSettingSidebarColor',s.sidebarColor);setSettingInputValue('systemSettingPanelColor',s.panelColor);setSettingInputValue('systemSettingPanel2Color',s.panel2Color);setSettingInputValue('systemSettingFieldColor',s.fieldColor);setSettingInputValue('systemSettingBorderColor',s.borderColor);setSettingInputValue('systemSettingAccentColor',s.accentColor);setSettingInputValue('systemSettingAccentColor2',s.accentColor2);updateAppearanceSizeOutputs(s);updateAppearancePreview(s);}
 function readAppearanceForm(){const val=id=>document.getElementById(id)?.value;return normalizeSystemAppearance({fontFamily:val('systemSettingFontFamily'),headingSize:val('systemSettingHeadingSize'),bodySize:val('systemSettingBodySize'),smallSize:val('systemSettingSmallSize'),headingColor:val('systemSettingHeadingColor'),textColor:val('systemSettingTextColor'),mutedColor:val('systemSettingMutedColor'),bgColor:val('systemSettingBgColor'),sidebarColor:val('systemSettingSidebarColor'),panelColor:val('systemSettingPanelColor'),panel2Color:val('systemSettingPanel2Color'),fieldColor:val('systemSettingFieldColor'),borderColor:val('systemSettingBorderColor'),accentColor:val('systemSettingAccentColor'),accentColor2:val('systemSettingAccentColor2')
@@ -2576,10 +2576,18 @@ const subs=!t.parentTaskId?getSubTasks(t.id):[];const isPackage=subs.length>=2;c
 if(isPackage){showManagerFinishMessage('إغلاق الباقة من المحاسبة','بعد اكتمال الخدمات ترجع المهمة الرئيسية إلى «المهمات»، وتبقى الباقة في «قائمة الباقات» بالمحاسبة. المحاسبة وحدها ترسلها إلى مهام بانتظار الفوترة.',`${MoshTaskUI.title(t)}`,false
 );return false;}
 pendingManagerFinishAction={id:String(t.id),containerId:String(containerId||''),department:String(department||t.department||'')
-};const followUp=taskFinishesToFollowUp(t);
+};
+if(window.MoshPersonalTask?.isPersonal(t)){
+ const title='اعتماد وإنهاء المهمة';
+ const confirmButton=document.getElementById('managerFinishConfirmAction');
+ if(confirmButton)window.MoshLanguage?window.MoshLanguage.setText(confirmButton,title,'Approve and Complete Task'):confirmButton.textContent=title;
+ showManagerFinishMessage(title,'ستظهر المهمة كمعتمدة في سجل مهام الموظف المنجزة.',MoshTaskUI.title(t),true);
+ return false;
+}
+const followUp=taskFinishesToFollowUp(t);
 const confirmButton=document.getElementById('managerFinishConfirmAction');if(confirmButton)(window.MoshLanguage?window.MoshLanguage.writeUiText(confirmButton,((followUp)?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وتحويل للمحاسبة',"Approve and Send to Accounting"))),"textContent"):(confirmButton.textContent=followUp?'اعتماد وإرسال للمتابعة':'اعتماد وتحويل للمحاسبة'));
 showManagerFinishMessage(followUp?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة',followUp?'سيتم إنهاء المهمة في القسم الحالي وإرسالها إلى «المهمات» للمتابعة.':'سيتم تحويل المهمة إلى المحاسبة بانتظار الفوترة.',`${MoshTaskUI.title(t)} · ${t.customer||'بدون عميل'}`,true);return false;}
-function taskFinishesToFollowUp(t){return !['المهمات','المحاسبة'].includes(t.department)&&!t.parentTaskId&&!t.sharedDistributionRoot&&getSubTasks(t.id).length<2;}
+function taskFinishesToFollowUp(t){return !window.MoshPersonalTask?.isPersonal(t)&&!['المهمات','المحاسبة'].includes(t.department)&&!t.parentTaskId&&!t.sharedDistributionRoot&&getSubTasks(t.id).length<2;}
 async function confirmManagerFinishAndInvoice(){
  const pending=pendingManagerFinishAction;if(!pending)return;
  const t=(state.salesTasks||[]).find(x=>String(x.id)===String(pending.id));
@@ -2594,14 +2602,18 @@ async function confirmManagerFinishAndInvoice(){
  if(followUp)showManagerFinishMessage('تم الاعتماد والإرسال للمتابعة','انتقلت المهمة إلى قسم «المهمات» للمتابعة.',MoshTaskUI.title(t));
 }
 async function saveTaskCompletion(t){
- const followUp=taskFinishesToFollowUp(t),closedAt=activityTimestamp(),closedBy=currentUserDisplayName();
- const text=followUp?'تم اعتماد انتهاء التنفيذ في القسم.':'تم إنهاء المهمة وتحويلها إلى المحاسبة بانتظار الفوترة.';
+ const personal=window.MoshPersonalTask?.isPersonal(t),followUp=taskFinishesToFollowUp(t);
+ const closedAt=activityTimestamp(),closedBy=currentUserDisplayName();
+ const text=personal?'تم اعتماد المهمة وإنهاؤها.':followUp?'تم اعتماد انتهاء التنفيذ في القسم.':'تم إنهاء المهمة وتحويلها إلى المحاسبة بانتظار الفوترة.';
  try{
   const saved=await MoshApi.commitTask(t.id,fresh=>{
-   if(fresh.status!=='in_progress'||fresh.department!==t.department||fresh.assigneeId!==t.assigneeId||(!['submitted','finished'].includes(fresh.employeeState)))throw new Error('تغيّرت حالة المهمة. حدّث القائمة.');
-   return {status:'awaiting_invoice',employeeState:'finished',closedFromDepartment:fresh.department,department:'المحاسبة',closedAt,closedBy,reviewManager:'',returnedForRevision:false,history:[...(fresh.history||[]),{text,time:closedAt,by:closedBy}]};
+   if(fresh.status!=='in_progress'||fresh.department!==t.department||fresh.assigneeId!==t.assigneeId||fresh.origin!==t.origin||(!['submitted','finished'].includes(fresh.employeeState)))throw new Error('تغيّرت حالة المهمة. حدّث القائمة.');
+   const history=[...(fresh.history||[]),{text,time:closedAt,by:closedBy}];
+   if(personal)return {status:'completed',employeeState:'finished',history};
+   return {status:'awaiting_invoice',employeeState:'finished',closedFromDepartment:fresh.department,
+    department:'المحاسبة',closedAt,closedBy,reviewManager:'',returnedForRevision:false,history};
   },{latest:true});
-  window.MoshUI19?.toast?.(saved.department==='المهمات'?'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.':'تم تحويل المهمة إلى المحاسبة بانتظار الفوترة.');
+  window.MoshUI19?.toast?.(personal?text:saved.department==='المهمات'?'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.':'تم تحويل المهمة إلى المحاسبة بانتظار الفوترة.');
   return true;
  }catch(error){window.MoshUI19?.toast?.(error.message||'تعذر حفظ إنهاء المهمة.');return false;}
 }
@@ -3143,7 +3155,17 @@ function allowedTaskCreationDepartments(departments){
 function setTaskCreationDepartmentChoices(id,preferred){
  const field=document.getElementById(id);
  if(!field)return;
- if(!taskCreationDefaultOptions.has(field))taskCreationDefaultOptions.set(field,Array.from(field.options,option=>option.cloneNode(true)));
+ if(!taskCreationDefaultOptions.has(field)){
+  const defaults=id==='standaloneTaskDepartment'
+   ?['المهمات',...staffProfileDepartments()].map(department=>{
+    const label=staffProfileDepartmentDisplayName(department);
+    const option=new Option(label,department);
+    const english=window.MoshLanguage?.translation(label);
+    return english?window.MoshLanguage.markUiOption(option,english):option;
+   })
+   :Array.from(field.options,option=>option.cloneNode(true));
+  taskCreationDefaultOptions.set(field,defaults);
+ }
  const defaults=taskCreationDefaultOptions.get(field);
  const values=allowedTaskCreationDepartments(defaults.map(option=>option.value));
  const current=Array.from(field.options,option=>option.value);
@@ -4104,6 +4126,7 @@ const employeeOptions=['<option value="" data-mosh-language-attributes="{&quot;l
 const isPackageParent=!t.parentTaskId&&getSubTasks(t.id).length>=2;const decision=`<div class="task-manager-section">
   <div class="task-manager-section-title">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((department==='الإدارة')?(window.MoshLanguage.uiCaption('قرار المسؤول الإداري',"Administrative officer decision")):(window.MoshLanguage.uiCaption('قرار مدير القسم',"Department manager decision")))):(department==='الإدارة'?'قرار المسؤول الإداري':'قرار مدير القسم'))}</div>
   <div class="task-manager-row">
+   ${window.MoshPersonalTask?.isPersonal(t)?'':`
    <div class="task-manager-field">
     <label><span data-mosh-language-label="Next department"><span data-mosh-arabic-source>القسم التالي</span></span></label>
     <select id="managerTransferDept_${t.id}" onchange="refreshManagerTransferTarget(${MoshTaskUI.arg(t.id)})">
@@ -4117,11 +4140,12 @@ const isPackageParent=!t.parentTaskId&&getSubTasks(t.id).length>=2;const decisio
     <label><span data-mosh-language-label="Administrative supervisor"><span data-mosh-arabic-source>المسؤول الإداري</span></span></label><select id="managerTransferAdmin_${t.id}"><option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;— Select the administrative supervisor —&quot;]}">— اختر المسؤول الإداري —</option></select>
    </div>
    <button type="button" class="btn" onclick="managerTransferTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Transfer to another department"><span data-mosh-arabic-source>ترحيل لقسم آخر</span></span></button>
+`}
    ${t.employeeState==='finished'?'':t.parentTaskId
 ?`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishPackageSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(t.parentTaskId)},'${containerId}','${department}')"><span data-mosh-language-label="Approve and Complete Subservice"><span data-mosh-arabic-source>اعتماد وإنهاء الخدمة الفرعية</span></span></button>`
 :isPackageParent
 ?`<span class="workflow-status review"><span data-mosh-language-label="Close packages and send them for billing from Accounting."><span data-mosh-arabic-source>إغلاق الباقة وإرسالها للفوترة يتم من المحاسبة</span></span></span>`
-:`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
+:`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${window.MoshPersonalTask?.isPersonal(t)?(window.MoshLanguage?.markup('اعتماد وإنهاء المهمة','Approve and Complete Task')??'اعتماد وإنهاء المهمة'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
   </div>
  </div>`;const idleReturnControls=taskIdleReturnControlsHtml(t,containerId,department);const activity=taskActivityStats(t);const employeeRows=taskEmployeeWorkTotals(t);return `<div class="task-manager-controls time-dashboard">
   <div class="time-head"><div><div class="time-head-title"><span data-mosh-language-label="Manage and execute task"><span data-mosh-arabic-source>إدارة وتنفيذ المهمة</span></span></div><div class="time-head-sub"><span data-mosh-language-label="Track time, assignments, and status in one place."><span data-mosh-arabic-source>متابعة الوقت، توزيع العمل، وحالة التنفيذ بشكل واضح</span></span></div></div>${taskManagerStatusBannerHtml(t)}</div>
@@ -4381,8 +4405,10 @@ function openTaskDetails(id){setDirtyState(false);const t=(state.salesTasks||[])
      <datalist id="taskCustomersList_${t.id}">${customersCatalog.map(c=>`<option value="${esc(MoshCustomerNames36.display(c))}" label="${esc(MoshCustomerNames36.display(c))}"></option>`).join('')}</datalist>
     </div>
     <div class="field"><label><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></label><input id="taskEditSalesOrderNo_${t.id}" value="${esc(t.salesOrderNo||'')}" ${basicReadonly}></div>
+    ${window.MoshPersonalTask?.isPersonal(t)?`
+    <div class="field"><label for="taskEditCreator_${esc(t.id)}"><span data-mosh-language-label="Task Creator"><span data-mosh-arabic-source>منشئ المهمة</span></span></label><input id="taskEditCreator_${esc(t.id)}" value="${esc(t.createdBy||'—')}" readonly></div>`:`
     <div class="field"><label><span data-mosh-language-label="Task origin"><span data-mosh-arabic-source>منشأ المهمة</span></span></label><input id="taskEditOrigin_${t.id}" value="${esc(t.origin||(t.salesOrderId?'أمر مبيعات':'مهمة مباشرة'))}" ${basicReadonly}></div>
-    <div class="field"><label><span data-mosh-language-label="Created by"><span data-mosh-arabic-source>أنشأها</span></span></label><input value="${esc(t.createdBy||'محمد')}" readonly></div>
+    <div class="field"><label><span data-mosh-language-label="Created by"><span data-mosh-arabic-source>أنشأها</span></span></label><input value="${esc(t.createdBy||'محمد')}" readonly></div>`}
     <div class="field">
      <label><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></label>
      <select id="taskEditDepartment_${t.id}" ${departmentLocked}>

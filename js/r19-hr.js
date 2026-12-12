@@ -58,7 +58,7 @@
   }
   function money(record) { return record.type === 'deduction' ? Number(record.amount || 0).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY')) + ' ' + e(record.currency || 'SYP') : '—'; }
   function tag(record) { return '<span class="r19-hr-tag '+e(record.status)+'">'+caption(STATUS[record.status] || record.status)+'</span>'; }
-  function btn(label, action, id, cls) { return '<button type="button" class="btn r19-hr-button '+(cls || '')+'" data-r19-hr-action="'+e(action)+'" data-id="'+e(id || '')+'">'+(action==='attachment'?label:caption(label))+'</button>'; }
+  function btn(label, action, id, cls) { return '<button type="button" class="btn r19-hr-button '+(cls || '')+'" data-r19-hr-action="'+e(action)+'" data-id="'+e(id || '')+'">'+(action==='attachment'?label:caption(label,action==='excel'?'Export Excel':undefined))+'</button>'; }
   function empty(text) { return '<div class="r19-hr-empty">'+caption(text)+'</div>'; }
   function note(text,english) { return '<p class="r19-hr-note">'+caption(text,english)+'</p>'; }
   function loading() { return '<div class="r19-hr-loading" role="status"><span data-mosh-language-label="Loading system data…"><span data-mosh-arabic-source>جارٍ تحميل البيانات من النظام…</span></span></div>'; }
@@ -406,11 +406,11 @@
   async function openAttendance(selectedDate) {
     const date = validDate(selectedDate) ? selectedDate : today();
     const title = role() === 'employee' ? 'تقرير حضوري اليومي' : role() === 'manager' ? 'تقرير حضور القسم' : 'تقرير الحضور اليومي';
-    const dialog = createDialog('r19-hr-attendance',title,reportTabs('daily')+'<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Today"><span data-mosh-arabic-source>اليوم</span></span><input id="r19HRAttendanceDate" type="date" value="'+e(date)+'"></label>'+btn('تصدير CSV','csv')+btn('تحديث','attendance-refresh')+'</div>'+note('الأساسي حتى 8 ساعات في اليوم. الساعات التي تزيد عن 8 تحتاج موافقة المدير المباشر ثم اعتماد الموارد البشرية النهائي.')+'<div id="r19HRAttendanceTable"></div>'); if (!dialog) return;
+    const dialog = createDialog('r19-hr-attendance',title,reportTabs('daily')+'<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Today"><span data-mosh-arabic-source>اليوم</span></span><input id="r19HRAttendanceDate" type="date" value="'+e(date)+'"></label>'+btn('تصدير Excel','excel')+btn('تحديث','attendance-refresh')+'</div>'+note('الأساسي حتى 8 ساعات في اليوم. الساعات التي تزيد عن 8 تحتاج موافقة المدير المباشر ثم اعتماد الموارد البشرية النهائي.')+'<div id="r19HRAttendanceTable"></div>'); if (!dialog) return;
     const token = dialog._r19HRView; let rendering = 0;
     const render = async () => {
       const stamp = ++rendering, selected = dialog.querySelector('#r19HRAttendanceDate').value;
-      const target = dialog.querySelector('#r19HRAttendanceTable'), exportButton = dialog.querySelector('[data-r19-hr-action="csv"]');
+      const target = dialog.querySelector('#r19HRAttendanceTable'), exportButton = dialog.querySelector('[data-r19-hr-action="excel"]');
       dialog._r19HRReport = null; exportButton.disabled = true;
       if (!validDate(selected)) { target.innerHTML = empty('اختر تاريخاً صحيحاً.'); return; }
       target.innerHTML = loading();
@@ -469,10 +469,10 @@
   }
   async function openMonthly(selectedMonth) {
     const month = validMonth(selectedMonth) ? selectedMonth : today().slice(0,7);
-    const dialog = createDialog('r19-hr-attendance','تقرير الساعات والتسوية الشهرية',reportTabs('monthly')+'<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Month"><span data-mosh-arabic-source>الشهر</span></span><input id="r19HRMonth" type="month" value="'+e(month)+'"></label>'+btn('تصدير CSV','csv')+btn('تحديث','attendance-refresh')+'<span id="r19HRPolicyShortcut"></span></div><div id="r19HRMonthlyReport"></div>'); if (!dialog) return;
+    const dialog = createDialog('r19-hr-attendance','تقرير الساعات والتسوية الشهرية',reportTabs('monthly')+'<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Month"><span data-mosh-arabic-source>الشهر</span></span><input id="r19HRMonth" type="month" value="'+e(month)+'"></label>'+btn('تصدير Excel','excel')+btn('تحديث','attendance-refresh')+'<span id="r19HRPolicyShortcut"></span></div><div id="r19HRMonthlyReport"></div>'); if (!dialog) return;
     const token = dialog._r19HRView; let rendering = 0;
     const render = async () => {
-      const stamp = ++rendering, selected = dialog.querySelector('#r19HRMonth').value, target = dialog.querySelector('#r19HRMonthlyReport'), exportButton = dialog.querySelector('[data-r19-hr-action="csv"]');
+      const stamp = ++rendering, selected = dialog.querySelector('#r19HRMonth').value, target = dialog.querySelector('#r19HRMonthlyReport'), exportButton = dialog.querySelector('[data-r19-hr-action="excel"]');
       dialog._r19HRReport = null; exportButton.disabled = true;
       if (!validMonth(selected)) { target.innerHTML = empty('اختر شهراً صحيحاً.'); return; }
       target.innerHTML = loading();
@@ -521,12 +521,64 @@
     const blob = data instanceof Blob ? data : new Blob([data],{type:mime});
     const url = URL.createObjectURL(blob), anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url),30000);
   }
-  function exportCsv() {
+  function attendanceWorkbook(report) {
+    const monthly = report.type === 'monthly';
+    const sheetName = monthly ? 'التسوية الشهرية' : 'الحضور اليومي';
+    const title = monthly ? 'تقرير الساعات والتسوية الشهرية' : 'تقرير الحضور اليومي';
+    const headers = monthly
+      ? ['الشهر', 'الموظف', 'القسم', 'أيام مسجلة', 'أساسي فعلي', 'أساسي مطلوب', 'فرق الأساسي الحسابي',
+        'زائد فعلي', 'موافقة المدير', 'اعتماد HR النهائي', 'تعويض النقص', 'صافي إضافي', 'حالة التقرير']
+      : ['اليوم', 'الموظف', 'القسم', 'الدخول', 'الخروج', 'التأخير بالدقائق', 'أساسي فعلي', 'زائد فعلي',
+        'موافقة المدير', 'اعتماد HR النهائي', 'إجمالي الحضور', 'حالة اعتماد الإضافي'];
+    const columnWidths = monthly
+      ? [15, 30, 23, 16, 16, 18, 23, 16, 19, 21, 17, 16, 32]
+      : [15, 30, 23, 13, 13, 20, 16, 16, 19, 21, 18, 34];
+    const lastColumn = monthly ? 'M' : 'L';
+    const reportRows = report.rows.map((record, index) => {
+      const striped = index % 2 !== 0;
+      // Excel measures dates and clocks in days. An elapsed-hours format keeps totals above 24 hours.
+      const elapsed = (minutes, missing) => minutes == null && missing ? missing : {
+        value: Math.max(0, Math.round(Number(minutes) || 0)) / 1440,
+        style: striped ? 'stripeDuration' : 'duration',
+      };
+      const clock = value => {
+        const parts = /^(\d{2}):([0-5]\d)$/.exec(str(value));
+        if (!parts || Number(parts[1]) > 23) return value;
+        return {value: (Number(parts[1]) * 60 + Number(parts[2])) / 1440, style: striped ? 'stripeClock' : 'clock'};
+      };
+      const cells = monthly ? [
+        report.period, record.name, record.department, record.recordDays,
+        elapsed(record.basic), elapsed(record.required, 'غير محدد'), elapsed(record.deficit, 'غير محدد'),
+        elapsed(record.raw), elapsed(record.managerApproved), elapsed(record.finalApproved),
+        elapsed(record.compensation, 'غير محسوب'), elapsed(record.netExtra, 'غير محسوب'),
+        record.complete ? 'الشهر والسجلات مكتملان' : 'حساب أولي للسجلات المتاحة',
+      ] : [
+        {value: report.period, style: striped ? 'stripeIsoDate' : 'isoDate'},
+        record.name, record.department, clock(record.inTime), clock(record.outTime), record.delay ?? 'غير محدد',
+        elapsed(record.basic), elapsed(record.extra), elapsed(record.managerApproved), elapsed(record.finalApproved),
+        elapsed(record.total), overtimeStatus(record),
+      ];
+      return {style: striped ? 'stripe' : 'text', height: 24, cells};
+    });
+    const rows = [
+      {style: 'title', height: 30, cells: [title + ' — ' + report.period]},
+      {style: 'blueHeader', height: 30, cells: headers},
+      ...reportRows,
+    ];
+    return window.MoshXlsx.createWorkbook({
+      sheetName, rows, columnWidths, rightToLeft: true, freezeRows: 2,
+      merges: ['A1:' + lastColumn + '1'], autoFilter: 'A2:' + lastColumn + rows.length,
+    });
+  }
+
+  function exportExcel() {
     const report = document.getElementById('r19-hr-attendance')?._r19HRReport;
     if (!report) { message('انتظر اكتمال تحميل التقرير قبل تصديره.'); return; }
-    const cell = value => '"'+str(value).replace(/^(\s*[=+\-@])/u,"'$1").replace(/"/g,'""')+'"';
-    const lines = report.type === 'monthly' ? [['الشهر','الموظف','القسم','أيام مسجلة','أساسي فعلي','أساسي مطلوب','فرق الأساسي الحسابي','زائد فعلي','موافقة المدير','معتمد HR نهائياً','تعويض النقص','صافي إضافي','حالة التقرير'],...report.rows.map(record => [report.period,record.name,record.department,record.recordDays,hours(record.basic),record.required == null ? 'غير محدد' : hours(record.required),record.deficit == null ? 'غير محدد' : hours(record.deficit),hours(record.raw),hours(record.managerApproved),hours(record.finalApproved),record.compensation == null ? 'غير محسوب' : hours(record.compensation),record.netExtra == null ? 'غير محسوب' : hours(record.netExtra),record.complete ? 'الشهر والسجلات مكتملان' : 'حساب أولي للسجلات المتاحة'])] : [['اليوم','الموظف','القسم','الدخول','الخروج','التأخير بالدقائق','أساسي ساعة:دقيقة','زائد فعلي','موافقة المدير','اعتماد HR النهائي','الإجمالي ساعة:دقيقة','حالة اعتماد الإضافي'],...report.rows.map(record => [report.period,record.name,record.department,record.inTime,record.outTime,record.delay == null ? 'غير محدد' : record.delay,hours(record.basic),hours(record.extra),hours(record.managerApproved),hours(record.finalApproved),hours(record.total),overtimeStatus(record)])];
-    download('MOSH_'+(report.type === 'monthly' ? 'MONTHLY' : 'ATTENDANCE')+'_'+report.period+'.csv','\ufeff'+lines.map(line => line.map(cell).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+    try {
+      download('MOSH_'+(report.type === 'monthly' ? 'MONTHLY' : 'ATTENDANCE')+'_'+report.period+'.xlsx', attendanceWorkbook(report));
+    } catch (error) {
+      message('تعذّر إنشاء ملف Excel للتقرير. حدّث الصفحة وأعد المحاولة.');
+    }
   }
   async function openAttachment(value) {
     const separator = str(value).indexOf('|'); if (separator < 0) return;
@@ -885,7 +937,7 @@
         }
         break;
       }
-      case 'csv': exportCsv(); break;
+      case 'excel': exportExcel(); break;
       case 'overtime': openOvertimeReview(id); break;
       case 'policy': openAttendancePolicy(id); break;
       case 'attendance-view': guarded(document.getElementById('r19-hr-policy'),() => { if (id === 'monthly') openMonthly(); else if (id === 'policy') openAttendancePolicy(); else openAttendance(); }); break;

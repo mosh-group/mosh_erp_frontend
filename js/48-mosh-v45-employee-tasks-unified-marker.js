@@ -7,7 +7,7 @@
    const u=window.MoshAuth37?.current?.();
    if(!u||window.MoshAuth37?.taskScope?.()!=='mine')return;
    const app=window.MoshAuth37?.departmentApp?.();
-   if(app&&document.getElementById(app+'App')?.classList.contains('active'))window.openProductiveRunningTasksPage?.(app);
+   if(app&&document.getElementById(app+'App')?.classList.contains('active')&&!window.MoshOps18?.isOperationPageOpen?.(app))window.openProductiveRunningTasksPage?.(app);
   }catch(e){}
  }
  setTimeout(sync,120);setTimeout(sync,800);setTimeout(sync,2200);

@@ -13,3 +13,94 @@ test('completed uploads are reused on retry in the same session',async()=>{const
 test('stale compose and draft actions cannot start under a different account',async()=>{const s=setup(),h={...holder(),owner:'A',generation:0};s.switchTo('B');await assert.rejects(s.context.communicationRequest(h,'/drafts',{method:'POST',body:{body:'private'}}),/الحساب|الجلسة/);assert.equal(s.calls.length,0);});
 test('conflict recovery never reads attachment metadata as the next account',async()=>{const s=setup(),h=holder();let release;s.api.upload=async()=>{await new Promise(r=>release=r);throw Object.assign(new Error('conflict'),{status:409});};const work=s.context.upload({files:[file('a.txt')]},h);s.switchTo('B');release();await assert.rejects(work,/الحساب|الجلسة/);assert.equal(s.calls.length,0);});
 test('late send result is not accepted by a new session',async()=>{const s=setup(),h=holder();let release;s.api.request=async()=>new Promise(r=>release=r);const work=s.context.send(h,{kind:'mail',body:'private'});s.switchTo('B');release({id:'sent'});await assert.rejects(work,/الحساب|الجلسة/);assert.ok(h.pending,'Original uncertain request remains bound to the original session');});
+
+function setupCounts({hidden=false,native=false,desktop=false}={}){
+ let response,identity='A',clock=1000;
+ const sounds=[],toasts=[],inboxRefreshes=[],notifications=[],requests=[],opened=[];
+ const alerts={queueSound:keys=>sounds.push(Array.from(keys)),push:()=>inboxRefreshes.push(true),desktopEnabled:()=>desktop};
+ if(native)alerts.notifyIncoming=entries=>notifications.push(...entries);
+ const context=vm.createContext({
+  owner:()=>identity,generation:0,document:{hidden},all:()=>[],api:()=>({isSaving:()=>true}),
+  request:async path=>{requests.push(path);return response;},
+  ui:()=>({toast:message=>toasts.push(message)}),
+  window:{MoshAlerts19:alerts},Date:{now:()=>clock},open:kind=>opened.push(kind),
+ });
+ const start=code.indexOf('let lastCounts=');
+ vm.runInContext(code.slice(start,code.indexOf('function install(',start)),context);
+ return {sounds,toasts,inboxRefreshes,notifications,requests,opened,switchTo:id=>{identity=id;context.generation++;},
+  poll:next=>{response=next;return context.counts();},advance:ms=>{clock+=ms;},setDesktop:enabled=>{desktop=enabled;}};
+}
+const messageMarker=(id,minute)=>({id,at:`2026-12-07T09:${minute}:00Z`});
+
+test('new chat and mail reach the central sound queue once even when unread counts are unchanged',async()=>{
+ const {poll,sounds,toasts,inboxRefreshes}=setupCounts();
+ const old={chat:messageMarker('chat-old','01'),mail:messageMarker('mail-old','01')};
+ const latest={chat:messageMarker('chat-new','02'),mail:messageMarker('mail-new','02')};
+ await poll({chat:3,mail:2,latestIncoming:old,notificationVersion:1});
+ assert.deepEqual(sounds,[]);
+ assert.deepEqual(toasts,[]);
+ await poll({chat:3,mail:2,latestIncoming:latest,notificationVersion:2});
+ assert.deepEqual(sounds,[['communication:chat:chat-new','communication:mail:mail-new']]);
+ assert.equal(toasts.length,1);
+ assert.match(toasts[0],/دردشة/);
+ assert.match(toasts[0],/بريد/);
+ assert.equal(inboxRefreshes.length,2);
+ await poll({chat:3,mail:2,latestIncoming:latest,notificationVersion:2});
+ await poll({chat:4,mail:3,latestIncoming:old,notificationVersion:2});
+ await poll({chat:3,mail:2,latestIncoming:latest,notificationVersion:2});
+ assert.equal(sounds.length,1);
+ assert.equal(toasts.length,1);
+});
+
+test('an inbox version change and another account’s initial message list do not queue communication sounds',async()=>{
+ const {poll,sounds,inboxRefreshes,switchTo}=setupCounts();
+ const initial={chat:messageMarker('chat-existing','01')};
+ await poll({chat:1,mail:0,latestIncoming:initial,notificationVersion:1});
+ await poll({chat:1,mail:0,latestIncoming:initial,notificationVersion:2});
+ assert.equal(inboxRefreshes.length,2);
+ switchTo('B');
+ await poll({chat:2,mail:0,latestIncoming:{chat:messageMarker('chat-other','02')},notificationVersion:3});
+ assert.deepEqual(sounds,[]);
+});
+
+test('hidden chat and mail use the desktop dispatcher with one alert per new message and the matching click destination',async()=>{
+ const {poll,advance,requests,notifications,opened,toasts,sounds}=setupCounts({hidden:true,native:true,desktop:true});
+ const first={chat:1,mail:1,latestIncoming:{chat:messageMarker('chat-old','01'),mail:messageMarker('mail-old','01')}};
+ const next={chat:1,mail:1,latestIncoming:{chat:messageMarker('chat-new','02'),mail:messageMarker('mail-new','02')}};
+ await poll(first);
+ assert.deepEqual(requests,['/counts?background=1']);
+ assert.deepEqual(notifications,[]);
+
+ advance(15000);
+ await poll(next);
+ assert.deepEqual(notifications.map(({id})=>id),['communication:chat:chat-new','communication:mail:mail-new']);
+ assert.match(notifications[0].title,/دردشة/);
+ assert.match(notifications[1].title,/بريد/);
+ for(const entry of notifications){
+  assert.ok(entry.body);
+  entry.onClick();
+ }
+ assert.deepEqual(opened,['chat','mail']);
+ assert.deepEqual(toasts,[]);
+ assert.deepEqual(sounds,[]);
+
+ advance(15000);
+ await poll(next);
+ assert.equal(notifications.length,2);
+});
+
+test('hidden communication polling respects desktop permission and the background interval',async()=>{
+ const {poll,advance,requests,setDesktop}=setupCounts({hidden:true,native:true});
+ const counts={chat:0,mail:0};
+ await poll(counts);
+ assert.deepEqual(requests,[]);
+
+ setDesktop(true);
+ await poll(counts);
+ advance(14999);
+ await poll(counts);
+ assert.deepEqual(requests,['/counts?background=1']);
+ advance(1);
+ await poll(counts);
+ assert.deepEqual(requests,['/counts?background=1','/counts?background=1']);
+});

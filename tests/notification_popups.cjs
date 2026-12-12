@@ -3,8 +3,35 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const source=fs.readFileSync(path.join(__dirname,'../js/r19-notifications.js'),'utf8');
 const notice=(id,extra={})=>({id,type:'hr',title:'عنوان '+id,body:'رسالة '+id,source:'الموارد البشرية',recipientIds:['EMP-A'],createdAt:'2026-11-22T10:00:00Z',...extra});
 async function fixture(initial=[],options={}){
- let clock=1000000,serial=0,current=initial,handler=null;const timers=new Map(),nodes=[],events=new Map(),calls=[],storage=options.storage||new Map();
- const account={id:'USER-A',employeeId:'EMP-A',active:true},document={visibilityState:options.hidden?'hidden':'visible'};
+ let clock=options.now??1000000,serial=0,current=initial,handler=null;const timers=new Map(),nodes=[],events=new Map(),calls=[],storage=options.storage||new Map();
+ const audio={created:0,notes:[]}, native={items:[],focuses:0,permissionRequests:0}, preferences=new Map();
+ const bridge={accounts:[],items:[],views:[],open:null};
+ class FakeNotification {
+  static permission=options.desktopPermission;
+  static async requestPermission(){
+   native.permissionRequests++;
+   return this.permission=options.permissionResult??this.permission;
+  }
+  constructor(title,settings){
+   if(options.failDesktop)throw Error('Desktop notification unavailable');
+   this.title=title;this.settings=settings;this.closed=false;
+   native.items.push(this);
+  }
+  close(){this.closed=true;this.onclose?.();}
+ }
+ class FakeAudioContext {
+  constructor(){audio.created++;this.state='suspended';this.currentTime=0;this.destination={};}
+  async resume(){this.state='running';}
+  createGain(){return{connect(){},gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}}};}
+  createOscillator(){
+   const frequency={value:0,setValueAtTime(value){this.value=value;}};
+   return{frequency,connect(){},start(at){audio.notes.push({at,frequency:frequency.value});},stop(){}};
+  }
+ }
+ const account={id:'USER-A',employeeId:'EMP-A',active:true},document={
+  visibilityState:options.hidden?'hidden':'visible',focused:options.focused!==false,
+  get hidden(){return this.visibilityState==='hidden';},hasFocus(){return this.focused;},
+ };
  function node(tag='div'){
   const attrs={},listeners=new Map();return{tagName:tag.toUpperCase(),dataset:{},children:[],hidden:false,isConnected:true,classList:{contains:()=>false},
    setAttribute(k,v){attrs[k]=v;},getAttribute:k=>attrs[k]??null,hasAttribute:k=>k in attrs,
@@ -13,18 +40,38 @@ async function fixture(initial=[],options={}){
    querySelector(selector){if(selector==='.r19-popup-close')return this.closeButton??=node('button');return null;},
    closest:()=>null,showPopover(){this.popoverShown=true;},hidePopover(){this.popoverShown=false;}};
  }
- Object.assign(document,{body:node('body'),documentElement:{classList:{contains:()=>!!options.booting}},createElement:node,getElementById:id=>nodes.find(n=>n.isConnected&&n.id===id)||null,querySelectorAll:()=>[],
+ Object.assign(document,{body:node('body'),documentElement:{lang:options.language||'ar',classList:{contains:()=>!!options.booting}},createElement:node,getElementById:id=>nodes.find(n=>n.isConnected&&n.id===id)||null,querySelectorAll:()=>[],
   addEventListener(k,fn){if(!events.has(k))events.set(k,[]);events.get(k).push(fn);},dispatchEvent(e){for(const fn of events.get(e.type)||[])fn(e);}});
  const api={user:account,auth:{users:[account]},request:async(route,opts)=>{calls.push({route,opts});if(handler)return handler(route,opts);return{items:JSON.parse(JSON.stringify(current)),_version:1};}};
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const P={user:()=>api.user,role:()=> 'employee',esc,get:(key,fallback)=>fallback,close(){},dialog(){},toast(){},emit(){}};
- const window={MoshApi:api,MoshPreview19:P,addEventListener(){}};
- const context=vm.createContext({window,document,MoshApi:api,state:{salesTasks:[],hrAnnouncements:[]},console,Date:class extends Date{static now(){return clock;}},Intl,Map,Set,Uint8Array,
+ const P={user:()=>api.user,role:()=> 'employee',esc,get:(key,fallback)=>key.startsWith('alerts19.options.')
+  ?{sound:!options.muted,...(options.desktop===undefined?{}:{desktop:options.desktop}),...preferences.get(key)}:fallback,
+  set(key,value){preferences.set(key,value);},close(){},dialog(){},toast(){},emit(){}};
+ const window={MoshApi:api,MoshPreview19:P,isSecureContext:options.secure!==false,addEventListener(){},focus(){native.focuses++;}};
+ if(options.bridge){
+  window.MoshDesktopAlerts={
+   setAccount:id=>bridge.accounts.push(id),
+   show:item=>{bridge.items.push({...item});return options.bridgeAccept!==false;},
+   onOpen:callback=>{bridge.open=callback;},
+  };
+  window.MoshCommunication09={open:kind=>bridge.views.push(kind)};
+  document.addEventListener('mosh:desktop-prayer-open',()=>bridge.views.push('prayer'));
+ }
+ if(options.desktopPermission!==undefined)window.Notification=FakeNotification;
+ if(options.audio)window.AudioContext=FakeAudioContext;
+ const context=vm.createContext({window,document,Notification:window.Notification,isSecureContext:window.isSecureContext,MoshApi:api,state:{salesTasks:[],hrAnnouncements:[]},console,Date:class extends Date{static now(){return clock;}},Event,Intl,Map,Set,Uint8Array,
   localStorage:{getItem:k=>{if(options.noStorage)throw Error('blocked');return storage.get(k)||null;},setItem:(k,v)=>{if(options.noStorage)throw Error('blocked');storage.set(k,v);}},
   requestAnimationFrame:()=>1,MutationObserver:class{observe(){}},setInterval:()=>1,setTimeout:(fn,ms)=>{const id=++serial;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)});
  vm.runInContext(source,context);const alerts=window.MoshAlerts19;await alerts.refresh();
- const f={alerts,api,document,storage,calls,context,get popup(){return document.getElementById('r19IncomingPopup');},get timers(){return timers;},setItems(v){current=v;},setRequest(fn){handler=fn;},emit(type){document.dispatchEvent({type});},
+ const f={alerts,api,audio,native,bridge,document,storage,calls,context,get popup(){return document.getElementById('r19IncomingPopup');},get timers(){return timers;},setItems(v){current=v;},setRequest(fn){handler=fn;},emit(type){document.dispatchEvent({type});},
   async refresh(){return alerts.refresh(true);},advance(ms){const end=clock+ms;while(true){const next=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;clock=next[1].at;timers.delete(next[0]);next[1].fn();}clock=end;},
+  async soundTick(){await new Promise(setImmediate);this.advance(1000);await new Promise(setImmediate);},
+  async gesture(isTrusted=true){document.dispatchEvent({type:'keydown',key:'Enter',isTrusted,repeat:false});await this.soundTick();},
+  async toggleDesktop(){
+   const button=node('button');button.setAttribute('data-r19-alert-action','desktop');button.dataset.r19AlertAction='desktop';
+   document.dispatchEvent({type:'click',isTrusted:true,target:{closest:()=>button},preventDefault(){},stopImmediatePropagation(){}});
+   await this.soundTick();
+  },
   close(){this.popup.closeButton.fire('click',{preventDefault(){},stopPropagation(){}});},switchTo(id){api.user={id:'USER-'+id,employeeId:'EMP-'+id,active:true};alerts.mount();},
   openPopup(){const parent=this.popup,button=node('button');button.dataset.r19AlertOpen=parent.dataset.noticeId;button.setAttribute('data-r19-alert-open',parent.dataset.noticeId);button.closest=selector=>selector==='.r19-incoming-popup'?parent:null;const event={type:'click',target:{closest:()=>button},preventDefault(){},stopImmediatePropagation(){}};document.dispatchEvent(event);}};
  return f;
@@ -51,3 +98,254 @@ test('the real exit guard cannot mistake popup dismissal for closing a dirty for
 test('a queued duplicate claimed by another tab is skipped before presentation',async()=>{const storage=new Map(),f=await fixture([notice('one'),notice('two')],{storage});const first=f.popup.dataset.noticeId,queued=first==='one'?'two':'one';storage.set([...storage.keys()][0],JSON.stringify([first,queued]));f.advance(5000);assert.equal(f.popup,null);});
 test('a modal popover fallback remains usable in browsers without the popover method',async()=>{const f=await fixture();const create=f.document.createElement;f.document.createElement=tag=>{const el=create(tag);delete el.showPopover;delete el.hidePopover;return el;};f.setItems([notice('one')]);assert.equal(await f.refresh(),true);assert.ok(f.popup);f.advance(5000);assert.equal(f.popup,null);});
 test('notices wait until the login boot screen has finished before starting five seconds',async()=>{const opts={booting:true},f=await fixture([notice('one')],opts);assert.equal(f.popup,null);opts.booting=false;f.alerts.mount();assert.ok(f.popup);f.advance(4999);assert.ok(f.popup);f.advance(1);assert.equal(f.popup,null);});
+
+test('a new inbox arrival waits for the first trusted gesture to play its sound',async()=>{
+ const f=await fixture([],{audio:true});
+ f.setItems([notice('arrived')]);await f.refresh();
+ assert.equal(f.popup.dataset.noticeId,'arrived');
+ await f.gesture(false);
+ assert.equal(f.audio.created,0);
+ assert.equal(f.audio.notes.length,0);
+ await f.gesture();
+ assert.equal(f.audio.created,1);
+ assert.ok(f.audio.notes.length>0);
+ const played=f.audio.notes.length;
+ await f.refresh();await f.soundTick();
+ assert.equal(f.audio.notes.length,played);
+});
+
+test('the inbox sound is not replayed after a temporary omission or reload',async()=>{
+ const storage=new Map(), first=await fixture([notice('one')],{audio:true,storage});
+ await first.gesture();
+ const played=first.audio.notes.length;
+ assert.ok(played>0);
+ first.setItems([]);await first.refresh();
+ first.setItems([notice('one')]);await first.refresh();await first.soundTick();
+ assert.equal(first.audio.notes.length,played);
+ const next=await fixture([notice('one')],{audio:true,storage});
+ await next.gesture();
+ assert.equal(next.audio.notes.length,0);
+ next.setItems([notice('one'),notice('new')]);await next.refresh();await next.soundTick();
+ assert.ok(next.audio.notes.length>0);
+});
+
+test('standalone notification sound receipts stay specific to their account',async()=>{
+ const storage=new Map(), first=await fixture([],{audio:true,storage});
+ await first.gesture();
+ first.alerts.queueSound(['communication:chat:message-a','communication:mail:message-b']);
+ await first.soundTick();
+ const played=first.audio.notes.length;
+ assert.ok(played>0);
+ const next=await fixture([],{audio:true,storage});
+ await next.gesture();
+ next.alerts.queueSound(['communication:chat:message-a','communication:mail:message-b']);
+ await next.soundTick();
+ assert.equal(next.audio.notes.length,0);
+ next.switchTo('B');await next.refresh();await next.gesture();
+ next.alerts.queueSound(['communication:chat:message-a']);await next.soundTick();
+ assert.equal(next.audio.notes.length,played);
+});
+
+test('sound preference mutes both inbox and independent events',async()=>{
+ const f=await fixture([notice('muted')],{audio:true,muted:true});
+ await f.gesture();
+ f.alerts.queueSound(['communication:mail:muted']);await f.soundTick();
+ assert.ok(f.popup);
+ assert.equal(f.audio.notes.length,0);
+});
+
+test('a local prayer reminder reuses the notification sound without duplicate audio',async()=>{
+ const f=await fixture([],{audio:true});
+ await f.gesture();
+ assert.equal(f.alerts.notifyLocalReminder('dhuhr-start-1','دخل وقت صلاة الظهر.','It is time for Dhuhr prayer.'),true);
+ await f.soundTick();
+ const played=f.audio.notes.length;
+ assert.ok(played>0);
+ f.alerts.notifyLocalReminder('dhuhr-start-1','دخل وقت صلاة الظهر.','It is time for Dhuhr prayer.');
+ await f.soundTick();
+ assert.equal(f.audio.notes.length,played);
+});
+
+test('logging out drops undelivered audio before the next account interacts',async()=>{
+ const f=await fixture([],{audio:true});
+ f.alerts.queueSound(['communication:chat:old-account']);
+ f.api.user=null;f.emit('mosh:logout-complete');
+ f.switchTo('B');await f.refresh();await f.gesture();
+ assert.equal(f.audio.notes.length,0);
+ f.alerts.queueSound(['communication:chat:new-account']);await f.soundTick();
+ assert.ok(f.audio.notes.length>0);
+});
+
+test('native banners deliver each newly arrived unread notice with its body and sound preference',async()=>{
+ const old=notice('old'), f=await fixture([old],{audio:true,desktopPermission:'granted',focused:false});
+ assert.equal(f.native.items.length,0,'The first snapshot is a baseline');
+ await f.gesture();
+ const notesBeforeArrival=f.audio.notes.length;
+ const arrivals=[notice('assignment',{type:'task'}),notice('announcement',{type:'announcement'})];
+ f.setItems([old,...arrivals,notice('read',{readAt:'2026-11-22'}),notice('other',{recipientIds:['EMP-B']})]);
+ await f.refresh();await f.soundTick();
+ assert.deepEqual(f.native.items.map(n=>n.settings.body).sort(),arrivals.map(n=>n.body).sort());
+ for(const popup of f.native.items){
+  assert.equal(popup.settings.requireInteraction,true);
+  assert.equal(popup.settings.silent,false);
+  assert.ok(popup.title.includes('MOSH'));
+ }
+ assert.equal(f.native.permissionRequests,0);
+ assert.equal(f.audio.notes.length,notesBeforeArrival,'A native notification already owns the sound');
+ await f.refresh();await f.soundTick();
+ assert.equal(f.native.items.length,2);
+});
+
+test('a focused browser shows task and deadline cards with app sound without a Windows duplicate',async()=>{
+ for(const taskEvent of ['assignment','deadline']){
+  const f=await fixture([],{audio:true,desktopPermission:'granted'});
+  let workerCalls=0;
+  f.context.window.MoshPushNotifications={showLocal(){workerCalls++;return Promise.resolve(true);}};
+  await f.gesture();
+  f.setItems([notice(taskEvent,{type:'task',taskEvent})]);
+  await f.refresh();
+  await new Promise(setImmediate);
+  assert.match(f.popup.className,/\bis-task\b/);
+  assert.equal(f.popup.popoverShown,true);
+  assert.equal(workerCalls,0);
+  assert.equal(f.native.items.length,0);
+  assert.ok(f.audio.notes.length>0);
+ }
+});
+
+test('a background refresh requests notification updates and presents native banners only there',async()=>{
+ const f=await fixture([],{desktopPermission:'granted'});
+ f.document.visibilityState='hidden';
+ f.setItems([notice('background',{type:'task'})]);
+ f.advance(16000);
+ f.alerts.mount();await f.soundTick();
+ assert.ok(f.calls.some(({route})=>route.includes('?background=1')));
+ assert.equal(f.native.items.length,1);
+ assert.equal(f.popup,null,'In-app popup waits until the tab is visible');
+});
+
+test('muted accounts receive quiet native banners and denied or unavailable native delivery falls back to app sound',async()=>{
+ const muted=await fixture([],{audio:true,muted:true,desktopPermission:'granted'});
+ await muted.alerts.notifyIncoming([{id:'communication:mail:m1',title:'New email',body:'Open mail'}]);
+ await muted.gesture();
+ assert.equal(muted.native.items.length,1);
+ assert.equal(muted.native.items[0].settings.silent,true);
+ assert.equal(muted.audio.notes.length,0);
+
+ for(const options of [{desktopPermission:'denied'},{desktopPermission:'default'},{desktopPermission:'granted',failDesktop:true}]){
+  const f=await fixture([],{audio:true,...options});
+  await f.alerts.notifyIncoming([{id:'communication:chat:c1',title:'New chat',body:'Open chat'}]);
+  await f.gesture();
+  assert.equal(f.native.items.length,0);
+  assert.equal(f.native.permissionRequests,0,'Arrival must not request browser permission');
+  assert.ok(f.audio.notes.length>0);
+ }
+});
+
+test('the settings button requests permission on demand and can turn desktop delivery off again',async()=>{
+ const f=await fixture([],{desktopPermission:'default',permissionResult:'granted'});
+ assert.equal(f.native.permissionRequests,0);
+ await f.toggleDesktop();
+ assert.equal(f.native.permissionRequests,1);
+ await f.alerts.notifyIncoming([{id:'communication:mail:enabled',title:'New email'}]);await f.soundTick();
+ assert.equal(f.native.items.length,1);
+ await f.toggleDesktop();
+ await f.alerts.notifyIncoming([{id:'communication:mail:disabled',title:'New email'}]);await f.soundTick();
+ assert.equal(f.native.items.length,1);
+ assert.equal(f.native.permissionRequests,1);
+});
+
+test('desktop notification receipts prevent replay across tabs and close on logout before an old click can open anything',async()=>{
+ const storage=new Map(), options={desktopPermission:'granted',storage};
+ const first=await fixture([],options), second=await fixture([],options);
+ let opened=0;
+ const entry={id:'communication:chat:shared',title:'New chat',body:'Open chat',onClick:()=>opened++};
+ await first.alerts.notifyIncoming([entry]);await first.soundTick();
+ await second.alerts.notifyIncoming([entry]);await second.soundTick();
+ assert.equal(first.native.items.length,1);
+ assert.equal(second.native.items.length,0);
+ const popup=first.native.items[0], oldClick=popup.onclick;
+ assert.equal(typeof oldClick,'function');
+ first.api.user=null;first.emit('mosh:logout-complete');
+ assert.equal(popup.closed,true);
+ first.switchTo('A');await first.refresh();
+ oldClick();
+ assert.equal(opened,0);
+ first.switchTo('B');await first.refresh();
+ await first.alerts.notifyIncoming([entry]);await first.soundTick();
+ assert.equal(first.native.items.length,2,'The other account has separate receipts');
+ first.native.items[1].onclick();
+ assert.equal(opened,1);
+});
+
+test('integrated desktop receives task, message and prayer notices without browser permission or duplicate audio',async()=>{
+ const f=await fixture([],{bridge:true,audio:true,secure:false,desktop:false,desktopPermission:'denied',hidden:true,language:'en'});
+ await f.gesture();
+ assert.deepEqual(f.bridge.accounts,['USER-A']);
+ assert.equal(f.alerts.desktopEnabled(),true);
+ f.storage.set('mosh-notification-sounds-v1:USER-A%3AEMP-A','["inbox:assigned"]');
+ f.setItems([notice('assigned',{type:'task',taskEvent:'assignment'})]);
+ await f.refresh();
+ assert.ok(f.calls.some(call=>call.route==='/r19/notifications?background=1'));
+ const chat={id:'communication:chat:one',title:'Private browser title',body:'Private browser content'};
+ f.alerts.notifyIncoming([chat]);
+ f.alerts.notifyIncoming([chat]);
+ assert.equal(f.alerts.notifyLocalReminder('asr-ending-500','بقيت خمس دقائق.','Five minutes left.','asr:ending'),true);
+ await f.soundTick();
+ assert.deepEqual(f.bridge.items,[
+  {id:'inbox:assigned',kind:'task',variant:'assignment',accountId:'USER-A',language:'en',sound:true},
+  {id:'communication:chat:one',kind:'chat',accountId:'USER-A',language:'en',sound:true},
+  {id:'prayer:asr-ending-500',kind:'prayer',variant:'asr:ending',accountId:'USER-A',language:'en',sound:true},
+ ]);
+ assert.deepEqual(f.audio.notes,[]);
+ assert.deepEqual(f.native.items,[]);
+ assert.equal(f.native.permissionRequests,0);
+});
+
+test('integrated desktop honors muting, opens authorized pages and clears the ended account',async()=>{
+ const f=await fixture([],{bridge:true,muted:true});
+ f.alerts.notifyIncoming([{id:'communication:mail:one',title:'New email'}]);
+ assert.equal(f.bridge.items[0].sound,false);
+ f.bridge.open({id:'communication:mail:one',kind:'mail'});
+ f.bridge.open({id:'prayer:fajr-ending-500',kind:'prayer'});
+ f.bridge.open({id:'inbox:one',kind:'chat'});
+ assert.deepEqual(f.bridge.views,['mail','prayer']);
+
+ f.emit('mosh:session-expired');
+ f.alerts.mount();
+ assert.deepEqual(f.bridge.accounts,['USER-A','']);
+ f.alerts.notifyIncoming([{id:'communication:mail:expired',title:'Expired session'}]);
+ f.bridge.open({id:'communication:mail:one',kind:'mail'});
+ assert.equal(f.bridge.items.length,1);
+ assert.deepEqual(f.bridge.views,['mail','prayer']);
+ f.switchTo('B');
+ assert.deepEqual(f.bridge.accounts,['USER-A','','USER-B']);
+});
+
+test('MOSH Desktop delivers through its centered bridge even while focused',async()=>{
+ const f=await fixture([],{bridge:true,desktopPermission:'granted'});
+ f.setItems([notice('focused-assignment',{type:'task',taskEvent:'assignment'})]);
+ await f.refresh();
+ assert.equal(f.bridge.items[0].id,'inbox:focused-assignment');
+ assert.equal(f.native.items.length,0);
+});
+
+test('the prayer schedule sends its desktop reminder five minutes before the prayer window ends',async()=>{
+ const at=Date.UTC(2026,11,7,9,55), f=await fixture([],{bridge:true,hidden:true,now:at-1000});
+ f.context.navigator={};
+ f.context.window.adhan={
+  Coordinates:class{},CalculationMethod:{MuslimWorldLeague:()=>({})},
+  PrayerTimes:class{
+   constructor(_coordinates,date){
+    const start=hour=>new Date(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate(),hour));
+    Object.assign(this,{fajr:start(3),sunrise:start(4),dhuhr:start(9),asr:start(10),maghrib:start(14),isha:start(16)});
+   }
+  },
+ };
+ const prayerSource=fs.readFileSync(path.join(__dirname,'../js/mosh-prayer-times.js'),'utf8');
+ vm.runInContext(prayerSource,f.context);
+ f.advance(999);
+ assert.deepEqual(f.bridge.items,[]);
+ f.advance(1);
+ assert.deepEqual(f.bridge.items,[{id:'prayer:dhuhr-ending-'+at,kind:'prayer',variant:'dhuhr:ending',language:'ar',accountId:'USER-A',sound:true}]);
+});

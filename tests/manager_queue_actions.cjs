@@ -2,16 +2,25 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const code=fs.readFileSync(path.join(__dirname,'../js/30-mosh-manager-approvals-v28-js.js'),'utf8');
 function setup(key='marketing',department='التسويق'){
  const task={id:'TASK/1',title:'إعداد النصوص',customer:'الياسمين',department,status:'in_progress',employeeState:'submitted',assignmentMode:'direct',assignee:'الموظف'};
- const perms={view:true,details:true,approve:true};let actor='المدير',subs=[],events=[],nodes=new Map(),nativeCount=0;
+ const perms={view:true,details:true,approve:true},listeners=new Map();let actor='المدير',employeeId='M',subs=[],events=[],nodes=new Map(),nativeCount=0;
  const native={id:'managerFinishBtn_TASK/1',hidden:false,disabled:false,style:{},classList:{contains:()=>false},closest:()=>null,click:()=>{nativeCount++;}};
  const card={querySelector:()=>native},title={id:'taskEditTitle_TASK/1',closest:()=>card};
  const box={querySelectorAll:()=>[native,title]};nodes.set('workspace',box);
- const context={state:{salesTasks:[task],staffProfiles:[],hrProRequests:[],departmentManagers:{}},getProductiveConfig:()=>({workspaceId:'workspace'}),getCurrentRole:()=>null,currentUserDisplayName:()=>actor,getDepartmentManager:()=>({id:'M',name:'المدير'}),getSubTasks:()=>subs,goApp:key=>events.push('go:'+key),document:{readyState:'loading',documentElement:{},body:{appendChild:n=>nodes.set(n.id,n)},querySelectorAll:()=>[],querySelector:()=>null,getElementById:id=>nodes.get(id)||null,createElement:()=>({classList:{add(){}},addEventListener(){},remove(){nodes.delete(this.id);}}),addEventListener(){}},setTimeout(){},setInterval(){},clearTimeout(){},MutationObserver:class{observe(){}},console};
- context.window={MoshAuth37:{current:()=>({id:'U'}),canModule:(app,action)=>app===key&&perms[action]},MoshTaskUI:{title:t=>t.title},openProductiveRunningTasksPage:key=>events.push('running:'+key),openProductiveTaskDetails:(key,id,mode)=>events.push('details:'+id)};context.MoshTaskUI=context.window.MoshTaskUI;
- vm.createContext(context);vm.runInContext(code,context);return {task,perms,context,native,nodes,events,api:context.window.MoshManagerApprovals28,setActor:v=>actor=v,setSubs:v=>subs=v,count:()=>nativeCount};
+ const context={state:{salesTasks:[task],staffProfiles:[],hrProRequests:[],departmentManagers:{}},getProductiveConfig:()=>({workspaceId:'workspace'}),getCurrentRole:()=>null,currentUserDisplayName:()=>actor,getDepartmentManager:()=>({id:'M',name:'المدير'}),getSubTasks:()=>subs,taskFinishesToFollowUp:()=>false,goApp:key=>events.push('go:'+key),document:{readyState:'loading',documentElement:{},body:{appendChild:n=>nodes.set(n.id,n)},querySelectorAll:()=>[],querySelector:()=>null,getElementById:id=>nodes.get(id)||null,createElement:()=>({dataset:{},get isConnected(){return nodes.get(this.id)===this;},classList:{add(){}},addEventListener(){},remove(){nodes.delete(this.id);}}),addEventListener(name,fn){listeners.set(name,fn);}},setTimeout(){},setInterval(){},clearTimeout(){},MutationObserver:class{observe(){}},console};
+ context.window={MoshAuth37:{current:()=>({id:'U',employeeId}),canModule:(app,action)=>app===key&&perms[action]},MoshTaskUI:{title:t=>t.title},openProductiveRunningTasksPage:key=>events.push('running:'+key),openProductiveTaskDetails:(key,id,mode)=>events.push('details:'+id)};context.MoshTaskUI=context.window.MoshTaskUI;
+ vm.createContext(context);vm.runInContext(code,context);return {task,perms,context,native,nodes,events,listeners,api:context.window.MoshManagerApprovals28,setActor:v=>actor=v,setEmployeeId:v=>employeeId=v,setSubs:v=>subs=v,count:()=>nativeCount};
 }
 test('manager queue displays task decisions at the beginning of the task card',()=>{
  const f=setup();f.api.open('marketing');const html=f.nodes.get('mgr28Modal').innerHTML;assert.match(html,/mgr28-task-review-item/);assert.match(html,/اعتماد وإنهاء للفوترة/);assert.match(html,/مراجعة تفاصيل المهمة/);assert.match(html,/إعادة للتعديل/);assert.ok(html.indexOf('mgr28-task-review-actions')<html.indexOf('إعداد النصوص'));assert.doesNotMatch(html,/فتح مهام جارية/);
+});
+test('a personal task displays a manager approval without a billing action',()=>{
+ const f=setup();
+ f.context.window.MoshPersonalTask={isPersonal:task=>task.origin==='personal-task'};
+ f.task.origin='personal-task';
+ f.api.open('marketing');
+ const html=f.nodes.get('mgr28Modal').innerHTML;
+ assert.match(html,/اعتماد وإنهاء المهمة/);
+ assert.doesNotMatch(html,/اعتماد وإنهاء للفوترة/);
 });
 test('approval opens the exact selected task and delegates to its native confirmation button',()=>{
  const f=setup();assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),true);assert.deepEqual(f.events,['go:marketing','running:marketing','details:TASK/1']);assert.equal(f.count(),1);assert.equal(f.task.employeeState,'submitted');assert.equal(f.task.status,'in_progress');
@@ -21,8 +30,33 @@ test('stale or transferred tasks cannot be approved from a stale queue card',()=
  const f=setup();f.task.status='completed';assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),false);f.task.status='in_progress';f.task.department='التصميم';assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),false);assert.equal(f.count(),0);assert.deepEqual(f.events,[]);
 });
 test('non-manager and revoked action permission cannot trigger approval',()=>{
- const f=setup();f.setActor('موظف آخر');assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),false);f.setActor('المدير');
+ const f=setup();f.setEmployeeId('OTHER');assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),false);f.setEmployeeId('M');
  for(const key of ['view','details','approve']){f.perms[key]=false;assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),false);f.perms[key]=true;}assert.equal(f.count(),0);
+});
+test('manager queue recognizes the effective employee ID even if the display name changes',()=>{
+ const f=setup();f.setActor('اسم عرض مختلف');f.api.open('marketing');
+ assert.match(f.nodes.get('mgr28Modal').innerHTML,/إعداد النصوص/);
+ assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),true);
+ assert.equal(f.count(),1);
+});
+test('opening a manager queue reads the current section and does not reopen a dismissed queue',async()=>{
+ const f=setup('sales','المبيعات');f.task.employeeState='working';
+ const requests=[];
+ f.context.window.MoshApi={user:{id:'U',employeeId:'M'},isSaving:()=>false,refresh:({section})=>{
+  assert.equal(section,'sales');
+  return new Promise(resolve=>requests.push(resolve));
+ }};
+ const open=f.api.open('sales');
+ assert.equal(requests.length,1);
+ assert.match(f.nodes.get('mgr28Modal').innerHTML,/جارٍ تحديث طلبات الاعتماد/);
+ f.task.employeeState='submitted';requests[0]();
+ await open;
+ assert.match(f.nodes.get('mgr28Modal').innerHTML,/إعداد النصوص/);
+ const reopen=f.api.open('sales');
+ assert.equal(requests.length,2);
+ f.api.close();requests[1]();
+ await reopen;
+ assert.equal(f.nodes.has('mgr28Modal'),false);
 });
 test('self-execution tasks retain approval but do not gain a new return action',()=>{
  const f=setup();f.task.assignmentMode='manager_self';f.api.open('marketing');const html=f.nodes.get('mgr28Modal').innerHTML;assert.match(html,/اعتماد وإنهاء للفوترة/);assert.doesNotMatch(html,/إعادة للتعديل/);assert.equal(f.api.reviewTask('marketing',f.task.id,'return'),false);
@@ -61,7 +95,7 @@ for(const {key,label} of managerDepartments){
   assert.equal(f.task.status,'in_progress');assert.equal(f.task.employeeState,'submitted');
   f.perms.approve=false;f.api.open(key);html=f.nodes.get('mgr28Modal').innerHTML;
   assert.doesNotMatch(html,/اعتماد وإنهاء للفوترة|إعادة للتعديل/);assert.equal(f.api.reviewTask(key,f.task.id,'approve'),false);assert.equal(f.count(),1);
-  f.perms.approve=true;f.setActor('موظف آخر');assert.equal(f.api.reviewTask(key,f.task.id,'approve'),false);
-  f.setActor('المدير');f.task.department=label==='التسويق'?'التصميم':'التسويق';assert.equal(f.api.reviewTask(key,f.task.id,'approve'),false);assert.equal(f.count(),1);
+  f.perms.approve=true;f.setEmployeeId('OTHER');assert.equal(f.api.reviewTask(key,f.task.id,'approve'),false);
+  f.setEmployeeId('M');f.task.department=label==='التسويق'?'التصميم':'التسويق';assert.equal(f.api.reviewTask(key,f.task.id,'approve'),false);assert.equal(f.count(),1);
  });
 }

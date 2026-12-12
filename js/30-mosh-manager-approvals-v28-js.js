@@ -40,6 +40,11 @@ function managerForDepartment(dept){
  if(id){const p=arr(state.staffProfiles).find(x=>String(x.id)===String(id));if(p)return p;}
  return window.MoshApi?null:arr(state.staffProfiles).find(p=>p&&p.isManager&&p.active!==false&&same(p.department,dept))||null;
 }
+function isCurrentDepartmentManager(manager){
+  const account=window.MoshApi?.user||window.MoshAuth37?.current?.();
+  const employeeId=String(account?.employeeId||'');
+  return !!employeeId&&employeeId===String(manager?.id||'');
+}
 function namedApprover(r){
  const assigned=r?.r34Approval?.byStage?.[Number(r.stageIndex)||0];
  if(!assigned)return null;
@@ -272,10 +277,10 @@ window.hrProUpdateEmployeeServiceStatus=function(){
 };
 
 function hrManagerItems(dept){return arr(state.hrProRequests).filter(r=>{if(!r||r.status!=='pending')return false;const st=requestStage(r);if(!isManagerStage(st))return false;const m=expectedManager(r,st);return same(targetDeptForRequest(r),dept)||same(m?.department,dept);});}
-function viewerHrManagerItems(dept){const all=hrManagerItems(dept);if(systemOwner())return all;const dm=managerForDepartment(dept);if(dm&&same(dm.name,currentName()))return all;return all.filter(canManagerAct);}
+function viewerHrManagerItems(dept){const all=hrManagerItems(dept);if(systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept)))return all;return all.filter(canManagerAct);}
 function taskManagerItems(dept){return arr(state.salesTasks).filter(t=>t&&same(t.department,dept)&&t.status==='in_progress'&&(t.employeeState==='submitted'||t.managerApprovalStatus==='pending'));}
-function canViewDeptQueue(dept){if(systemOwner())return true;const dm=managerForDepartment(dept);if(dm&&same(dm.name,currentName()))return true;return viewerHrManagerItems(dept).length>0;}
-function countFor(dept){const dm=managerForDepartment(dept),deptManager=systemOwner()||!!(dm&&same(dm.name,currentName()));return viewerHrManagerItems(dept).length+(deptManager?taskManagerItems(dept).length:0);}
+function canViewDeptQueue(dept){return systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept))||viewerHrManagerItems(dept).length>0;}
+function countFor(dept){const deptManager=systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept));return viewerHrManagerItems(dept).length+(deptManager?taskManagerItems(dept).length:0);}
 
 function refreshBadges(){
  DEPTS.forEach(d=>{const b=document.querySelector(`#mgr28Tab_${d.key} .mgr28-badge`);if(!b)return;const n=d.key==='marketing'&&typeof window.MoshMarketingV29?.approvalCount==='function'?MoshMarketingV29.approvalCount():countFor(d.label);if(b.textContent!==String(n))b.textContent=String(n);b.hidden=!n;document.getElementById(`mgr28Tab_${d.key}`)?.classList.toggle('has-pending',n>0);});
@@ -302,7 +307,7 @@ function taskReviewContext(key,id,action='details'){
  const d=deptByKey(key),t=arr(state.salesTasks).find(row=>String(row.id)===String(id));
  if(!d||!t||!same(t.department,d.label)||!taskManagerItems(d.label).includes(t))return null;
  const manager=managerForDepartment(d.label),auth=window.MoshAuth37;
- if(!systemOwner()&&!(manager&&same(manager.name,currentName())))return null;
+ if(!systemOwner()&&!isCurrentDepartmentManager(manager))return null;
  if(!auth?.current?.()||!auth.canModule?.(key,'view')||!auth.canModule?.(key,'details'))return null;
  if(action!=='details'&&(!auth.canModule(key,'approve')||t.employeeState!=='submitted'))return null;
  if(action==='return'&&t.assignmentMode==='manager_self')return null;
@@ -334,7 +339,10 @@ function taskReviewActions(key,t){
  let html='<button type="button" class="btn r35-ui-navigation" onclick="'+call('details')+'">مراجعة تفاصيل المهمة</button>';
  if(taskReviewContext(key,t.id,'approve')){
   const packageParent=!t.parentTaskId&&typeof getSubTasks==='function'&&getSubTasks(t.id).length>=2;
-  if(!packageParent)html='<button type="button" class="btn primary r35-ui-navigation" onclick="'+call('approve')+'">'+(t.parentTaskId?(t.sharedDistributionChild?'اعتماد وإنهاء الدور':'اعتماد وإنهاء الخدمة الفرعية'):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))+'</button>'+html;
+  const approvalLabel=window.MoshPersonalTask?.isPersonal(t)?'اعتماد وإنهاء المهمة':
+    t.parentTaskId?(t.sharedDistributionChild?'اعتماد وإنهاء الدور':'اعتماد وإنهاء الخدمة الفرعية'):
+    taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة';
+  if(!packageParent)html='<button type="button" class="btn primary r35-ui-navigation" onclick="'+call('approve')+'">'+approvalLabel+'</button>'+html;
   if(taskReviewContext(key,t.id,'return'))html+='<button type="button" class="btn r35-ui-navigation" onclick="'+call('return')+'">إعادة للتعديل</button>';
  }
  return '<div class="mgr28-item-actions mgr28-task-review-actions" role="group" aria-label="إجراءات مراجعة المهمة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إجراءات مراجعة المهمة&quot;,&quot;Mission audit procedures&quot;]}">'+html+'</div>';
@@ -345,15 +353,16 @@ async function open(key){
  if(!owner)return renderQueue(key);
  renderQueue(key,'loading');
  const modal=document.getElementById('mgr28Modal');
+ const current=()=>modal?.isConnected&&String(api.user?.id||'')===owner;
  try{
    await api.refresh({section:key});
-   if(modal?.isConnected&&String(api.user?.id||'')===owner)renderQueue(key);
+   if(current()){refreshBadges();renderQueue(key);}
  }catch(error){
-   if(modal?.isConnected&&String(api.user?.id||'')===owner)renderQueue(key,'error');
+   if(current())renderQueue(key,'error');
  }
 }
 function renderQueue(key,loadState=''){
- close();const d=deptByKey(key);if(!d)return;const hrs=viewerHrManagerItems(d.label),deptMgr=managerForDepartment(d.label),isDeptMgr=!!(deptMgr&&same(deptMgr.name,currentName())),tasks=(systemOwner()||isDeptMgr)?taskManagerItems(d.label):[],mgr=deptMgr||(hrs[0]?expectedManager(hrs[0],requestStage(hrs[0])):null),canView=systemOwner()||isDeptMgr||hrs.length>0;
+ close();const d=deptByKey(key);if(!d)return;const hrs=viewerHrManagerItems(d.label),deptMgr=managerForDepartment(d.label),isDeptMgr=isCurrentDepartmentManager(deptMgr),tasks=(systemOwner()||isDeptMgr)?taskManagerItems(d.label):[],mgr=deptMgr||(hrs[0]?expectedManager(hrs[0],requestStage(hrs[0])):null),canView=systemOwner()||isDeptMgr||hrs.length>0;
  const rows=canView?hrs.map(r=>{
    const stage=requestStage(r),can=canManagerAct(r),m=expectedManager(r,stage);
    return `<div class="mgr28-item"><div class="mgr28-item-main"><span class="mgr28-kind"><span data-mosh-language-label="Employee request"><span data-mosh-arabic-source>طلب موظف</span></span></span><b>${esc28(hrProTypeLabel(r.type))}</b><p>${esc28(r.employeeName)} · ${esc28(r.reason||'بدون ملاحظة')}</p><small>${esc28(r.createdDate||'')} <span data-mosh-language-label="Director:"><span data-mosh-arabic-source>· المدير:</span></span> ${esc28(m?.name||r.manager||'غير محدد')}</small></div><div class="mgr28-item-actions"><button class="btn" onclick="hrProOpenRequestDetails('${esc28(r.id)}')"><span data-mosh-language-label="Open details"><span data-mosh-arabic-source>فتح التفاصيل</span></span></button>${can&&stage==='المدير المباشر'?`<button class="btn" onclick="MoshManagerApprovals28.quick('${esc28(r.id)}','rejected')"><span data-mosh-language-label="Non-approval"><span data-mosh-arabic-source>عدم الموافقة</span></span></button><button class="btn primary" onclick="MoshManagerApprovals28.quick('${esc28(r.id)}','approved')"><span data-mosh-language-label="Approve"><span data-mosh-arabic-source>موافقة</span></span></button>`:''}</div></div>`;
@@ -374,6 +383,8 @@ function refreshOpenManagerModal(){const key=document.getElementById('mgr28Modal
 
 window.MoshManagerApprovals28={open,close,quick,refresh:refreshBadges,openTasks:openTaskQueue,reviewTask,countFor,version:'28.0'};
 document.addEventListener('mosh:page-mounted',installTabs);
+document.addEventListener('mosh:refreshed',refreshBadges);
+['mosh:logout-complete','mosh:session-expired'].forEach(event=>document.addEventListener(event,close));
 function init(){installTabs();try{hrProUpdateEmployeeServiceStatus()}catch(e){};setTimeout(installTabs,400);setTimeout(installTabs,1500);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 setInterval(refreshBadges,5000);

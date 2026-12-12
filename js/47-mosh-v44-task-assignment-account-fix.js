@@ -9,7 +9,7 @@
      if(!u||window.MoshAuth37?.taskScope?.()!=='mine')return;
      const app=window.MoshAuth37?.departmentApp?.();
      const sec=app&&document.getElementById(app+'App');
-     if(sec?.classList.contains('active')&&typeof window.openProductiveRunningTasksPage==='function')window.openProductiveRunningTasksPage(app);
+     if(sec?.classList.contains('active')&&!window.MoshOps18?.isOperationPageOpen?.(app))window.openProductiveRunningTasksPage?.(app);
    }catch(e){}
  }
  setTimeout(refresh,100);setTimeout(refresh,700);setTimeout(refresh,1800);
