@@ -278,9 +278,17 @@ window.hrProUpdateEmployeeServiceStatus=function(){
 
 function hrManagerItems(dept){return arr(state.hrProRequests).filter(r=>{if(!r||r.status!=='pending')return false;const st=requestStage(r);if(!isManagerStage(st))return false;const m=expectedManager(r,st);return same(targetDeptForRequest(r),dept)||same(m?.department,dept);});}
 function viewerHrManagerItems(dept){const all=hrManagerItems(dept);if(systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept)))return all;return all.filter(canManagerAct);}
-function taskManagerItems(dept){return arr(state.salesTasks).filter(t=>t&&same(t.department,dept)&&t.status==='in_progress'&&(t.employeeState==='submitted'||t.managerApprovalStatus==='pending'));}
-function canViewDeptQueue(dept){return systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept))||viewerHrManagerItems(dept).length>0;}
-function countFor(dept){const deptManager=systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept));return viewerHrManagerItems(dept).length+(deptManager?taskManagerItems(dept).length:0);}
+function taskManagerItems(dept){
+ const manager=systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept));
+ return arr(state.salesTasks).filter(t=>t&&same(t.department,dept)&&t.status==='in_progress'&&
+  (t.employeeState==='submitted'||t.managerApprovalStatus==='pending')&&
+  (t.purchaseExecutiveReview?t.canReviewPurchaseTask===true:manager));
+}
+function canViewDeptQueue(dept){
+ return systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept))||
+  (dept==='المشتريات'&&window.MoshApi?.user?.purchaseExecutiveReviewer===true)||viewerHrManagerItems(dept).length>0;
+}
+function countFor(dept){return viewerHrManagerItems(dept).length+taskManagerItems(dept).length;}
 
 function refreshBadges(){
  DEPTS.forEach(d=>{const b=document.querySelector(`#mgr28Tab_${d.key} .mgr28-badge`);if(!b)return;const n=d.key==='marketing'&&typeof window.MoshMarketingV29?.approvalCount==='function'?MoshMarketingV29.approvalCount():countFor(d.label);if(b.textContent!==String(n))b.textContent=String(n);b.hidden=!n;document.getElementById(`mgr28Tab_${d.key}`)?.classList.toggle('has-pending',n>0);});
@@ -306,6 +314,8 @@ function openTaskQueue(key){close();return openAppWith(key,()=>openProductiveRun
 function taskReviewContext(key,id,action='details'){
  const d=deptByKey(key),t=arr(state.salesTasks).find(row=>String(row.id)===String(id));
  if(!d||!t||!same(t.department,d.label)||!taskManagerItems(d.label).includes(t))return null;
+ if(t.purchaseExecutiveReview)return t.canReviewPurchaseTask===true&&
+  (action!=='return'||t.assignmentMode!=='manager_self')?{d,t}:null;
  const manager=managerForDepartment(d.label),auth=window.MoshAuth37;
  if(!systemOwner()&&!isCurrentDepartmentManager(manager))return null;
  if(!auth?.current?.()||!auth.canModule?.(key,'view')||!auth.canModule?.(key,'details'))return null;
@@ -316,6 +326,14 @@ function taskReviewContext(key,id,action='details'){
 function reviewTask(key,id,action='details'){
  if(!['details','approve','return'].includes(action))return false;
  const context=taskReviewContext(key,id,action);if(!context)return false;
+ if(context.t.purchaseExecutiveReview&&action!=='details'){
+  const {t,d}=context;
+  const workspace=typeof getProductiveConfig==='function'?getProductiveConfig(key)?.workspaceId:'';
+  close();
+  if(action==='return')return window.MoshTaskInbox49?.requestReturn(t.id,workspace,d.label);
+  if(t.parentTaskId)return window.managerFinishPackageSubTask?.(t.id,t.parentTaskId,workspace,d.label);
+  return window.managerFinishAndInvoice?.(t.id,workspace,d.label);
+ }
  if(typeof window.openProductiveTaskDetails!=='function')return false;
  if(window.MoshPages?.pending(key))return window.MoshPages.open(key,()=>reviewTask(key,id,action));
  close();try{goApp(key);window.openProductiveRunningTasksPage?.(key);window.openProductiveTaskDetails(key,String(context.t.id),'running');}catch(error){console.error('Manager review open failed',error);return false;}
@@ -356,20 +374,35 @@ async function open(key){
  const current=()=>modal?.isConnected&&String(api.user?.id||'')===owner;
  try{
    await api.refresh({section:key});
+   if(key==='purchases'&&current()&&api.user?.purchaseExecutiveReviewer===true){
+     const reviewRows=await api.listAll('tasks',{'filter[department]':'المشتريات','filter[status]':'in_progress'});
+     if(!current())return;
+     const existing=new Map(arr(state.salesTasks).map(t=>[String(t.id),Number(t._version)]));
+     const changes=reviewRows.filter(t=>t.purchaseExecutiveReview&&t.canReviewPurchaseTask===true&&
+       !(existing.get(String(t.id))>Number(t._version)))
+       .map(t=>({resource:'tasks',id:String(t.id),data:t}));
+     if(changes.length)api.acceptServerChanges(changes,owner);
+   }
    if(current()){refreshBadges();renderQueue(key);}
  }catch(error){
    if(current())renderQueue(key,'error');
  }
 }
 function renderQueue(key,loadState=''){
- close();const d=deptByKey(key);if(!d)return;const hrs=viewerHrManagerItems(d.label),deptMgr=managerForDepartment(d.label),isDeptMgr=isCurrentDepartmentManager(deptMgr),tasks=(systemOwner()||isDeptMgr)?taskManagerItems(d.label):[],mgr=deptMgr||(hrs[0]?expectedManager(hrs[0],requestStage(hrs[0])):null),canView=systemOwner()||isDeptMgr||hrs.length>0;
+ close();const d=deptByKey(key);if(!d)return;
+ const hrs=viewerHrManagerItems(d.label),deptMgr=managerForDepartment(d.label),tasks=taskManagerItems(d.label);
+ const mgr=deptMgr||(hrs[0]?expectedManager(hrs[0],requestStage(hrs[0])):null);
+ const account=window.MoshApi?.user;
+ const executive=key==='purchases'&&(account?.purchaseExecutiveSubmitter||account?.purchaseExecutiveReviewer)
+  ?account.purchaseExecutiveReviewName||'غير محدد':'';
+ const canView=canViewDeptQueue(d.label);
  const rows=canView?hrs.map(r=>{
    const stage=requestStage(r),can=canManagerAct(r),m=expectedManager(r,stage);
    return `<div class="mgr28-item"><div class="mgr28-item-main"><span class="mgr28-kind"><span data-mosh-language-label="Employee request"><span data-mosh-arabic-source>طلب موظف</span></span></span><b>${esc28(hrProTypeLabel(r.type))}</b><p>${esc28(r.employeeName)} · ${esc28(r.reason||'بدون ملاحظة')}</p><small>${esc28(r.createdDate||'')} <span data-mosh-language-label="Director:"><span data-mosh-arabic-source>· المدير:</span></span> ${esc28(m?.name||r.manager||'غير محدد')}</small></div><div class="mgr28-item-actions"><button class="btn" onclick="hrProOpenRequestDetails('${esc28(r.id)}')"><span data-mosh-language-label="Open details"><span data-mosh-arabic-source>فتح التفاصيل</span></span></button>${can&&stage==='المدير المباشر'?`<button class="btn" onclick="MoshManagerApprovals28.quick('${esc28(r.id)}','rejected')"><span data-mosh-language-label="Non-approval"><span data-mosh-arabic-source>عدم الموافقة</span></span></button><button class="btn primary" onclick="MoshManagerApprovals28.quick('${esc28(r.id)}','approved')"><span data-mosh-language-label="Approve"><span data-mosh-arabic-source>موافقة</span></span></button>`:''}</div></div>`;
  }).join(''):'';
  const taskRows=canView?tasks.map(t=>`<div class="mgr28-item mgr28-task-review-item">${taskReviewActions(key,t)}<div class="mgr28-item-main"><span class="mgr28-kind task"><span data-mosh-language-label="Audit function"><span data-mosh-arabic-source>مهمة للمراجعة</span></span></span><b class="mt54-task-name">${esc28(MoshTaskUI.title(t))}</b><span class="mt54-client-name">${esc28(t.customer||'بدون عميل')}</span><p>${esc28(t.assignee||'بدون منفذ')}</p><small><span data-mosh-language-label="Mission pending review of the Director"><span data-mosh-arabic-source>المهمة بانتظار مراجعة المدير</span></span></small></div></div>`).join(''):'';
  const modal=document.createElement('div');modal.id='mgr28Modal';modal.className='mgr28-backdrop';modal.dataset.department=key;
- modal.innerHTML=`<div class="mgr28-modal" dir="rtl"><header><div><span><span data-mosh-language-label="Department"><span data-mosh-arabic-source>قسم</span></span> ${window.MoshLanguage?.markup(d.label)??esc28(d.label)}</span><h2><span data-mosh-language-label="Department Manager Approval"><span data-mosh-arabic-source>اعتماد مدير القسم</span></span></h2><p><span data-mosh-language-label="All the Director&#39;s decision needs before he moves to the next stage."><span data-mosh-arabic-source>كل ما يحتاج قرار المدير قبل انتقاله للمرحلة التالية.</span></span></p></div><button class="btn" onclick="MoshManagerApprovals28.close()"><span data-mosh-language-label="Close"><span data-mosh-arabic-source>إغلاق</span></span></button></header><div class="mgr28-summary"><div><strong>${loadState?'—':hrs.length}</strong><span><span data-mosh-language-label="Staff requests"><span data-mosh-arabic-source>طلبات موظفين</span></span></span></div><div><strong>${loadState?'—':tasks.length}</strong><span><span data-mosh-language-label="Audit functions"><span data-mosh-arabic-source>مهام للمراجعة</span></span></span></div><div><strong>${esc28(mgr?.name||'—')}</strong><span><span data-mosh-language-label="Department Manager"><span data-mosh-arabic-source>مدير القسم</span></span></span></div></div>${!canView?`<div class="mgr28-note-box"><span data-mosh-language-label="This list is reserved for the Department Manager, details of requests will appear only to the designated director or the system official."><span data-mosh-arabic-source>هذه القائمة مخصصة لمدير القسم. لن تظهر تفاصيل الطلبات إلا للمدير المحدد أو مسؤول النظام.</span></span></div>`:''}<main>${loadState==='loading'?'<div class="mgr28-empty" role="status"><span data-mosh-language-label="Accreditation requests are being updated..."><span data-mosh-arabic-source>جارٍ تحديث طلبات الاعتماد…</span></span></div>':loadState==='error'?'<div class="mgr28-empty" role="alert"><span data-mosh-language-label="Applications for accreditation cannot be updated."><span data-mosh-arabic-source>تعذّر تحديث طلبات الاعتماد.</span></span> <button type="button" class="btn" onclick="MoshManagerApprovals28.open(this.closest(\'#mgr28Modal\').dataset.department)"><span data-mosh-language-label="Try again"><span data-mosh-arabic-source>إعادة المحاولة</span></span></button></div>':rows+(taskRows||'')+(canView&&!rows&&!taskRows?'<div class="mgr28-empty"><span data-mosh-language-label="There&#39;s nothing that needs to be approved by the department manager right now."><span data-mosh-arabic-source>لا يوجد شيء بحاجة لاعتماد مدير القسم حالياً.</span></span></div>':'')}</main></div>`;
+ modal.innerHTML=`<div class="mgr28-modal" dir="rtl"><header><div><span><span data-mosh-language-label="Department"><span data-mosh-arabic-source>قسم</span></span> ${window.MoshLanguage?.markup(d.label)??esc28(d.label)}</span><h2><span data-mosh-language-label="Department Manager Approval"><span data-mosh-arabic-source>اعتماد مدير القسم</span></span></h2><p><span data-mosh-language-label="All the Director&#39;s decision needs before he moves to the next stage."><span data-mosh-arabic-source>كل ما يحتاج قرار المدير قبل انتقاله للمرحلة التالية.</span></span></p></div><button class="btn" onclick="MoshManagerApprovals28.close()"><span data-mosh-language-label="Close"><span data-mosh-arabic-source>إغلاق</span></span></button></header><div class="mgr28-summary"><div><strong>${loadState?'—':hrs.length}</strong><span><span data-mosh-language-label="Staff requests"><span data-mosh-arabic-source>طلبات موظفين</span></span></span></div><div><strong>${loadState?'—':tasks.length}</strong><span><span data-mosh-language-label="Audit functions"><span data-mosh-arabic-source>مهام للمراجعة</span></span></span></div><div><strong>${esc28(executive||mgr?.name||'—')}</strong><span>${executive?(window.MoshLanguage?.markup('المدير التنفيذي','Executive Director')??'المدير التنفيذي'):'<span data-mosh-language-label="Department Manager"><span data-mosh-arabic-source>مدير القسم</span></span>'}</span></div></div>${!canView&&executive?`<div class="mgr28-note-box">${window.MoshLanguage?.markup('مهامك المرسلة للمراجعة تظهر لدى المدير التنفيذي.','Your submitted tasks appear in the executive director’s review queue.')??'مهامك المرسلة للمراجعة تظهر لدى المدير التنفيذي.'}</div>`:!canView?`<div class="mgr28-note-box"><span data-mosh-language-label="This list is reserved for the Department Manager, details of requests will appear only to the designated director or the system official."><span data-mosh-arabic-source>هذه القائمة مخصصة لمدير القسم. لن تظهر تفاصيل الطلبات إلا للمدير المحدد أو مسؤول النظام.</span></span></div>`:''}<main>${loadState==='loading'?'<div class="mgr28-empty" role="status"><span data-mosh-language-label="Accreditation requests are being updated..."><span data-mosh-arabic-source>جارٍ تحديث طلبات الاعتماد…</span></span></div>':loadState==='error'?'<div class="mgr28-empty" role="alert"><span data-mosh-language-label="Applications for accreditation cannot be updated."><span data-mosh-arabic-source>تعذّر تحديث طلبات الاعتماد.</span></span> <button type="button" class="btn" onclick="MoshManagerApprovals28.open(this.closest(\'#mgr28Modal\').dataset.department)"><span data-mosh-language-label="Try again"><span data-mosh-arabic-source>إعادة المحاولة</span></span></button></div>':rows+(taskRows||'')+(canView&&!rows&&!taskRows?'<div class="mgr28-empty"><span data-mosh-language-label="There&#39;s nothing that needs to be approved by the department manager right now."><span data-mosh-arabic-source>لا يوجد شيء بحاجة لاعتماد مدير القسم حالياً.</span></span></div>':'')}</main></div>`;
  modal.addEventListener('click',e=>{if(e.target===modal)close()});document.body.appendChild(modal);document.getElementById(`mgr28Tab_${key}`)?.classList.add('active');
 }
 async function quick(id,decision){

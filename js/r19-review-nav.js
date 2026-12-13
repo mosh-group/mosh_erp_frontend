@@ -36,13 +36,17 @@
  function hideOriginal(src){const wrap=src?.closest?.('.r19-hr-nav-slot,.menu')||src;if(wrap)wrap.classList.add('r23-manager-source-hidden')}
  function syncOne(k){
   const bar=$('m15Tabs_'+k),view=$(k+'App');if(!bar||!view)return;
-  const host=ensureHost(k,bar),menu=host.querySelector('.r23-manager-tools-menu'),list=specs(k);
-  list.forEach(([,s])=>hideOriginal(s));
+  const host=ensureHost(k,bar),menu=host.querySelector('.r23-manager-tools-menu'),original=specs(k);
+  original.forEach(([,s])=>hideOriginal(s));
+  const list=managerContext()?original:[];
+  if(window.MoshHome19?.canOpenEmployeeTasks?.(k)){
+   list.push(['مهام الموظفين',null,()=>window.MoshHome19?.openEmployeeTasks?.(k),'Employee Tasks']);
+  }
   menu.replaceChildren();
   list.forEach(([label,src,action,english])=>{const b=document.createElement('button');b.type='button';b.className='r23-manager-tool';b.role='menuitem';if(window.MoshLanguage)window.MoshLanguage.setText(b,label,english);else b.textContent=label;b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();menu.hidden=true;host.querySelector('.r23-manager-tools-toggle').setAttribute('aria-expanded','false');setTimeout(()=>action?action():src.click(),0)});menu.append(b)});
   const primary=[bar.querySelector(':scope > button[data-mode="distribution"]'),bar.querySelector(':scope > button[data-mode="running"]'),$('mgr32eApproval_'+k),host];
   primary.forEach((n,i)=>{if(n){n.classList.add('r23-manager-primary-item');n.style.order=String(i+1)}});const label=bar.querySelector(':scope > span');if(label)label.style.order='99';
-  host.hidden=!managerContext()||!list.length;
+  host.hidden=!list.length;
   if(host.hidden){menu.hidden=true;host.querySelector('.r23-manager-tools-toggle').setAttribute('aria-expanded','false')}
  }
  function sync(){DEPTS.forEach(syncOne)}
@@ -50,7 +54,7 @@
  function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;sync()})}
  document.addEventListener('click',e=>{if(!e.target.closest?.('.r23-manager-tools'))closeAll();setTimeout(schedule,0)},true);
  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeAll()});
- ['mosh:ui-ready','mosh:refreshed','mosh:r19-change','mosh:r30-inbox-ready'].forEach(t=>document.addEventListener(t,schedule));
+ ['mosh:ui-ready','mosh:refreshed','mosh:r19-change','mosh:r30-inbox-ready','mosh:permissions-applied','mosh:section-enter'].forEach(t=>document.addEventListener(t,schedule));
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>{schedule();setTimeout(sync,300);setTimeout(sync,1200)},{once:true});else{schedule();setTimeout(sync,300);setTimeout(sync,1200)}
  window.MoshReviewNav23={version:'23-safe',sync,inspect(k='design'){const h=$('r23ManagerTools_'+k);return{hidden:h?.hidden??true,tools:Array.from(h?.querySelectorAll('.r23-manager-tool')||[]).map(x=>x.textContent.trim())}}};
  window.MoshReviewNav21=window.MoshReviewNav23;

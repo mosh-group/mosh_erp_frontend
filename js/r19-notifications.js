@@ -960,6 +960,10 @@
     if(!notice)return;
     const who=identity();
     try{
+      if(notice.source==='المشتريات'&&window.MoshApi?.user?.purchaseExecutiveReviewer===true){
+        P.close('r19Alerts');
+        return await openAppWith('purchases',()=>window.MoshManagerApprovals28?.open('purchases'));
+      }
       let t=task(notice.taskId);
       if(t?.employeeState!=='submitted'){
         await window.MoshApi?.refreshTasks?.();

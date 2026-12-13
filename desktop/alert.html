@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>MOSH ERP</title>
+  <link rel="stylesheet" href="alert.css">
+  <script src="alert.js" defer></script>
+</head>
+<body>
+  <main class="alert-window" aria-label="MOSH ERP">
+    <header class="alert-header">
+      <div class="brand" dir="ltr">MOSH <span>ERP</span></div>
+      <span class="alert-icon" aria-hidden="true"></span>
+    </header>
+    <section class="alert-message" aria-live="assertive" aria-atomic="true">
+      <h1 id="alertTitle"></h1>
+      <p id="alertBody"></p>
+    </section>
+    <footer class="alert-actions">
+      <button type="button" id="alertOpen" class="primary">فتح MOSH</button>
+      <button type="button" id="alertDismiss" class="secondary">إغلاق</button>
+    </footer>
+  </main>
+</body>
+</html>

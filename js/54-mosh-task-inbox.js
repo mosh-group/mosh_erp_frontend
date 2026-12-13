@@ -80,6 +80,15 @@
     if(!mine(t)||!allowed(t,'view')||!allowed(t,'details')||!allowed(t,'status'))throw new Error('لا تملك صلاحية تنفيذ هذه المهمة.');
     if(t.status!=='in_progress')throw new Error('حالة المهمة تغيّرت؛ حدّث قائمة المهام.');
   }
+  function nextReceiptAction(t){
+    if(!mine(t)||t.status!=='in_progress'||t.keyAccountFlow?.status==='pending'||
+       !['view','details','status'].every(action=>allowed(t,action)))return '';
+    const category=model.category(t);
+    if(category==='new')return 'receive';
+    const awaitingStart=t.employeeState==='received'||
+      (t.employeeState==='paused'&&model.label(t).includes('بانتظار البدء'));
+    return category==='active'&&awaitingStart?'start':'';
+  }
   async function perform(kind,id){
     id=String(id);if(busy.has(id))return false;
     const t=task(id);if(!t)return false;
@@ -131,7 +140,11 @@
       }
     }
   }
-  function canReturn(t){return !!t&&!!user()&&allowed(t,'approve')&&allowed(t,'view')&&t.status==='in_progress'&&t.employeeState==='submitted'&&!!text(t.assignee);}
+  function canReturn(t){
+    if(!t||!user()||t.status!=='in_progress'||t.employeeState!=='submitted'||!text(t.assignee))return false;
+    if(t.purchaseExecutiveReview)return t.canReviewPurchaseTask===true;
+    return allowed(t,'approve')&&allowed(t,'view');
+  }
   const RETURN_FILE_LIMIT=5; // Existing count limit; size validation is shared with task attachments.
   let returnFiles=[],returnDraftId='',returnOwner='',returnCommitted=false,returnAttempt=null;
   const returnUid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
@@ -741,7 +754,7 @@
   });
   installDepartmentFollowUp();
   window.addEventListener('focus',()=>refreshTasks(false));
-  window.MoshTaskInbox49={version:'task-inbox-r1',model,renderHome,showList,renderList,openTask,perform,requestReturn,actionHtml,cyclePanel,finishMessage,canTrackMarketing,isBusy:id=>busy.has(String(id)),error:id=>errors.get(String(id))||'',refreshTasks};
+  window.MoshTaskInbox49={version:'task-inbox-r1',model,renderHome,showList,renderList,openTask,perform,nextReceiptAction,requestReturn,actionHtml,cyclePanel,finishMessage,canTrackMarketing,isBusy:id=>busy.has(String(id)),error:id=>errors.get(String(id))||'',refreshTasks};
   renderHome();
   setInterval(()=>{renderHome();renderList();},1500);
   setInterval(()=>refreshTasks(false),30000);

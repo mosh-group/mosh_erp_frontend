@@ -100,6 +100,7 @@ function modulePerm(app,action,u=activeUser){
  // Department permissions still decide which department shortcuts/pages are available from it.
  if(app==='dashboard'||(app==='employeePortal'&&action==='view'))return true;
   if(app==='tasks'&&action==='view'&&u.canTrackCompanyTasks===true)return true;
+ if(app==='purchases'&&action==='approvals'&&u.purchaseExecutiveReviewer===true)return modulePerm(app,'view',u);
  if(isRoot(u))return true;const r=roleOf(u);let base=!!r?.modules?.[app]?.[action];
  const da=deptApp(u.department);
  if(r?.scope==='all')base=true;
@@ -279,12 +280,15 @@ async function renderUsers(){
  const directory=hasCompanyAccountDirectory();
  const query=content.querySelector('#auth37AccountSearch')?.value ?? '';
  content.innerHTML='<div class="auth37-toolbar"><h3><span id="auth37UserCount"></span> '+authCaption('حساب','Accounts')+
-  '</h3><button class="auth37-btn primary" id="auth37AddUser">'+authCaption('+ إضافة مستخدم','Add user')+
-  '</button></div><div class="auth37-field" style="max-width:28rem"><label for="auth37AccountSearch">'+
+  '</h3><div class="auth37-rowactions"><button type="button" class="auth37-btn primary" id="auth37AddUser">'+authCaption('+ إضافة مستخدم','Add user')+
+  '</button>'+(canResetEmployeePasswords()?'<button type="button" class="auth37-btn" id="auth37PasswordReset">'+
+  authCaption('إعادة تعيين كلمة السر','Reset Password')+'</button>':'')+
+  '</div></div><div class="auth37-field" style="max-width:28rem"><label for="auth37AccountSearch">'+
   authCaption('بحث في الحسابات','Search accounts')+'</label><input id="auth37AccountSearch" type="search" autocomplete="off"></div>'+
   '<div id="auth37UsersList"></div>';
  content.querySelector('#auth37AccountSearch').value=query;
  content.querySelector('#auth37AddUser').onclick=()=>openUserEditor();
+ content.querySelector('#auth37PasswordReset')?.addEventListener('click',openPasswordReset);
  if(!directory){
   paintUserAccounts(content,loadDb().users);
   return;
@@ -376,10 +380,13 @@ function openUserEditor(id=''){const d=loadDb(),u=d.users.find(x=>x.id===id),isN
 async function saveUser(id){try{const d=loadDb(),old=d.users.find(x=>x.id===id),isNew=!old,msg=$('#auth37UserMsg');const bad=(t,fields=[])=>{msg.hidden=false;msg.textContent=t;window.MoshValidation09?.report(fields.map(id=>[document.getElementById(id),t]))};const name=clean($('#auth37UName').value),username=clean($('#auth37UUsername').value),pass=$('#auth37UPass').value,roleId=old?.isRoot?ROOT_ROLE:$('#auth37URole').value,taskScope=old?.isRoot?'all':$('#auth37UTaskScope').value,landing=old?.isRoot?'dashboard':$('#auth37ULanding').value,staffId=$('#auth37UStaff').value,selectedRole=d.roles.find(r=>r.id===roleId),mustLink=!old?.isRoot&&(taskScope==='mine'||roleId==='role_employee'||selectedRole?.scope==='department_limited');if(!name||!username)return bad('هذا الحقل مطلوب.',[...(!name?['auth37UName']:[]),...(!username?['auth37UUsername']:[])]);if(d.users.some(x=>x.id!==id&&norm(x.username)===norm(username)))return bad('اسم المستخدم مستخدم مسبقاً.',['auth37UUsername']);if((isNew||pass)&&pass.length<d.security.minLength)return bad('كلمة السر يجب ألا تقل عن '+d.security.minLength+' أحرف.',['auth37UPass']);if(isNew&&$('#auth37UStaff').disabled)return;if(isNew&&$('#auth37UStaff').selectedOptions[0]?.disabled)return bad('هذا الموظف عنده حساب بالفعل.',['auth37UStaff']);if(mustLink&&!staffId)return bad('اختر الموظف المرتبط بالحساب.',['auth37UStaff']);let u=old||{id:uid('USR'),createdAt:iso(),globalOverrides:{},moduleOverrides:{},failed:0,lockUntil:0,lastLogin:''};u.name=name;u.username=username;u.employeeId=staffId;u.department=$('#auth37UDept').value;u.roleId=roleId;u.taskScope=taskScope;u.landing=landing;u.active=(old?.isRoot||old?.id===activeUser?.id)?true:$('#auth37UActive').value==='1';u.mustChange=old?.isRoot?false:$('#auth37UMust').value==='1';if(pass)u.password=seal(pass);if(isNew)d.users.push(u);await saveDb(d);audit(isNew?'إضافة مستخدم':'تعديل مستخدم',(isNew?'تم إنشاء ':'تم تعديل ')+name);closeEditor();renderUsers();}catch(error){safeToast(error.message,true);}}
 async function toggleUser(id){try{const d=loadDb(),u=d.users.find(x=>x.id===id);if(!u||u.isRoot)return;u.active=!u.active;if(!u.active&&activeUser?.id===u.id)return;await saveDb(d);audit(u.active?'تفعيل مستخدم':'إيقاف مستخدم',u.name||u.username);renderUsers()}catch(error){safeToast(error.message,true);}}
 async function deleteUser(id){try{const d=loadDb(),u=d.users.find(x=>x.id===id);if(!u||u.isRoot)return;if(activeUser?.id===id)return safeToast('لا يمكن حذف الحساب المستخدم حالياً.',true);if(!confirm((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["حذف حساب ","؟"],"Delete the account for [MOSH0]?",[(u.name||u.username)])):('حذف حساب '+(u.name||u.username)+'؟'))))return;d.users=d.users.filter(x=>x.id!==id);await saveDb(d);audit('حذف مستخدم',u.name||u.username);renderUsers()}catch(error){safeToast(error.message,true);}}
-function openPasswordReset(){
+function canResetEmployeePasswords(){
  const user=window.MoshApi?.user;
- if(user?.isRoot!==true||user.active===false||activeUser?.id!==user.id)return;
- const actorId=user.id;
+ return user?.isRoot===true&&user.active!==false&&!user.mustChange&&activeUser?.id===user.id;
+}
+function openPasswordReset(){
+ if(!canResetEmployeePasswords())return;
+ const actorId=window.MoshApi.user.id;
  const db=loadDb();
  const accounts=db.users.filter(account=>account.id!==actorId&&!isRoot(account));
  if(!accounts.length)return safeToast('لا توجد حسابات موظفين لإعادة تعيين كلمة سرها.',true);
@@ -410,7 +417,7 @@ function openPasswordReset(){
  const close=$('#auth37ResetClose'),cancel=$('#auth37ResetCancel');
  const selection=form.elements.namedItem('employee_account');
  const password=form.elements.namedItem('password'),confirmation=form.elements.namedItem('password_confirmation');
- const current=()=>editorState===reset&&!host.hidden&&activeUser?.id===actorId&&MoshApi.user?.id===actorId&&MoshApi.user.isRoot===true;
+ const current=()=>editorState===reset&&!host.hidden&&activeUser?.id===actorId&&canResetEmployeePasswords();
  const dismiss=()=>{form.reset();closeEditor();host.replaceChildren();};
  close.onclick=dismiss;
  cancel.onclick=dismiss;

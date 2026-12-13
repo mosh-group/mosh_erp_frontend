@@ -9,13 +9,24 @@
   const escape = value => preview().esc(String(value ?? ''));
   let ownerTaskView = null;
 
-  function dashboardOwner() {
+  function employeeTasksAccess(app) {
     const user = window.MoshApi?.user;
-    return user?.id && user.isRoot === true && user.active !== false && !user.mustChange && $('dashboardApp')?.classList.contains('active') ? user : null;
+    const auth = window.MoshAuth37;
+    if (!user?.id || user.active === false || user.mustChange || !auth?.canModule(app,'view')) return null;
+    if (user.isRoot === true) return {user, department:''};
+    if (!user.employeeId || auth.taskScope?.() === 'mine' || !auth.canModule(app,'list')) return null;
+    const managers = window.MoshApi.departmentManagerCoverage?.effective ??
+      (typeof state === 'undefined' ? {} : state.departmentManagers);
+    const department = Object.keys(managers || {}).find(name =>
+      String(managers[name]) === String(user.employeeId) && auth.departmentApp?.(name) === app
+    );
+    return department ? {user, department} : null;
   }
 
   function currentOwnerTaskView(view) {
-    return ownerTaskView === view && view.dialog.open && dashboardOwner()?.id === view.owner;
+    if (ownerTaskView !== view || !view.dialog.open || !$(view.app+'App')?.classList.contains('active')) return false;
+    const access = employeeTasksAccess(view.app);
+    return access?.user.id === view.owner && access.department === view.department;
   }
 
   function clearOwnerTaskView() {
@@ -37,31 +48,6 @@
     message.setAttribute('role',alert ? 'alert' : 'status');
   }
 
-  function mountOwnerTools(home) {
-    const header = home.querySelector('.es11-header');
-    const previous = $('r19OwnerDashboardTools');
-    if (!dashboardOwner() || !header) {
-      previous?.remove();
-      clearOwnerTaskView();
-      return;
-    }
-    if (previous) return;
-    const tools = document.createElement('section');
-    tools.id = 'r19OwnerDashboardTools';
-    tools.className = 'es11-card';
-    tools.setAttribute('aria-labelledby','r19OwnerDashboardToolsTitle');
-    tools.style.marginBlockEnd = '16px';
-    tools.innerHTML = '<div class="es11-card-head"><h3 id="r19OwnerDashboardToolsTitle"><span data-mosh-language-label="Primary Account Tools"><span data-mosh-arabic-source>أدوات الحساب الأساسي</span></span></h3></div>'+
-      '<div class="r19-hr-report-tabs" style="padding-bottom:0;margin-bottom:0;border-bottom:0">'+
-      '<button type="button" id="auth37DashboardPasswordReset" class="btn"><span data-mosh-language-label="Reset Password"><span data-mosh-arabic-source>إعادة تعيين كلمة السر</span></span></button>'+
-      '<button type="button" id="ownerEmployeeTasks" class="btn"><span data-mosh-language-label="Employee Tasks"><span data-mosh-arabic-source>مهام الموظفين</span></span></button></div>';
-    tools.querySelector('#auth37DashboardPasswordReset').onclick = () => {
-      if (dashboardOwner()) window.MoshAuth37?.openPasswordReset?.();
-    };
-    tools.querySelector('#ownerEmployeeTasks').onclick = openOwnerEmployeeTasks;
-    header.after(tools);
-  }
-
   function taskEligible(task,employeeId) {
     return task?.status === 'in_progress' && Object.hasOwn(taskStates,task.employeeState ?? 'new') &&
       String(task.assigneeId || '') === employeeId && !!employeeId && !task.deletedAt &&
@@ -81,12 +67,18 @@
       return;
     }
     if (view.attempt) return;
-    const listed = view.rows.map(task => '<tr><td><b>'+escape(task.title||'مهمة بلا عنوان')+'</b></td><td>'+escape(task.department||'—')+
-      '</td><td>'+escape(taskStates[task.employeeState ?? 'new'])+'</td>'+
-      '<td><button type="button" class="btn" data-owner-task-takeover="'+escape(task.id)+'">تولّي المهمة</button></td></tr>').join('');
+    const details = window.MoshAuth37?.canModule(view.app,'details');
+    const listed = view.rows.map(task => {
+      const action = view.department
+        ? (details ? '<button type="button" class="btn" data-owner-task-details="'+escape(task.id)+'"><span data-mosh-language-label="View Details"><span data-mosh-arabic-source>فتح التفاصيل</span></span></button>' : '—')
+        : '<button type="button" class="btn" data-owner-task-takeover="'+escape(task.id)+'">تولّي المهمة</button>';
+      const status = task.employeeState === 'submitted' ? 'بانتظار المراجعة' : (taskStates[task.employeeState ?? 'new'] ?? 'جارية');
+      return '<tr><td><b>'+escape(task.title||'مهمة بلا عنوان')+'</b></td><td>'+escape(task.department||'—')+
+        '</td><td>'+escape(status)+'</td><td>'+action+'</td></tr>';
+    }).join('');
     results.innerHTML = (listed ? '<div class="r19-hr-table-wrap"><table class="r19-hr-table"><thead><tr>'+
       '<th scope="col"><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th scope="col"><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span></th><th scope="col"><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th scope="col"><span data-mosh-language-label="Action"><span data-mosh-arabic-source>الإجراء</span></span></th></tr></thead><tbody>'+listed+'</tbody></table></div>'
-      : '<div class="r19-hr-empty">'+(view.employee ? 'لا توجد مهام متاحة للتولّي في هذه الصفحة.' : 'اختر الموظف لعرض المهام المكلف بها.')+'</div>')+
+      : '<div class="r19-hr-empty">'+(view.employee ? 'لا توجد مهام جارية لهذا الموظف.' : 'اختر الموظف لعرض المهام المكلف بها.')+'</div>')+
       (view.lastPage > 1 ? '<div class="r19-hr-footer"><button type="button" class="btn" data-owner-task-page="'+(view.page-1)+'"'+(view.page<=1?' disabled':'')+'><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button>'+
       '<span><span data-mosh-language-label="Page"><span data-mosh-arabic-source>صفحة</span></span> '+view.page+' <span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '+view.lastPage+'</span><button type="button" class="btn" data-owner-task-page="'+(view.page+1)+'"'+(view.page>=view.lastPage?' disabled':'')+'><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div>' : '');
   }
@@ -105,10 +97,13 @@
     list.innerHTML = '<div class="r19-hr-loading" role="status"><span data-mosh-language-label="Loading employee tasks…"><span data-mosh-arabic-source>جارٍ تحميل مهام الموظف…</span></span></div>';
     try {
       const query = new URLSearchParams({'filter[assigneeId]':employeeId,'filter[status]':'in_progress',perPage:'20',page:String(page)});
+      if (view.department) query.set('filter[department]',view.department);
       const response = await MoshApi.request('/tasks?'+query,{envelope:true,cache:'no-store',signal:controller.signal});
       if (!currentOwnerTaskView(view) || view.read !== controller || view.employee !== employeeId) return;
       if (!Array.isArray(response?.data)) throw new Error('لم تكتمل بيانات المهام.');
-      view.rows = response.data.filter(task => taskEligible(task,employeeId));
+      view.rows = response.data.filter(task => view.department
+        ? task?.id && task.status === 'in_progress' && task.department === view.department && String(task.assigneeId) === employeeId && !task.deletedAt
+        : taskEligible(task,employeeId));
       view.page = Number(response.meta?.page) || page;
       view.lastPage = Number(response.meta?.lastPage) || 1;
       paintOwnerTasks(view);
@@ -154,8 +149,9 @@
   }
 
   async function takeOwnerTask(view,taskId) {
-    if (!currentOwnerTaskView(view) || view.writing || view.committed) return;
-    const account = dashboardOwner();
+    if (!currentOwnerTaskView(view) || view.department || view.writing || view.committed) return;
+    const account = window.MoshApi.user;
+    if (account.isRoot !== true) return;
     const employeeId = String(account.employeeId || '');
     if (!employeeId) { ownerTaskNotice(view,'اربط حسابك بملف موظف نشط أولاً.',true); return; }
     if (!view.attempt) {
@@ -209,12 +205,41 @@
     }
   }
 
-  function openOwnerEmployeeTasks() {
-    const account = dashboardOwner(), ui = preview();
-    if (!account || !ui?.dialog || ownerTaskView?.dialog.open) return;
+  async function openDepartmentTask(view,id) {
+    if (!view.department || !currentOwnerTaskView(view) || view.hydrate ||
+        !window.MoshAuth37?.canModule(view.app,'details') || !view.rows.some(task => String(task.id) === id)) return;
+    const controller = new AbortController();
+    view.hydrate = controller;
+    ownerTakeoverBusy(view,true);
+    try {
+      const loaded = await MoshApi.hydrateTaskFamily(id,{signal:controller.signal});
+      if (!currentOwnerTaskView(view) || !window.MoshAuth37.canModule(view.app,'details')) return;
+      const task = state.salesTasks.find(task => String(task.id) === id);
+      if (!loaded || task?.department !== view.department || String(task.assigneeId) !== view.employee) {
+        void loadOwnerTasks(view,view.page);
+        return;
+      }
+      if (typeof window.openProductiveTaskDetails !== 'function') throw new Error('تعذّر فتح تفاصيل المهمة.');
+      window.openProductiveRunningTasksPage?.(view.app);
+      const result = window.openProductiveTaskDetails(view.app,id,'running');
+      if (result === false) throw new Error('تعذّر فتح تفاصيل المهمة.');
+      clearOwnerTaskView();
+    } catch (error) {
+      if (currentOwnerTaskView(view)) ownerTaskNotice(view,error.message || 'تعذّر فتح تفاصيل المهمة.',true);
+    } finally {
+      view.hydrate = null;
+      if (currentOwnerTaskView(view)) ownerTakeoverBusy(view,false);
+    }
+  }
+
+  function openEmployeeTasks(app) {
+    const access = employeeTasksAccess(app), ui = preview();
+    if (!access || !$(app+'App')?.classList.contains('active') || !ui?.dialog || ownerTaskView?.dialog.open) return false;
+    const {user:account, department} = access;
     const ownEmployeeId = String(account.employeeId || '');
     const people = (typeof state !== 'undefined' && Array.isArray(state.staffProfiles) ? state.staffProfiles : [])
-      .filter(person => person?.id && person.name && !person.archivedAt && String(person.id) !== ownEmployeeId)
+      .filter(person => person?.id && person.name && !person.archivedAt && String(person.id) !== ownEmployeeId &&
+        (!department || person.department === department))
       .sort((a,b) => a.name.localeCompare(b.name,'ar'));
     const options = people.map(person => '<option value="'+escape(person.id)+'">'+escape([person.name,person.department,person.employeeNo].filter(Boolean).join(' · '))+'</option>').join('');
     const dialog = ui.dialog(OWNER_TASK_DIALOG,'مهام الموظفين',
@@ -222,7 +247,7 @@
       '<option value="">'+(people.length?'اختر الموظف':'لا يوجد موظفون للاختيار')+'</option>'+options+'</select></label></div>'+
       '<p data-owner-task-message hidden></p><div data-owner-task-results></div>'+
       '<button type="button" class="btn primary" data-owner-task-open-retry hidden><span data-mosh-language-label="Open Task"><span data-mosh-arabic-source>فتح المهمة</span></span></button></div>',{wide:true});
-    const view = {dialog,owner:account.id,employee:'',page:1,lastPage:1,rows:[],read:null,hydrate:null,attempt:null,committed:'',writing:false};
+    const view = {dialog,app,department,owner:account.id,employee:'',page:1,lastPage:1,rows:[],read:null,hydrate:null,attempt:null,committed:'',writing:false};
     ownerTaskView = view;
     dialog.addEventListener('close',() => { if (ownerTaskView === view) clearOwnerTaskView(); },{once:true});
     const select = dialog.querySelector('[data-owner-task-employee]');
@@ -235,19 +260,21 @@
       const button = event.target.closest('button');
       if (!button || button.disabled) return;
       if (button.hasAttribute('data-owner-task-page')) void loadOwnerTasks(view,Number(button.dataset.ownerTaskPage));
+      if (button.hasAttribute('data-owner-task-details')) void openDepartmentTask(view,button.dataset.ownerTaskDetails);
       if (button.hasAttribute('data-owner-task-takeover')) void takeOwnerTask(view,button.dataset.ownerTaskTakeover);
       if (button.hasAttribute('data-owner-task-retry')) void takeOwnerTask(view,view.attempt?.taskId);
       if (button.hasAttribute('data-owner-task-open-retry')) void openTakenTask(view);
     };
     paintOwnerTasks(view);
     select.focus();
+    return true;
   }
 
   function mount() {
     document.documentElement.classList.add('mosh-review19');
+    if (ownerTaskView && !currentOwnerTaskView(ownerTaskView)) clearOwnerTaskView();
     const home = $('employeeSpaceV11');
-    if (!home) { clearOwnerTaskView(); return; }
-    mountOwnerTools(home);
+    if (!home) return;
     const profile = home.querySelector('.es11-person');
     if (profile && !$('r19MyFile')) {
       const b = document.createElement('button'); b.type = 'button'; b.id = 'r19MyFile'; b.className = 'r19-my-file';
@@ -287,8 +314,8 @@
     document.addEventListener(event,schedule);
   }
   for (const event of ['mosh:session-expired','mosh:logout-complete']) {
-    document.addEventListener(event,() => { $('r19OwnerDashboardTools')?.remove(); clearOwnerTaskView(); });
+    document.addEventListener(event,clearOwnerTaskView);
   }
   mount();
-  window.MoshHome19 = { mount, decoratePortal };
+  window.MoshHome19 = { mount, decoratePortal, canOpenEmployeeTasks: app => !!employeeTasksAccess(app), openEmployeeTasks };
 })();

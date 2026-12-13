@@ -103,11 +103,18 @@
   if(!r.taskTabs){
    const nav=make('nav','mw08-task-tabs'),files=make('section','mw08-task-files');
    attrUi(nav,'aria-label','أقسام المهمة');attrUi(files,'aria-label','مرفقات المهمة');
-   for(const [key,label] of [['details','التفاصيل'],['messages','المحادثة'],['files','المرفقات']]){
-    const b=button(label,()=>{r.root.dataset.taskTab=key;for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab===b));});
-    b.dataset.panel=key;b.setAttribute('aria-pressed',String(key==='details'));nav.append(b);
+   const panels=[['details','التفاصيل'],['messages','المحادثة'],['files','المرفقات']];
+   const overlay=r.overlay&&window.MoshEmployeeTaskOverlay47?.current()?.id===r.id?r.overlay:null;
+   const initial=panels.some(([key])=>key===overlay?.dataset.taskPanel)?overlay.dataset.taskPanel:'details';
+   for(const [key,label] of panels){
+    const b=button(label,()=>{
+     r.root.dataset.taskTab=key;
+     if(overlay)overlay.dataset.taskPanel=key;
+     for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab===b));
+    });
+    b.dataset.panel=key;b.setAttribute('aria-pressed',String(key===initial));nav.append(b);
    }
-   r.header.after(nav);r.card.append(files);r.root.dataset.taskTab='details';
+   r.header.after(nav);r.card.append(files);r.root.dataset.taskTab=initial;
    const history=disclosure('سجل العمل','mw08-editor'),events=make('div');
    history.append(events);r.info.append(history);
    r.taskTabs={nav,files,history,events};

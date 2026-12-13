@@ -1,0 +1,133 @@
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", Tahoma, sans-serif;
+  color: #f2f3f0;
+  background: #13181b;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-block-size: 100vh;
+}
+
+.alert-window {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
+  min-block-size: 100vh;
+  padding: 20px 24px;
+  background: linear-gradient(135deg, #1a2125, #13181b 55%);
+  border: 1px solid #404b50;
+  border-block-start: 3px solid #e7b94a;
+}
+
+.alert-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: .035em;
+}
+
+.brand span {
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: #edc559;
+  color: #211702;
+  font-size: 12px;
+}
+
+.alert-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border: 1px solid #725b2d;
+  border-radius: 9px;
+  background: #352c1c;
+  color: #f2cd71;
+}
+
+.alert-icon::before {
+  content: "";
+  inline-size: 13px;
+  block-size: 13px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.alert-message {
+  min-inline-size: 0;
+  align-self: center;
+}
+
+.alert-message h1,
+.alert-message p {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.alert-message h1 {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 700;
+}
+
+.alert-message p {
+  margin: 8px 0 0;
+  color: #c6cdd0;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.alert-message p:empty { display: none; }
+
+.alert-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.alert-actions button {
+  min-block-size: 38px;
+  padding-inline: 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.primary {
+  background: #edc559;
+  color: #211702;
+}
+
+.primary:hover { background: #f7d77f; }
+
+.alert-actions .secondary {
+  border-color: #444e54;
+  background: #20292e;
+  color: #f2f3f0;
+}
+
+.alert-actions .secondary:hover { background: #2b3740; }
+
+.alert-actions button:focus-visible {
+  outline: 2px solid #fff1be;
+  outline-offset: 2px;
+}

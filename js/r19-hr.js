@@ -100,14 +100,20 @@
     resetForIdentity();
     const date = validDate(options?.date) ? options.date : today();
     const month = validMonth(options?.month) ? options.month : date.slice(0,7);
+    const {from, to} = options || {};
+    const query = new URLSearchParams({date, month});
+    if (from && to) {
+      query.set('from', from);
+      query.set('to', to);
+    }
     const identity = userId(), epoch = generation, sequence = ++readSequence;
-    const key = [identity,epoch,date,month].join('|');
+    const key = [identity, epoch, query.toString()].join('|');
     if (reads.has(key)) return reads.get(key);
     const promise = (async () => {
-      const data = await apiRequest('/r19/hr?date='+encodeURIComponent(date)+'&month='+encodeURIComponent(month));
+      const data = await apiRequest('/r19/hr?' + query);
       if (identity !== userId()) throw new Error('تغير الحساب. افتح الصفحة من الحساب الحالي.');
       if (epoch !== generation) {
-        if (!retry) return readSnapshot({date,month},true);
+        if (!retry) return readSnapshot({date, month, from, to}, true);
         throw new Error('تغيرت البيانات أثناء التحميل. أعد المحاولة.');
       }
       if (!data || !Array.isArray(data.employees) || !Array.isArray(data.disciplinary) || !Array.isArray(data.attendance) || !Array.isArray(data.monthly)) throw new Error('تعذر قراءة استجابة النظام. حدّث الصفحة ثم أعد المحاولة.');
@@ -467,17 +473,76 @@
     const duration = value => value == null ? '—' : hours(value);
     return '<div class="r19-hr-table-wrap"><table class="r19-hr-table r19-hr-monthly-table"><thead><tr><th><span data-mosh-language-label="Employee / Records"><span data-mosh-arabic-source>الموظف / السجلات</span></span></th><th><span data-mosh-language-label="Actual Regular Hours"><span data-mosh-arabic-source>أساسي فعلي</span></span></th><th><span data-mosh-language-label="Required Regular Hours"><span data-mosh-arabic-source>أساسي مطلوب</span></span></th><th><span data-mosh-language-label="Regular Hours Difference"><span data-mosh-arabic-source>فرق الأساسي</span></span></th><th><span data-mosh-language-label="Actual Overtime"><span data-mosh-arabic-source>زائد فعلي</span></span></th><th><span data-mosh-language-label="Manager Approval"><span data-mosh-arabic-source>موافقة المدير</span></span></th><th><span data-mosh-language-label="Final HR Approval"><span data-mosh-arabic-source>اعتماد HR النهائي</span></span></th><th><span data-mosh-language-label="Offset Shortfall First"><span data-mosh-arabic-source>يعوّض النقص أولاً</span></span></th><th><span data-mosh-language-label="Net Overtime"><span data-mosh-arabic-source>صافي الإضافي</span></span></th><th><span data-mosh-language-label="Settlement Status"><span data-mosh-arabic-source>حالة التسوية</span></span></th></tr></thead><tbody>'+data.map(record => '<tr><td><b>'+e(record.name)+'</b><small>'+caption(record.department)+' · '+e(record.recordDays)+' <span data-mosh-language-label="Recorded Days"><span data-mosh-arabic-source>أيام مسجلة</span></span></small></td><td class="r19-hr-clock">'+hours(record.basic)+'</td><td class="r19-hr-clock">'+duration(record.required)+'</td><td class="r19-hr-clock">'+duration(record.deficit)+'</td><td class="r19-hr-clock">'+hours(record.raw)+'</td><td class="r19-hr-clock">'+hours(record.managerApproved)+'</td><td class="r19-hr-clock">'+hours(record.finalApproved)+'</td><td class="r19-hr-clock">'+duration(record.compensation)+'</td><td class="r19-hr-clock r19-hr-gold"><b>'+duration(record.netExtra)+'</b>'+(!record.complete ? '<small><span data-mosh-language-label="Estimated"><span data-mosh-arabic-source>تقديري</span></span></small>' : '')+'</td><td><span class="r19-hr-tag '+(record.complete ? 'approved' : 'pending_hr')+'">'+caption(record.required == null ? 'بانتظار تحديد الأساسي المطلوب' : !record.complete ? 'حساب أولي للسجلات المتاحة' : 'الشهر والسجلات مكتملان')+'</span>'+(record.pending ? '<small>'+caption(hours(record.pending)+' من الخام غير معتمد نهائياً',hours(record.pending)+' actual overtime awaiting final approval')+'</small>' : '')+'</td></tr>').join('')+'</tbody></table></div>';
   }
+  const attendancePeriodColumns = [
+    {key:'basic', label:'أساسي فعلي', english:'Actual Regular Hours'},
+    {key:'raw', label:'زائد فعلي', english:'Actual Overtime'},
+    {key:'managerApproved', label:'موافقة المدير', english:'Manager Approval'},
+    {key:'finalApproved', label:'اعتماد HR النهائي', english:'Final HR Approval'},
+  ];
+  function attendancePeriodTable(rows) {
+    const header = [caption('الموظف / القسم', 'Employee / Department'), caption('أيام مسجلة', 'Recorded Days'),
+      ...attendancePeriodColumns.map(column => caption(column.label, column.english))];
+    return '<div class="r19-hr-table-wrap"><table class="r19-hr-table"><thead><tr>'+
+      header.map(label => '<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(row => '<tr><td><b>'+e(row.name)+'</b><small>'+caption(row.department)+'</small></td>'+
+        '<td class="r19-hr-clock">'+e(row.recordDays)+'</td>'+
+        attendancePeriodColumns.map(column => '<td class="r19-hr-clock">'+hours(row[column.key])+'</td>').join('')+'</tr>').join('')+
+      '</tbody></table></div>';
+  }
   async function openMonthly(selectedMonth) {
     const month = validMonth(selectedMonth) ? selectedMonth : today().slice(0,7);
-    const dialog = createDialog('r19-hr-attendance','تقرير الساعات والتسوية الشهرية',reportTabs('monthly')+'<div class="r19-hr-toolbar"><label><span data-mosh-language-label="Month"><span data-mosh-arabic-source>الشهر</span></span><input id="r19HRMonth" type="month" value="'+e(month)+'"></label>'+btn('تصدير Excel','excel')+btn('تحديث','attendance-refresh')+'<span id="r19HRPolicyShortcut"></span></div><div id="r19HRMonthlyReport"></div>'); if (!dialog) return;
-    const token = dialog._r19HRView; let rendering = 0;
+    const dialog = createDialog('r19-hr-attendance', 'تقرير الساعات والتسوية الشهرية', reportTabs('monthly')+
+      '<div class="r19-hr-toolbar"><label>'+caption('الشهر', 'Month')+'<input id="r19HRMonth" type="month" value="'+e(month)+'"></label>'+
+      btn('تصدير Excel', 'excel')+btn('تحديث', 'attendance-refresh')+'<span id="r19HRPolicyShortcut"></span></div>'+
+      '<div class="r19-hr-toolbar"><label>'+caption('من تاريخ', 'From Date')+'<input id="r19HRFromDate" type="date"></label>'+
+      '<label>'+caption('إلى تاريخ', 'To Date')+'<input id="r19HRToDate" type="date"></label>'+
+      '<button id="r19HRMonthReset" type="button" class="btn r19-hr-button">'+caption('الشهر كامل', 'Full Month')+'</button></div>'+
+      '<div id="r19HRMonthlyReport"></div>');
+    if (!dialog) return;
+    const token = dialog._r19HRView;
+    const monthInput = dialog.querySelector('#r19HRMonth');
+    const fromInput = dialog.querySelector('#r19HRFromDate');
+    const toInput = dialog.querySelector('#r19HRToDate');
+    const target = dialog.querySelector('#r19HRMonthlyReport');
+    const exportButton = dialog.querySelector('[data-r19-hr-action="excel"]');
+    const resetButton = dialog.querySelector('#r19HRMonthReset');
+    const policyShortcut = dialog.querySelector('#r19HRPolicyShortcut');
+    let rendering = 0;
     const render = async () => {
-      const stamp = ++rendering, selected = dialog.querySelector('#r19HRMonth').value, target = dialog.querySelector('#r19HRMonthlyReport'), exportButton = dialog.querySelector('[data-r19-hr-action="excel"]');
-      dialog._r19HRReport = null; exportButton.disabled = true;
+      const stamp = ++rendering;
+      const selected = monthInput.value, from = fromInput.value, to = toInput.value;
+      const editingDate = [fromInput, toInput].some(input => {
+        const picker = input.parentElement._m14;
+        return input.validity.badInput || picker?.hasUncommittedValue() || picker?.t.getAttribute('aria-invalid') === 'true';
+      });
+      const hasRange = Boolean(from || to || editingDate);
+      dialog._r19HRReport = null;
+      exportButton.disabled = true;
+      resetButton.disabled = !hasRange;
+      policyShortcut.innerHTML = '';
       if (!validMonth(selected)) { target.innerHTML = empty('اختر شهراً صحيحاً.'); return; }
+      if (hasRange && (editingDate || !validDate(from) || !validDate(to) || !fromInput.validity.valid || !toInput.validity.valid || from > to)) {
+        target.innerHTML = note('اختاري تاريخ البداية والنهاية ضمن الشهر المحدد، بحيث تكون البداية قبل النهاية أو في اليوم نفسه.',
+          'Choose both dates within the selected month. The start must be on or before the end.');
+        return;
+      }
       target.innerHTML = loading();
       try {
-        const data = await readSnapshot({month:selected,date:selected+'-01'}); if (!dialogCurrent(dialog,token) || stamp !== rendering) return;
+        const monthStart = selected+'-01';
+        const data = await readSnapshot({month:selected, date:monthStart <= today() ? monthStart : today(), from, to});
+        if (!dialogCurrent(dialog, token) || stamp !== rendering) return;
+        dialog.querySelector('.r19-hr-report-tabs').outerHTML = reportTabs('monthly');
+        if (hasRange) {
+          const period = data.attendancePeriod;
+          if (period?.from !== from || period?.to !== to || !Array.isArray(period.rows)) {
+            throw new Error('تعذّر تحميل التقرير للفترة المحددة.');
+          }
+          target.innerHTML = note('الدوام المسجّل من '+from+' إلى '+to, 'Recorded attendance from '+from+' to '+to)+
+            (period.rows.length ? attendancePeriodTable(period.rows) : empty('لا توجد سجلات دوام في الفترة المحددة.'));
+          dialog._r19HRReport = {type:'period', period:from+'_'+to, from, to, rows:period.rows};
+          exportButton.disabled = false;
+          return;
+        }
         const configured = Object.prototype.hasOwnProperty.call(data.policy?.workdaysByMonth || {},selected);
         const policyText = configured ? 'الأساسي المطلوب لهذا الشهر: '+data.policy.workdaysByMonth[selected]+' أيام × 8 ساعات.' : 'لم تحدد الموارد البشرية أيام العمل المطلوبة لهذا الشهر بعد.';
         const list = arr(data.monthly);
@@ -485,12 +550,26 @@
         const policyEnglish=configured?'Required regular hours for this month: '+data.policy.workdaysByMonth[selected]+' days × 8 hours.':languageText(policyText);
         target.innerHTML = note(policyText+' '+guide,policyEnglish+' '+languageText(guide))+
           '<div class="r19-hr-provisional"><b><span data-mosh-language-label="Based on Available Attendance Records"><span data-mosh-arabic-source>الحساب حسب سجلات الحضور المتاحة</span></span></b><p><span data-mosh-language-label="With incomplete records, the regular-hours difference cannot confirm absence or a shortfall. Settlement requires a complete month, complete records, and required regular hours. This report creates no deductions or pay entries."><span data-mosh-arabic-source>فرق الأساسي لا يثبت غياباً أو نقص دوام نهائياً عند قلة السجلات. تحتاج التسوية اكتمال الشهر والسجلات وتحديد الأساسي المطلوب، ولا ينشئ هذا التقرير خصومات أو أجوراً.</span></span></p></div>'+(list.length ? monthlyTable(list) : empty('لا توجد سجلات في هذا الشهر.'));
-        dialog.querySelector('#r19HRPolicyShortcut').innerHTML = data.capabilities?.editPolicy ? btn('تحديد أيام العمل المطلوبة','policy',selected) : '';
-        dialog.querySelector('.r19-hr-report-tabs').outerHTML = reportTabs('monthly');
+        policyShortcut.innerHTML = data.capabilities?.editPolicy ? btn('تحديد أيام العمل المطلوبة','policy',selected) : '';
         dialog._r19HRReport = {type:'monthly',period:selected,rows:list}; exportButton.disabled = false;
-      } catch (error) { if (dialogCurrent(dialog,token) && stamp === rendering) target.innerHTML = '<div class="r19-hr-error" role="alert">'+caption(error.message)+'</div>'+note('استخدم «تحديث» لإعادة تحميل الشهر المختار.'); }
+      } catch (error) { if (dialogCurrent(dialog,token) && stamp === rendering) target.innerHTML = '<div class="r19-hr-error" role="alert">'+caption(error.message)+'</div>'+note('استخدم «تحديث» لإعادة تحميل التقرير.','Use Refresh to reload the report.'); }
     };
-    dialog._r19HRRefresh = render; dialog.querySelector('#r19HRMonth').addEventListener('change',render); await render();
+    const resetRange = () => {
+      const selected = monthInput.value;
+      fromInput.value = toInput.value = '';
+      fromInput.min = toInput.min = validMonth(selected) ? selected+'-01' : '';
+      const lastDay = validMonth(selected) ? new Date(Number(selected.slice(0,4)), Number(selected.slice(5,7)), 0).getDate() : 0;
+      fromInput.max = toInput.max = lastDay ? selected+'-'+lastDay : '';
+      fromInput.disabled = toInput.disabled = !lastDay;
+      [fromInput, toInput].forEach(input => input.parentElement._m14?.sync());
+      return render();
+    };
+    dialog._r19HRRefresh = render;
+    monthInput.addEventListener('change', resetRange);
+    fromInput.closest('label').addEventListener('input', render);
+    toInput.closest('label').addEventListener('input', render);
+    resetButton.addEventListener('click', resetRange);
+    await resetRange();
   }
 
   async function openAttendancePolicy(selectedMonth) {
@@ -522,18 +601,24 @@
     const url = URL.createObjectURL(blob), anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; document.body.append(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url),30000);
   }
   function attendanceWorkbook(report) {
+    const period = report.type === 'period';
     const monthly = report.type === 'monthly';
-    const sheetName = monthly ? 'التسوية الشهرية' : 'الحضور اليومي';
-    const title = monthly ? 'تقرير الساعات والتسوية الشهرية' : 'تقرير الحضور اليومي';
-    const headers = monthly
+    const sheetName = period ? 'الدوام المسجّل' : monthly ? 'التسوية الشهرية' : 'الحضور اليومي';
+    const title = period ? 'تقرير الدوام المسجّل من '+report.from+' إلى '+report.to
+      : (monthly ? 'تقرير الساعات والتسوية الشهرية' : 'تقرير الحضور اليومي')+' — '+report.period;
+    const headers = period
+      ? ['من تاريخ', 'إلى تاريخ', 'الموظف', 'القسم', 'أيام مسجلة', ...attendancePeriodColumns.map(column => column.label)]
+      : monthly
       ? ['الشهر', 'الموظف', 'القسم', 'أيام مسجلة', 'أساسي فعلي', 'أساسي مطلوب', 'فرق الأساسي الحسابي',
         'زائد فعلي', 'موافقة المدير', 'اعتماد HR النهائي', 'تعويض النقص', 'صافي إضافي', 'حالة التقرير']
       : ['اليوم', 'الموظف', 'القسم', 'الدخول', 'الخروج', 'التأخير بالدقائق', 'أساسي فعلي', 'زائد فعلي',
         'موافقة المدير', 'اعتماد HR النهائي', 'إجمالي الحضور', 'حالة اعتماد الإضافي'];
-    const columnWidths = monthly
+    const columnWidths = period
+      ? [15, 15, 30, 23, 16, 16, 16, 19, 21]
+      : monthly
       ? [15, 30, 23, 16, 16, 18, 23, 16, 19, 21, 17, 16, 32]
       : [15, 30, 23, 13, 13, 20, 16, 16, 19, 21, 18, 34];
-    const lastColumn = monthly ? 'M' : 'L';
+    const lastColumn = period ? 'I' : monthly ? 'M' : 'L';
     const reportRows = report.rows.map((record, index) => {
       const striped = index % 2 !== 0;
       // Excel measures dates and clocks in days. An elapsed-hours format keeps totals above 24 hours.
@@ -546,22 +631,34 @@
         if (!parts || Number(parts[1]) > 23) return value;
         return {value: (Number(parts[1]) * 60 + Number(parts[2])) / 1440, style: striped ? 'stripeClock' : 'clock'};
       };
-      const cells = monthly ? [
-        report.period, record.name, record.department, record.recordDays,
-        elapsed(record.basic), elapsed(record.required, 'غير محدد'), elapsed(record.deficit, 'غير محدد'),
-        elapsed(record.raw), elapsed(record.managerApproved), elapsed(record.finalApproved),
-        elapsed(record.compensation, 'غير محسوب'), elapsed(record.netExtra, 'غير محسوب'),
-        record.complete ? 'الشهر والسجلات مكتملان' : 'حساب أولي للسجلات المتاحة',
-      ] : [
-        {value: report.period, style: striped ? 'stripeIsoDate' : 'isoDate'},
-        record.name, record.department, clock(record.inTime), clock(record.outTime), record.delay ?? 'غير محدد',
-        elapsed(record.basic), elapsed(record.extra), elapsed(record.managerApproved), elapsed(record.finalApproved),
-        elapsed(record.total), overtimeStatus(record),
-      ];
+      let cells;
+      if (period) {
+        const dateStyle = striped ? 'stripeIsoDate' : 'isoDate';
+        cells = [
+          {value: report.from, style: dateStyle}, {value: report.to, style: dateStyle},
+          record.name, record.department, record.recordDays,
+          ...attendancePeriodColumns.map(column => elapsed(record[column.key])),
+        ];
+      } else if (monthly) {
+        cells = [
+          report.period, record.name, record.department, record.recordDays,
+          elapsed(record.basic), elapsed(record.required, 'غير محدد'), elapsed(record.deficit, 'غير محدد'),
+          elapsed(record.raw), elapsed(record.managerApproved), elapsed(record.finalApproved),
+          elapsed(record.compensation, 'غير محسوب'), elapsed(record.netExtra, 'غير محسوب'),
+          record.complete ? 'الشهر والسجلات مكتملان' : 'حساب أولي للسجلات المتاحة',
+        ];
+      } else {
+        cells = [
+          {value: report.period, style: striped ? 'stripeIsoDate' : 'isoDate'},
+          record.name, record.department, clock(record.inTime), clock(record.outTime), record.delay ?? 'غير محدد',
+          elapsed(record.basic), elapsed(record.extra), elapsed(record.managerApproved), elapsed(record.finalApproved),
+          elapsed(record.total), overtimeStatus(record),
+        ];
+      }
       return {style: striped ? 'stripe' : 'text', height: 24, cells};
     });
     const rows = [
-      {style: 'title', height: 30, cells: [title + ' — ' + report.period]},
+      {style: 'title', height: 30, cells: [title]},
       {style: 'blueHeader', height: 30, cells: headers},
       ...reportRows,
     ];

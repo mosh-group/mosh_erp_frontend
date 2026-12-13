@@ -6,6 +6,7 @@
   const dialogId = 'taskServicesDialog';
   const endpoint = '/r34/task-services';
   const newService = '__new';
+  const ahmadDeebAccountId = 'USR-01M8B9J5A5YZF53V2628CMAWKN';
   let createDraft;
   const currencies = ['USD', 'SYP', 'EUR', 'AED', 'SAR', 'LBP', 'JOD', 'TRY', 'EGP'];
   const label = (ar, en) => window.MoshLanguage?.markup(ar, en) ?? ui.E(ar);
@@ -118,6 +119,7 @@
       if (dialog.getAttribute('aria-busy') === 'true' || !form.reportValidity()) return;
       const payload = {unitPrice: fields.unitPrice.value, currency: fields.currency.value, quantity: Number(fields.quantity.value)};
       if (fields.serviceId.value === newService) {
+        if (!serviceState.canCreateService) return;
         payload.newService = {name: fields.name.value.trim(), category: fields.category.value.trim(), serviceDescription: fields.serviceDescription.value.trim()};
       } else {
         payload.serviceId = fields.serviceId.value;
@@ -218,7 +220,8 @@
     try {
       const services = await catalog(session);
       if (!dialog.open || createDraft !== draft) return;
-      renderEditor(dialog, {items:[],canCreateService:window.MoshAuth37?.canModule('sales','create') === true}, services, session, null, null, draft);
+      const canCreateService = draft.owner !== ahmadDeebAccountId && window.MoshAuth37?.canModule('sales','create') === true;
+      renderEditor(dialog, {items:[],canCreateService}, services, session, null, null, draft);
       dialog.querySelector('select[name="serviceId"]')?.focus();
     } catch (error) {
       if (!dialog.open || createDraft !== draft) return;
