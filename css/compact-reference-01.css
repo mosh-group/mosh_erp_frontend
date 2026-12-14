@@ -26,7 +26,7 @@ html.mosh-compact01.mosh-meta #appShell .content {padding:20px!important}
 html.mosh-compact01.mosh-meta #appShell #appSidebar {background:var(--compact-bg)!important;border-color:#303338!important}
 html.mosh-compact01.mosh-meta #appShell #appSidebar .sidebar-head {height:76px!important;min-height:76px!important;padding:12px 17px!important}
 html.mosh-compact01.mosh-meta #appShell #appLogo {font-size:27px!important;gap:6px!important}
-html.mosh-compact01.mosh-meta #appShell #appLogo>span {background:#a3a3a3!important;padding:4px 6px!important;border-radius:5px!important}
+html.mosh-compact01.mosh-meta #appShell #appLogo>span {background:#87ceeb!important;padding:4px 6px!important;border-radius:5px!important}
 html.mosh-compact01.mosh-meta #appShell #appSidebar .nav {padding:10px!important;gap:0!important}
 html.mosh-compact01.mosh-meta #appShell #appSidebar .nav a {min-height:38px!important;height:auto!important;padding:6px 10px!important;margin:0!important;border-radius:9px!important;color:var(--compact-text)!important}
 html.mosh-compact01.mosh-meta #appShell #appSidebar .nav .nav-label {font-size:17px!important;line-height:1.45!important;font-weight:600!important}
