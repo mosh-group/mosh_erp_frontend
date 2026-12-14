@@ -24,6 +24,7 @@ const elements = Object.fromEntries(['hrApp', 'hrAppContent', 'hrAppTasks', 'hrP
 elements.hrAppTasks.parentElement = elements.hrAppContent;
 const cfg = {appId: 'hrApp', contentId: 'hrAppContent', workspaceId: 'hrAppTasks', department: 'الموارد البشرية', label: 'الموارد البشرية'};
 const sandbox = {
+  managesCreativeDashboard: () => false, resetAppListPage() {}, viewText: text => text, localizedHrLabel: text => text,
   console, document: {getElementById: id => elements[id], querySelectorAll: () => [], createElement: () => new Element('')},
   state: {staffProfiles: [{name: 'HR employee', active: true}], salesTasks: [
     {id: 'unassigned', taskNo: '1', title: 'HR unassigned task', department: cfg.department, status: 'in_progress'},
@@ -45,12 +46,14 @@ const sandbox = {
   $v: view => view === 'home' ? 'لوحة التحكم' : 'مهام القسم',
   $bt: () => { elements.hrAppTasks.innerHTML = '<div class="db9">Legacy task overview</div>'; },
   Q: id => elements[id], commonNav() {}, tabState(key, mode) { sandbox.headerMode = mode; }, salesActive() {},
-  PRODUCTIVE_DEPARTMENTS: {hr: cfg},
+  PRODUCTIVE_DEPARTMENTS: {hr: cfg}, MoshAuth37: {canModule: () => true},
   goApp: () => true, renderProductiveRunningTasks: () => { elements.hrAppTasks.innerHTML = '<h2>المهام الجارية</h2>'; }
 };
 sandbox.window = sandbox;
 sandbox.MoshUI19 = {tabState: sandbox.tabState};
 const context = vm.createContext(sandbox), run = source => vm.runInContext(source, context);
+run(between(core, 'function isAssignedToDistributingManager(', 'const departmentAssignmentsPending='));
+run(between(core, 'function taskViewMarkup(', 'function productiveTaskStateKey('));
 run(between(core, 'function renderProductiveDistributionBoard(key)', 'function setProductiveRunningFilter('));
 run(between(core, 'function openProductiveDistributionPage(key)', 'function openProductiveRunningTasksPage(key)'));
 // Core running navigation is immaterial to the two renderers under test.
@@ -58,7 +61,7 @@ sandbox.openProductiveRunningTasksPage = () => { elements.hrAppContent.style.dis
 run('const $a={render:renderProductiveDistributionBoard,open:openProductiveDistributionPage,running:openProductiveRunningTasksPage,go:goApp};');
 run(between(dashboards, 'function $am(k,', 'function $ap(d)'));
 run(between(dashboards, 'function $cj(k)', 'window.goApp=function(app,'));
-run('window.MoshDepartmentDashboard={' + between(dashboards, 'openAssignment(k){', ',inspect:k=>') + '};');
+run('window.MoshDepartmentDashboard={' + between(dashboards, 'async openAssignment(k){', ',inspect:k=>') + '};');
 run('const $0=document.getElementById("hrApp"),$c={dist:window.openProductiveDistributionPage,render:window.renderProductiveDistributionBoard,running:window.openProductiveRunningTasksPage};let $d="home",$e="",$f=null,$h=false;');
 run(between(hr, 'function $1b(', 'function $1k('));
 run(between(hr, 'function $2i(', 'function $2q('));
@@ -68,8 +71,8 @@ run('window.MoshHR13={go:$4w};');
 run(between(hr, 'window.renderProductiveDistributionBoard=function(', 'window.goApp=function('));
 run(between(common, 'const oldDist=window.openProductiveDistributionPage,', 'window.goApp=function(k)'));
 run(between(common, 'function taskTab(k,mode)', 'api.taskTab=taskTab;'));
-run(between(sidebar, 'function openHRDepartmentDashboard(', 'function hrMenuLabel('));
-run(between(sidebar, 'function openDepartmentTaskView(', 'function treeRows('));
+run(between(sidebar, 'function openHRDepartmentDashboard(', 'function openSidebarDepartment('));
+run(between(sidebar, 'function openDepartmentTaskView(', 'function openHRDepartmentDashboard('));
 function visible(id) { const node = elements[id]; return node.style.display !== 'none' && (!node.parentElement || visible(node.parentElement.id)); }
 for (let attempt = 0; attempt < 3; attempt++) {
   // Reproduce the former sidebar path, which opened the task overview.
