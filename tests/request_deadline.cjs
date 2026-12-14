@@ -1,11 +1,11 @@
 // Production transport with a controlled clock and fetch; no HTTP/database.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const client=fs.readFileSync(path.join(__dirname,'../js/api-client.js'),'utf8');
-const requestCode=client.slice(client.indexOf('  api.request = async function'),client.indexOf('  api.serverNow ='));
+const requestCode=client.slice(client.indexOf('  const publicAuthPath ='),client.indexOf('  api.serverNow ='));
 async function ticks(){for(let i=0;i<16;i++)await Promise.resolve();}
 function transport(fetcher){
  let now=0,seq=0;const timers=new Map(),events=[],calls=[];
- const context=vm.createContext({api:{transactions:[],showError(){}},requestWrites:0,csrf:'token',Headers,FormData,AbortController,Date,publicAuthPath:()=>false,retryDeadline:()=>0,
+ const context=vm.createContext({api:{user:{id:'test-user'},transactions:[],showError(){}},requestWrites:0,csrf:'token',Headers,FormData,AbortController,Date,
   window:{API_BASE_URL:'http://test.invalid/api'},document:{documentElement:{dataset:{}},dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}},
   setTimeout:(fn,ms)=>{const id=++seq;timers.set(id,{fn,at:now+ms});return id;},clearTimeout:id=>timers.delete(id),
   fetch:async(url,options)=>{calls.push({url,options});return fetcher(url,options,calls.length);}});
@@ -35,7 +35,7 @@ test('bootstrap and file uploads retain their longer bounded timeout',async()=>{
 });
 test('lost transaction response retries the same idempotency key exactly once',async()=>{
  const keys=[],f=transport((url,options,attempt)=>{keys.push(options.headers.get('Idempotency-Key'));return attempt===1?stalled(options.signal):response({success:true,data:{transactionId:'TX1',changes:[]}});});
- Object.assign(f.context,{wanted:{customers:[{id:'C1',name:'Changed'}]},baseline:{customers:[{id:'C1',name:'Old'}]},state:{customers:[{id:'C1',name:'Changed'}]},pendingFileRemovals:new Set(),crypto:{randomUUID:()=> 'same-transaction-key'},copy:v=>JSON.parse(JSON.stringify(v)),operations:()=>[{resource:'customers',action:'update',id:'C1',version:1,data:{name:'Changed'}}],mergeChange(){},lastSavedStateRaw:'',customersCatalog:[],servicesCatalog:[]});
+ Object.assign(f.context,{retainedDraftOwner:'',wanted:{customers:[{id:'C1',name:'Changed'}]},baseline:{customers:[{id:'C1',name:'Old'}]},state:{customers:[{id:'C1',name:'Changed'}]},pendingFileRemovals:new Set(),crypto:{randomUUID:()=> 'same-transaction-key'},copy:v=>JSON.parse(JSON.stringify(v)),operations:()=>[{resource:'customers',action:'update',id:'C1',version:1,data:{name:'Changed'}}],mergeChange(){},lastSavedStateRaw:'',customersCatalog:[],servicesCatalog:[]});
  vm.runInContext(client.slice(client.indexOf('  async function drain()'),client.indexOf('  api.save = function')),f.context);const pending=f.context.drain();await ticks();assert.equal(f.calls.length,1);f.advance(30000);await ticks();await pending;assert.deepEqual(keys,['same-transaction-key','same-transaction-key']);assert.equal(new Set(keys).size,1);assert.equal(f.context.api.transactions.length,1);assert.equal(f.context.requestWrites,0);assert.equal(f.events.filter(e=>e.type==='mosh:saved').length,1);
 });
 

@@ -13,7 +13,7 @@ const task = (id, version = 1, parentTaskId = null) => ({
 function fixture(tasks = []) {
   let section = 'dashboard';
   const globals = {
-    URLSearchParams,
+    URLSearchParams, AbortController,
     state: {salesTasks: tasks, customers: [], services: []},
     document: {
       querySelector: () => ({id: section + 'App'}),
@@ -66,6 +66,106 @@ test('dashboard, all tasks, and employee-only tasks request the expected bootstr
     '/bootstrap?section=tasks&tasks=mine',
     '/bootstrap?section=marketing'
   ]);
+});
+
+test('leaving a department cancels only its navigation read and ignores late data', async () => {
+  const {api, globals} = fixture([task('initial')]);
+  const replies = [];
+  api.request = (url, {signal}) => new Promise(resolve => replies.push({url, signal, resolve}));
+  const first = api.ensureSection('sales');
+  await new Promise(setImmediate);
+  api.cancelSectionLoad('sales');
+  assert.equal(api.ensureSection('sales'), first);
+  assert.equal(replies[0].signal.aborted, false);
+  api.cancelSectionLoad('marketing');
+  assert.equal(replies[0].signal.aborted, true);
+  const second = api.ensureSection('marketing');
+  // Simulate a response that has already arrived when the network read is cancelled.
+  replies[0].resolve(bootstrap(api, [task('obsolete')]));
+  await assert.rejects(first, {name:'AbortError'});
+  await new Promise(setImmediate);
+  assert.equal(globals.state.salesTasks[0].id, 'initial');
+  assert.equal(api.sectionPending('sales'), true);
+  assert.equal(replies[1].url, '/bootstrap?section=marketing');
+  replies[1].resolve(bootstrap(api, [task('latest')]));
+  await second;
+  assert.equal(globals.state.salesTasks[0].id, 'latest');
+});
+
+test('a joined manual refresh survives navigation and obsolete queued reads never start', async () => {
+  const {api} = fixture();
+  const requested = [];
+  let release;
+  api.request = (url, {signal}) => {
+    requested.push({url, signal});
+    return new Promise(resolve => { release = () => resolve(bootstrap(api)); });
+  };
+  const read = api.ensureSection('hr');
+  await new Promise(setImmediate);
+  assert.equal(api.refresh({section:'hr'}), read);
+  api.cancelSectionLoad('sales');
+  const queued = api.ensureSection('sales');
+  api.cancelSectionLoad('design');
+  assert.equal(requested[0].signal.aborted, false);
+  release();
+  await read;
+  await assert.rejects(queued, {name:'AbortError'});
+  assert.equal(requested.length, 1);
+  assert.equal(api.sectionPending('hr'), false);
+});
+
+test('switching sections waits for a pending save without interrupting or repeating its write', async () => {
+  const {api} = fixture();
+  let release;
+  const saving = new Promise(resolve => { release = resolve; });
+  let saved = false;
+  api.flush = async () => { await saving; saved = true; };
+  const paths = [];
+  api.request = async path => {
+    assert.equal(saved, true);
+    paths.push(path);
+    return bootstrap(api);
+  };
+  const first = api.ensureSection('sales');
+  await new Promise(setImmediate);
+  api.cancelSectionLoad('design');
+  const second = api.ensureSection('design');
+  await new Promise(setImmediate);
+  assert.deepEqual(paths, []);
+  release();
+  await assert.rejects(first, {name:'AbortError'});
+  await second;
+  assert.deepEqual(paths, ['/bootstrap?section=design']);
+});
+
+test('workdesk resolves one profile per list and switches employees on the next read', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../js/56-mosh-workdesk.js'), 'utf8');
+  const start = source.indexOf('const user=');
+  const end = source.indexOf('function find(id)', start);
+  assert.ok(start >= 0 && end > start);
+  let employee = {id:'E1', name:'First', employeeNo:'101'};
+  let lookups = 0;
+  const context = {
+    window: {
+      MoshAuth37: {current: () => employee && {employeeId:employee.id}},
+      MoshEmployeeTasks41: {profile: () => { lookups++; return employee; }}
+    },
+    state: {salesTasks: [
+      {id:1, assigneeId:'E1'}, {id:2, assignee:'First'}, {id:3, assignedToId:'101'},
+      {id:4, assigneeId:'E2', assignee:'First'}, {id:5, assigneeId:'E1', closed:true}
+    ]},
+    arr: rows => rows, txt: value => String(value ?? '').trim(),
+    R: {category: task => task.closed ? 'closed' : 'active'}
+  };
+  vm.runInNewContext(source.slice(start, end), context);
+  const ids = () => Array.from(context.rows(), row => row.id);
+  assert.deepEqual(ids(), [1,2,3]);
+  assert.equal(lookups, 1);
+  employee = {id:'E2', name:'Second'};
+  assert.deepEqual(ids(), [4]);
+  assert.equal(lookups, 2);
+  employee = null;
+  assert.deepEqual(ids(), []);
 });
 
 test('switching scopes updates task baselines and marks legacy sections for reloading', async () => {
@@ -183,16 +283,21 @@ test('multi-department distribution reserves all children once and preserves the
     taskIdentity: id => ({id, taskNo:'TASK/' + id}),
     refreshMarketingTaskList() {},
     MoshApi: {
+      user: {id:'owner'},
       reserveTaskIds: async count => {ids.push(count);return 20;},
       request: async (url, options) => {
         assert.equal(url, '/transactions');
         operations = options.body.operations;
-        return {changes:operations.map(op => ({...op}))};
+        return {transactionId:'test-distribution', changes:operations.map(op => ({...op}))};
       },
       acceptCreatedTask() {}
     }
   };
-  vm.runInNewContext(distribute, globals);
+  globals.window = globals;
+  const core = fs.readFileSync(path.join(__dirname, '../js/02-mosh-core-runtime-14.js'), 'utf8');
+  const permissions = core.slice(core.indexOf('function canChooseTaskAssignees('), core.indexOf('function allowedTaskCreationDepartments('));
+  const validate = source.slice(source.indexOf('function assertTaskCreationDepartments('), source.indexOf('function displayDepartment('));
+  vm.runInNewContext(permissions + validate + distribute, globals);
   const root = await globals.createDistributed(
     {id:19, department:'marketing', title:'Campaign'},
     'departments',

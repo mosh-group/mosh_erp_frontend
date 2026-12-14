@@ -777,17 +777,24 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       assigned(coverage?.effective), acting, acting.length?coverage.actions:null];
   }
 
-  async function refreshSection(section) {
+  async function refreshSection(section, signal) {
+    signal?.throwIfAborted();
     await api.flush();
-    if(workdeskUncertain)await api.resolveWorkdesk();
+    signal?.throwIfAborted();
+    if (workdeskUncertain) {
+      await api.resolveWorkdesk();
+      signal?.throwIfAborted();
+    }
     const before = copy(baseline);
     const access = accountAccess(api.user, api.auth.roles);
     let taskMode = bootstrapTaskMode(section);
-    let next = await readBootstrap(section, undefined, taskMode);
+    let next = await readBootstrap(section, {signal}, taskMode);
+    signal?.throwIfAborted();
     const updatedTaskMode = bootstrapTaskMode(section, next.user, next.roles, next.departmentManagerCoverage||null);
     if (updatedTaskMode !== taskMode) {
       taskMode = updatedTaskMode;
-      next = await readBootstrap(section, undefined, taskMode);
+      next = await readBootstrap(section, {signal}, taskMode);
+      signal?.throwIfAborted();
     }
     if (!equal(access, accountAccess(next.user, next.roles, next.departmentManagerCoverage||null)) || !Array.isArray(next.loadedResources)) {
       state = copy(next.state);
@@ -814,8 +821,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         hydratedTaskIds.clear();
       } else if (taskMode === 'omit' && taskDataset === 'all' && !api.isSaving()
         && equal(before.salesTasks, baseline.salesTasks) && equal(baseline.salesTasks, state.salesTasks)) {
-        const retained = baseline.salesTasks.filter(task =>
-          hydratedTaskIds.has(String(task.id)) || window.MoshEmployeeTasks41?.isMine?.(task));
+        const assigned = window.MoshEmployeeTasks41?.filterMine?.(baseline.salesTasks)
+          ?? baseline.salesTasks.filter(task => window.MoshEmployeeTasks41?.isMine?.(task));
+        const mine = new Set(assigned);
+        const retained = baseline.salesTasks.filter(task => hydratedTaskIds.has(String(task.id)) || mine.has(task));
         state.salesTasks = copy(retained);
         baseline.salesTasks = copy(retained);
         taskDataset = 'omit';
@@ -830,17 +839,37 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       lastSavedStateRaw = JSON.stringify(baseline);
     }
     readySections.add(section);
-    document.dispatchEvent(new CustomEvent('mosh:refreshed'));
+    document.dispatchEvent(new CustomEvent('mosh:refreshed', {detail: {section}}));
     return next;
   }
 
-  api.refresh = function ({section = activeSection(), showLoading = false} = {}) {
-    let request = sectionRequests.get(section);
-    if (!request) {
-      request = refreshTail.then(() => refreshSection(section)).finally(() => sectionRequests.delete(section));
-      sectionRequests.set(section, request);
-      refreshTail = request.catch(() => {});
+  function requestSection(section, navigationOnly) {
+    const shared = sectionRequests.get(section);
+    if (shared) {
+      // A manual refresh or a post-save read must finish even if the user leaves.
+      if (!navigationOnly) shared.controller = null;
+      return shared.promise;
     }
+    const controller = navigationOnly ? new AbortController() : null;
+    const request = {controller};
+    request.promise = refreshTail.then(() => refreshSection(section, controller?.signal)).finally(() => {
+      if (sectionRequests.get(section) === request) sectionRequests.delete(section);
+    });
+    sectionRequests.set(section, request);
+    refreshTail = request.promise.catch(() => {});
+    return request.promise;
+  }
+
+  api.cancelSectionLoad = function (nextSection) {
+    for (const [section, request] of sectionRequests) {
+      if (section === nextSection || !request.controller) continue;
+      sectionRequests.delete(section);
+      request.controller.abort();
+    }
+  };
+
+  api.refresh = function ({section = activeSection(), showLoading = false} = {}) {
+    const request = requestSection(section, false);
     const finishLoading = showLoading ? window.MoshPages?.beginLoading?.() : null;
     if (finishLoading) void request.then(finishLoading, finishLoading);
     return request;
@@ -850,7 +879,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     || (bootstrapTaskMode(section) === 'all' && taskDataset !== 'all')
     || (bootstrapTaskMode(section) === 'omit' && taskDataset === 'all')
     || (bootstrapTaskMode(section) === 'mine' && taskDataset !== 'mine');
-  api.ensureSection = section => api.sectionPending(section) ? api.refresh({section}) : Promise.resolve();
+  api.ensureSection = section => api.sectionPending(section) ? requestSection(section, true) : Promise.resolve();
   api.saveAccounts = async function (desired) {
     const previous = copy(api.auth);
     for (const kind of ['roles','users']) {
