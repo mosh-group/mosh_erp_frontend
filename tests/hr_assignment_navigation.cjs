@@ -18,6 +18,7 @@ const apps = Object.fromEntries(['hr', 'admin', 'sales'].map(key => [key + 'App'
 const crumb = {};
 const calls = [];
 const sandbox = {
+  managesCreativeDashboard: () => false, resetAppListPage() {}, viewText: text => text,
   productiveTaskViewModes: {},
   window: {}, document: {getElementById: id => id === 'crumb' ? crumb : apps[id]},
   console, cfg: key => ({label: key, appId: key + 'App'}), E: text => text,
@@ -34,8 +35,8 @@ vm.runInContext(between(source, 'function $cj(k)', 'window.renderProductiveDistr
 vm.runInContext('window.renderProductiveDistributionBoard=$cj;', context);
 vm.runInContext(between(source, 'window.openProductiveDistributionPage=function(k)', 'window.openProductiveRunningTasksPage=function(k)'), context);
 vm.runInContext(between(source, 'window.openProductiveRunningTasksPage=function(k)', 'window.goApp=function(app,'), context);
-vm.runInContext('window.MoshDepartmentDashboard={' + between(source, 'openAssignment(k){', ',inspect:k=>') + '};', context);
-vm.runInContext(between(navigation, 'function openDepartmentTaskView(app,action)', 'function treeRows(app)'), context);
+vm.runInContext('window.MoshDepartmentDashboard={' + between(source, 'async openAssignment(k){', ',inspect:k=>') + '};', context);
+vm.runInContext(between(navigation, 'function openDepartmentTaskView(', 'function openHRDepartmentDashboard('), context);
 sandbox.window.MoshAdministration24 = {openTasks: mode => calls.push(['admin-mode', mode])};
 
 for (let attempt = 0; attempt < 2; attempt++) {

@@ -14,9 +14,9 @@ function fixture({tabs=false,sourceCode=source}={}){
  const modules=Object.fromEntries(apps.map(app=>[app,Object.fromEntries(actions.map(action=>[action,['marketing','tasks'].includes(app)||app==='social'&&['view','approvals','reports'].includes(action)]))]));
  const user={id:'restricted-manager',roleId:'role_manager',department:'التسويق',active:true,moduleOverrides:modules,globalOverrides:{},taskScope:'department'};
  const role={id:'role_manager',scope:'department',scopeActions:Object.fromEntries(actions.map(a=>[a,true])),modules:{},globals:{}};
- const links=Object.fromEntries(apps.map(app=>[app,new Element(app,`goApp('${app}',this)`)])),trees=Object.fromEntries(apps.map(app=>[app,new Element()]));
+ const links=Object.fromEntries(apps.map(app=>[app,new Element(app,`goApp('${app}',this)`)]));
  const ids=new Map(),controls=new Map(),listeners=new Map(),events=[],toasts=[];
- for(const app of apps){ids.set('#ui09-tree-'+app,trees[app]);if(tabs){ids.set('#'+app+'App',new Element());for(const mode of ['distribution','running','assign'])controls.set('#m15Tabs_'+app+' [data-mode="'+mode+'"]',[new Element(),new Element()]);}}
+ for(const app of apps){if(tabs){ids.set('#'+app+'App',new Element());for(const mode of ['distribution','running','assign'])controls.set('#m15Tabs_'+app+' [data-mode="'+mode+'"]',[new Element(),new Element()]);}}
  const extraLinks=[new Element('لوحة التحكم','goApp( "sales", this)'),new Element('قائمة القسم',"goApp('hr',this)")];
  function select(selector){
   if(selector==='[onclick]')return [...Object.values(links),...extraLinks];
@@ -34,19 +34,19 @@ function fixture({tabs=false,sourceCode=source}={}){
  const start=sourceCode.indexOf('function semanticAction('),end=sourceCode.indexOf('function startObserver(',start);
  vm.runInContext(sourceCode.slice(start,end),context);
  if(sourceCode.includes("document.addEventListener('mosh:refreshed',refreshPermissions);"))vm.runInContext("document.addEventListener('mosh:refreshed',refreshPermissions);",context);
- return {context,user,links,trees,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
+ return {context,user,links,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
 }
 test('permission pass completes with missing task tab groups and hides every denied department',()=>{
  const f=fixture();assert.doesNotThrow(()=>f.context.applyPermissions());
- for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','tasks','marketing','social'].includes(app),app);if(!['dashboard','tasks','marketing','social'].includes(app))assert.equal(f.trees[app].hidden,true,app+' tree');}
+ for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','tasks','marketing','social'].includes(app),app);assert.equal(link.hasAttribute('aria-expanded'),false);}
 });
 test('all task tabs, including multiple matching nodes, obey saved action permissions',()=>{
  const f=fixture({tabs:true});f.context.applyPermissions();
  for(const app of ['marketing','social','hr'])for(const [mode,action]of [['distribution','dashboard'],['running','running'],['assign','assign']])for(const tab of f.controls.get('#m15Tabs_'+app+' [data-mode="'+mode+'"]'))assert.equal(tab.classList.contains('mosh-auth-hidden'),!f.user.moduleOverrides[app][action],app+'/'+mode);
 });
-test('refresh replaces stale account permissions and closes previously visible department trees',()=>{
+test('refresh replaces stale account permissions and hides previously allowed department links',()=>{
  const f=fixture();f.context.activeUser={...f.user,moduleOverrides:{...f.user.moduleOverrides,hr:{view:true}}};f.context.applyPermissions();assert.equal(f.links.hr.classList.contains('mosh-auth-hidden'),false);
- f.refresh();assert.equal(f.links.hr.classList.contains('mosh-auth-hidden'),true);assert.equal(f.trees.hr.hidden,true);assert.ok(f.events.includes('mosh:permissions-applied'));
+ f.refresh();assert.equal(f.links.hr.classList.contains('mosh-auth-hidden'),true);assert.equal(f.links.hr.hasAttribute('aria-expanded'),false);assert.ok(f.events.includes('mosh:permissions-applied'));
 });
 test('navigation target is checked independently of its text and quote style',()=>{
  const f=fixture();f.context.applyPermissions();for(const link of f.extraLinks)assert.equal(link.classList.contains('mosh-auth-hidden'),true);
