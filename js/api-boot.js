@@ -119,7 +119,7 @@
   let scriptFailure=false;
   await Promise.all(scripts.map(source=>new Promise((resolve,reject)=>{
    const script=document.createElement('script');script.src=source;script.async=false;let settled=false;
-   const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);script.onload=script.onerror=null;if(error){scriptFailure=true;reject(error);return;}loaded++;if(!scriptFailure){const percent=Math.round(loaded/scripts.length*100);say('جارٍ تجهيز مساحة العمل… '+percent+'٪',false,'Preparing workspace… '+percent+'%');}resolve();};
+   const finish=error=>{if(settled)return;settled=true;clearTimeout(timer);script.onload=script.onerror=null;if(error){scriptFailure=true;reject(error);return;}loaded++;if(!scriptFailure){const percent=Math.round(loaded/scripts.length*100);say('جارٍ تحميل مساحة العمل… '+percent+'٪',false,'Preparing workspace… '+percent+'%');}resolve();};
    const timer=setTimeout(()=>finish(new Error('تأخر تحميل أحد ملفات الواجهة. اضغط إعادة المحاولة.')),60000);
    script.onload=()=>finish();script.onerror=()=>finish(Object.assign(new Error('تعذر تحميل '+source),{interfaceEnglish:'Could not load '+source}));document.body.append(script);
   }))); 
