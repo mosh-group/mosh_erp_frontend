@@ -34,7 +34,7 @@ const context = vm.createContext(sandbox);
 vm.runInContext(between(source, 'function $cj(k)', 'window.renderProductiveDistributionBoard=$cj;'), context);
 vm.runInContext('window.renderProductiveDistributionBoard=$cj;', context);
 vm.runInContext(between(source, 'window.openProductiveDistributionPage=function(k)', 'window.openProductiveRunningTasksPage=function(k)'), context);
-vm.runInContext(between(source, 'window.openProductiveRunningTasksPage=function(k)', 'window.goApp=function(app,'), context);
+vm.runInContext(between(source, 'window.openProductiveRunningTasksPage=function(k)', 'const platformTaskStatuses='), context);
 vm.runInContext('window.MoshDepartmentDashboard={' + between(source, 'async openAssignment(k){', ',inspect:k=>') + '};', context);
 vm.runInContext(between(navigation, 'function openDepartmentTaskView(', 'function openHRDepartmentDashboard('), context);
 sandbox.window.MoshAdministration24 = {openTasks: mode => calls.push(['admin-mode', mode])};

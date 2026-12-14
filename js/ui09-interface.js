@@ -202,10 +202,16 @@ function openDepartmentTaskView(app,action,kind='main'){
 function openHRDepartmentDashboard(){const result=window.MoshHR13.go('home');window.MoshUI19?.tabState?.('hr','distribution');return result;}
 function openSidebarDepartment(app,link){
  const finish=result=>{
-  if(result===false||!$('#'+app+'App')?.classList.contains('active'))return;
+  const view=$('#'+app+'App');
+  if(result===false||!view?.classList.contains('active'))return;
   if(auth()?.canModule(app,'dashboard')){
-   if(app==='hr')openHRDepartmentDashboard();
-   else window.MoshDepartmentDashboard.openDashboard(app);
+   if(app==='hr')return openHRDepartmentDashboard();
+   // goApp opens the native IT and admin screens and builds productive dashboards.
+   if((app==='it'&&window.MoshIT31)||(app==='admin'&&window.MoshAdministration24)){
+    delete view.dataset.taskView;
+    return;
+   }
+   if(!view.querySelector?.('.db9[data-department="'+app+'"]'))return window.MoshDepartmentDashboard.openDashboard(app);
   }else if(auth()?.canModule(app,'running')){
    openDepartmentTaskView(app,'running');
   }

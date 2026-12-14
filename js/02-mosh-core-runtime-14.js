@@ -4798,7 +4798,18 @@ const filtered=accountingPackageStatusFilter==='all'
      </div>`}
  </div>`;}
 const _v175RenderInvoices=renderInvoices;renderInvoices=function(){_v175RenderInvoices();if(document.getElementById('accountingPackagesContent')?.style.display==='block'){renderAccountingPackages();}
-};function saveQuotePdf(){const q=getSavedQ(),t=quoteTotals(q);const holder=document.createElement('div');holder.style.position='fixed';holder.style.left='-99999px';holder.style.top='0';holder.style.width='794px';holder.style.background='#fff';holder.style.color='#222';holder.style.padding='42px';holder.style.fontFamily='Arial, sans-serif';holder.style.direction='rtl';holder.innerHTML=`
+};async function saveQuotePdf(){
+ const q=getSavedQ(),t=quoteTotals(q),account=window.MoshApi?.user?.id;
+ // Only the legacy export path uses these libraries.
+ const finish=window.MoshPages.beginLoading();
+ try{
+  await Promise.all(['vendor/html2canvas.min.js','vendor/jspdf.umd.min.js'].map(window.MoshPages.loadScript));
+  if(!window.html2canvas||!window.jspdf)throw new Error('PDF tools unavailable');
+ }catch(error){
+  alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.'))??(window.MoshLanguage.uiCaption('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.',"Make sure the Internet's connected and then try again.")))):(window.MoshLanguage?.english('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.') ?? 'تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.'))));return;}
+ finally{finish();}
+ if(account!==window.MoshApi?.user?.id)return;
+ const holder=document.createElement('div');holder.style.position='fixed';holder.style.left='-99999px';holder.style.top='0';holder.style.width='794px';holder.style.background='#fff';holder.style.color='#222';holder.style.padding='42px';holder.style.fontFamily='Arial, sans-serif';holder.style.direction='rtl';holder.innerHTML=`
     <div style="display:flex;justify-content:space-between;gap:20px;align-items:flex-start">
       <div>
         <div style="font-size:30px;font-weight:900">MOSH GROUP</div>
@@ -4840,7 +4851,7 @@ const _v175RenderInvoices=renderInvoices;renderInvoices=function(){_v175RenderIn
 
     <div style="margin-top:28px;text-align:left;font-size:22px;font-weight:800"><span data-mosh-language-label="Total:"><span data-mosh-arabic-source>الإجمالي:</span></span> ${money(t.total)}</div>
     <div style="margin-top:38px;line-height:1.8">${esc(q.notes||'').replace(/\n/g,'<br>')}</div>
-  `;document.body.appendChild(holder);if(typeof html2canvas==='undefined' || !window.jspdf){holder.remove();alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.'))??(window.MoshLanguage.uiCaption('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.',"Make sure the Internet's connected and then try again.")))):(window.MoshLanguage?.english('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.') ?? 'تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.'))));return;}
+  `;document.body.appendChild(holder);
 html2canvas(holder,{scale:2,backgroundColor:'#ffffff'}).then(canvas=>{const imgData=canvas.toDataURL('image/jpeg',0.95);const{jsPDF}=window.jspdf;const pdf=new jsPDF('p','mm','a4');const pageW=210;const pageH=297;const margin=10;const imgW=pageW-margin*2;const imgH=canvas.height*imgW/canvas.width;let y=margin;let remaining=imgH;pdf.addImage(imgData,'JPEG',margin,y,imgW,imgH);remaining-=pageH-margin*2;while(remaining>0){pdf.addPage();y=margin-(imgH-remaining);pdf.addImage(imgData,'JPEG',margin,y,imgW,imgH);remaining-=pageH-margin*2;}
 pdf.save(`${q.number}-${(q.customer||'quotation').replace(/[\\/:*?"<>|]/g,'-')}.pdf`);holder.remove();}).catch(err=>{holder.remove();alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('صار خطأ أثناء إنشاء PDF.'))??(window.MoshLanguage.uiCaption('صار خطأ أثناء إنشاء PDF.',"It became a mistake during the establishment of PDF.")))):(window.MoshLanguage?.english('صار خطأ أثناء إنشاء PDF.') ?? 'صار خطأ أثناء إنشاء PDF.'))));console.error(err);});}
 function previewQuote(){const q=syncQuoteFormToWorking();if(!q)return;const t=quoteTotals(q),template=getQuoteTemplateOption(q.template),style=template?.style||'official',compact=style==='compact',detailed=style==='detailed';document.getElementById('previewContent').innerHTML=`<div class="preview-paper">

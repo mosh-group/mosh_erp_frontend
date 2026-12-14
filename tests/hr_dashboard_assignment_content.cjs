@@ -60,7 +60,7 @@ run(between(core, 'function openProductiveDistributionPage(key)', 'function open
 sandbox.openProductiveRunningTasksPage = () => { elements.hrAppContent.style.display = 'block'; sandbox.renderProductiveRunningTasks(); };
 run('const $a={render:renderProductiveDistributionBoard,open:openProductiveDistributionPage,running:openProductiveRunningTasksPage,go:goApp};');
 run(between(dashboards, 'function $am(k,', 'function $ap(d)'));
-run(between(dashboards, 'function $cj(k)', 'window.goApp=function(app,'));
+run(between(dashboards, 'function $cj(k)', 'const platformTaskStatuses='));
 run('window.MoshDepartmentDashboard={' + between(dashboards, 'async openAssignment(k){', ',inspect:k=>') + '};');
 run('const $0=document.getElementById("hrApp"),$c={dist:window.openProductiveDistributionPage,render:window.renderProductiveDistributionBoard,running:window.openProductiveRunningTasksPage};let $d="home",$e="",$f=null,$h=false;');
 run(between(hr, 'function $1b(', 'function $1k('));

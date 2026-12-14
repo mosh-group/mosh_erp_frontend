@@ -21,7 +21,8 @@ const DEPTS=[
 ];
 const deptByKey=k=>DEPTS.find(x=>x.key===k)||null;
 const clean=v=>String(v==null?'':v).trim();
-const same=(a,b)=>clean(a).localeCompare(clean(b),'ar',{sensitivity:'base'})===0;
+const comparer=new Intl.Collator('ar',{sensitivity:'base'});
+const same=(a,b)=>comparer.compare(clean(a),clean(b))===0;
 const esc28=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arr=v=>Array.isArray(v)?v:[];
 const now=()=>new Date().toISOString();
@@ -280,8 +281,8 @@ function hrManagerItems(dept){return arr(state.hrProRequests).filter(r=>{if(!r||
 function viewerHrManagerItems(dept){const all=hrManagerItems(dept);if(systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept)))return all;return all.filter(canManagerAct);}
 function taskManagerItems(dept){
  const manager=systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept));
- return arr(state.salesTasks).filter(t=>t&&same(t.department,dept)&&t.status==='in_progress'&&
-  (t.employeeState==='submitted'||t.managerApprovalStatus==='pending')&&
+ return arr(state.salesTasks).filter(t=>t&&t.status==='in_progress'&&
+  (t.employeeState==='submitted'||t.managerApprovalStatus==='pending')&&same(t.department,dept)&&
   (t.purchaseExecutiveReview?t.canReviewPurchaseTask===true:manager));
 }
 function canViewDeptQueue(dept){

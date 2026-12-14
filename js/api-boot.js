@@ -114,8 +114,19 @@
    catch(error){modulesStarted=false;if(error.name==='AbortError')error.message='تأخر تحميل بيانات مساحة العمل. اضغط إعادة المحاولة.';throw error;}
    finally{clearTimeout(timeout);clearTimeout(slow);}
   }
-  await Promise.all([loadStyles(), loadData(), window.MoshPages.load('dashboard')]);
-  let loaded=0;const scripts=['vendor/html2canvas.min.js','vendor/jspdf.umd.min.js',...manifest.scripts];
+  const scripts=manifest.scripts;
+  const initial=Promise.all([loadStyles(), loadData(), window.MoshPages.load('dashboard')]);
+  // Start the first scripts while data loads. Execute in manifest order only after setup.
+  const hints=[];
+  if(document.head){
+   for(const src of scripts.slice(0,8)){
+    const hint=document.createElement('link');
+    hint.rel='preload';hint.as='script';hint.href=src;hint.fetchPriority='low';
+    document.head.append(hint);hints.push(hint);
+   }
+  }
+  try{await initial;}finally{hints.forEach(hint=>hint.remove());}
+  let loaded=0;
   let scriptFailure=false;
   await Promise.all(scripts.map(source=>new Promise((resolve,reject)=>{
    const script=document.createElement('script');script.src=source;script.async=false;let settled=false;
