@@ -1,0 +1,40 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-frontend
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/validate.yml
+  deploy:
+    name: Deploy frontend
+    needs: checks
+    if: github.ref == 'refs/heads/main' && vars.VPS_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24' 
+      - name: Package the approved main commit
+        run: |
+          python3 scripts/deploy/package-release.py --component frontend --source . --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/mosh-release" > "$RUNNER_TEMP/mosh-package.json"
+      - name: Send the release through restricted SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+        run: python3 scripts/deploy/send-release.py --component frontend --package "$RUNNER_TEMP/mosh-package.json"
