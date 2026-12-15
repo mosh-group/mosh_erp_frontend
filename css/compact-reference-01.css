@@ -143,7 +143,8 @@ html.mosh-compact01 #moshAiLauncher {border-color:#9f8031!important;background:#
 /* Black pearl on the dark dashboard only. The shell keeps its existing gold. */
 html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp {
   --pearl:#000000;
-  --champagne:#a38954;
+  --panel-body:#020202;
+  --champagne:#787261;
   --compact-text:#f7f5f1;
   --compact-muted:#c2c0bf;
   --compact-line:#454449;
@@ -161,8 +162,8 @@ html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp :is(
   border-color:transparent!important;
   background:
     radial-gradient(ellipse 69% 145% at 104% -15%,var(--pearl-halo),transparent 74%) padding-box,
-    linear-gradient(118deg,var(--pearl),#18181b 33%,#151517 72%,#1c1b1d) padding-box,
-    linear-gradient(128deg,#57565b,#302f32 21%,#38363a 68%,#796849 92%,#3f3e42) border-box!important;
+    linear-gradient(118deg,var(--pearl),var(--panel-body) 33%,#000000 72%,#060504) padding-box,
+    linear-gradient(128deg,#57565b,#302f32 21%,#38363a 68%,#4e5156 92%,#3f3e42) border-box!important;
   box-shadow:0 4px 12px #0002!important;
 }
 html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-avatar {
@@ -173,16 +174,17 @@ html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11
 }
 /* The built-in SVG has a fixed #c9a853 fill. Uploaded portraits use blob URLs. */
 html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-avatar .r14-avatar-img[src^="data:image/svg+xml,"] {
-  filter:brightness(.82) saturate(.8) hue-rotate(-3.5deg);
+  filter:brightness(.675) saturate(.292) hue-rotate(1.25deg);
 }
 html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-clock {
   border-right-color:var(--compact-line)!important;
 }
 html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-kicker {
+  color:color-mix(in srgb,var(--champagne) 94%,white)!important;
   text-shadow:0 0 2px #000,0 0 4px #0009;
 }
 html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp :is(
-  .es11-clock>.es11-icon, .es11-kicker, .nt52-heading>svg, .r19-notice-head svg,
+  .es11-clock>.es11-icon, .nt52-heading>svg, .r19-notice-head svg,
   .wd50-head h3 svg, #r19TimeToggle>svg
 ) {
   color:var(--champagne)!important;
