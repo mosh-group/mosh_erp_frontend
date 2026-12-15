@@ -465,6 +465,58 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     document.dispatchEvent(new CustomEvent('mosh:customer-created',{detail:{id:String(saved.id)}}));
     return saved;
   };
+  // Serialize with other narrow writes so shared saves cannot restore an older customer.
+  api.updateCustomer = function (id, data, version, idempotencyKey, ownerId) {
+    const predecessor = taskPending || Promise.resolve();
+    const saving = pending || Promise.resolve();
+    const payload = copy(data);
+    const assertOwner = () => {
+      if (!ready || !ownerId || String(api.user?.id || '') !== String(ownerId)) {
+        throw new Error('تغيّر حساب الدخول أثناء حفظ العميل.');
+      }
+    };
+    const run = predecessor.catch(() => {}).then(() => saving.catch(() => {})).then(async () => {
+      assertOwner();
+      if (!Number.isInteger(Number(version)) || Number(version) < 1) {
+        throw new Error('تعذّر تحديد نسخة العميل. حدّث قائمة العملاء ثم افتح التعديل من جديد.');
+      }
+      const before = copy(state);
+      // One customer operation retains atomic server-side rename propagation and undo.
+      const result = await api.request('/transactions', {
+        method:'POST', showLoading:true, headers:{'Idempotency-Key':idempotencyKey},
+        body:{operations:[{resource:'customers', action:'update', id:String(id), version:Number(version), data:payload}]},
+      });
+      assertOwner();
+      const saved = Array.isArray(result?.changes)
+        ? result.changes.find(change => change.resource === 'customers' && String(change.id) === String(id))?.data : null;
+      if (!result?.transactionId || !saved || String(saved.id) !== String(id) ||
+          !Number.isInteger(Number(saved._version)) || Number(saved._version) <= Number(version)) {
+        throw new Error('تعذّر تأكيد تعديل العميل. حدّث قائمة العملاء قبل إعادة المحاولة.');
+      }
+      for (const change of result.changes) {
+        const spec = api.resources[change.resource];
+        const prior = spec && rows(baseline, spec).find(row => String(row.id) === String(change.id));
+        // A replayed receipt must not overwrite a newer refresh.
+        if (change.data && prior && Number(prior._version) > Number(change.data._version)) continue;
+        mergeChange(baseline, change);
+        mergeChange(state, change, before);
+        if (wanted) mergeChange(wanted, change, before);
+      }
+      customersCatalog = state.customers;
+      lastSavedStateRaw = JSON.stringify(state);
+      if (!api.transactions.includes(result.transactionId)) api.transactions.push(result.transactionId);
+      document.dispatchEvent(new CustomEvent('mosh:saved', {detail:result}));
+      return copy(saved);
+    }).catch(error => {
+      if (String(api.user?.id || '') === String(ownerId)) {
+        document.dispatchEvent(new CustomEvent('mosh:save-failed', {detail:error}));
+      }
+      throw error;
+    });
+    taskPending = run;
+    run.finally(() => { if (taskPending === run) taskPending = null; }).catch(() => {});
+    return run;
+  };
   api.createService = async function (service, idempotencyKey) {
     const owner = String(api.user?.id || '');
     const assertOwner = () => {
