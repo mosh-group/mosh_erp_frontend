@@ -140,6 +140,77 @@ html.mosh-compact01 #appShell #dashboardApp .dashboard-mood-copy p {font-size:20
 html.mosh-compact01 #appShell #dashboardMoodCopyright {font-size:11px!important}
 html.mosh-compact01 #moshAiLauncher {border-color:#9f8031!important;background:#171b18!important;box-shadow:none!important;transform:none!important}
 
+/* Black pearl on the dark dashboard only. The shell keeps its existing gold. */
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp {
+  --pearl:#000000;
+  --champagne:#a38954;
+  --compact-text:#f7f5f1;
+  --compact-muted:#c2c0bf;
+  --compact-line:#454449;
+  --compact-soft-line:#ffffff1c;
+  --compact-control:#17171a;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-header {
+  --pearl-glow:23%;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp :is(
+  .es11-header, #moshNoticeStrip52, .wd51-grid>.wd50-card, .wd51-grid>.es11-task,
+  #wd51TimeSummary, .dashboard-mood-panel
+) {
+  --pearl-halo:color-mix(in srgb,var(--champagne) var(--pearl-glow,9%),transparent);
+  border-color:transparent!important;
+  background:
+    radial-gradient(ellipse 69% 145% at 104% -15%,var(--pearl-halo),transparent 74%) padding-box,
+    linear-gradient(118deg,var(--pearl),#18181b 33%,#151517 72%,#1c1b1d) padding-box,
+    linear-gradient(128deg,#57565b,#302f32 21%,#38363a 68%,#796849 92%,#3f3e42) border-box!important;
+  box-shadow:0 4px 12px #0002!important;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-avatar {
+  background:linear-gradient(145deg,#403733,#1d1c1c)!important;
+  border-color:color-mix(in srgb,var(--champagne) 60%,#39332a)!important;
+  box-shadow:0 0 0 4px #edd2a20b!important;
+  color:var(--champagne)!important;
+}
+/* The built-in SVG has a fixed #c9a853 fill. Uploaded portraits use blob URLs. */
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-avatar .r14-avatar-img[src^="data:image/svg+xml,"] {
+  filter:brightness(.82) saturate(.8) hue-rotate(-3.5deg);
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-clock {
+  border-right-color:var(--compact-line)!important;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11-kicker {
+  text-shadow:0 0 2px #000,0 0 4px #0009;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp :is(
+  .es11-clock>.es11-icon, .es11-kicker, .nt52-heading>svg, .r19-notice-head svg,
+  .wd50-head h3 svg, #r19TimeToggle>svg
+) {
+  color:var(--champagne)!important;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp :is(
+  .r20-presence-fact, #r19MyFile, #moshPublishingCalendarEntry, .nt52-link,
+  .r19-notice-head>button, .wd50-icon-btn, .mr49-refresh,
+  .wd50-day-controls button:not([aria-pressed="true"]), .wd51-home-tabs button:not(.active)
+) {
+  background:linear-gradient(155deg,#ffffff0a,#ffffff03)!important;
+  border-color:#ffffff24!important;
+  box-shadow:inset 0 1px #ffffff04!important;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp :is(
+  .wd50-day-controls button[aria-pressed="true"], .wd51-home-tabs button.active
+) {
+  color:#f5dcae!important;
+  border-color:#ac8d53!important;
+  background:linear-gradient(125deg,#4a3b25,#2b251c)!important;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp #moshNoticeStrip52:not(.r19-has-new) .r19-notice-count,
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp #moshNoticeStrip52:not(.has-new) .nt52-count {
+  background:#302a20!important;color:#e8cc9a!important;border-color:#51432e!important;
+}
+html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .wd07-body #wd50Task[data-empty="true"] {
+  background:#0d0d102e!important;
+}
+
 @media(min-width:1251px){
  html.mosh-compact01.mosh-meta #appShell:not(.mv-sidebar-collapsed):not(.sidebar-collapsed){--mx-side:260px}
 }
