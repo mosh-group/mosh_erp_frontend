@@ -13,13 +13,12 @@ const task = (id, version = 1, parentTaskId = null) => ({
 function fixture(tasks = []) {
   let section = 'dashboard';
   const globals = {
-    URLSearchParams, AbortController,
+    URLSearchParams, AbortController, setTimeout, clearTimeout,
     state: {salesTasks: tasks, customers: [], services: []},
-    document: {
-      querySelector: () => ({id: section + 'App'}),
-      dispatchEvent() {}
-    },
-    CustomEvent: class {},
+    document: Object.assign(new EventTarget(), {
+      querySelector: () => ({id: section + 'App'})
+    }),
+    CustomEvent,
     addEventListener() {},
     lastSavedStateRaw: '',
     customersCatalog: [],
@@ -46,6 +45,146 @@ function bootstrap(api, tasks = [], included = true) {
     settings: {}
   };
 }
+
+function workspace() {
+  const f = fixture([task('personal')]);
+  const {api, globals} = f;
+  const departments = ['admin','hr','sales','marketing'];
+  const allowed = new Set(departments);
+  globals.MoshSidebar09 = {departments};
+  globals.MoshAuth37 = {canModule: (app, action) => action === 'view' && allowed.has(app)};
+  const reads = [];
+  api.request = async (url, options) => {
+    reads.push({url, options});
+    return bootstrap(api, [task(reads.length === 1 ? 'prepared' : 'live')]);
+  };
+  return {...f, departments, allowed, reads};
+}
+
+test('one prepared read keeps the personal dashboard isolated and covers first department visits', async () => {
+  const {api, globals, departments, reads} = workspace();
+  await api.prepareDepartments(departments);
+  assert.equal(reads[0].url, '/bootstrap');
+  assert.equal(reads[0].options.cache, 'no-store');
+  assert.equal(reads[0].options.priority, 'low');
+  assert.equal(globals.state.salesTasks[0].id, 'personal');
+  assert.equal(api.hasTaskFamily('unread'), false);
+  for (const app of departments) await api.ensureSection(app);
+  assert.equal(reads.length, 1);
+  assert.equal(globals.state.salesTasks[0].id, 'prepared');
+  assert.equal(api.sectionPending('dashboard'), true);
+  assert.equal(api.sectionPending('tasks'), true);
+  await api.refresh({section:'sales'});
+  assert.equal(reads[1].url, '/bootstrap?section=sales');
+  assert.equal(globals.state.salesTasks[0].id, 'live');
+  await api.save();
+  assert.equal(reads.length, 2);
+});
+
+test('older snapshots request revalidation and unvisited departments expire', async () => {
+  const {api, globals, departments, reads} = workspace();
+  await api.prepareDepartments(departments);
+  globals.Date = {now: () => Date.now() + 6000};
+  assert.equal((await api.ensureSection('sales')).revalidate, true);
+  assert.equal(api.sectionPending('hr'), false);
+  globals.Date = {now: () => Date.now() + 31000};
+  assert.equal(api.sectionPending('sales'), false);
+  assert.equal(api.sectionPending('hr'), true);
+  await api.ensureSection('hr');
+  assert.equal(reads[1].url, '/bootstrap?section=hr');
+});
+
+test('restricted permissions only prepare the preferred permitted department', async () => {
+  const {api, departments, allowed, reads} = workspace();
+  allowed.delete('admin');
+  await api.prepareDepartments(departments);
+  await api.prepareDepartments(['admin']);
+  await api.prepareDepartments(['tasks']);
+  assert.equal(reads.length, 0);
+  await api.prepareDepartments(['sales', 'hr']);
+  await api.ensureSection('sales');
+  assert.equal(api.sectionPending('hr'), true);
+  assert.deepEqual(reads.map(r => r.url), ['/bootstrap?section=sales']);
+});
+
+test('rapid switching joins the same preparation and only the active navigation applies it', async () => {
+  const {api, globals, departments} = workspace();
+  let release, requests = 0;
+  api.request = () => new Promise(resolve => { requests++; release = resolve; });
+  const preparing = api.prepareDepartments(departments);
+  const old = api.ensureSection('sales');
+  await new Promise(setImmediate);
+  api.cancelSectionLoad('hr');
+  const latest = api.ensureSection('hr');
+  release(bootstrap(api, [task('current')]));
+  await assert.rejects(old, {name:'AbortError'});
+  await Promise.all([preparing, latest]);
+  assert.equal(requests, 1);
+  assert.equal(globals.state.salesTasks[0].id, 'current');
+});
+
+test('an unfinished bulk download cannot hold up normal navigation', async () => {
+  const {api, globals, departments} = workspace();
+  let cancelled = false;
+  api.request = (url, {signal}) => url === '/bootstrap'
+    ? new Promise((_, reject) => signal.addEventListener('abort', () => {cancelled = true; reject(signal.reason);}))
+    : Promise.resolve(bootstrap(api, [task('scoped')]));
+  await Promise.all([api.prepareDepartments(departments), api.ensureSection('hr')]);
+  assert.equal(cancelled, true);
+  assert.equal(globals.state.salesTasks[0].id, 'scoped');
+});
+
+test('failed or incomplete preparation falls back to the normal department read', async () => {
+  for (const result of [null, {loadedResources:[]}, {roles:null}, {resources:null}]) {
+    const {api, globals, departments} = workspace();
+    api.request = async url => {
+      if (url === '/bootstrap?section=hr') return bootstrap(api, [task('fresh')]);
+      if (!result) throw new Error('offline');
+      return {...bootstrap(api, [task('invalid')]), ...result};
+    };
+    await api.prepareDepartments(departments);
+    await api.ensureSection('hr');
+    assert.equal(globals.state.salesTasks[0].id, 'fresh');
+    assert.equal(api.sectionPending('sales'), true);
+  }
+});
+
+test('discard preparation on identity, permission, save, logout, manual refresh or expiry', async () => {
+  for (const reason of ['owner','permissions','saved','logout-complete','refresh','expired']) {
+    const {api, globals, departments, reads} = workspace();
+    await api.prepareDepartments(departments);
+    if (reason === 'owner') api.user = {...api.user, id:'other'};
+    else if (reason === 'permissions') api.user.moduleOverrides = {sales:{view:false}};
+    else if (reason === 'expired') globals.Date = {now: () => Date.now() + 60000};
+    else if (reason === 'refresh') await api.refresh({section:'hr'});
+    else globals.document.dispatchEvent(new CustomEvent('mosh:' + reason));
+    await api.ensureSection('hr');
+    assert.equal(reads[1]?.url, '/bootstrap?section=hr', reason);
+    assert.equal(globals.state.salesTasks[0].id, 'live', reason);
+    assert.equal(api.sectionPending('sales'), true, reason);
+  }
+});
+
+test('a session ending during preparation cannot restore the departed account', async () => {
+  const {api, globals, departments} = workspace();
+  let release;
+  api.request = () => new Promise(resolve => {release = resolve;});
+  const pending = api.prepareDepartments(departments);
+  globals.document.dispatchEvent(new CustomEvent('mosh:session-expired'));
+  release(bootstrap(api, [task('obsolete')]));
+  await pending;
+  await assert.rejects(api.ensureSection('hr'), {reason:'account_changed'});
+  assert.equal(globals.state.salesTasks[0].id, 'personal');
+});
+
+test('do not replace local drafts or mark other departments ready after an incomplete merge', async () => {
+  const {api, globals, departments} = workspace();
+  await api.prepareDepartments(departments);
+  globals.state.salesTasks[0].title = 'My draft';
+  await api.ensureSection('admin');
+  assert.equal(globals.state.salesTasks[0].title, 'My draft');
+  assert.equal(api.sectionPending('hr'), true);
+});
 
 test('dashboard, all tasks, and employee-only tasks request the expected bootstrap modes', async () => {
   const {api} = fixture();

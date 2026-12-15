@@ -220,6 +220,7 @@ function openSidebarDepartment(app,link){
  return typeof result?.then==='function'?result.then(finish):finish(result);
 }
 window.MoshSidebar09={
+ departments:Object.freeze([...departmentIds]),
  openLinkedSection(app){
   if(!auth()?.canModule(app,'view'))return false;
   if(app==='warehouses')return window.MoshOps18.open(app,'home');
