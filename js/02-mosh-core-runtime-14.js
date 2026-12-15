@@ -80,7 +80,17 @@ function applyCurrentUserUI(){const role=getCurrentRole();const displayName=curr
 if(archiveNavLink){archiveNavLink.style.display=hasPermission('viewArchive')?'flex':'none';}
 if(archiveDashboardCard){archiveDashboardCard.style.display=hasPermission('viewArchive')?'block':'none';}
 }
-function renderAppLogo(appName){const logo=document.getElementById('appLogo');if(!logo)return;const parts=String(appName||'MOSH ERP').trim().split(/\s+/);if(parts.length>1){const last=parts.pop();logo.innerHTML=`${esc(parts.join(' '))} <span>${esc(last)}</span>`;}else{logo.textContent=appName||'MOSH ERP';}
+function renderAppLogo(appName){
+ const logo=document.getElementById('appLogo');
+ if(!logo)return;
+ const parts=String(appName||'MOSH ERP').trim().split(/\s+/);
+ if(parts.join(' ').toUpperCase()==='MOSH ERP'){
+  // Keep the system name available to reports that read appLogo.textContent.
+  if(!logo.querySelector('.mosh-group-brand'))logo.innerHTML='<b class="mosh-group-brand" role="img" aria-label="موش غروب · MOSH GROUP">MOSH ERP</b>';
+ }else if(parts.length>1){
+  const last=parts.pop();
+  logo.innerHTML=`${esc(parts.join(' '))} <span>${esc(last)}</span>`;
+ }else{logo.textContent=appName||'MOSH ERP';}
 }
 function normalizeSystemAppearance(source={}){const d=SYSTEM_APPEARANCE_DEFAULTS;const clamp=(v,min,max,fallback)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;};const validColor=(v,fallback)=>/^#[0-9a-fA-F]{6}$/.test(String(v||''))?String(v):fallback;const fontKeys=['arial','tahoma','system'];const fontFamily=fontKeys.includes(String(source.fontFamily||''))?String(source.fontFamily):d.fontFamily;return{fontFamily,headingSize:clamp(source.headingSize,20,38,d.headingSize),bodySize:clamp(source.bodySize,13,22,d.bodySize),smallSize:clamp(source.smallSize,11,18,d.smallSize),headingColor:validColor(source.headingColor,d.headingColor),textColor:validColor(source.textColor,d.textColor),mutedColor:validColor(source.mutedColor,d.mutedColor),bgColor:validColor(source.bgColor,d.bgColor),sidebarColor:validColor(source.sidebarColor,d.sidebarColor),panelColor:validColor(source.panelColor,d.panelColor),panel2Color:validColor(source.panel2Color,d.panel2Color),fieldColor:validColor(source.fieldColor,d.fieldColor),borderColor:validColor(source.borderColor,d.borderColor),accentColor:validColor(source.accentColor,d.accentColor),accentColor2:validColor(source.accentColor2,d.accentColor2)
 };}
