@@ -11,6 +11,24 @@ import subprocess
 import tarfile
 import tempfile
 
+def failure_category(returncode, stderr):
+    """Return fixed labels only; never return private SSH or remote output."""
+    if returncode != 255:
+        return 'remote-command-failed' if returncode else 'missing-success-confirmation'
+    message = stderr.lower()
+    for category, markers in (
+        ('host-key-verification-failed', ('host key verification failed', 'remote host identification has changed')),
+        ('public-key-authentication-failed', ('permission denied (publickey',)),
+        ('connection-timeout', ('connection timed out', 'operation timed out')),
+        ('connection-refused', ('connection refused',)),
+        ('network-unreachable', ('network is unreachable', 'no route to host')),
+        ('connection-closed', ('connection closed', 'connection reset', 'broken pipe')),
+        ('private-key-load-failed', ('error in libcrypto', 'invalid format')),
+    ):
+        if any(marker in message for marker in markers):
+            return category
+    return 'ssh-transport-failed'
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--component', choices=['backend', 'frontend'], required=True)
@@ -66,7 +84,7 @@ def main():
         repeated = 'READY: requested release is already selected and healthy.'
         safe = any(line in (expected, repeated) for line in result.stdout.splitlines())
         if result.returncode or not safe:
-            raise RuntimeError('Deployment did not complete. The previous release is retained on validation failure; ask the deployment maintainer to inspect the private result.')
+            raise RuntimeError('Deployment did not complete [' + failure_category(result.returncode, result.stderr) + ']. Inspect deployment state before retrying. Private connection details are suppressed.')
         # Emit our own fixed result, never raw remote stdout (even a READY-prefixed line).
         print('READY: ' + args.component + ' main ' + commit[:12] + ' is deployed and healthy.')
 
