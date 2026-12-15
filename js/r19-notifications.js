@@ -263,7 +263,11 @@
     button.id = 'r19CircularNavigation';
     button.type = 'button';
     button.className = 'btn r35-ui-navigation';
-    window.MoshLanguage ? window.MoshLanguage.setText(button,'تعميم إداري') : (button.textContent='تعميم إداري');
+    const label = 'تعميم إداري';
+    setLabelAttr(button, 'aria-label', label);
+    setLabelAttr(button, 'title', label);
+    button.innerHTML = '<span class="nav-icon"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="M5 2.5h9l5 5v14H5zM14 2.5v5h5M9 12h6M9 16h5"/></svg></span>' +
+      '<span class="nav-label">' + viewLabel(label) + '</span>';
     button.onclick = openCircularComposer;
     nav.append(button);
   }

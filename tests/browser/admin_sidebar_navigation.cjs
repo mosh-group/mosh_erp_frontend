@@ -50,6 +50,34 @@ state.salesTasks.push({
   department: '\u0627\u0644\u0645\u0648\u0627\u0631\u062f \u0627\u0644\u0628\u0634\u0631\u064a\u0629'
 });
 
+async function checkSidebar(page) {
+  const rail = page.locator('#appSidebar');
+  const pin = page.locator('#sidebarPin');
+  const brand = page.locator('#brandStage .mosh-group-brand');
+  const waitWidth = width => page.waitForFunction(expected =>
+    document.querySelector('#appSidebar').getBoundingClientRect().width === expected, width, {timeout: 4000});
+  await rail.locator('#r19CircularNavigation').waitFor({state: 'visible'});
+  await waitWidth(72);
+  const initial = await brand.boundingBox();
+  const main = page.locator('#appShell > .main');
+  const width = (await main.boundingBox()).width;
+  assert.equal(await rail.locator('#c09Nav button[aria-label] svg:visible').count(), 3);
+  assert.equal(await rail.locator('.nav-label:visible').count(), 0);
+  await rail.hover({position: {x: 40, y: 80}});
+  await waitWidth(260);
+  assert.equal((await main.boundingBox()).width, width, 'Hover should overlay the workspace');
+  assert.equal(await rail.locator('#c09Nav .nav-label:visible').count(), 3);
+  await pin.click();
+  await page.mouse.move(450, 350);
+  await page.waitForFunction(w => document.querySelector('#appShell > .main').getBoundingClientRect().width < w - 180, width);
+  assert.equal(await pin.getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(await brand.boundingBox(), initial, 'Pinning should not move the brand');
+  await pin.click();
+  await waitWidth(72);
+  assert.equal(await pin.getAttribute('aria-pressed'), 'false');
+  console.log('PASS: centered brand, communication icons, hover and pin.');
+}
+
 async function checkToolbar(page) {
   const groups = page.locator('.top-actions > [role="group"]');
   const expected = [
@@ -194,6 +222,7 @@ async function main() {
     const running = page.locator('#r24AdminRoot .r24-tabs [data-department-action="running"]');
     const assignment = page.locator('#adminApp [data-department-assignment-entry]');
     await assertFlat();
+    await checkSidebar(page);
     await dashboard.click();
     await page.locator('#r24AdminRoot').waitFor({state: 'visible'});
     // Reproduce the previous routing path: the radio changes but R24 still
@@ -274,6 +303,7 @@ async function main() {
       assert.equal(await page.locator('#hrApp').getAttribute('data-task-view'), null);
     }
     const search = page.locator('#appSidebar .mp-sidebar-search input');
+    await page.locator('#sidebarPin').click();
     await search.fill('المبيعات');
     assert.equal(await section('sales').isVisible(), true);
     assert.equal(await section('hr').isVisible(), false);

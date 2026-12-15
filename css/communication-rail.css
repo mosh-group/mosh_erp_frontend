@@ -1,0 +1,51 @@
+/* Use the same icon and label layout as department links. */
+#appShell #appSidebar #c09Nav {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0;
+  border-color: color-mix(in srgb, var(--compact-text) 18%, transparent);
+}
+#appShell #appSidebar #c09Nav > small { color: var(--compact-muted); }
+#appShell #appSidebar #c09Nav > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start !important;
+  gap: 10px;
+  min-width: 0 !important;
+  min-height: 39px !important;
+  padding: 6px 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--compact-text) !important;
+}
+#appShell #appSidebar #c09Nav > button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--compact-text) 8%, transparent) !important;
+}
+#appShell #appSidebar #c09Nav .nav-icon { display: grid; place-items: center; }
+#appShell:not(.sidebar-collapsed):not(.mv-sidebar-collapsed) #appSidebar #c09Nav .nav-label {
+  display: inline !important;
+  white-space: normal !important;
+}
+#appShell #appSidebar #c09Nav [data-c09-count] {
+  text-align: center;
+  margin-inline-start: auto;
+  line-height: 1.4;
+}
+#appShell:is(.sidebar-collapsed, .mv-sidebar-collapsed) #appSidebar #c09Nav :is(small, .nav-label) {
+  display: none !important;
+}
+#appShell:is(.sidebar-collapsed, .mv-sidebar-collapsed) #appSidebar #c09Nav > button {
+  justify-content: center !important;
+  min-height: 42px !important;
+  gap: 0;
+}
+#appShell:is(.sidebar-collapsed, .mv-sidebar-collapsed) #appSidebar #c09Nav [data-c09-count] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  min-width: 16px;
+  padding-inline: 3px;
+  font-size: 10px;
+}

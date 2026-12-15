@@ -180,7 +180,9 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <link rel="stylesheet" href="css/sponsored-collections.css?v=5a72be28fa57">
 <link rel="stylesheet" href="css/mosh-language.css?v=1acd40d493fa">
 <link rel="stylesheet" href="css/mosh-interactions.css?v=6a3f52dcc544">
-<link rel="stylesheet" href="css/mosh-group.css?v=7c0003139caa">
+<link rel="stylesheet" href="css/mosh-group.css?v=4a6697c5b6b6">
+<link rel="stylesheet" href="css/brand-header.css?v=b44f28dc0598">
+<link rel="stylesheet" href="css/communication-rail.css?v=9ca1ac983426">
 </head>
 <body>
 <section id="moshEntry36" data-phase="checking" aria-label="تسجيل الدخول إلى موش" dir="rtl">
@@ -206,12 +208,8 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 
 <div id="moshBootScreen9" role="status" aria-live="polite" dir="rtl"><div class="mosh-boot-box"><strong><b class="mosh-group-brand" role="img" aria-label="موش غروب · MOSH GROUP">MOSH GROUP</b></strong><p id="moshBootMessage9">جاري فتح مساحة العمل…</p><a id="moshBootRetry9" href="" hidden>إعادة المحاولة</a></div></div>
 <noscript><div style="position:fixed;inset:0;z-index:2147483647;background:#0b0e10;color:#edece6;padding:40px;text-align:center">يلزم تفعيل JavaScript لفتح التطبيق.</div></noscript>
-<div class="app" id="appShell" inert aria-busy="true">
+<div class="app sidebar-collapsed mv-sidebar-collapsed" id="appShell" inert aria-busy="true">
 <aside class="sidebar" id="appSidebar">
-<div class="sidebar-head">
-<div class="logo" id="appLogo"><b class="mosh-group-brand" role="img" aria-label="موش غروب · MOSH GROUP">MOSH ERP</b></div>
-<button type="button" class="sidebar-toggle" id="sidebarToggleBtn" onclick="toggleSidebar()" title="طي القائمة الجانبية" aria-label="طي القائمة الجانبية">‹</button>
-</div>
 <div class="nav">
 <div class="app-name">التطبيقات</div>
 
@@ -240,6 +238,33 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <div style="display:flex;align-items:center;gap:10px">
 <button class="btn" id="backBtn" onclick="goMainMenu()">⌂ القائمة الرئيسية</button>
 <div class="breadcrumb" id="crumb"><b>قسم المبيعات</b> / عروض الأسعار</div>
+</div>
+<button type="button" id="sidebarPin" aria-controls="appSidebar" aria-expanded="false" aria-pressed="false" aria-label="تثبيت القائمة" title="تثبيت القائمة">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+    <path d="M8 3h8v2l-1 1 1 6 3 2v2H5v-2l3-2 1-6-1-1Z"/><path d="M12 16v6"/>
+  </svg>
+</button>
+<div id="brandStage">
+  <svg viewBox="0 0 360 88" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="brandGlow">
+        <stop stop-color="#14120e" stop-opacity="0"/><stop offset=".5" stop-color="#957348" stop-opacity=".21"/><stop offset="1" stop-color="#14120e" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="brandRim" x1="0" y1="0" x2="1" y2=".12">
+        <stop stop-color="#7a582a" stop-opacity=".1"/><stop offset=".18" stop-color="#b38751"/><stop offset=".27" stop-color="#ffdea8"/>
+        <stop offset=".39" stop-color="#957145"/><stop offset=".58" stop-color="#67461f"/><stop offset=".865" stop-color="#d8a355"/><stop offset="1" stop-color="#826b43" stop-opacity=".1"/>
+      </linearGradient>
+      <radialGradient id="brandCrestGlow">
+        <stop stop-color="#bc8533" stop-opacity=".28"/><stop offset="1" stop-color="#c79a47" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <path d="M0 -1H360C317 -1 318 91 280 91H80C42 91 43 -1 0 -1Z" fill="#0a0a0a" stroke="url(#brandRim)" stroke-width="1.1"/>
+    <path d="M0 -1H360C317 -1 318 91 280 91H80C42 91 43 -1 0 -1Z" fill="url(#brandGlow)"/>
+    <path d="M0 17C27 22 37 97 76 97H284C323 97 333 22 360 17" stroke="url(#brandRim)" fill="none" stroke-opacity=".45" stroke-width=".7"/>
+    <ellipse cx="105" cy="44" rx="52" ry="44" fill="url(#brandCrestGlow)"/>
+    <path d="M174 91l6 -3.5 6 3.5-6 3.5Z" fill="#edc784"/>
+  </svg>
+  <div class="logo" id="appLogo"><b class="mosh-group-brand" role="img" aria-label="موش غروب · MOSH GROUP">MOSH ERP</b></div>
 </div>
 <input id="homeTopSearch" class="search" placeholder="بحث، فلترة، تجميع..." hidden>
 <div class="top-actions">

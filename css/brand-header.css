@@ -1,0 +1,337 @@
+/* The header spans the viewport, independent of the RTL workspace columns. */
+html.mosh-meta.mosh-compact01 #appShell {
+  --bar-height: 88px;
+  --frame-width: 360px;
+  --frame-height: var(--bar-height);
+  --bar-inset: 20px;
+  --keys: 54px;
+  --action-gap: 16px;
+  --frame-gap: 25px;
+  padding-top: var(--bar-height) !important;
+}
+html.mosh-meta.mosh-compact01 #appShell > .main > .topbar {
+  position: fixed !important;
+  inset: 0 0 auto !important;
+  z-index: 500 !important;
+  width: 100% !important;
+  height: var(--bar-height) !important;
+  min-height: var(--bar-height) !important;
+  padding: 0 var(--bar-inset) !important;
+  overflow: visible !important;
+  background: linear-gradient(#0f1011, #090a0b) !important;
+  border-bottom-color: #353334 !important;
+}
+html.mosh-meta.mosh-compact01[data-mosh-theme="light"] #appShell > .main > .topbar {
+  background: var(--compact-bg) !important;
+  border-color: var(--compact-line) !important;
+}
+#appShell .topbar #brandStage {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: var(--frame-width);
+  height: var(--frame-height);
+  isolation: isolate;
+  pointer-events: none;
+  direction: ltr;
+}
+#brandStage > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  z-index: -1;
+}
+html.mosh-meta #appShell #brandStage #appLogo {
+  display: flex !important;
+  justify-content: center;
+  align-items: center;
+  width: min(63%, 218px) !important;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  color: #f5d69d !important;
+  overflow: hidden !important;
+}
+#brandStage #appLogo > .mosh-group-brand {
+  width: 100%;
+  flex: none;
+  direction: ltr !important;
+  color: transparent;
+  font-size: 0 !important;
+}
+#brandStage .mosh-group-brand::before { filter: brightness(1.12) drop-shadow(0 3px 5px #0009); }
+#brandStage .mosh-group-brand::after { filter: brightness(1.2) saturate(.85) drop-shadow(0 2px 2px #0009); }
+html.mosh-meta #appShell #brandStage #appLogo.r35-image-logo img {
+  width: 100%;
+  max-width: 100%;
+  height: calc(var(--frame-height) * .74);
+  object-fit: contain;
+}
+
+#appShell #sidebarPin {
+  position: absolute;
+  right: var(--bar-inset);
+  top: calc(var(--frame-height) / 2);
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--compact-text) 22%, transparent);
+  border-radius: 10px;
+  background: var(--compact-bg);
+  color: var(--compact-text);
+  cursor: pointer;
+}
+#sidebarPin::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  height: 34px;
+  width: 1px;
+  background: color-mix(in srgb, var(--compact-text) 18%, transparent);
+}
+#appShell #sidebarPin:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: #a68439;
+  background: color-mix(in srgb, var(--compact-gold) 13%, var(--compact-bg));
+  color: var(--compact-gold);
+}
+#sidebarPin svg { width: 19px; height: 19px; transform: rotate(42deg); }
+#sidebarPin[aria-pressed="true"] svg { fill: currentColor; transform: none; }
+html.mosh-meta.mosh-compact01 #appShell .topbar > .ui09-page-heading {
+  position: absolute;
+  right: calc(var(--bar-inset) + 64px);
+  top: calc(var(--frame-height) / 2);
+  transform: translateY(-50%);
+  grid-template-columns: auto minmax(0, 1fr);
+  max-width: clamp(113px, calc(7vw + 15px), 160px);
+}
+html.mosh-meta.mosh-compact01 #appShell .topbar :is(#crumb, #ui09CurrentName) {
+  font-size: clamp(12px, .9vw, 14px) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Retain the existing action groups and their permission-controlled buttons. */
+html.mosh-meta.mosh-compact01 #appShell .topbar > .top-actions {
+  position: absolute !important;
+  inset: 0 var(--bar-inset) !important;
+  width: auto !important;
+  max-width: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: var(--action-gap) !important;
+  flex-wrap: nowrap !important;
+  pointer-events: none;
+}
+#appShell .topbar .top-actions > .top-action-group {
+  --key-width: var(--keys);
+  pointer-events: auto;
+}
+@media (min-width: 1280px) {
+  #appShell .topbar .top-action-group:has(.new-task) {
+    position: absolute;
+    left: calc(50% + var(--frame-width) / 2 + var(--frame-gap));
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  /* On department pages reserve the space to the left of the crest for search. */
+  #appShell .topbar:has(#homeTopSearch:not([hidden])) .top-actions {
+    --keys: clamp(30px, calc(2vw + 4px), 54px);
+    --action-gap: 6px;
+  }
+  html.mosh-meta #appShell .topbar #homeTopSearch {
+    position: absolute;
+    right: calc(50% + var(--frame-width) / 2 + 6px);
+    width: clamp(98px, calc(10vw - 30px), 145px) !important;
+    min-width: 0 !important;
+  }
+}
+@media (max-width: 1799px) {
+  html.mosh-meta.mosh-compact01 #appShell {
+    --frame-width: clamp(228px, calc(30vw - 156px), 348px);
+    --bar-height: 80px;
+    --bar-inset: clamp(12px, calc(1.25vw - 4px), 17px);
+    --action-gap: clamp(8px, calc(1.25vw - 8px), 14px);
+    --keys: clamp(36px, calc(3.75vw - 12px), 52px);
+    --frame-gap: 9px;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar .top-action-group #o18QuickNew button {
+    padding: 0 clamp(4px, calc(2vw - 22px), 13px) !important;
+    font-size: clamp(12px, .91vw, 14px) !important;
+    gap: 4px;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar .top-action-group .btn.new-task {
+    font-size: clamp(13px, .94vw, 15px) !important;
+    padding: 0 8px !important;
+    margin-inline: 0 4px !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar .top-action-group #moshLanguageSwitch {
+    font-size: 12px !important;
+    padding: 0 6px !important;
+  }
+}
+@media (max-width: 1360px) {
+  html.mosh-meta #appShell .topbar .top-action-group #o18QuickNew svg { width: 18px; height: 18px; }
+}
+@media (max-width: 1279px) {
+  html.mosh-meta.mosh-compact01 #appShell {
+    --bar-height: 136px;
+    --frame-height: 68px;
+    --frame-width: 296px;
+    --keys: clamp(32px, calc(5vw - 9px), 53px);
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar > .top-actions {
+    inset: auto 12px 9px !important;
+    height: 44px;
+    justify-content: space-between !important;
+  }
+  html.mosh-meta #appShell .topbar #homeTopSearch {
+    position: absolute;
+    left: 12px;
+    top: 16px;
+  }
+}
+@media (min-width: 1280px) and (max-width: 1599px) {
+  html.mosh-meta.mosh-compact01[lang="en"] #appShell .topbar .top-action-group #o18QuickNew button {
+    width: var(--key-width) !important;
+    padding: 0 !important;
+    font-size: 0 !important;
+    gap: 0;
+  }
+}
+@media (min-width: 1600px) {
+  html.mosh-meta.mosh-compact01[lang="en"] #appShell .topbar .top-action-group #o18QuickNew button {
+    font-size: 13px !important;
+    padding: 0 7px !important;
+    gap: 4px;
+  }
+}
+@media (max-width: 900px) {
+  html.mosh-meta.mosh-compact01 #appShell { --keys: clamp(31px, 4.3vw, 39px); }
+  html.mosh-meta.mosh-compact01 #appShell .topbar .top-action-group #o18QuickNew button {
+    width: var(--key-width) !important;
+    padding: 0 !important;
+    font-size: 0 !important;
+    gap: 0;
+  }
+}
+@media (max-width: 696px) {
+  html.mosh-meta.mosh-compact01 #appShell {
+    --bar-height: 181px;
+    --frame-width: min(232px, 63vw);
+    --keys: 31px;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar > .top-actions {
+    inset: auto 8px 8px !important;
+    height: 96px;
+    flex-wrap: wrap !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .main > .topbar > .top-actions > .top-action-group {
+    flex: 1 0 calc(50% - 8px) !important;
+    justify-content: space-evenly;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar > .ui09-page-heading {
+    left: 12px;
+    right: auto;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar #homeTopSearch { left: 65px; }
+  #appShell .topbar :is(#crumb, #ui09CurrentName) { display: none !important; }
+  #appShell #sidebarPin::after { display: none; }
+}
+@media (max-width: 600px) {
+  #appShell #sidebarPin { display: none; }
+  html.mosh-meta.mosh-compact01 #appShell .topbar .mv-mobile-nav {
+    position: absolute;
+    top: 15px;
+    right: 10px;
+    min-width: 36px !important;
+    padding: 0 !important;
+    font-size: 0 !important;
+    justify-content: center;
+    gap: 0 !important;
+  }
+  #appShell .mv-mobile-nav::before { content: "☰"; font-size: 20px; }
+  html.mosh-meta.mosh-compact01 #appShell .topbar .top-action-group .btn.new-task {
+    padding: 0 4px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* Hover overlays the page. Only an explicit pin should resize the workspace. */
+html.mosh-meta.mosh-compact01 #appShell #appSidebar {
+  top: var(--bar-height) !important;
+  height: calc(100dvh - var(--bar-height)) !important;
+  min-height: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+}
+@media (min-width: 601px) {
+  html.mosh-meta.mosh-compact01 #appShell { --mx-side: 260px !important; }
+  html.mosh-meta.mosh-compact01 #appShell.sidebar-collapsed { --mx-side: 72px !important; }
+  html.mosh-meta.mosh-compact01 #appShell.sidebar-peek {
+    grid-template-columns: 72px minmax(0, 1fr) !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell #appSidebar { justify-self: start; }
+  html.mosh-meta.mosh-compact01 #appShell.sidebar-peek #appSidebar {
+    z-index: 140 !important;
+    box-shadow: -12px 10px 24px #0006;
+  }
+  html.mosh-meta.mosh-compact01 #appShell.sidebar-collapsed #appSidebar .nav-label {
+    display: none !important;
+  }
+  /* Keep links under the pointer while the rail opens, including the search row. */
+  #appShell:is(.sidebar-collapsed, .sidebar-peek) #appSidebar :is(.app-name, #c09Nav > small) {
+    display: none !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell.sidebar-collapsed #appSidebar .mp-sidebar-search {
+    display: grid !important;
+    place-items: center;
+    height: 34px;
+    margin: 12px 12px 0;
+    color: var(--compact-muted);
+  }
+  #appShell.sidebar-collapsed .mp-sidebar-search input { display: none; }
+  #appShell.sidebar-collapsed .mp-sidebar-search::before {
+    content: "";
+    width: 20px;
+    height: 20px;
+    background: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m15 15 6 6'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  html.mosh-meta.mosh-compact01 #appShell:is(.sidebar-collapsed, .sidebar-peek) #appSidebar .nav a,
+  #appShell.sidebar-peek #appSidebar #c09Nav > button {
+    min-height: 42px !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell.sidebar-peek #appSidebar .nav a .nav-label {
+    white-space: nowrap !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell.sidebar-collapsed #appSidebar .nav a {
+    justify-content: center !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell #appSidebar .nav-icon svg {
+    height: 20px !important;
+    width: 20px !important;
+  }
+}
+@media (max-width: 900px) {
+  #appShell:not(.sidebar-collapsed) #appSidebar .nav a { justify-content: flex-start !important; }
+  #appShell:not(.sidebar-collapsed) #appSidebar .nav-label { display: inline !important; }
+  #appShell:not(.sidebar-collapsed) #appSidebar .mp-sidebar-search { display: block !important; }
+}
+@media (min-width: 601px) and (prefers-reduced-motion: no-preference) {
+  #appShell #appSidebar { transition: width .19s ease-out; }
+  #sidebarPin svg { transition: transform .18s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #appShell, #appShell #appSidebar { transition: none !important; }
+}
