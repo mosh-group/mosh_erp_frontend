@@ -5205,7 +5205,7 @@
   "جارٍ تحميل القسم…": "Loading department…",
   "تعذر تحميل القسم. حاول فتحه مرة أخرى.": "Could not load this department. Try opening it again.",
   "تأخر تحميل قائمة ملفات التطبيق. أعد المحاولة.": "Loading the list of application files timed out. Try again.",
-  "تم التحقق بنجاح. جارٍ تجهيز واجهة العمل…": "Verification succeeded. Loading workspace…",
+  "تم التحقق بنجاح. جارٍ تجهيز واجهة العمل لك…": "Verification succeeded. Loading workspace…",
   "جارٍ تحميل أحدث البيانات… الاتصال يستغرق وقتاً أطول.": "Loading the latest data… The connection is taking longer than expected.",
   "تأخر تحميل بيانات مساحة العمل. اضغط إعادة المحاولة.": "Workspace data is taking longer to load. Select Retry.",
   "تأخر تحميل ملفات التطبيق.": "The application files are taking longer to load.",
