@@ -102,6 +102,10 @@ html.mosh-meta #appShell{grid-template-columns:var(--mx-side) minmax(0,1fr)!impo
 html.mosh-meta #appShell>.main{min-width:0!important;background:var(--mx-bg)!important}
 html.mosh-meta #appSidebar{width:var(--mx-side)!important;background:var(--mx-card)!important;border-inline-end:1px solid var(--mx-border)!important;padding:0!important;top:var(--mx-banner)!important;height:calc(100dvh - var(--mx-banner))!important;overflow-y:auto;overscroll-behavior:contain}
 html.mosh-meta #appSidebar .sidebar-head{min-height:65px!important;height:65px!important;padding:10px 14px!important;margin:0!important;border-bottom:1px solid var(--mx-border)!important;gap:6px!important}
+#appSidebar #sidebarDefaultLogo{min-width:0;height:auto}
+#appShell #appSidebar :is(#appLogo,#sidebarDefaultLogo)[hidden]{display:none!important}
+html:not(.mv-mobile-sidebar) #appShell:is(.sidebar-collapsed,.mv-sidebar-collapsed) #sidebarDefaultLogo{display:none}
+@media (min-width:601px) and (max-width:900px){html.mosh-meta #sidebarDefaultLogo{display:none}}
 html.mosh-meta #appLogo{font-size:23px!important;gap:5px!important;line-height:1.2!important;color:var(--mx-text)!important;white-space:nowrap!important}
 html.mosh-meta #appLogo .app-version{font-size:10px!important;font-weight:400!important;color:var(--mx-muted)!important}
 html.mosh-meta #appLogo>span{background:var(--mx-gold)!important;color:#15120a!important;border-radius:4px!important;padding:2px 4px!important}
