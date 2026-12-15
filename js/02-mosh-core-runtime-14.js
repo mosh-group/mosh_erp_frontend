@@ -2050,7 +2050,7 @@ function renderNewCustomerForm(hostOverride){const host=hostOverride||document.g
    </div>
 
    <div class="customer-form-actions">
-    <button class="btn primary" onclick="saveNewCustomer()"><span data-mosh-language-label="Save customer"><span data-mosh-arabic-source>حفظ العميل</span></span></button>
+    <button id="newCustomerSaveButton" class="btn primary" onclick="saveNewCustomer()"><span data-mosh-language-label="Save customer"><span data-mosh-arabic-source>حفظ العميل</span></span></button>
     <button class="btn" onclick="salesList('customergroup')"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء الأمر</span></span></button>
    </div>
   </div>`;const nameEl=document.getElementById('newCustomerName');if(nameEl)nameEl.focus();}
@@ -2092,7 +2092,45 @@ async function saveNewCustomer(){if(!hasPermission('createCustomers')){alert(((w
 if(getCatalogCustomerByName(name)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.'))??(window.MoshLanguage.uiCaption('يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.',"There's an agent with that name already.")))):(window.MoshLanguage?.english('يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.') ?? 'يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.'))));get('newCustomerName')?.focus();get('newCustomerName')?.select();return;}
 const email=(get('newCustomerEmail')?.value||'').trim();if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.'))??(window.MoshLanguage.uiCaption('البريد الإلكتروني غير صحيح.',"The email address is invalid.")))):(window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.') ?? 'البريد الإلكتروني غير صحيح.'))));get('newCustomerEmail')?.focus();return;}
 const address=(get('newCustomerAddress')?.value||'').trim();const billingAddress=(get('newCustomerBillingAddress')?.value||'').trim()||address;const deliveryAddress=(get('newCustomerDeliveryAddress')?.value||'').trim()||address;const secondaryContacts=collectSecondaryCustomerContacts();if(secondaryContacts===null)return;const customer={id:nextCustomerId(),type:get('newCustomerType')?.value||'company',name,nameAr,nameEn,legalName:(get('newCustomerLegalName')?.value||'').trim()||name,industry:(get('newCustomerIndustry')?.value||'').trim(),contact:(get('newCustomerContact')?.value||'').trim(),jobTitle:(get('newCustomerJobTitle')?.value||'').trim(),phone:(get('newCustomerPhone')?.value||'').trim(),alternatePhone:(get('newCustomerAlternatePhone')?.value||'').trim(),whatsapp:(get('newCustomerWhatsapp')?.value||'').trim(),email,website:(get('newCustomerWebsite')?.value||'').trim(),country:(get('newCustomerCountry')?.value||'').trim(),city:(get('newCustomerCity')?.value||'').trim(),address,billingAddress,deliveryAddress,taxNumber:(get('newCustomerTaxNumber')?.value||'').trim(),commercialRegister:(get('newCustomerCommercialRegister')?.value||'').trim(),paymentTerms:get('newCustomerPaymentTerms')?.value||'',currency:get('newCustomerCurrency')?.value||'USD',salesperson:(get('newCustomerSalesperson')?.value||'').trim(),source:get('newCustomerSource')?.value||'',preferredContact:get('newCustomerPreferredContact')?.value||'واتساب',notes:(get('newCustomerNotes')?.value||'').trim(),active:get('newCustomerActive')?.value!=='0',createdAt:new Date().toISOString(),createdBy:currentUserDisplayName(),secondaryContacts
-};pushAppUndo();state.customers.push(customer);customersCatalog=state.customers;try{await save();}catch(_){return;}const marketingModal=document.getElementById('r39MarketingCustomerModal');if(marketingModal){marketingModal.remove();window.MoshMarketingCustomer25?.restoreSales?.();window.MoshMarketingV33?.openDashboard?.();}else salesList('customergroup');}
+};
+const button = get('newCustomerSaveButton');
+if (!button || button.disabled) return;
+const ownerId = String(MoshApi.user?.id || '');
+const signature = JSON.stringify([ownerId, {...customer, id:null, createdAt:null}]);
+// Reuse the same request after a lost response so retrying cannot create a duplicate.
+if (button.customerAttempt?.signature !== signature) {
+  button.customerAttempt = {signature, customer};
+}
+const attempt = button.customerAttempt;
+button.disabled = true;
+button.setAttribute('aria-busy', 'true');
+try {
+  await MoshApi.flush().catch(() => {});
+  if (!ownerId || String(MoshApi.user?.id || '') !== ownerId) {
+    throw new Error('تغيّر حساب الدخول أثناء حفظ العميل.');
+  }
+  // Send only this customer, without unrelated edits from the shared state.
+  const saved = await MoshApi.request('/customers', {
+    method:'POST', showLoading:true,
+    headers:{'Idempotency-Key':attempt.customer.id}, body:attempt.customer,
+  });
+  if (String(saved?.id || '') !== String(attempt.customer.id)) {
+    throw new Error('تعذّر تأكيد حفظ العميل. حدّث قائمة العملاء قبل إعادة المحاولة.');
+  }
+  await MoshApi.flush().catch(() => {});
+  MoshApi.acceptCreatedCustomer(saved, ownerId);
+  delete button.customerAttempt;
+  if (!button.isConnected) return;
+  const marketingModal=document.getElementById('r39MarketingCustomerModal');
+  if(marketingModal){marketingModal.remove();window.MoshMarketingCustomer25?.restoreSales?.();window.MoshMarketingV33?.openDashboard?.();}
+  else salesList('customergroup');
+} catch (error) {
+  if (String(MoshApi.user?.id || '') === ownerId && button.isConnected) MoshApi.showError(error);
+} finally {
+  button.disabled = false;
+  button.removeAttribute('aria-busy');
+}
+}
 function renderSalesHome(){currentQuoteId=null;document.getElementById('crumb').innerHTML='<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b>';document.getElementById('salesDynamic').innerHTML=`
     <div class="panel">
       <div class="toolbar" style="padding:14px;margin:0">
