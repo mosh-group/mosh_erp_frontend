@@ -32,7 +32,12 @@
     const module=app(t);
     return !!module&&!!window.MoshAuth37?.canModule?.(module,action);
   }
-  function myRows(){return list(state.salesTasks).filter(t=>mine(t)&&['new','active','review'].includes(model.category(t)));}
+  function myRows(){
+    if(!user())return [];
+    const tasks=list(state.salesTasks);
+    const assigned=window.MoshEmployeeTasks41?.filterMine?.(tasks)??tasks.filter(mine);
+    return assigned.filter(t=>['new','active','review'].includes(model.category(t)));
+  }
   function groups(){return model.group(myRows());}
   function fmtDate(value){if(!value)return '—';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):text(value);}
   function setStatusError(id,value){if(value)errors.set(String(id),value);else errors.delete(String(id));}

@@ -356,7 +356,7 @@ function install(){const app=$('adminApp');if(!app)return;
   S.open=false;S.accountId='';++viewGeneration;clearLoaded();close();
   if(content())content().replaceChildren();app.classList.remove('r24-admin-mode');
  });
- document.addEventListener('mosh:refreshed',()=>{clearLoaded();if(app.classList.contains('active')){if(roleCan()){if(S.taskView)openTasks(S.taskView);else void go(S.active,true);}else activate();}});
+ document.addEventListener('mosh:refreshed',event=>{clearLoaded();if((!event.detail?.section||event.detail.section==='admin')&&app.classList.contains('active')){if(roleCan()){if(S.taskView)openTasks(S.taskView);else void go(S.active,true);}else activate();}});
  document.addEventListener('mosh:permissions-applied',activate);
  document.addEventListener('mosh:r24-admin-updated',()=>{clearLoaded();});
 }

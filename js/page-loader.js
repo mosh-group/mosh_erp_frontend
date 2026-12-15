@@ -65,7 +65,37 @@
     page.styleLoaded = true;
   }
 
+  const scripts = new Map();
+  function loadScript(src) {
+    if (!scripts.has(src)) {
+      const script = document.createElement('script');
+      script.src = src;
+      const request = insertAsset(script, element => document.head.append(element)).catch(error => {
+        scripts.delete(src);
+        throw error;
+      });
+      scripts.set(src, request);
+    }
+    return scripts.get(src);
+  }
+
   async function mount(page) {
+    // Fetch the three assets together, but keep stylesheet, DOM and script execution in order.
+    const hints = [];
+    for (const as of ['style', 'script']) {
+      if (!page.assets[as] || (as === 'style' && page.styleLoaded)) continue;
+      const link = document.createElement('link');
+      link.rel = 'preload';
+      link.as = as;
+      link.href = page.assets[as];
+      document.head.append(link);
+      hints.push(link);
+    }
+    try { await mountContent(page); }
+    finally { hints.forEach(link => link.remove()); }
+  }
+
+  async function mountContent(page) {
     const app = page.shell.dataset.page;
     const response = await fetch(page.assets.html, {signal: AbortSignal.timeout(15000)});
     if (!response.ok) throw new Error('تعذر تحميل محتوى القسم.');
@@ -82,10 +112,8 @@
     const nodes = Array.from(source.childNodes);
     page.shell.prepend(...nodes);
     if (page.assets.script) {
-      const script = document.createElement('script');
-      script.src = page.assets.script;
       try {
-        await insertAsset(script, element => document.head.append(element));
+        await loadScript(page.assets.script);
       } catch (error) {
         nodes.forEach(node => node.remove());
         throw error;
@@ -129,8 +157,9 @@
     };
   }
 
-  function cancel() {
+  function cancel(nextApp) {
     navigation++;
+    window.MoshApi?.cancelSectionLoad?.(nextApp);
     navigationError = '';
     finishNavigationLoad?.();
     finishNavigationLoad = null;
@@ -143,7 +172,7 @@
   }
 
   function open(app, action, onError, trigger) {
-    cancel();
+    cancel(app);
     const fetchData = needsData(app);
     if (!pending(app) && !fetchData) return action();
     const auth = window.MoshAuth37;
@@ -158,7 +187,7 @@
       stopLoading();
     };
     finishNavigationLoad = finishLoading;
-    return Promise.resolve().then(() => Promise.all([
+    return Promise.resolve().then(() => ticket === navigation && Promise.all([
       load(app), fetchData ? window.MoshApi.ensureSection(app) : null
     ])).then(() => {
       if (ticket !== navigation || owner !== window.MoshApi?.user?.id) return false;
@@ -197,6 +226,6 @@
     }
   }
 
-  window.MoshPages = {configure, load, open, pending, installNavigation, cancel, beginLoading,
+  window.MoshPages = {configure, load, loadScript, open, pending, installNavigation, cancel, beginLoading,
     linkedSection, hasFreshEntry: app => freshEntry === app};
 })();

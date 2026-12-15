@@ -25,11 +25,20 @@ const now=()=>A.serverNow?A.serverNow():Date.now();
 const zone=()=>reportData?.timeZone||daySnapshot?.timeZone||window.MOSH_COMPANY_TIME_ZONE||'Asia/Damascus';
 const today=()=>M.dateKey(now(),zone());
 function employee(){const p=profile(),u=user();return p?{id:String(p.id),name:p.name,employeeNo:p.employeeNo}:u?.employeeId?{id:String(u.employeeId),name:u.name||u.username}:null;}
-function own(t){const e=employee();if(!t||!e||!user())return false;const assignedId=txt(t.assigneeId||t.assignedEmployeeId||t.assignedToId);if(assignedId)return assignedId===e.id||assignedId===txt(e.employeeNo);return txt(t.assignee)===txt(e.name);}
+function matchesEmployee(t,e){
+ if(!t||!e)return false;
+ const assignedId=txt(t.assigneeId||t.assignedEmployeeId||t.assignedToId);
+ if(assignedId)return assignedId===e.id||assignedId===txt(e.employeeNo);
+ return txt(t.assignee)===txt(e.name);
+}
+function own(t){return !!user()&&matchesEmployee(t,employee());}
 const taskApp=t=>depMap[txt(t?.sharedDepartment||t?.department)]||window.MoshAuth37?.departmentApp?.()||'';
 function allowed(t){const app=taskApp(t);return own(t)&&(window.MoshPersonalTask?.owns(t)||!!app&&['view','details','status'].every(a=>window.MoshAuth37?.canModule?.(app,a)));}
-function rows(){return arr(state.salesTasks).filter(t=>own(t)&&['new','active','review'].includes(R.category(t)));}
-function running(){return rows().filter(t=>t.status==='in_progress'&&t.employeeState==='working');}
+function rows(){
+ const e=user()&&employee();
+ return e?arr(state.salesTasks).filter(t=>matchesEmployee(t,e)&&['new','active','review'].includes(R.category(t))):[];
+}
+function running(tasks=rows()){return tasks.filter(t=>t.status==='in_progress'&&t.employeeState==='working');}
 function find(id){return arr(state.salesTasks).find(t=>String(t.id)===String(id));}
 function presence(snapshot=state){
  const e=employee();if(!e)return {id:'',record:null};
@@ -59,8 +68,8 @@ function checkedStatus(s){
  const reason=!Number.isFinite(a)?'وقت البداية غير موجود أو غير صالح':a>n+2000?'وقت البداية لاحق لوقت الخادم':'جلسة مفتوحة لأكثر من ٢٤ ساعة وتحتاج مراجعة';
  return {...s,since:NaN,elapsedMs:NaN,timerIssue:'توقيت '+what+' بحاجة إلى مراجعة: '+reason+'. حدّث البيانات؛ لن نعرض وقتاً مخمّناً أو نصفر السجل.'};
 }
-function currentStatus(){
- const r=presence().record,t=running()[0],at=now();
+function currentStatus(t=running()[0]){
+ const r=presence().record,at=now();
  if(r?.mode==='break')return {kind:'break',label:'في استراحة',since:M.epoch(r.breakAt),note:'المهمة متوقفة مؤقتاً؛ استئناف المهمة ينهي الاستراحة.'};
  if(r?.mode==='active'&&r.noWork)return {kind:'no_work',label:'لا يوجد عمل لدي',since:M.epoch(r.noWorkAt),note:'مدة مستقلة مسجلة، وليست وقت تنفيذ مهمة.'};
  if(t)return {kind:'task',label:'أعمل الآن على: '+(t.title||'مهمة'),since:M.taskTiming(t,at).startAt,task:t,note:[t.customer,'إجمالي التنفيذ — الجلسات السابقة والحالية'].filter(Boolean).join(' · ')};
@@ -351,9 +360,9 @@ function openPicker(){if(typeof goApp==='function')goApp('dashboard');mount();sh
 /* R18: read-only projection for Mini; all writes still go through perform(). */
 function miniSnapshot(){
  resetOwner();
- const u=user(),e=employee(),at=now(),status=checkedStatus(currentStatus());
- const ownRows=rows();
- const current=running()[0]||find(selected)||find(presence().record?.pausedTaskId);
+ const ownRows=rows(),active=running(ownRows)[0]??null;
+ const u=user(),e=employee(),at=now(),status=checkedStatus(currentStatus(active));
+ const current=active||find(selected)||find(presence().record?.pausedTaskId);
  const picked=current&&own(current)?current:null;
  const day=report();
  return {

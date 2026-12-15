@@ -37,7 +37,13 @@ function assignedValues(t){
  ['assignees','assignedEmployees','employees','team','members'].forEach(k=>arr(t?.[k]).forEach(x=>out.push(x)));
  return out;
 }
-function isMine(t){if(!t)return false;const tk=tokens();
+function isMine(t){return !!t&&taskMatches(t,tokens())}
+function filterMine(tasks){
+ // Resolve the current account once per list, never across sessions or refreshes.
+ const tk=tokens();
+ return tasks.filter(t=>t&&taskMatches(t,tk));
+}
+function taskMatches(t,tk){
  // Server-filtered rows only. Explicit assignment wins over old names/worker history.
  if(Object.prototype.hasOwnProperty.call(t,'assigneeId'))return !!String(t.assigneeId||'')&&tk.ids.has(String(t.assigneeId));
  if(t.employeeId)return tk.ids.has(String(t.employeeId));
@@ -46,7 +52,7 @@ function isMine(t){if(!t)return false;const tk=tokens();
 }
 function isVisibleOpen(t){if(!t)return false;const st=norm(t.status),es=norm(t.employeeState);return !['completed','cancelled','canceled','deleted','done','archived','archived_invoiced','archived_no_invoice','invoiced','awaiting_invoice','منتهية','ملغاة'].includes(st)&&!['finished','completed','done','منتهية'].includes(es)}
 function syncAssigneeIds(){return false;/* R36: only explicit server assignments may change employee IDs. */}
-function mine(){return arr(appState()?.salesTasks).filter(t=>isMine(t)&&isVisibleOpen(t))}
+function mine(){return filterMine(arr(appState()?.salesTasks)).filter(isVisibleOpen)}
 
 function openTask(id){
  const t=arr(appState()?.salesTasks).find(x=>String(x?.id)===String(id));if(!t||!isMine(t))return false;
@@ -112,7 +118,7 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('[data-v41-open-task]');if(b){e.preventDefault();e.stopImmediatePropagation();openTask(b.dataset.v41OpenTask);return;}
  const title=e.target.closest('#es11TaskTitle');if(title?.dataset.v41TaskId){e.preventDefault();e.stopImmediatePropagation();openTask(title.dataset.v41TaskId);}
 },true);
-window.MoshEmployeeTasks41={version:'41',profile:linkedProfile,mine,isMine,showMine,openTask,reconcile,syncAssigneeIds};
+window.MoshEmployeeTasks41={version:'41',profile:linkedProfile,mine,isMine,filterMine,showMine,openTask,reconcile,syncAssigneeIds};
 setTimeout(()=>{reconcile();try{if(window.MoshEmployeeView11)window.MoshEmployeeView11.showMyTasks=showMine}catch(e){}},0);
 setInterval(()=>{reconcile();try{if(window.MoshEmployeeView11&&window.MoshEmployeeView11.showMyTasks!==showMine)window.MoshEmployeeView11.showMyTasks=showMine}catch(e){}},1500);
 })();

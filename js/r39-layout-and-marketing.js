@@ -47,8 +47,7 @@
   compactMarketingNav();
  }
  // Primary Marketing entry means tasks / distribution. Customer list is a separate action in department menu.
- const oldGo=window.goApp;
- if(typeof oldGo==='function')window.goApp=function(app,...args){const result=oldGo.call(this,app,...args);if(app==='marketing')ensureMarketingDashboard();return result;};
+ // goApp already invokes the distribution route. Render only from that route.
  const oldDistribution=window.openProductiveDistributionPage;
  if(typeof oldDistribution==='function')window.openProductiveDistributionPage=function(section,...args){
   const result=oldDistribution.call(this,section,...args);

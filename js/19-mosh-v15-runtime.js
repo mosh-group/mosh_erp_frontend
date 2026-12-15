@@ -27,7 +27,7 @@ function commonNav(){Object.keys(PRODUCTIVE_DEPARTMENTS).forEach(k=>{const cfg=g
 const oldDist=window.openProductiveDistributionPage,oldRunning=window.openProductiveRunningTasksPage,oldGo=window.goApp;
 window.openProductiveDistributionPage=function(k){const r=k==='hr'?MoshHR13.go('tasks','distribution'):oldDist.apply(this,arguments);commonNav();tabState(k,'distribution');if(k==='sales')salesActive('');return r;};
 window.openProductiveRunningTasksPage=function(k){const r=oldRunning.apply(this,arguments);commonNav();tabState(k,'running');if(k==='sales')salesActive('');return r;};
-window.goApp=function(k){const args=Array.from(arguments);if(!args[1])args[1]=Array.from(document.querySelectorAll('.nav a')).find(a=>String(a.getAttribute('onclick')||'').includes("goApp('"+k+"'"))||args[1];const r=oldGo.apply(this,args);if(PRODUCTIVE_DEPARTMENTS[k]){commonNav();if(k==='hr'&&!Q('hrAppTasks')?.querySelector('.db9'))openProductiveDistributionPage('hr');}return r;};
+window.goApp=function(k){const args=Array.from(arguments);if(!args[1])args[1]=Array.from(document.querySelectorAll('.nav a')).find(a=>String(a.getAttribute('onclick')||'').includes("goApp('"+k+"'"))||args[1];const r=oldGo.apply(this,args);if(PRODUCTIVE_DEPARTMENTS[k])commonNav();return r;};
 function taskTab(k,mode){
  if(window.MoshPages?.pending(k))return openAppWith(k,()=>taskTab(k,mode));
  if(k==='hr'){

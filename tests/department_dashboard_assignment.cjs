@@ -63,7 +63,7 @@ sandbox.openProductiveRunningTasksPage = key => {
 run('const $a={render:renderProductiveDistributionBoard,open:openProductiveDistributionPage,running:openProductiveRunningTasksPage,go:goApp};');
 run(between(dashboards, 'function $am(k,', 'function $ap(d)'));
 run(between(dashboards, 'function $bt(k)', 'function $ca(k,id)'));
-run(between(dashboards, 'function $cj(k)', 'window.goApp=function(app,'));
+run(between(dashboards, 'function $cj(k)', 'const platformTaskStatuses='));
 run('window.MoshDepartmentDashboard={' + between(dashboards, 'openDashboard(k){', ',inspect:k=>') + '};');
 run(between(core, 'function refreshProductiveView(key)', 'async function assignProductiveTaskFromBoard('));
 run(between(sidebar, 'function openDepartmentTaskView(', 'function openHRDepartmentDashboard('));
@@ -153,7 +153,7 @@ const managedDashboard = {
 };
 managedDashboard.window = managedDashboard;
 const employee = read('45-mosh-v41-employee-task-sync-js.js');
-vm.runInNewContext(between(employee, '(function(){', 'function isVisibleOpen(') + 'window.MoshEmployeeTasks41={isMine};})();', managedDashboard);
+vm.runInNewContext(between(employee, '(function(){', 'function isVisibleOpen(') + 'window.MoshEmployeeTasks41={isMine,filterMine};})();', managedDashboard);
 vm.runInNewContext(dashboards, managedDashboard);
 for (const key of ['marketing', 'social']) {
   const {department, workspaceId} = configs[key];
