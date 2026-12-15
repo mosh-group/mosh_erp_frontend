@@ -75,7 +75,7 @@ function enhanceTask(){
    input.placeholder='ابحث عن قسم…';
    input.setAttribute('aria-label','بحث في أقسام موش');
   }
-  box.append(input);$('.sidebar-head',side).after(box);
+  box.append(input);side.prepend(box);
   const empty=uiNode('div','mp-only mp-sidebar-empty','لا يوجد قسم مطابق','No matching department');
   empty.hidden=true;$('.nav',side).append(empty);
   const normalize=value=>value.trim().toLocaleLowerCase();

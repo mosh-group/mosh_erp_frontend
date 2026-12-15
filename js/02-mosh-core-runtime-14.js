@@ -68,12 +68,102 @@ function todayStr(){return new Date().toISOString().slice(0,10);}
 function activityTimestamp(){const d=new Date();const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;}
 let currentQuoteId=null;let workingQuote=null;let unsavedNewQuoteId=null;let appUndoStack=[];let appIsDirty=false;function setDirtyState(isDirty=true){appIsDirty=!!isDirty;document.querySelectorAll('.save-btn').forEach(btn=>{btn.classList.toggle('dirty',appIsDirty);});}
 function refreshSaveButtons(){document.querySelectorAll('.save-btn').forEach(btn=>{btn.classList.toggle('dirty',appIsDirty);});}
-const SIDEBAR_PREF_KEY='mosh_erp_sidebar_collapsed_v7d';function setSidebarCollapsed(collapsed){const app=document.getElementById('appShell');const btn=document.getElementById('sidebarToggleBtn');if(!app)return;app.classList.toggle('sidebar-collapsed',!!collapsed);if(btn){btn.textContent=collapsed?'›':'‹';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(btn,"title",((collapsed)?(window.MoshLanguage.uiCaption('فتح القائمة الجانبية',"Open the sidebar")):(window.MoshLanguage.uiCaption('طي القائمة الجانبية',"Collapse Sidebar")))):(btn.title=collapsed?'فتح القائمة الجانبية':'طي القائمة الجانبية'));btn.setAttribute('aria-label',btn.title);}
-try{localStorage.setItem(SIDEBAR_PREF_KEY,collapsed?'1':'0');}catch(e){}
+function initSidebarState() {
+ const app = document.getElementById('appShell');
+ const rail = document.getElementById('appSidebar');
+ const pin = document.getElementById('sidebarPin');
+ if (!app || !rail || !pin) return;
+
+ // Only an explicit pin should persist. The previous layout saved its default on every load.
+ const key = 'mosh.sidebarPinned';
+ const mobile = window.matchMedia('(max-width: 600px)');
+ let pinned = false, timer;
+ try { pinned = localStorage.getItem(key) === '1'; } catch {}
+
+ function render(peek = false) {
+  // On phones the hamburger controls visibility and the drawer always has labels.
+  const folded = !mobile.matches && !pinned && !peek;
+  app.classList.toggle('sidebar-peek', !mobile.matches && !pinned && peek);
+  app.classList.toggle('sidebar-collapsed', folded);
+  app.classList.toggle('mv-sidebar-collapsed', folded);
+  const search = rail.querySelector('.mp-sidebar-search input');
+  if (folded && search?.value) {
+   search.value = '';
+   search.dispatchEvent(new Event('input'));
+  }
+  pin.setAttribute('aria-pressed', String(pinned));
+  pin.setAttribute('aria-expanded', String(!folded));
+  const ar = pinned ? 'إلغاء تثبيت القائمة' : 'تثبيت القائمة';
+  const en = pinned ? 'Unpin sidebar' : 'Pin sidebar';
+  for (const attr of ['aria-label', 'title']) {
+   if (window.MoshLanguage) window.MoshLanguage.setAttribute(pin, attr, ar, en);
+   else pin.setAttribute(attr, ar);
+  }
+ }
+ function showRail() {
+  clearTimeout(timer);
+  if (!pinned && !mobile.matches) render(true);
+ }
+ function leaveRail() {
+  clearTimeout(timer);
+  if (!app.classList.contains('sidebar-peek')) return;
+  // Allow the pointer to move between the rail and the fixed header pin.
+  timer = setTimeout(() => {
+   if (!rail.querySelector(':focus-visible')) render();
+  }, 200);
+ }
+ pin.addEventListener('click', () => {
+  clearTimeout(timer);
+  pinned = !pinned;
+  try { localStorage.setItem(key, pinned ? '1' : '0'); } catch {}
+  render();
+ });
+ pin.addEventListener('pointerenter', () => clearTimeout(timer));
+ pin.addEventListener('pointerleave', leaveRail);
+ rail.addEventListener('pointerenter', event => {
+  if (event.pointerType !== 'touch') showRail();
+ });
+ rail.addEventListener('pointerleave', leaveRail);
+ rail.addEventListener('click', event => {
+  if (event.target.closest('.mp-sidebar-search') && !mobile.matches) {
+   showRail();
+   rail.querySelector('.mp-sidebar-search input')?.focus({preventScroll: true});
+   return;
+  }
+  if (!app.classList.contains('sidebar-peek') || !event.target.closest('.nav a, #c09Nav button')) return;
+  clearTimeout(timer);
+  render();
+ }, true);
+ rail.addEventListener('focusin', event => {
+  if (event.target.matches(':focus-visible')) showRail();
+ });
+ rail.addEventListener('focusout', event => {
+  if (!rail.contains(event.relatedTarget) && !rail.matches(':hover')) leaveRail();
+ });
+ // Handle the drawer before the application's document-level Escape shortcut.
+ window.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], .modal.show')) return;
+  const drawer = mobile.matches && document.documentElement.classList.contains('mv-mobile-sidebar');
+  if (!drawer && !app.classList.contains('sidebar-peek')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (drawer) {
+   const menu = app.querySelector('.mv-mobile-nav');
+   menu?.click();
+   menu?.focus({preventScroll: true});
+  } else {
+   if (rail.contains(document.activeElement)) pin.focus({preventScroll: true});
+   render();
+  }
+ }, true);
+ mobile.addEventListener('change', () => {
+  clearTimeout(timer);
+  document.documentElement.classList.remove('mv-mobile-sidebar');
+  app.querySelector('.mv-mobile-nav')?.setAttribute('aria-expanded', 'false');
+  render();
+ });
+ render();
 }
-function toggleSidebar(){const app=document.getElementById('appShell');if(!app)return;setSidebarCollapsed(!app.classList.contains('sidebar-collapsed'));}
-function initSidebarState(){let collapsed=false;try{collapsed=localStorage.getItem(SIDEBAR_PREF_KEY)==='1';}catch(e){}
-setSidebarCollapsed(collapsed);}
 let currentSalesMode='quotes';let navHistory=[];function pushHistory(entry){navHistory.push(entry);document.getElementById('backBtn').style.display = 'inline-block';}
 function goMainMenu(){document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));const dashboard = document.getElementById('dashboardApp');if(dashboard)dashboard.classList.add('active');document.querySelectorAll('.nav a').forEach(a=>a.classList.remove('active'));const navLinks = document.querySelectorAll('.nav a');if(navLinks.length)navLinks[0].classList.add('active');document.getElementById('crumb').innerHTML='<b><span data-mosh-language-label="Home"><span data-mosh-arabic-source>اللوحة الرئيسية</span></span></b>';}
 function applyCurrentUserUI(){const role=getCurrentRole();const displayName=currentUserDisplayName();const company=state.systemSettings?.companyName || currentUser.company || 'Mosh Group';const userName=document.getElementById('dashboardUserName');const accountName=document.getElementById('dashboardAccountName');const companyName=document.getElementById('dashboardCompanyName');const accountCompany=document.getElementById('dashboardAccountCompany');const accountRole=document.getElementById('dashboardAccountRole');const dashboardPhoto=document.getElementById('dashboardPhoto');const settingsBtn=document.getElementById('systemSettingsBtn');const archiveNavLink=document.getElementById('archiveNavLink');const archiveDashboardCard=document.getElementById('archiveDashboardCard');if(userName)userName.textContent=displayName;if(accountName)accountName.textContent=displayName;if(companyName)companyName.textContent=company;if(accountCompany)accountCompany.textContent=company;if(accountRole)(window.MoshLanguage?window.MoshLanguage.writeUiText(accountRole,((role)?(role.name):(window.MoshLanguage.uiCaption('مستخدم',"Used"))),"textContent"):(accountRole.textContent=role?role.name:'مستخدم'));if(dashboardPhoto && !dashboardPhoto.querySelector('img'))dashboardPhoto.textContent=currentUserInitial();if(settingsBtn){settingsBtn.style.display=(hasPermission('systemCustomization')||hasPermission('appearanceSettings'))?'inline-flex':'none';}

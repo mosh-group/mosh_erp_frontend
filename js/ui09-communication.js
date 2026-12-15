@@ -240,9 +240,38 @@ async function counts(){
   }
  }catch(_){}finally{countsBusy=false;}
 }
-function install(){if(!owner()||!window.MoshAuth37)return;const nav=$('#appSidebar .nav');if(nav&&!$('#c09Nav')){const block=document.createElement('div');block.id='c09Nav';block.innerHTML='<small><span data-mosh-language-label="Communication"><span data-mosh-arabic-source>التواصل</span></span></small>'+button('✉ '+showLabel('البريد الإلكتروني')+' <span data-c09-count="mail" hidden></span>','mail')+button('◌ '+showLabel('الدردشة')+' <span data-c09-count="chat" hidden></span>','chat');block.onclick=e=>{const b=e.target.closest('[data-c09]');if(b)open(b.dataset.c09);};nav.append(block);}const top=$('.top-actions');if(top&&!$('#c09Shortcut')){const b=document.createElement('button');b.id='c09Shortcut';b.className='btn r35-ui-navigation';b.type='button';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,"title",window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.title='الدردشة'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.setAttribute('aria-label','الدردشة')));b.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg><span data-c09-count="chat" hidden></span>';b.onclick=()=>open('chat');top.append(b);}counts();}
+function navigationButton(kind,label,paths){
+ const control=document.createElement('button');
+ control.type='button';
+ control.className='btn r35-ui-navigation';
+ control.dataset.c09=kind;
+ control.innerHTML='<span class="nav-icon"><svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true">'+paths+'</svg></span>'+
+   '<span class="nav-label">'+showLabel(label)+'</span>'+
+   '<span id="c09-unread-'+kind+'" data-c09-count="'+kind+'" hidden></span>';
+ control.setAttribute('aria-describedby','c09-unread-'+kind);
+ for(const attr of ['title','aria-label']){
+  if(window.MoshLanguage)window.MoshLanguage.setAttribute(control,attr,label);
+  else control.setAttribute(attr,label);
+ }
+ return control;
+}
+function install(){
+ if(!owner()||!window.MoshAuth37)return;
+ const nav=$('#appSidebar .nav');
+ if(nav&&!$('#c09Nav')){
+  const block=document.createElement('div');
+  block.id='c09Nav';
+  block.innerHTML='<small><span data-mosh-language-label="Communication"><span data-mosh-arabic-source>التواصل</span></span></small>';
+  block.append(
+   navigationButton('mail','البريد الإلكتروني','<rect x="2.5" y="4.5" width="19" height="15" rx="2.7"/><path d="M3 6l9 7 9-7"/>'),
+   navigationButton('chat','الدردشة','<path d="M5 17a8 8 0 1 1 4 2L3 21z"/><path d="M8 11.5h.15m3.8 0h.15m3.8 0h.15" stroke-width="2.3"/>')
+  );
+  block.onclick=e=>{const b=e.target.closest('[data-c09]');if(b)open(b.dataset.c09);};
+  nav.append(block);
+ }
+ const top=$('.top-actions');if(top&&!$('#c09Shortcut')){const b=document.createElement('button');b.id='c09Shortcut';b.className='btn r35-ui-navigation';b.type='button';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,"title",window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.title='الدردشة'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.setAttribute('aria-label','الدردشة')));b.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg><span data-c09-count="chat" hidden></span>';b.onclick=()=>open('chat');top.append(b);}counts();}
 async function poll(){if(pollBusy||!owner())return;pollBusy=true;try{await counts();if(!document.hidden&&current&&alive(current)&&current.dialog.getAttribute('aria-busy')!=='true')await loadList(current,true);}finally{pollBusy=false;}}
 setInterval(poll,5000);document.addEventListener('visibilitychange',poll);
-for(const type of ['mosh:ui-ready','mosh:login-complete'])document.addEventListener(type,install);for(const type of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(type,()=>{generation++;lastCounts=null;lastBackgroundCount=-Infinity;current=null;all('dialog[id^=c09]').forEach(d=>{d._r19AfterSave=null;ui().close(d.id,true);d.replaceChildren();});all('[data-c09-count]').forEach(b=>b.hidden=true);});
+for(const type of ['mosh:ui-ready','mosh:login-complete'])document.addEventListener(type,install);for(const type of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(type,()=>{generation++;lastCounts=null;lastBackgroundCount=-Infinity;current=null;all('dialog[id^=c09]').forEach(d=>{d._r19AfterSave=null;ui().close(d.id,true);d.replaceChildren();});all('[data-c09-count]').forEach(b=>{b.hidden=true;b.textContent='';});});
 window.MoshCommunication09={open};install();
 })();
