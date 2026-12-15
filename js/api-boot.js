@@ -138,11 +138,22 @@
   api.initialize();document.dispatchEvent(new CustomEvent('mosh:r19-ready'));
   if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
   await new Promise(resolve=>setTimeout(resolve,0));if(!window.MoshAuth37||!window.MoshWorkdesk50)throw new Error('لم يكتمل تحميل واجهة التطبيق.');
+  document.addEventListener('mosh:session-expired',endSession,{once:true});
+  const linkedSection=window.MoshPages.linkedSection();
+  const owner=api.user?.id;
+  // Overlap preparation with dashboard rendering. Never wait for every page,
+  // or make a slow optional read a requirement for opening the workspace.
+  const prepare=owner&&(!linkedSection||linkedSection==='dashboard')
+    ? window.MoshPages.prepareDepartments?.(window.MoshSidebar09?.departments)
+        .catch(error=>console.warn('MOSH department preparation skipped:',error.name))
+    : null;
   if(api.user){if(typeof renderDashboard==='function')renderDashboard();window.MoshEmployeeView11?.refresh?.();window.MoshTaskInbox49?.renderHome?.();window.MoshWorkdesk50.render(true);window.MoshHomeNotices52?.render?.();}
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  const linkedSection=window.MoshPages.linkedSection();
+  if(prepare)await prepare;
+  if(owner&&api.user?.id!==owner)return;
   if(api.user&&!api.user.mustChange&&linkedSection&&linkedSection!=='dashboard'){
    try{await window.MoshSidebar09.openLinkedSection(linkedSection);}catch(error){api.showError(error);}
+   if(api.user?.id!==owner)return;
   }
   if(entry)entry.remove();window.MoshBoot9?.finish();performance.mark('mosh36-app-ready');window.MoshUiUpdates?.ready();
   const refreshButton=document.getElementById('moshRefreshPage');
@@ -180,7 +191,7 @@
     renderProductiveDistributionBoard(app);
    }
   }
-  function refreshPage(){
+  function refreshPage(showLoading=true){
    if(!api.user)return Promise.resolve(false);
    if(typeof appIsDirty!=='undefined'&&appIsDirty){
     api.showError(new Error('احفظ تعديلاتك قبل تحديث الصفحة.'));
@@ -189,14 +200,14 @@
    if(refreshing)return refreshing;
    refreshButton.disabled=true;
    refreshButton.setAttribute('aria-busy','true');
-   refreshing=api.refresh({showLoading:true}).then(()=>true).catch(error=>{api.showError(error);return false;}).finally(()=>{
+   refreshing=api.refresh({showLoading}).then(()=>true).catch(error=>{api.showError(error);return false;}).finally(()=>{
     refreshing=null;
     refreshButton.disabled=false;
     refreshButton.removeAttribute('aria-busy');
    });
    return refreshing;
   }
-  function refreshVisiblePage(){return refreshPage().then(ok=>{if(ok)repaintActivePage();});}
+  function refreshVisiblePage(){return refreshPage(false).then(ok=>{if(ok)repaintActivePage();});}
   let queuedSectionRefresh=false;
   document.addEventListener('mosh:section-enter',async event=>{
    if(window.MoshPages.hasFreshEntry(event.detail.app))return;
@@ -241,10 +252,10 @@
    announcePageRefresh();
   },true);
   document.addEventListener('mosh:refreshed',()=>{try{if(typeof renderDashboard==='function')renderDashboard();}catch(_){}});
-  document.addEventListener('mosh:session-expired',endSession,{once:true});
   watchSession();
  }
  function endSession(event){
+  window.MoshBoot9?.waitForLogin?.();
   const frozen=event.detail?.reason==='frozen';
   const changed=event.detail?.reason==='account_changed';
   api.user=null;

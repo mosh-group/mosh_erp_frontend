@@ -62,15 +62,29 @@ async function main() {
     const page = await browser.newPage({viewport: {width: 1440, height: 1000}, offline: true, serviceWorkers: 'block'});
     const errors = [];
     const writes = [];
+    const reads = [];
+    let testPreparation = false;
     page.on('pageerror', error => errors.push(error.message));
     await page.context().route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
+      if (request.method() === 'GET') {
+        reads.push(url.pathname + (url.pathname === '/api/bootstrap' ? url.search : ''));
+        if (testPreparation && url.pathname === '/pages/marketing.html' &&
+            reads.filter(path => path === url.pathname).length === 1) {
+          return route.fulfill({contentType:'text/html', body:'<p>Invalid template</p>'});
+        }
+      }
       if (url.pathname.startsWith('/api/')) {
         if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) writes.push(url.pathname);
         let data = {items: [], employees: [], totals: {}, capabilities: {}};
         if (['/api/auth/status', '/api/auth/session'].includes(url.pathname)) data = {authenticated: true, accountId: user.id, setupRequired: false, csrfToken: 'test-token'};
-        if (url.pathname === '/api/bootstrap') data = boot;
+        if (url.pathname === '/api/bootstrap') {
+          data = testPreparation ? {
+            ...boot, loadedResources:Object.keys(manifest.resources),
+            state:url.searchParams.get('section') === 'dashboard' ? {...state, salesTasks:[]} : state
+          } : boot;
+        }
         if (url.pathname === '/api/r24/admin/overview') {
           // Keep a dashboard read in flight while switching to a task page.
           await new Promise(resolve => setTimeout(resolve, 250));
@@ -80,7 +94,7 @@ async function main() {
           headers: {
             'Access-Control-Allow-Origin': 'http://localhost:5500',
             'Access-Control-Allow-Credentials': 'true',
-            'Access-Control-Allow-Headers': 'Content-Type, X-CSRF-TOKEN, Idempotency-Key',
+            'Access-Control-Allow-Headers': 'Content-Type, X-CSRF-TOKEN, Idempotency-Key, X-Mosh-Account',
             'Access-Control-Allow-Methods': 'GET, HEAD, POST, PATCH, DELETE, OPTIONS'
           }
         }).catch(() => {});
@@ -94,6 +108,8 @@ async function main() {
     });
     await page.goto('http://localhost:5500');
     await page.waitForFunction(() => document.querySelector('#appShell') && !document.getElementById('moshEntry36'), null, {timeout: 60000});
+    assert.equal(reads.includes('/api/bootstrap'), false, 'Skip preparation when offline');
+    assert.equal(reads.includes('/pages/sales.html'), false);
     console.log('Loaded real application with offline fixtures.');
     const section = app => page.locator('#appSidebar .nav a[href="?section=' + app + '"]');
     const assertFlat = async () => {
@@ -212,6 +228,32 @@ async function main() {
     assert.equal(writes.length, writesBefore, 'Navigation must not write business data');
     assert.deepEqual(errors, [], 'Application runtime errors');
     console.log('PASS: flat sidebar, search, department headers, tasks, calendar and permission denial without data writes.');
+
+    // Keep DNS and external networking disabled. Only report an online connection
+    // to the app so startup preparation runs against the same isolated fixtures.
+    testPreparation = true;
+    reads.length = 0;
+    await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', {value:true}));
+    const templates = ['sales','marketing'].map(app => page.waitForResponse(
+      response => new URL(response.url()).pathname === '/pages/' + app + '.html'
+    ));
+    await Promise.all([page.goto('http://localhost:5500'), ...templates]);
+    await page.waitForFunction(() => performance.getEntriesByName('mosh36-app-ready').length);
+    assert.equal(await page.evaluate(() => MoshPages.pending('admin') && !window.MoshAdministration24), true);
+    assert.equal(await page.evaluate(() => state.salesTasks.length), 0);
+    assert.equal(reads.filter(path => path === '/api/bootstrap').length, 1);
+    await section('sales').click();
+    await page.locator('#salesApp.active').waitFor();
+    assert.equal(await page.evaluate(() => state.salesTasks.some(task => task.id === 'TEST-HR-TASK')), true);
+    assert.equal(await page.evaluate(() => MoshApi.sectionPending('hr')), false);
+    assert.equal(reads.filter(path => path === '/pages/sales.html').length, 1);
+    assert.equal(reads.includes('/api/bootstrap?section=sales'), false);
+    await section('marketing').click();
+    await page.locator('#marketingApp.active').waitFor();
+    assert.equal(reads.filter(path => path === '/pages/marketing.html').length, 2, 'Retry an invalid template');
+    assert.equal(writes.length, writesBefore);
+    assert.deepEqual(errors, []);
+    console.log('PASS: dashboard isolation, first navigation, template reuse and failed prefetch recovery.');
   } finally {
     await browser.close();
   }

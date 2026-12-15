@@ -20,6 +20,17 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   const api = window.MoshApi = {initialState: {}, auth: {version: 2, users: [], roles: [], security: {minLength: 8}, audit: []}, resources: {}, settingPaths: {}, settings: {}, transactions: [], status: null, retryUntil: 0};
   const publicAuthPath = path => ['/auth/status', '/auth/login', '/auth/setup'].includes(path.split('?')[0]);
   const accountId = () => String(api.user?.id ?? api.status?.accountId ?? '');
+  let preparedDepartments = null;
+  function discardPreparedDepartments() {
+    const entry = preparedDepartments;
+    if (!entry) return;
+    preparedDepartments = null;
+    clearTimeout(entry.timer);
+    entry.controller.abort();
+  }
+  for (const event of ['mosh:session-expired', 'mosh:logout-complete', 'mosh:saved']) {
+    document.addEventListener?.(event, discardPreparedDepartments);
+  }
   let sessionBlocked = false;
   document.addEventListener?.('mosh:session-expired', () => { sessionBlocked = true; });
   function accountChanged(blockSession = true) {
@@ -64,7 +75,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const abort=()=>controller.abort();
     if(external?.aborted)abort();else external?.addEventListener('abort',abort,{once:true});
     const deadline=setTimeout(abort,timeout),write=method!=='GET'&&method!=='HEAD';
-    if(write)requestWrites++;
+    if(write){
+      discardPreparedDepartments();
+      requestWrites++;
+    }
     const requestOptions={...options};delete requestOptions.timeoutMs;delete requestOptions.showLoading;
     const finishLoading = options.showLoading && !controller.signal.aborted ? window.MoshPages?.beginLoading?.() : null;
     try {
@@ -129,7 +143,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const message = (window.MoshLanguage?.englishError?.(source) ?? window.MoshLanguage?.english(source)) ?? source;
     if (typeof window.toast === 'function') window.toast(message, true); else window.alert(message);
   };
-  const readySections = new Set();
+  // Visited sections stay available for background refresh. Unvisited ones
+  // covered by the startup read can only use it for a short time.
+  const readySections = new Map();
+  const preparationLifetime = 30000;
   const sectionRequests = new Map();
   let refreshTail = Promise.resolve();
   let taskDataset = 'omit';
@@ -154,9 +171,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
 
   async function readBootstrap(section, options, taskMode = bootstrapTaskMode(section)) {
     const expected = accountId();
-    const query = new URLSearchParams({section});
+    const query = new URLSearchParams(section === null ? {} : {section});
     if (taskMode !== 'all') query.set('tasks', taskMode);
-    const data = await api.request('/bootstrap?' + query, {...options, cache:'no-store', timeoutMs:60000});
+    const data = await api.request(section === null ? '/bootstrap' : '/bootstrap?' + query,
+      {timeoutMs:60000, ...options, cache:'no-store'});
     assertRequestAccount(expected);
     if (expected && String(data?.user?.id ?? '') !== expected) throw accountChanged();
     data.state.departmentManagers = Object.assign({}, data.state.departmentManagers || {});
@@ -181,13 +199,14 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     api.user = data.user;
   }
   api.bootstrap = async function ({section = 'dashboard', ...options} = {}) {
+    discardPreparedDepartments();
     const data = await readBootstrap(section, options);
     api.initialState = data.state;
     applyBootstrapAccount(data);
     taskDataset = bootstrapTaskMode(section);
     hydratedTaskIds.clear();
     readySections.clear();
-    readySections.add(section);
+    readySections.set(section, Infinity);
     return data;
   };
   api.initialize = function () {
@@ -829,7 +848,67 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       assigned(coverage?.effective), acting, acting.length?coverage.actions:null];
   }
 
+  // One short-lived, read-only snapshot. Never install full department tasks
+  // on the personal dashboard, or put business data into browser storage.
+  api.prepareDepartments = async function (sections) {
+    if (!ready || !api.user?.id || api.user.mustChange || sessionBlocked || !sections.length ||
+        activeSection() !== 'dashboard' || preparedDepartments || sectionRequests.size ||
+        api.isSaving() || workdeskUncertain || api.hasRetainedDraft()) return;
+    // The existing unscoped bootstrap returns all server-authorized resources.
+    // For restricted accounts request only their preferred permitted department.
+    const departments = window.MoshSidebar09?.departments;
+    if (!departments?.length || !sections.every(app => departments.includes(app))) return;
+    const allDepartments = departments.every(app => sections.includes(app));
+    const targets = allDepartments ? [...departments] : [sections[0]];
+    const canOpen = section => bootstrapTaskMode(section) === 'all' && window.MoshAuth37?.canModule(section, 'view');
+    if (!targets.every(canOpen)) return;
+    const controller = new AbortController();
+    const entry = {
+      targets, controller, owner:accountId(), saved:lastSavedStateRaw,
+      access:JSON.stringify(accountAccess(api.user, api.auth.roles)),
+      expires:Date.now() + preparationLifetime
+    };
+    preparedDepartments = entry;
+    entry.timer = setTimeout(discardPreparedDepartments, preparationLifetime);
+    entry.read = readBootstrap(allDepartments ? null : targets[0],
+      {priority:'low', signal:controller.signal, timeoutMs:5000}).catch(() => null);
+    const data = await entry.read;
+    if (!data && preparedDepartments === entry) discardPreparedDepartments();
+  };
+
+  async function takePreparedDepartments(section, signal) {
+    const entry = preparedDepartments;
+    if (!entry) return null;
+    if (!signal || !entry.targets.includes(section)) {
+      discardPreparedDepartments();
+      return null;
+    }
+    // Let an almost-complete read finish, but never queue a user click behind
+    // a slow bulk download. On timeout, fall back to the usual scoped request.
+    let timer;
+    const deadline = new Promise(resolve => { timer = setTimeout(() => resolve(null), 150); });
+    const data = await Promise.race([entry.read, deadline]);
+    clearTimeout(timer);
+    signal.throwIfAborted();
+    if (preparedDepartments !== entry) return null;
+    discardPreparedDepartments();
+    if (!data || !Array.isArray(data.roles) || !Array.isArray(data.loadedResources) ||
+        !data.resources || !data.settings || !data.settingPaths ||
+        Date.now() >= entry.expires || entry.owner !== accountId() ||
+        entry.saved !== lastSavedStateRaw || api.isSaving() || api.hasRetainedDraft() ||
+        entry.access !== JSON.stringify(accountAccess(api.user, api.auth.roles)) ||
+        entry.access !== JSON.stringify(accountAccess(data.user, data.roles, data.departmentManagerCoverage || null)) ||
+        !entry.targets.every(app => window.MoshAuth37?.canModule(app, 'view'))) return null;
+    const loaded = new Set(data.loadedResources);
+    if (!loaded.has('tasks') || !Array.isArray(data.state.salesTasks) ||
+        !data.loadedResources.every(key => data.resources[key]?.statePath &&
+          get(data.state, data.resources[key].statePath) !== undefined) ||
+        (entry.targets.length > 1 && !Object.keys(api.resources).every(key => loaded.has(key)))) return null;
+    return {data, targets:entry.targets, expires:entry.expires};
+  }
+
   async function refreshSection(section, signal) {
+    const owner = accountId();
     signal?.throwIfAborted();
     await api.flush();
     signal?.throwIfAborted();
@@ -837,10 +916,13 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       await api.resolveWorkdesk();
       signal?.throwIfAborted();
     }
+    const prepared = await takePreparedDepartments(section, signal);
+    signal?.throwIfAborted();
+    assertRequestAccount(owner);
     const before = copy(baseline);
     const access = accountAccess(api.user, api.auth.roles);
     let taskMode = bootstrapTaskMode(section);
-    let next = await readBootstrap(section, {signal}, taskMode);
+    let next = prepared?.data ?? await readBootstrap(section, {signal}, taskMode);
     signal?.throwIfAborted();
     const updatedTaskMode = bootstrapTaskMode(section, next.user, next.roles, next.departmentManagerCoverage||null);
     if (updatedTaskMode !== taskMode) {
@@ -871,6 +953,9 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       if (applied.has('salesTasks')) {
         taskDataset = taskMode;
         hydratedTaskIds.clear();
+        if (prepared && resourcePaths.every(path => applied.has(path))) {
+          for (const app of prepared.targets) readySections.set(app, prepared.expires);
+        }
       } else if (taskMode === 'omit' && taskDataset === 'all' && !api.isSaving()
         && equal(before.salesTasks, baseline.salesTasks) && equal(baseline.salesTasks, state.salesTasks)) {
         const assigned = window.MoshEmployeeTasks41?.filterMine?.(baseline.salesTasks)
@@ -890,9 +975,12 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       servicesCatalog = state.services;
       lastSavedStateRaw = JSON.stringify(baseline);
     }
-    readySections.add(section);
+    readySections.set(section, Infinity);
     document.dispatchEvent(new CustomEvent('mosh:refreshed', {detail: {section}}));
-    return next;
+    // Do not immediately repeat a just-finished read. Older snapshots are
+    // revalidated by the normal section-enter listener after the page opens.
+    return prepared && Date.now() - (prepared.expires - preparationLifetime) >= 5000
+      ? {...next, revalidate:true} : next;
   }
 
   function requestSection(section, navigationOnly) {
@@ -913,6 +1001,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   }
 
   api.cancelSectionLoad = function (nextSection) {
+    if (preparedDepartments && !preparedDepartments.targets.includes(nextSection)) discardPreparedDepartments();
     for (const [section, request] of sectionRequests) {
       if (section === nextSection || !request.controller) continue;
       sectionRequests.delete(section);
@@ -921,13 +1010,14 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
 
   api.refresh = function ({section = activeSection(), showLoading = false} = {}) {
+    discardPreparedDepartments();
     const request = requestSection(section, false);
     const finishLoading = showLoading ? window.MoshPages?.beginLoading?.() : null;
     if (finishLoading) void request.then(finishLoading, finishLoading);
     return request;
   };
 
-  api.sectionPending = section => !readySections.has(section)
+  api.sectionPending = section => !(readySections.get(section) > Date.now())
     || (bootstrapTaskMode(section) === 'all' && taskDataset !== 'all')
     || (bootstrapTaskMode(section) === 'omit' && taskDataset === 'all')
     || (bootstrapTaskMode(section) === 'mine' && taskDataset !== 'mine');
