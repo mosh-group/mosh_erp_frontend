@@ -128,7 +128,7 @@ if(new URLSearchParams(location.search).get("moshMini")==="1")document.documentE
 <link rel="stylesheet" href="css/r32-navigation.css?v=d8b8a193fd21" media="print" data-r36-deferred-style><link rel="stylesheet" href="css/r33-navigation.css?v=0572e8b4573e" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r34-workflows.css?v=dc2fd361f0e7" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/company-followup.css?v=fd89acaa8c80" media="print" data-r36-deferred-style>
-<link rel="stylesheet" href="css/r35-v2.css?v=2d5f203e9dbf" media="print" data-r36-deferred-style>
+<link rel="stylesheet" href="css/r35-v2.css?v=b52484a59c29" media="print" data-r36-deferred-style>
 <style id="moshEntry36Critical">
 #moshEntry36{display:none}html.mosh-booting #moshEntry36{display:grid!important;position:fixed;inset:0;z-index:2147483647;place-items:center;background:#08080a;color:#f5f5f5;opacity:1!important;visibility:visible!important;pointer-events:auto!important;padding:20px;box-sizing:border-box;font:16px/1.7 Tahoma,Arial,sans-serif}
 html.mosh-booting:has(#moshEntry36:not([data-phase="boot-failed"])) #moshBootScreen9{display:none!important}
@@ -208,7 +208,8 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <div class="app" id="appShell" inert aria-busy="true">
 <aside class="sidebar" id="appSidebar">
 <div class="sidebar-head">
-<div class="logo" id="appLogo">MOSH <span>ERP</span></div>
+<div class="logo" id="appLogo" hidden>MOSH <span>ERP</span></div>
+<img id="sidebarDefaultLogo" src="assets/mosh-group-logo.png" alt="Mosh Group" width="184" height="44" decoding="async">
 <button type="button" class="sidebar-toggle" id="sidebarToggleBtn" onclick="toggleSidebar()" title="طي القائمة الجانبية" aria-label="طي القائمة الجانبية">‹</button>
 </div>
 <div class="nav">
