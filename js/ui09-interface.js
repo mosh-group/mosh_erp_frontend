@@ -44,7 +44,48 @@ document.addEventListener('mosh:validation-error',e=>{const root=all('dialog[ope
 
 function passwordEyes(){for(const input of all('input[type=password]')){if(input.dataset.ui09Eye||input.readOnly)continue;input.dataset.ui09Eye='1';const wrap=make('span','ui09-password'),b=make('button','ui09-eye');b.type='button';b.innerHTML=eye;(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('إظهار كلمة السر',"Show Password")):(b.setAttribute('aria-label','إظهار كلمة السر')));if(window.MoshLanguage)window.MoshLanguage.setAttribute(b,'title','إظهار كلمة السر','Show Password');else b.title='إظهار كلمة السر';b.setAttribute('aria-pressed','false');input.before(wrap);wrap.append(input,b);b.onclick=()=>{const shown=input.type==='password';input.type=shown?'text':'password';b.setAttribute('aria-pressed',String(shown));const source=shown?'إخفاء كلمة السر':'إظهار كلمة السر',english=shown?'Hide Password':'Show Password';if(window.MoshLanguage){window.MoshLanguage.setAttribute(b,'title',source,english);window.MoshLanguage.setAttribute(b,'aria-label',source,english)}else{b.title=source;b.setAttribute('aria-label',source)}};}}
 function closeIcons(){for(const b of all('button')){if(b.dataset.ui09Close||!['إغلاق','اغلاق'].includes(b.textContent.trim()))continue;b.dataset.ui09Close='1';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('إغلاق',"Close")):(b.setAttribute('aria-label','إغلاق')));if(window.MoshLanguage)window.MoshLanguage.setAttribute(b,'title','إغلاق (Esc)','Close (Esc)');else b.title='إغلاق (Esc)';b.textContent='×';b.classList.add('ui09-close');}}
-function header(){const svg=path=>'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';for(const [selector,label,path] of [['.top-actions [onclick*="undoLastEdit"]','التراجع عن آخر خطوة','<path d="M9 5 4 10l5 5M4 10h9a7 7 0 0 1 7 7"/>'],['#systemSettingsBtn','إعدادات النظام','<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>']]){const b=$(selector);if(b&&!b.dataset.ui09Icon){b.dataset.ui09Icon='1';b.title=label;b.setAttribute('aria-label',label);b.innerHTML=svg(path);}}const approval=$('#r34ApprovalsTop');if(approval){approval.classList.add('ui09-approval-icon');(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(approval,'aria-label',window.MoshLanguage.uiTemplate(["اعتماداتي",""],"My Approvals [MOSH0]",[(Number(approval.dataset.count)>0?'، '+approval.dataset.count+' طلب':'')])):(approval.setAttribute('aria-label','اعتماداتي'+(Number(approval.dataset.count)>0?'، '+approval.dataset.count+' طلب':''))));}
+// Keep the buttons owned by their modules, including permission checks and counters.
+const toolbarActions = [
+ ['[onclick*="undoLastEdit"]','التراجع عن آخر خطوة','Undo last action','<path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 4 10"/>'],
+ ['#systemSettingsBtn','إعدادات النظام','System settings','<path d="m9.5 4 .5-2h4l.5 2 2 1.2 2.2-.5 2 3.5-1.6 1.6v4.4l1.6 1.6-2 3.5-2.2-.5-2 1.2-.5 2h-4l-.5-2-2-1.2-2.2.5-2-3.5 1.6-1.6V9.8L3.3 8.2l2-3.5 2.2.5z"/><circle cx="12" cy="12" r="3.3"/>'],
+ ['#r19EnableDesktop','تفعيل إشعارات سطح المكتب','Enable desktop notifications','<path d="M11 16H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2M9 16v4m-3 0h6M14 17h8l-1-2v-3a3 3 0 0 0-6 0v3zM17.5 20h1"/>'],
+ ['#moshMiniToggle18','لوحة عملي المصغّرة','My work mini panel','<rect x="2" y="7" width="16" height="14" rx="2"/><path d="M6 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/>'],
+ ['#c09Shortcut','الدردشة','Chat','<path d="M21.5 11c0 4.5-4.2 8-9.5 8a11 11 0 0 1-4-.7L3 21l1.4-5.1A7.4 7.4 0 0 1 2.5 11c0-4.5 4.2-8 9.5-8s9.5 3.5 9.5 8Z"/><path d="M8 11h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.4"/>'],
+ ['#o18QuickNew [data-value="purchase"]','طلب شراء','Purchase request'],
+ ['#o18QuickNew [data-value="logistics"]','طلب لوجستي','Logistics request']
+];
+function groupToolbar(top) {
+ const account=$('#topAccount',top),activity=$('#topActivity',top);
+ if(!account||!activity)return;
+ for(const node of all(':scope > :is(#auth37UserBar,#r34ApprovalsTop)',top)){
+   (node.id==='r34ApprovalsTop'?activity:account).append(node);
+ }
+ // Match the tab order to the visual order, including late notification opt-in.
+ const logout=$('#auth37LogoutBtn',account);
+ if(logout){
+   const chat=$('#c09Shortcut',top),desktop=$('#r19EnableDesktop',top);
+   if(chat&&chat.nextElementSibling!==logout)logout.before(chat);
+   const next=chat||logout;
+   if(desktop&&desktop.nextElementSibling!==next)next.before(desktop);
+ }
+ for(const [selector,ar,en,path] of toolbarActions){
+   const b=$(selector,top);
+   if(!b||b.dataset.ui09Icon)continue;
+   b.dataset.ui09Icon='1';
+   for(const attr of ['title','aria-label']){
+     if(window.MoshLanguage)window.MoshLanguage.setAttribute(b,attr,ar,en);
+     else b.setAttribute(attr,ar);
+   }
+   if(!path)continue;
+   const icon=$('svg',b);
+   if(icon)icon.innerHTML=path;
+   else b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+ }
+}
+function header(){
+ const top=$('.top-actions');
+ if(top)groupToolbar(top);
+ const approval=$('#r34ApprovalsTop');if(approval){approval.classList.add('ui09-approval-icon');(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(approval,'aria-label',window.MoshLanguage.uiTemplate(["اعتماداتي",""],"My Approvals [MOSH0]",[(Number(approval.dataset.count)>0?'، '+approval.dataset.count+' طلب':'')])):(approval.setAttribute('aria-label','اعتماداتي'+(Number(approval.dataset.count)>0?'، '+approval.dataset.count+' طلب':''))));}
 const crumb=$('#crumb');if(crumb){let name=$('#ui09CurrentName');if(!name){name=make('small','ui09-current-name');name.id='ui09CurrentName';crumb.after(name);}const value=auth()?.current()?.name||'';if(name.textContent!==value)name.textContent=value;crumb.parentElement.classList.add('ui09-page-heading');}
  const create=$('.top-actions [onclick*="openStandaloneTaskModal"]');if(create&&!create.dataset.ui09Compact){create.dataset.ui09Compact='1';if(window.MoshLanguage)window.MoshLanguage.setText(create,'+ مهمة جديدة');else window.MoshLanguage ? window.MoshLanguage.setText(create,'+ مهمة جديدة') : (create.textContent='+ مهمة جديدة');(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(create,"title",window.MoshLanguage.uiCaption('إنشاء مهمة جديدة',"New Task")):(create.title='إنشاء مهمة جديدة'));}
  const logout=$('#auth37LogoutBtn');if(logout&&!logout.dataset.ui09Compact){logout.dataset.ui09Compact='1';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(logout,"title",window.MoshLanguage.uiCaption('تسجيل الخروج',"Sign Out")):(logout.title='تسجيل الخروج'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(logout,'aria-label',window.MoshLanguage.uiCaption('تسجيل الخروج',"Sign Out")):(logout.setAttribute('aria-label','تسجيل الخروج')));logout.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4H4v16h5M9 12h12m-4-4 4 4-4 4"/></svg>';}

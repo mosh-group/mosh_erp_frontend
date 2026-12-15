@@ -50,6 +50,81 @@ state.salesTasks.push({
   department: '\u0627\u0644\u0645\u0648\u0627\u0631\u062f \u0627\u0644\u0628\u0634\u0631\u064a\u0629'
 });
 
+async function checkToolbar(page) {
+  const groups = page.locator('.top-actions > [role="group"]');
+  const expected = [
+    ['#moshLanguageSwitch', '#moshClosePage', '#moshRefreshPage', '[onclick*="undoLastEdit"]'],
+    ['.new-task', '[data-o18="new"][data-value="purchase"]', '[data-o18="new"][data-value="logistics"]'],
+    ['#systemSettingsBtn', '[onclick*="openEmployeeAnnouncements"]', '#r34ApprovalsTop'],
+    ['#moshMiniToggle18', '#c09Shortcut', '#auth37LogoutBtn']
+  ];
+  await Promise.all(['#c09Shortcut', '#r34ApprovalsTop', '#o18QuickNew button'].map(selector =>
+    groups.locator(selector).first().waitFor({state: 'visible', timeout: 5000})
+  ));
+  assert.equal(await groups.count(), expected.length);
+  const anchors = expected.map(selectors => selectors[0]).join(', ');
+  assert.equal(await groups.filter({has: page.locator(anchors)}).count(), expected.length, 'Actions need distinct groups');
+  for (const selectors of expected) {
+    const group = groups.filter({has: page.locator(selectors[0])});
+    for (const selector of selectors) {
+      assert.equal(await group.locator(selector).count(), 1, 'Missing or repeated toolbar action ' + selector);
+    }
+  }
+
+  // The account renderer rebuilds the bar on identity changes or missing controls.
+  const chat = await page.locator('#c09Shortcut').elementHandle();
+  await page.locator('#moshMiniToggle18').evaluate(button => {
+    button.remove();
+    document.dispatchEvent(new CustomEvent('mosh:page-mounted', {detail: {app:'marketing'}}));
+  });
+  await page.waitForFunction(() => document.querySelector('#moshMiniToggle18') &&
+    document.querySelector('#c09Shortcut')?.nextElementSibling?.id === 'auth37LogoutBtn', null, {timeout: 5000});
+  assert.ok(await chat.evaluate(button => button === document.querySelector('#c09Shortcut')),
+    'Keep the original chat shortcut and its listeners on remount');
+  await page.locator('#moshMiniToggle18').focus();
+  const sequence = ['c09Shortcut', 'auth37LogoutBtn'];
+  if (await page.locator('#r19EnableDesktop').isVisible()) sequence.unshift('r19EnableDesktop');
+  for (const id of sequence) {
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), id);
+  }
+
+  // Desktop notifications are offered only when the browser permits activation.
+  const controls = groups.locator([...expected.flat(), '#r19EnableDesktop'].join(', '));
+  for (const width of [1800, 1440, 1280, 768, 390, 320]) {
+    await page.setViewportSize({width, height: 900});
+    await groups.locator('.new-task').click({trial: true});
+    const boxes = await controls.evaluateAll(buttons => buttons.map(button => {
+      const {left, right, top, bottom} = button.getBoundingClientRect();
+      return {id: button.id || button.title || button.dataset.value, left, right, top, bottom};
+    }));
+    for (const box of boxes) {
+      assert.ok(box.right > box.left && box.bottom > box.top && box.left >= -1 && box.right <= width + 1,
+        'Clipped or hidden action at ' + width + 'px: ' + JSON.stringify(box));
+    }
+    if (width >= 1280) {
+      const centers = boxes.map(box => (box.top + box.bottom) / 2);
+      assert.ok(Math.max(...centers) - Math.min(...centers) < 6, 'Desktop toolbar should fit one row at ' + width);
+    } else {
+      assert.equal(await groups.locator('#o18QuickNew button[title]:not([title=""])').count(), 2,
+        'Compact request actions need descriptive titles');
+    }
+    // Permission checks hide settings with an inline display rule.
+    assert.ok(await groups.locator('#systemSettingsBtn').evaluate(button => {
+      const previous = button.style.display;
+      button.style.display = 'none';
+      const hidden = !button.getClientRects().length;
+      button.style.display = previous;
+      return hidden;
+    }), 'Toolbar styling must respect hidden settings');
+  }
+  await groups.locator('#moshLanguageSwitch').click();
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  assert.equal(await groups.locator('#systemSettingsBtn').getAttribute('title'), 'System settings');
+  assert.equal(await groups.locator('[data-value="purchase"]').getAttribute('aria-label'), 'Purchase request');
+  console.log('PASS: grouped desktop and mobile toolbar, settings visibility and language switch.');
+}
+
 async function main() {
   const browser = await playwright.chromium.launch({
     channel: process.env.MOSH_TEST_BROWSER || 'chrome', headless: true, timeout: 20000,
@@ -251,6 +326,7 @@ async function main() {
     await section('marketing').click();
     await page.locator('#marketingApp.active').waitFor();
     assert.equal(reads.filter(path => path === '/pages/marketing.html').length, 2, 'Retry an invalid template');
+    await checkToolbar(page);
     assert.equal(writes.length, writesBefore);
     assert.deepEqual(errors, []);
     console.log('PASS: dashboard isolation, first navigation, template reuse and failed prefetch recovery.');
