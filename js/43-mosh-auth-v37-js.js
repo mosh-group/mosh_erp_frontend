@@ -137,6 +137,8 @@ function updateIdentity(){
  // Rebuild only when the identity changes: its child mutations are observed by applyPermissions.
  const identityKey=JSON.stringify([activeUser.id,n,role]);
  if(bar&&(bar.__moshIdentityKey!==identityKey||!bar.querySelector('#auth37LogoutBtn')||!bar.querySelector('#moshMiniToggle18'))){
+ // Keep independently mounted shortcuts and their listeners across a header rebuild.
+ for(const shortcut of bar.querySelectorAll('#r19EnableDesktop,#c09Shortcut'))bar.after(shortcut);
  bar.__moshIdentityKey=identityKey;
  bar.innerHTML='<div class="who"><b>'+esc(n)+'</b><small>'+(roleOf()?.id===ROOT_ROLE?(window.MoshLanguage?.markup(role)??esc(role)):esc(role))+'</small></div><button class="btn ghost mini18-top-button" type="button" id="moshMiniToggle18" title="لوحة عملي المصغّرة" aria-label="فتح لوحة عملي المصغّرة" aria-controls="moshMini18" aria-expanded="false" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;فتح لوحة عملي المصغّرة&quot;,&quot;Open up my little business painting&quot;],&quot;title&quot;:[&quot;لوحة عملي المصغّرة&quot;,&quot;My Work Mini Panel&quot;]}"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 8h18"/><rect x="12" y="11" width="6" height="6" rx="1"/></svg></button><button class="btn ghost auth37-logout" type="button" id="auth37LogoutBtn"><span data-mosh-language-label="Get out"><span data-mosh-arabic-source>خروج</span></span></button>';
  $('#auth37LogoutBtn')?.addEventListener('click',logout);
