@@ -1,27 +1,67 @@
-// Exercise shared navigation in each department using the existing isolated DOM harness.
-const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
-let fixture=fs.readFileSync(path.join(__dirname,'marketing_sidebar_header.cjs'),'utf8');
-fixture=fixture.replace('context.marketingSidebarRows()',"context.departmentHeaderRows('marketing')").replaceAll('context.refreshMarketingTree(tree)',"context.refreshDepartmentHeaderTree('marketing',tree)");
-fixture=fixture.replace('  removeAttribute(key)', '  getAttribute(key) {return this.attrs[key] ?? null;}\n  removeAttribute(key)');
-fixture=fixture.replace('order: node.style.order','order: node.style.order, display: node.style.display, visibility: node.style.visibility');
-const extras=`
-const native=make('div','menu-strip'), nativeMenu=make('div','menu');app.append(native);native.append(nativeMenu);
-const report=button('تقرير العمل','native-report');nativeMenu.append(report);
-const dropMenu=make('div','menu'), dropTrigger=button('المحاسبة ▾','native-drop-trigger'), drop=make('div','dropdown');drop.id='nativeDrop';drop.hidden=true;dropTrigger.setAttribute('onclick',"toggleDrop('nativeDrop')");
-const invoice=button('فواتير العملاء','native-invoices'),billing=button('مهام بانتظار الفوترة','native-billing');drop.append(invoice,billing);dropMenu.append(dropTrigger,drop);native.append(dropMenu);
-const hiddenMenu=make('div','menu');hiddenMenu.style.display='none';hiddenMenu.append(button('خيار مخفي','hidden-option'));native.append(hiddenMenu);
-const oldTab=button('صفحة قديمة','marketingDistributionTab');native.append(oldTab);
-`;
-fixture=fixture.replace('const originalHeaderNodes =',extras+'\nconst originalHeaderNodes =');
-fixture=fixture.replace("'أدوات المدير', 'قائمة القسم']);","'أدوات المدير', 'قائمة القسم', 'تقرير العمل', 'المحاسبة']);");
-fixture=fixture.replace('const toolsGroup = rootMenu',`assert.equal(leaf('خيار مخفي'),undefined);
-assert.equal(leaf('صفحة قديمة'),undefined);
-assert.equal(leaf('فواتير العملاء')?.textContent,'فواتير العملاء');
-rootMenu('المحاسبة').querySelector('summary').click();leaf('فواتير العملاء').click();assert.equal(visits.at(-1),'native-invoices');assert.equal(rootMenu('المحاسبة').open,true);
-leaf('تقرير العمل').click();assert.equal(visits.at(-1),'native-report');
-app.className='';assert.equal(context.departmentHeaderRows('marketing').length,8,'Inactive department retains its header entries');app.className='active';
-const toolsGroup = rootMenu`);
-for(const section of ['social','design','photo','editing','promotion','it','logistics','purchases','accounting','platform']){
- const source=fixture.replaceAll('marketing',section);
- const env={require,__dirname,console:{log:()=>{}},Buffer,process};vm.runInNewContext(source,env,{filename:section+'-sidebar.cjs'});console.log('PASS: '+section+' header/sidebar order, original actions, native dropdowns/reports, assignment, permissions and expanded state.');
+// Exercise the real department handlers without a browser or API.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const source = fs.readFileSync(path.join(__dirname, '../js/ui09-interface.js'), 'utf8');
+const routes = source.slice(source.indexOf('const departmentIds='), source.indexOf('async function lifecycle('));
+
+function navigation(app) {
+  const calls = [], permissions = new Set(['view', 'dashboard', 'running']);
+  const view = {id: app + 'App', dataset: {}, classList: {contains: name => name === 'active'}};
+  const link = {
+    getAttribute: name => ({onclick: "goApp('" + app + "',this)", href: '?section=' + app})[name],
+    click() { this.onclick({preventDefault() {}}); }
+  };
+  const native = {dataset: {mode: 'distribution'}};
+  const buttons = [native];
+  const find = key => buttons.find(button => button.dataset.departmentAction === key);
+  const bar = {append: button => buttons.push(button)};
+  const window = {
+    goApp: (key, target) => {assert.equal(target, link); calls.push(key);},
+    MoshHR13: {go: page => calls.push(page)},
+    MoshDepartmentDashboard: {openDashboard: key => calls.push('dashboard/' + key)},
+    openProductiveRunningTasksPage: key => calls.push('running/' + key)
+  };
+  const context = vm.createContext({
+    window, document: {getElementById: id => id === view.id && view},
+    auth: () => ({canModule: (key, action) => key === app && permissions.has(action)}),
+    navigateSafely: fn => fn(), resetAppListPage() {},
+    make: () => ({dataset: {}, remove() {buttons.splice(buttons.indexOf(this), 1);}}),
+    all: selector => selector.startsWith('#appSidebar .nav a') ? [link] : [],
+    $: selector => {
+      if (selector === '.view.active' || selector === '#' + view.id) return view;
+      if (selector === '#m15Tabs_' + app) return bar;
+      const key = selector.match(/data-department-action="([^"]+)"/);
+      return key && find(key[1]);
+    }
+  });
+  vm.runInContext(routes, context);
+  context.sidebar();
+  context.sidebar();
+  return {link, window, view, permissions, calls, buttons, native, find, refresh: context.departmentHeaderActions};
+}
+
+module.exports = navigation;
+if (require.main === module) {
+  for (const app of ['design', 'photo', 'editing', 'promotion', 'it', 'logistics', 'purchases', 'accounting', 'platform']) {
+    const nav = navigation(app);
+    nav.link.click();
+    nav.window.MoshSidebar09.openLinkedSection(app);
+    assert.deepEqual(nav.calls, [app, 'dashboard/' + app, app, 'dashboard/' + app]);
+    nav.refresh();
+    nav.refresh();
+    assert.deepEqual(nav.buttons, [nav.native, nav.find('subtasks')]);
+    nav.find('subtasks').onclick();
+    assert.equal(nav.view.dataset.departmentTaskKind, 'subtask');
+    assert.equal(nav.calls.at(-1), 'running/' + app);
+    nav.permissions.clear();
+    nav.refresh();
+    assert.deepEqual(nav.buttons, [nav.native]);
+    const before = nav.calls.length;
+    nav.link.click();
+    assert.equal(nav.window.MoshSidebar09.openLinkedSection(app), false);
+    assert.equal(nav.calls.length, before);
+  }
+  console.log('PASS: direct navigation, deep links, header actions and permission changes.');
 }

@@ -89,8 +89,6 @@ function enhanceTask(){
     if(document.documentElement.lang==='en')candidates.push(...localized.map(item=>item.dataset.moshLanguageLabel));
     const match=!query||candidates.some(value=>normalize(value||'').includes(query));
     link.dataset.mpHidden=String(!match);
-    const tree=document.getElementById(link.getAttribute('aria-controls')||'');
-    if(tree?.classList.contains('ui09-tree-children'))tree.dataset.mpHidden=String(!match);
     if(match&&!link.hidden&&!link.classList.contains('mosh-auth-hidden'))visible++;
    }
    empty.hidden=visible>0;

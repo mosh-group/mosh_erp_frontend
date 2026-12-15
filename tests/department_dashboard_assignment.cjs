@@ -12,7 +12,7 @@ function between(source, start, end) {
 }
 class Element {
   constructor(id) { this.id = id; this.dataset = {}; this.style = {}; this.innerHTML = ''; this.hidden = false; this.open = false; this.parentElement = null; this.children = []; this.classList = {contains: name => name === 'active', remove() {}, add() {}}; }
-  querySelector(selector) { if (selector === '.db9' && this.innerHTML.includes('class="db9"')) return new Element('dashboard'); if (selector === 'form') return new Element('form'); return null; }
+  querySelector(selector) { if (selector === '.db9' && this.innerHTML.includes('class="db9"')) return new Element('dashboard'); if (selector === 'form' || selector === '.db9-search') return new Element('form'); return null; }
   querySelectorAll() { return []; }
   addEventListener() {}
   contains() { return true; }
@@ -21,7 +21,9 @@ class Element {
 const elements = {crumb: new Element('crumb')};
 let deniedAction = '';
 const sandbox = {
-  console, document: {getElementById: id => elements[id] || null, querySelectorAll: () => []},
+  platformProgramsView: {}, loadPlatformPrograms() {}, mountPlatformPrograms() {},
+  managesCreativeDashboard: () => false, resetAppListPage() {}, viewText: text => text,
+  console, document: {addEventListener() {}, getElementById: id => elements[id] || null, querySelectorAll: () => []},
   state: {salesTasks: [], staffProfiles: []}, productiveTaskViewModes: {},
   getProductiveConfig: key => configs[key], cfg: key => configs[key],
   setProductiveTopTab() {}, normalizeStaffName: value => String(value || '').trim(),
@@ -51,6 +53,7 @@ for (const [key, cfg] of Object.entries(configs)) {
     {id: key + '-assigned', title: key + ' assigned fixture', taskNo: key + '/2', department: cfg.department, status: 'in_progress', assignee: 'Employee'}
   );
 }
+run(between(core, 'function taskViewMarkup(', 'function productiveTaskStateKey('));
 run(between(core, 'function renderProductiveDistributionBoard(key)', 'function setProductiveRunningFilter('));
 run(between(core, 'function openProductiveDistributionPage(key)', 'function openProductiveRunningTasksPage(key)'));
 sandbox.openProductiveRunningTasksPage = key => {
@@ -62,20 +65,19 @@ run(between(dashboards, 'function $am(k,', 'function $ap(d)'));
 run(between(dashboards, 'function $bt(k)', 'function $ca(k,id)'));
 run(between(dashboards, 'function $cj(k)', 'window.goApp=function(app,'));
 run('window.MoshDepartmentDashboard={' + between(dashboards, 'openDashboard(k){', ',inspect:k=>') + '};');
-run(between(core, 'function refreshProductiveView(key)', 'function assignProductiveTaskFromBoard('));
-run(between(sidebar, 'function openDepartmentTaskView(', 'function salesTreeGroups('));
+run(between(core, 'function refreshProductiveView(key)', 'async function assignProductiveTaskFromBoard('));
+run(between(sidebar, 'function openDepartmentTaskView(', 'function openHRDepartmentDashboard('));
 let adminMode = '';
 sandbox.MoshAdministration24 = {enter: () => sandbox.openProductiveDistributionPage('admin'), openTasks: mode => {adminMode = mode; return sandbox.MoshDepartmentDashboard.openAssignment('admin');}};
+async function checkAssignments() {
 const originalData = JSON.stringify(sandbox.state);
 for (const [key, cfg] of Object.entries(configs)) {
-  const rows = sandbox.treeRows(key), box = elements[cfg.workspaceId], root = elements[cfg.appId];
-  const dashboard = rows.find(row => row.action === 'dashboard'), assign = rows.find(row => row.action === 'assign');
-  assert.ok(dashboard && assign, `Both sidebar destinations exist: ${key}`);
+  const box = elements[cfg.workspaceId], root = elements[cfg.appId];
   for (let attempt = 0; attempt < 2; attempt++) {
-    dashboard.run();
+    sandbox.MoshDepartmentDashboard.openDashboard(key);
     assert.match(box.innerHTML, /class="db9"/, key + ': real dashboard renderer');
     assert.equal(root.dataset.taskView, undefined);
-    assign.run();
+    await sandbox.openDepartmentTaskView(key, 'assign');
     assert.equal(root.dataset.taskView, 'assign');
     assert.doesNotMatch(box.innerHTML, /class="db9"/);
     assert.ok(box.innerHTML.includes('توزيع مهام قسم ' + cfg.label));
@@ -91,12 +93,12 @@ for (const [key, cfg] of Object.entries(configs)) {
     assert.equal(root.dataset.taskView, undefined);
     assert.match(box.innerHTML, /Running tasks/);
   }
-  dashboard.run();
+  sandbox.MoshDepartmentDashboard.openDashboard(key);
   assert.match(box.innerHTML, /class="db9"/, key + ': return restores dashboard');
 }
 assert.equal(adminMode, 'assign', 'Admin keeps its existing task workspace entry');
 deniedAction = 'assign';
-assert.equal(sandbox.MoshDepartmentDashboard.openAssignment('sales'), false);
+assert.equal(await sandbox.MoshDepartmentDashboard.openAssignment('sales'), false);
 deniedAction = 'dashboard';
 assert.equal(sandbox.MoshDepartmentDashboard.openDashboard('sales'), false);
 deniedAction = '';
@@ -140,6 +142,7 @@ const colleague = {id: 'employee', name: 'Employee'};
 const managedDashboard = {
   ...sandbox,
   PRODUCTIVE_DEPARTMENTS: configs,
+  MoshAuth37: {...sandbox.MoshAuth37, current: () => ({employeeId: manager.id})},
   state: {salesTasks: [], staffProfiles: [manager, colleague]},
   getDepartmentManager: () => manager,
   getStaffProfileByName: name => [manager, colleague].find(profile => profile.name === name),
@@ -149,6 +152,8 @@ const managedDashboard = {
   MoshTaskUI: {title: task => task.title}
 };
 managedDashboard.window = managedDashboard;
+const employee = read('45-mosh-v41-employee-task-sync-js.js');
+vm.runInNewContext(between(employee, '(function(){', 'function isVisibleOpen(') + 'window.MoshEmployeeTasks41={isMine};})();', managedDashboard);
 vm.runInNewContext(dashboards, managedDashboard);
 for (const key of ['marketing', 'social']) {
   const {department, workspaceId} = configs[key];
@@ -171,6 +176,9 @@ for (const key of ['marketing', 'social']) {
   assert.equal(summary.active, 2);
   assert.equal(summary.completed, 1);
 }
-managedDashboard.getDepartmentManager = () => null;
+managedDashboard.MoshAuth37.current = () => null;
 assert.equal(managedDashboard.MoshDepartmentDashboard.inspect('social').active, 0);
 console.log('PASS: ' + Object.keys(configs).length + ' departments; actual dashboard/assignment HTML, task filtering, redraw, refresh, return, permissions, unchanged records; IT, finance and Marketing shells. No browser/network.');
+
+}
+checkAssignments().catch(error => { console.error(error); process.exitCode = 1; });

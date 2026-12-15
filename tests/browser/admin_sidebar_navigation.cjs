@@ -27,6 +27,7 @@ for (const key of Object.values(manifest.settings)) setState(key, {});
 const user = {
   id: 'TEST-ADMIN', name: 'اختبار الإدارة', username: 'test-admin',
   isRoot: true, active: true, roleId: 'role_programmer', taskScope: 'all',
+  canAccessPublishingCalendar: true, taskCreationDepartments: ['sales'],
   department: 'الإدارة', landing: 'dashboard', _version: 1
 };
 state.staffProfiles = [{
@@ -68,7 +69,7 @@ async function main() {
       if (url.pathname.startsWith('/api/')) {
         if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) writes.push(url.pathname);
         let data = {items: [], employees: [], totals: {}, capabilities: {}};
-        if (url.pathname === '/api/auth/status') data = {authenticated: true, setupRequired: false, csrfToken: 'test-token'};
+        if (['/api/auth/status', '/api/auth/session'].includes(url.pathname)) data = {authenticated: true, accountId: user.id, setupRequired: false, csrfToken: 'test-token'};
         if (url.pathname === '/api/bootstrap') data = boot;
         if (url.pathname === '/api/r24/admin/overview') {
           // Keep a dashboard read in flight while switching to a task page.
@@ -94,11 +95,14 @@ async function main() {
     await page.goto('http://localhost:5500');
     await page.waitForFunction(() => document.querySelector('#appShell') && !document.getElementById('moshEntry36'), null, {timeout: 60000});
     console.log('Loaded real application with offline fixtures.');
-    await page.locator('#appSidebar .nav a[aria-controls="ui09-tree-admin"]').click();
-    const menu = page.locator('#ui09-tree-admin');
-    const dashboard = menu.getByRole('button', {name: 'لوحة القسم', exact: true});
-    const running = menu.getByRole('button', {name: 'المهام الجارية', exact: true});
-    const assignment = menu.getByRole('button', {name: 'توزيع المهام', exact: true});
+    const section = app => page.locator('#appSidebar .nav a[href="?section=' + app + '"]');
+    const assertFlat = async () => {
+      assert.equal(await page.locator('#appSidebar .nav :is(details, .ui09-tree-arrow, .ui09-tree-children, a[aria-expanded], a[aria-controls])').count(), 0);
+    };
+    const dashboard = section('admin');
+    const running = page.locator('#r24AdminRoot .r24-tabs [data-department-action="running"]');
+    const assignment = page.locator('#adminApp [data-department-assignment-entry]');
+    await assertFlat();
     await dashboard.click();
     await page.locator('#r24AdminRoot').waitFor({state: 'visible'});
     // Reproduce the previous routing path: the radio changes but R24 still
@@ -119,8 +123,8 @@ async function main() {
       await page.waitForTimeout(350);
       assert.equal(await page.locator('#adminProductiveWorkspace').isVisible(), true);
 
-      assert.equal(await assignment.count(), 0);
-      await page.evaluate(() => window.MoshAdministration24.openTasks('assign'));
+      await dashboard.click();
+      await assignment.click();
       await page.locator('#adminProductiveWorkspace').waitFor({state: 'visible'});
       assert.equal(await page.locator('#adminTabDistribution').isChecked(), true);
       assert.equal(await page.locator('#adminProductiveWorkspace .db9').count(), 0);
@@ -144,13 +148,14 @@ async function main() {
     });
     assert.equal(denied, false);
     assert.equal(await page.locator('#r24AdminRoot').isVisible(), true);
-    console.log('Admin navigation passed. Checking HR sidebar.');
+    console.log('Admin navigation passed. Checking HR header.');
 
-    await page.locator('#appSidebar .nav a[aria-controls="ui09-tree-hr"]').click();
-    const hrMenu = page.locator('#ui09-tree-hr');
-    const hrDashboard = hrMenu.getByRole('button', {name: '\u0644\u0648\u062d\u0629 \u0627\u0644\u062a\u062d\u0643\u0645', exact: true});
-    const hrAssignment = hrMenu.getByRole('button', {name: '\u062a\u0648\u0632\u064a\u0639 \u0627\u0644\u0645\u0647\u0627\u0645', exact: true});
-    const hrRunning = hrMenu.getByRole('button', {name: '\u0645\u0647\u0627\u0645 \u0642\u0633\u0645 \u0627\u0644\u0645\u0648\u0627\u0631\u062f \u0627\u0644\u0628\u0634\u0631\u064a\u0629', exact: true});
+    await assertFlat();
+    await section('hr').click();
+    const hrMenu = page.locator('#m15Tabs_hr');
+    const hrDashboard = hrMenu.locator('button[data-mode="distribution"]');
+    const hrAssignment = page.locator('#hrApp [data-department-assignment-entry]');
+    const hrRunning = hrMenu.locator('button[data-mode="running"]');
     for (let attempt = 0; attempt < 2; attempt++) {
       await hrDashboard.click();
       await page.locator('#hrProContent .h13-metrics').waitFor({state: 'visible'});
@@ -177,9 +182,36 @@ async function main() {
       assert.equal(await page.locator('#hrAppTasks').isVisible(), false);
       assert.equal(await page.locator('#hrApp').getAttribute('data-task-view'), null);
     }
+    const search = page.locator('#appSidebar .mp-sidebar-search input');
+    await search.fill('المبيعات');
+    assert.equal(await section('sales').isVisible(), true);
+    assert.equal(await section('hr').isVisible(), false);
+    await search.fill('');
+    for (const app of ['hr', 'marketing', 'sales']) {
+      await section(app).click();
+      const bar = page.locator('#m15Tabs_' + app);
+      await bar.locator('.pv-menu-trigger').click();
+      await page.locator('.pv-menu-floating:visible .pv-menu-group').first().waitFor();
+      await page.keyboard.press('Escape');
+      await bar.locator('[data-department-action="subtasks"]').click();
+      const root = page.locator('#' + app + 'App');
+      assert.equal(await root.getAttribute('data-department-task-kind'), 'subtask');
+      await bar.locator('[data-mode="running"]').click();
+      assert.equal(await root.getAttribute('data-department-task-kind'), 'main');
+      await assertFlat();
+    }
+    assert.equal(await page.locator('#m15Tabs_sales [data-department-action="billing"]').isVisible(), true);
+    await section('social').click();
+    const menu = page.locator('#ui09SocialMenu');
+    await page.locator('#m15Tabs_social [data-department-action="social-menu"]').click();
+    await menu.locator('summary').click();
+    await page.locator('#moshPublishingCalendar').waitFor({state: 'visible'});
+    await page.locator('#m15Tabs_social [data-department-action="subtasks"]').click();
+    assert.equal(await page.locator('#moshPublishingCalendar').isVisible(), false);
+    await assertFlat();
     assert.equal(writes.length, writesBefore, 'Navigation must not write business data');
     assert.deepEqual(errors, [], 'Application runtime errors');
-    console.log('PASS: reproduced hidden legacy page; dashboard → running → assignment → refresh → dashboard, twice; permission denial; no navigation writes.');
+    console.log('PASS: flat sidebar, search, department headers, tasks, calendar and permission denial without data writes.');
   } finally {
     await browser.close();
   }

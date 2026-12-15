@@ -572,7 +572,6 @@ function applyPermissions(){
  }
  // Route permissions are final, independent of a shortcut's label or host section.
  $$('[onclick]').forEach(el=>{const target=navigationApp(el);if(target)applyElement(el,!modulePerm(target,'view'));});
- for(const [app] of APPS)if(!modulePerm(app,'view')){const tree=$('#ui09-tree-'+app);if(tree)tree.hidden=true;$$('#appSidebar [onclick]').filter(el=>navigationApp(el)===app).forEach(el=>el.setAttribute('aria-expanded','false'));}
  const sb=$('#systemSettingsBtn');if(sb)sb.style.display=(globalPerm('appearanceSettings')||globalPerm('systemCustomization')||globalPerm('manageUsers')||globalPerm('managePermissions'))?'':'none';
  const create=$('.top-actions .btn.primary[onclick*="openStandaloneTaskModal"]');if(create)applyElement(create,!globalPerm('createTasks'));
  $$('.top-actions [onclick*="openEmployeeAnnouncements"]').forEach(el=>applyElement(el,!globalPerm('notifications')));
