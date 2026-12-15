@@ -36,6 +36,7 @@ html.mosh-compact01.mosh-meta #appShell #appSidebar .nav-icon svg {width:19px!im
 html.mosh-compact01.mosh-meta #appShell .main>.topbar {min-height:76px!important;background:var(--compact-bg)!important;padding:11px 20px!important;border-bottom-color:#2c3034!important}
 html.mosh-compact01.mosh-meta #appShell .topbar .btn {border-radius:8px!important;min-height:37px!important}
 html.mosh-compact01.mosh-meta #appShell .topbar .btn.primary {background:linear-gradient(135deg,#f4c94b,#e7b42b)!important;border-color:#f4c94b!important;color:#16140c!important;font-size:16px!important;padding:8px 17px!important}
+html.mosh-compact01.mosh-meta #appShell .topbar .btn.new-task {background:linear-gradient(135deg,#dc2626,#b91c1c)!important;border-color:#ef4444!important;color:#fff!important}
 html.mosh-compact01.mosh-meta #appShell .topbar .who {max-width:150px;min-width:0}
 html.mosh-compact01.mosh-meta #appShell .topbar .who b {display:block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
