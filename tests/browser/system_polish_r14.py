@@ -23,12 +23,12 @@ async def main():
         checks.append(name); print('PASS',name,flush=True)
     try:
         check('R14 runtime loaded', await page.evaluate('!!window.MoshR14Polish'))
-        check('global handbook nav hidden', await page.locator('#instructionsNavLink').evaluate("e=>getComputedStyle(e).display==='none'"))
-        check('HR handbook button exists', await page.locator('#hrHandbookTab').count()==1)
+        check('global handbook nav visible', await page.locator('#instructionsNavLink').evaluate("e=>getComputedStyle(e).display!=='none' && e.textContent.trim()==='تعليمات العمل بموش'"))
+        check('no HR editor entry in employee navigation', await page.locator('#hrHandbookTab').is_hidden())
         await page.evaluate("goApp('admin')")
         await page.wait_for_timeout(80)
         admin_text=' '.join(await page.locator('#m16AdminRail').all_text_contents())
-        check('handbook removed from administration rail', 'تعليمات إدارية عامة' not in admin_text, admin_text)
+        check('handbook removed from administration rail', 'تعليمات العمل بموش' not in admin_text, admin_text)
         await page.evaluate("goApp('dashboard')")
 
         # Static task wording + auto creator.

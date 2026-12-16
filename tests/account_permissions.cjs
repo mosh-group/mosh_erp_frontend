@@ -34,8 +34,46 @@ function fixture({tabs=false,sourceCode=source}={}){
  const start=sourceCode.indexOf('function semanticAction('),end=sourceCode.indexOf('function startObserver(',start);
  vm.runInContext(sourceCode.slice(start,end),context);
  if(sourceCode.includes("document.addEventListener('mosh:refreshed',refreshPermissions);"))vm.runInContext("document.addEventListener('mosh:refreshed',refreshPermissions);",context);
- return {context,user,links,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
+ return {context,user,links,ids,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
 }
+test('active employees can read work guidelines without HR access, unless explicitly denied',()=>{
+ const f=fixture();
+ delete f.user.moduleOverrides.instructions;
+ f.context.applyPermissions();
+ assert.equal(f.links.instructions.classList.contains('mosh-auth-hidden'),false);
+ assert.equal(f.links.hr.classList.contains('mosh-auth-hidden'),true);
+ assert.equal(f.context.modulePerm('instructions','edit'),false);
+ assert.equal(f.context.modulePerm('instructions','view',{...f.user,active:false}),false);
+ f.user.moduleOverrides.instructions={view:false};
+ f.refresh();
+ assert.equal(f.links.instructions.classList.contains('mosh-auth-hidden'),true);
+});
+test('HR editor entry follows the current server capability and both routes',()=>{
+ const f=fixture(),tab=new Element('إدارة تعليمات العمل');
+ f.ids.set('#hrHandbookTab',tab);
+ f.user.moduleOverrides.instructions={view:true};
+ f.user.moduleOverrides.hr={view:true,edit:true};
+ const visible=()=>{f.refresh();return !tab.classList.contains('mosh-auth-hidden');};
+ assert.equal(visible(),false);
+ f.user.canManageHandbook=true;
+ assert.equal(visible(),true);
+ f.user.moduleOverrides.hr.view=false;
+ assert.equal(visible(),false);
+ f.user.moduleOverrides.hr.view=true;
+ f.user.moduleOverrides.instructions.view=false;
+ assert.equal(visible(),false);
+ f.user.moduleOverrides.instructions.view=true;
+ f.user.canManageHandbook=false;
+ assert.equal(visible(),false);
+});
+test('handbook titles do not trigger unrelated action checks and printing keeps its permission',()=>{
+ const {context}=fixture(),button=new Element('حذف وتعديل مواعيد الدوام');
+ assert.equal(context.controlAction(button),'delete');
+ button.closest=selector=>selector==='#handbook17'?button:null;
+ assert.equal(context.controlAction(button),'view');
+ button.setAttribute('data-hb-print','all');
+ assert.equal(context.controlAction(button),'print');
+});
 test('a task creator can distribute a new draft in Sales without editing existing assignments',()=>{
  const {context,user}=fixture();
  user.department='المبيعات';

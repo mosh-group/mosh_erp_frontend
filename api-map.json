@@ -22,7 +22,7 @@
       "style": "css/r24-admin.css?v=85ca7154a617"
     },
     "hr": {
-      "html": "pages/hr.html?v=9faeec0d0cd9",
+      "html": "pages/hr.html?v=b0b4ef6ff7e4",
       "script": "js/hr-attendance-calendar.js?v=932061b0a8f1",
       "style": "css/hr-attendance-calendar.css?v=ec9017fb4909"
     },
@@ -57,8 +57,9 @@
       "html": "pages/platform.html?v=5132fe3a74fd"
     },
     "instructions": {
-      "html": "pages/instructions.html?v=607d7676be92",
-      "script": "js/21-mosh-handbook-v17-js.js?v=64b57f612f0d"
+      "style": "css/handbook.css?v=ec85fc944d90",
+      "html": "pages/instructions.html?v=91a2f8d2f249",
+      "script": "js/21-mosh-handbook-v17-js.js?v=edf9a61051ec"
     },
     "archive": {
       "html": "pages/archive.html?v=768860d0829c"
@@ -239,7 +240,7 @@
     "js/55-mosh-workday-model.js?v=1a231b72578f",
     "js/01-mosh-auth-v37-prelock.js?v=86a9815e4783",
     "js/r36-customer-names.js?v=2df12746525a",
-    "js/02-mosh-core-runtime-14.js?v=df6837663038",
+    "js/02-mosh-core-runtime-14.js?v=32f1fcef1a21",
     "js/03-inline.js?v=f7f32c72c23e",
     "js/04-v206-hr-enterprise-js.js?v=4160ddc36cb8",
     "js/05-v207-safe-dashboard-js.js?v=3ae92e2f4239",
@@ -253,7 +254,7 @@
     "js/13-mosh-department-dashboards-v9-js.js?v=7a0e758f85b2",
     "js/14-hr-notices-v10-js.js?v=6757c01290a6",
     "js/15-employee-space-v11-js-transport.js?v=6ccc0fbb2903",
-    "js/16-mosh-hr13-runtime.js?v=b6aa2e33c2e9",
+    "js/16-mosh-hr13-runtime.js?v=87ae1fbec578",
     "js/17-mosh-documents-14-runtime.js?v=bfb09f9688cf",
     "js/18-mosh-hr14-complete.js?v=2259fb476c78",
     "js/19-mosh-v15-runtime.js?v=eafc8d1d575d",
@@ -263,7 +264,7 @@
     "js/24-mosh-finance22-js.js?v=dc75f9f1ab2e",
     "js/25-mosh-v25-dark-controls-js.js?v=dcedb19ef0f0",
     "js/26-mosh-wisdom-v26-js.js?v=5bc24703b8cc",
-    "js/27-mosh-sidebar-order-v27a.js?v=35f27ac56680",
+    "js/27-mosh-sidebar-order-v27a.js?v=23f185912f39",
     "js/28-v27d-wisdom-merge.js?v=09919a62cefe",
     "js/29-v27e-wisdom-layout-fix-js.js?v=d7f74ba24ccd",
     "js/30-mosh-manager-approvals-v28-js.js?v=27880f3f8e57",
@@ -273,13 +274,13 @@
     "js/34-mosh-marketing-v29-js.js?v=2189237a33e6",
     "js/35-mosh-field-work-v30b-js.js?v=daf13b696acd",
     "js/36-mosh-v30c-field-admin-sync-js.js?v=1cbb0b6afc60",
-    "js/37-mosh-v32-systematic-shared-distribution-js.js?v=9512290e7eb8",
+    "js/37-mosh-v32-systematic-shared-distribution-js.js?v=93a448438b90",
     "js/38-mosh-v32c-runtime-safety.js?v=6ab2f68e7d2e",
     "js/39-mosh-v32e-manager-inline-js.js?v=26abe3e5a964",
     "js/40-mosh-marketing-v33-js.js?v=7dd1c0ca9236",
     "js/41-mosh-marketing-v34-js.js?v=5d9059d94e78",
     "js/42-mosh-v36-prebeta-stability-js.js?v=3d78ee8eb519",
-    "js/43-mosh-auth-v37-js.js?v=6d277c7352fb",
+    "js/43-mosh-auth-v37-js.js?v=6e915e037b4d",
     "js/44-mosh-v38-my-tasks-enforcement-js.js?v=d76829bdfb44",
     "js/45-mosh-v41-employee-task-sync-js.js?v=2323bef92c9f",
     "js/46-mosh-v42-employee-link-reconcile-js.js?v=1dad9319ef17",
@@ -297,7 +298,7 @@
     "js/58-mosh-activity-reminder.js?v=b7bc6a726c75",
     "js/59-mosh-home-notices.js?v=32b7c166b5d1",
     "js/61-mosh-zkteco-admin.js?v=d6247b65079e",
-    "js/61-mosh-r14-system-polish.js?v=d8b896dd648b",
+    "js/61-mosh-r14-system-polish.js?v=397cc7cac157",
     "js/62-mosh-r16-field-fixes.js?v=fc291e549b44",
     "js/63-mosh-mini-workdesk.js?v=d3db6deef26f",
     "js/r19-home.js?v=2237e990b9af",
@@ -330,7 +331,7 @@
     "js/r34-governance.js?v=5e71b2565e75",
     "js/r34-social.js?v=7b0329190f4d",
     "js/r34-social-publishing.js?v=4ace59d8d4f0",
-    "js/r35-navigation.js?v=49da7740b139",
+    "js/r35-navigation.js?v=808fcc7bd655",
     "js/hr-collaborators.js?v=f55e8ceb63d1",
     "js/mosh-xlsx.js?v=82b4bbe6b6a1",
     "js/mosh-xlsx-import.js?v=6546e87f990d",
@@ -350,8 +351,9 @@
     "js/customer-package-tasks.js?v=8c59c96ec089",
     "js/customer-packages.js?v=0606af31c82f",
     "js/system-changes.js?v=b1f1635c2147",
+    "js/personal-reminders.js?v=a64a2d08b8d3",
     "js/ui09-interface.js?v=558bf424cce5",
-    "js/ui09-communication.js?v=b54f109b98d2",
+    "js/ui09-communication.js?v=eba1b47a363a",
     "js/dropdown-search.js?v=4dad3811b1c7"
   ],
   "release": "R40-UI09"

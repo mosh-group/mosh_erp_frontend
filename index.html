@@ -118,6 +118,7 @@ if(new URLSearchParams(location.search).get("moshMini")==="1")document.documentE
 <link rel="stylesheet" href="css/r21-theme.css?v=cede419de324" media="print" data-r36-deferred-style>
 <meta data-page-style="admin">
 <meta data-page-style="hr">
+<meta data-page-style="instructions">
 <link rel="stylesheet" href="css/r24-purchase-portal.css?v=5b5b78567d5d" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r25-workflow-fixes.css?v=5997895b3b0b" media="print" data-r36-deferred-style>
 <link rel="stylesheet" href="css/r26-admin-tidy.css?v=24d653b8d1cf" media="print" data-r36-deferred-style>
@@ -186,6 +187,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <link rel="stylesheet" href="css/customer-packages.css?v=a07b63a8a599">
 <link rel="stylesheet" href="css/form-dialogs.css?v=34e26fb27f3d">
 <link rel="stylesheet" href="css/system-changes.css?v=4b32332ecede">
+<link rel="stylesheet" href="css/personal-reminders.css?v=9c6e6e2bb0d3">
 </head>
 <body>
 <section id="moshEntry36" data-phase="checking" aria-label="تسجيل الدخول إلى موش" dir="rtl">
@@ -235,7 +237,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <a href="?section=accounting" title="قسم المحاسبة" onclick="goApp('accounting',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6.5" rx="5.5" ry="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.5 6.5v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-4M6.5 10.5v4c0 1.4 2.5 2.5 5.5 2.5s5.5-1.1 5.5-2.5v-4" fill="none" stroke="currentColor" stroke-width="1.9"/></svg></span><span class="nav-label">قسم المحاسبة</span></a>
 <a href="?section=platform" title="منصة موش" onclick="goApp('platform',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4 12h16M12 4a13 13 0 0 1 0 16M12 4a13 13 0 0 0 0 16" fill="none" stroke="currentColor" stroke-width="1.9"/></svg></span><span class="nav-label">منصة موش</span></a>
 <a href="?section=archive" id="archiveNavLink" title="الأرشيف العام" onclick="goApp('archive',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="4" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6 9h12v9a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M10 13h4" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">الأرشيف العام</span></a>
-<a href="?section=instructions" id="instructionsNavLink" style="display:none" title="دليل الموارد البشرية" onclick="goApp('instructions',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5A2.5 2.5 0 0 1 8.5 3H19v15.5A2.5 2.5 0 0 0 16.5 16H6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M6 5.5V19a2 2 0 0 0 2 2h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 7.5h6M9 11h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">تعليمات إدارية عامة</span></a>
+<a href="?section=instructions" id="instructionsNavLink" title="تعليمات العمل بموش" aria-label="تعليمات العمل بموش" onclick="goApp('instructions',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.5A2.5 2.5 0 0 1 8.5 3H19v15.5A2.5 2.5 0 0 0 16.5 16H6z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M6 5.5V19a2 2 0 0 0 2 2h10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 7.5h6M9 11h6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">تعليمات العمل بموش</span></a>
 </div>
 </aside>
 <main class="main">
@@ -284,6 +286,9 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 </div>
 <div role="group" class="top-action-group" id="topActivity" aria-label="الإعدادات والتنبيهات" data-mosh-language-attributes='{"aria-label":["الإعدادات والتنبيهات","Settings and notifications"]}'>
 <button class="btn ghost" id="systemSettingsBtn" style="display:none" onclick="openSystemSettings()" title="إعدادات النظام">⚙️</button>
+<button type="button" class="btn ghost r35-ui-navigation" id="personalRemindersBtn" hidden aria-haspopup="dialog" aria-controls="personalRemindersDialog" title="مفكرتي الشخصية" aria-label="مفكرتي الشخصية" data-mosh-language-attributes='{"title":["مفكرتي الشخصية","Personal planner"],"aria-label":["مفكرتي الشخصية","Personal planner"]}'>
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18M9 15.5l2 2 4-4"/></svg>
+</button>
 <button class="btn ghost" type="button" onclick="openEmployeeAnnouncements()" title="التعاميم والتنبيهات" aria-label="التعاميم والتنبيهات"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 3 6 3 8H3c0-2 3-2 3-8Zm4 11a2.25 2.25 0 0 0 4 0M12 2v1"/></svg></button>
 </div>
 <div role="group" class="top-action-group" id="topAccount" aria-label="التواصل والحساب" data-mosh-language-attributes='{"aria-label":["التواصل والحساب","Communication and account"]}'></div>
@@ -912,7 +917,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 
 
 
-<script src="js/mosh-language.js?v=7c7842a9c31e"></script>
+<script src="js/mosh-language.js?v=a2ad5ce5edbc"></script>
 <script src="config.js"></script>
 <script src="js/api-client.js?v=28274af630d2"></script>
 <script src="js/ui-auto-update.js?v=ee42763d9b39"></script>

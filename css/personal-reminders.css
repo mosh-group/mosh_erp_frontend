@@ -1,0 +1,191 @@
+/* Personal planner — keep the shell's black/gold and light-theme dialog tokens. */
+#personalRemindersBtn {position:relative}
+#personalRemindersBtn[hidden],#personalRemindersNotice[hidden],#personalRemindersDialog:not([open]) {display:none!important}
+#personalRemindersBtn.pr-pending::after {
+  content:"";position:absolute;inset-block-start:5px;inset-inline-end:15%;width:7px;height:7px;
+  border-radius:50%;background:var(--dialog-gold);box-shadow:0 0 0 2px var(--dialog-bg)
+}
+:is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) {
+  color:var(--dialog-text);font:var(--dialog-input);text-align:start;
+  --pr-tint:color-mix(in srgb,var(--dialog-gold) 9%,var(--dialog-bg));
+  --pr-line:color-mix(in srgb,var(--dialog-line) 67%,transparent);
+  --pr-bad:#ffafa2;
+}
+html[data-mosh-theme="light"] :is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) {--pr-bad:#98392c}
+:is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) * {box-sizing:border-box;min-width:0}
+:is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) svg {width:19px;height:19px;flex:none}
+:is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) button {
+  display:inline-flex;align-items:center;justify-content:center;flex:none;gap:6px;min-height:36px;min-width:36px;
+  border:1px solid transparent;border-radius:9px;padding:5px;margin:0;color:var(--dialog-text);
+  font:var(--dialog-button);background:transparent;box-shadow:none;cursor:pointer
+}
+:is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) button:hover:enabled {
+  background-color:color-mix(in srgb,var(--dialog-text) 7%,transparent)
+}
+:is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) :focus-visible {
+  outline:2px solid var(--dialog-gold);outline-offset:1px
+}
+#personalRemindersDialog {
+  width:min(680px,calc(100% - 2 * var(--dialog-inset)));
+  max-width:none;max-height:calc(100dvh - 2 * var(--dialog-inset));
+  margin:auto;padding:0;overflow:hidden;
+  color-scheme:dark;background:var(--dialog-bg);border-radius:var(--dialog-radius);
+  box-shadow:var(--dialog-shadow);border:1px solid var(--dialog-line)
+}
+html[data-mosh-theme="light"] #personalRemindersDialog {color-scheme:light}
+#personalRemindersDialog::backdrop {background:var(--dialog-backdrop)}
+#personalRemindersDialog[open] {display:flex;flex-direction:column}
+#personalRemindersDialog :is(.pr-header,.pr-foot,.pr-meta,.pr-meta span,.pr-actions,.pr-tabs,h2,small) {
+  display:flex;align-items:center;gap:9px
+}
+#personalRemindersDialog .pr-header {
+  padding:18px var(--dialog-padding);border-bottom:1px solid var(--dialog-line);
+  flex:none;justify-content:space-between
+}
+#personalRemindersDialog h2 {margin:0;color:var(--dialog-text);font:var(--dialog-title)}
+#personalRemindersDialog h2 svg {color:var(--dialog-gold);width:24px;height:24px}
+#personalRemindersDialog small {font:400 13px/1.6 var(--dialog-font);color:var(--dialog-muted);gap:6px;margin-top:3px}
+#personalRemindersDialog small svg {height:14px;width:14px}
+#personalRemindersDialog :is([data-pr-action="close"],[data-pr-action="cancel"]) {background:var(--dialog-panel);border-color:var(--dialog-line)}
+#personalRemindersDialog :is([data-pr-action="add"],[type="submit"]) {
+  margin-inline-start:auto;padding:8px 15px;min-height:40px;color:#211905!important;background:var(--dialog-primary);font-weight:700
+}
+#personalRemindersDialog :is([data-pr-action="add"],[type="submit"]):hover {filter:brightness(1.06)}
+#personalRemindersDialog .pr-tabs {
+  flex:none;margin:0 var(--dialog-padding);padding:10px 0 0;gap:20px;
+  border-bottom:1px solid var(--dialog-line)
+}
+#personalRemindersDialog .pr-tabs button {
+  color:var(--dialog-muted);padding:9px 5px 12px;border:0;border-bottom:2px solid transparent;border-radius:0
+}
+#personalRemindersDialog .pr-tabs button[aria-pressed=true] {border-color:var(--dialog-gold);color:var(--dialog-gold)}
+#personalRemindersDialog .pr-tabs span,#personalRemindersToday .pr-count {
+  min-width:22px;border-radius:7px;background:var(--dialog-panel);padding:1px 5px;font:600 12px/1.6 var(--dialog-font);text-align:center
+}
+#personalRemindersDialog .pr-tabs button[aria-pressed=true] span {background:var(--pr-tint)}
+#prMessage:not([hidden]) {padding:10px var(--dialog-padding);color:var(--pr-bad);font-size:14px;overflow-wrap:anywhere}
+#personalRemindersDialog #prList {
+  list-style:none;overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none;
+  margin:0;padding:10px var(--dialog-padding);max-height:62dvh;min-height:70px;scroll-padding:10px
+}
+#personalRemindersDialog .pr-row {
+  display:flex;align-items:center;gap:9px;min-height:74px;padding:10px 4px;
+  position:relative;border:1px solid transparent;border-bottom-color:var(--pr-line);font:var(--dialog-input)
+}
+#personalRemindersDialog .pr-row:last-child {border-bottom-color:transparent}
+#personalRemindersDialog .pr-row:not(.pr-done) {cursor:grab;user-select:none;-webkit-user-select:none}
+#personalRemindersDialog .pr-row button {color:var(--dialog-muted)}
+#personalRemindersDialog .pr-row button:is(:hover,:focus-visible) {color:var(--dialog-gold)}
+#personalRemindersDialog button[data-pr-drag] {cursor:grab;touch-action:none;width:30px;min-width:30px;padding:0}
+#personalRemindersDialog .pr-rank {font-size:13px;font-variant-numeric:tabular-nums;color:var(--dialog-muted);min-width:18px;text-align:center}
+#personalRemindersDialog .pr-row:first-child .pr-rank {color:var(--dialog-gold);font-weight:700}
+#personalRemindersDialog .pr-copy {flex:1}
+#personalRemindersDialog .pr-title {font-size:16px;font-weight:600;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap}
+#personalRemindersDialog .pr-done .pr-title {text-decoration:line-through;color:var(--dialog-muted)}
+#personalRemindersDialog .pr-meta {color:var(--dialog-muted);flex-wrap:wrap;font-size:13px;gap:4px 14px;margin-top:4px}
+#personalRemindersDialog .pr-meta span {gap:5px}
+#personalRemindersDialog .pr-meta svg {height:14px;width:14px}
+:is(#personalRemindersDialog,#personalRemindersToday) .pr-due {color:var(--dialog-gold)}
+:is(#personalRemindersDialog,#personalRemindersToday) button:is([data-pr-action="complete"],[data-pr-action="reopen"]) {
+  position:relative;min-width:34px;padding:0;color:var(--dialog-gold)
+}
+:is(#personalRemindersDialog,#personalRemindersToday) :is([data-pr-action="complete"],[data-pr-action="reopen"]) svg {
+  width:21px;height:21px;padding:1px;border-radius:50%;border:1.5px solid var(--dialog-muted);stroke:transparent
+}
+:is(#personalRemindersDialog,#personalRemindersToday) [data-pr-action="complete"]:hover svg {border-color:var(--dialog-gold);stroke:var(--dialog-gold)}
+#personalRemindersDialog [data-pr-action="reopen"] svg {border-color:var(--dialog-gold);background:var(--dialog-gold);stroke:var(--dialog-bg)}
+#personalRemindersDialog .pr-row.pr-placeholder {
+  border:1px dashed var(--dialog-gold);border-radius:12px;background:var(--pr-tint)
+}
+#personalRemindersDialog .pr-placeholder>* {visibility:hidden}
+#personalRemindersDialog .pr-row.pr-floating {
+  position:fixed;pointer-events:none;z-index:5;box-shadow:0 10px 32px #0006;
+  background:var(--dialog-panel);border-radius:12px;border:1px solid var(--dialog-gold)
+}
+#personalRemindersDialog .pr-dragging,#personalRemindersDialog .pr-dragging * {cursor:grabbing!important}
+#personalRemindersDialog .pr-foot {
+  border-top:1px solid var(--dialog-line);padding:13px var(--dialog-padding);
+  font-size:13px;color:var(--dialog-muted);flex:none;gap:5px
+}
+#personalRemindersDialog .pr-foot span {margin-inline-start:auto;white-space:nowrap}
+#personalRemindersDialog .pr-empty {
+  padding:46px 16px;display:grid;place-items:center;gap:8px;text-align:center;color:var(--dialog-muted)
+}
+#personalRemindersDialog .pr-empty>svg {width:36px;height:36px;color:var(--dialog-gold)}
+#personalRemindersDialog .pr-empty strong {color:var(--dialog-text);font-size:18px}
+#personalRemindersDialog[aria-busy=true] :is(#prList,#prForm) {opacity:.72;pointer-events:none}
+#personalRemindersDialog #prForm {padding:var(--dialog-padding);display:grid;gap:17px;overflow:auto;overscroll-behavior:contain}
+#prForm .pr-fields {display:grid;grid-template-columns:1.6fr 1fr;gap:16px}
+#personalRemindersDialog #prForm label {display:grid;gap:7px;color:var(--dialog-text);font:var(--dialog-label)}
+#personalRemindersDialog #prForm :is(input,select) {
+  display:block;width:100%;height:44px;min-width:0;max-width:100%;box-sizing:border-box;border:1px solid var(--dialog-line);
+  border-radius:var(--dialog-control-radius);background:var(--dialog-field);color:var(--dialog-text);
+  font:var(--dialog-input);padding:7px 12px;margin:0
+}
+#personalRemindersDialog #prForm small {align-items:baseline;margin:0}
+#personalRemindersDialog .pr-actions {border-top:1px solid var(--dialog-line);padding-top:16px}
+#personalRemindersDialog .pr-actions button {margin:0;padding:8px 18px}
+#personalRemindersDialog .pr-actions button[data-pr-action="delete"] {color:var(--pr-bad)!important;margin-inline-start:auto}
+
+
+#personalRemindersToday {
+  margin-block:0 16px;padding:10px 18px;border:1px solid var(--dialog-line);border-radius:14px;
+  background:linear-gradient(112deg,var(--dialog-field),var(--dialog-bg))
+}
+#personalRemindersToday :is(.pr-today-head,h3,.pr-preview>div) {display:flex;align-items:center;gap:9px}
+#personalRemindersToday h3 {margin:0;color:var(--dialog-text);font:700 17px/1.5 var(--dialog-font)}
+#personalRemindersToday h3 svg {color:var(--dialog-gold);width:21px;height:21px}
+#personalRemindersToday .pr-empty-today {color:var(--dialog-muted);font-size:13px}
+#personalRemindersToday [data-pr-action="planner"] {margin-inline-start:auto;padding:6px 10px;font-size:14px;color:var(--dialog-gold)}
+#personalRemindersToday [data-pr-action="add"] {background:var(--dialog-panel);border-color:var(--dialog-line)}
+#personalRemindersToday .pr-preview {
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));
+  border-top:1px solid var(--pr-line);margin-top:8px;padding-top:7px;gap:7px
+}
+#personalRemindersToday .pr-preview>div {gap:3px}
+#personalRemindersToday .pr-preview [data-pr-action="edit"] {
+  flex:1;min-width:0;justify-content:space-between;font-size:14px;gap:8px
+}
+#personalRemindersToday .pr-preview bdi {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#personalRemindersToday .pr-preview span {font-weight:400;font-size:13px;white-space:nowrap;flex:none}
+#personalRemindersToday .pr-preview span:not(.pr-due) {color:var(--dialog-muted)}
+#personalRemindersNotice {
+  display:flex;gap:12px;align-items:center;position:fixed;inset-block-end:24px;
+  inset-inline-start:50%;transform:translateX(50%);z-index:510;
+  background:var(--dialog-bg);border-radius:14px;border:1px solid var(--dialog-gold);padding:8px 12px;
+  box-shadow:var(--dialog-shadow);white-space:nowrap;max-width:96vw
+}
+#personalRemindersNotice:dir(ltr) {transform:translateX(-50%)}
+#personalRemindersNotice svg {color:var(--dialog-gold)}
+@media (min-width:1280px) {
+  #appShell .topbar .top-actions:has(#personalRemindersBtn:not([hidden])) > .top-action-group:not(:has(.new-task)) {
+    --key-width:calc(var(--keys) * .93)
+  }
+}
+@media (max-width:560px) {
+  #personalRemindersDialog .pr-header {padding:14px 12px;gap:6px}
+  #personalRemindersDialog .pr-header h2 {font-size:17px;gap:6px}
+  #personalRemindersDialog .pr-header h2 svg {display:none}
+  #personalRemindersDialog [data-pr-action="add"] {font-size:14px;padding:6px 9px;gap:2px;min-height:36px}
+  #personalRemindersDialog #prList {padding:6px 8px}
+  #personalRemindersDialog .pr-row {gap:2px;padding:9px 0}
+  #personalRemindersDialog .pr-row button[data-pr-drag] {width:34px;min-width:34px;min-height:50px}
+  #personalRemindersDialog .pr-rank {display:none}
+  #personalRemindersDialog .pr-title {font-size:15px}
+  #personalRemindersDialog .pr-meta {font-size:12px}
+  #personalRemindersDialog .pr-foot {font-size:12px;padding:12px}
+  #personalRemindersDialog .pr-foot span {display:none}
+  #personalRemindersDialog .pr-actions button {padding:8px 10px}
+  #prForm .pr-fields {grid-template-columns:minmax(0,1fr)}
+  #personalRemindersToday {padding:9px}
+  #personalRemindersToday :is(.pr-today-head,h3) {gap:5px}
+  #personalRemindersToday h3 {font-size:15px}
+  #personalRemindersToday .pr-empty-today {display:none}
+  #personalRemindersToday [data-pr-action="planner"] {padding:4px;font-size:13px}
+}
+@media (max-width:360px) {
+  #personalRemindersToday h3 svg,#personalRemindersDialog [data-pr-action="add"] svg {display:none}
+}
+@media print {
+  #personalRemindersToday,#personalRemindersNotice,#personalRemindersDialog {display:none!important}
+}
