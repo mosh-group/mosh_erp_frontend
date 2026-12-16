@@ -1,0 +1,174 @@
+#appShell #appSidebar #systemChangesNav[hidden],
+#systemChangesDialog [hidden] {display:none!important}
+
+:is(#systemChangesDialog,#systemChangesPreview)::backdrop {background:var(--dialog-backdrop)}
+:is(#systemChangesDialog,#systemChangesPreview) {
+  --sc-gap:var(--dialog-padding);
+  --sc-success:#84dbac;
+  color-scheme:dark;
+  box-sizing:border-box;
+  width:min(var(--dialog-width),calc(100% - 2 * var(--dialog-inset)));
+  max-width:none;
+  max-height:calc(100dvh - 2 * var(--dialog-inset));
+  margin:auto;
+  padding:0;
+  background:var(--dialog-bg);
+  color:var(--dialog-text);
+  border:1px solid var(--dialog-line);
+  border-radius:var(--dialog-radius);
+  box-shadow:var(--dialog-shadow);
+  font:var(--dialog-input);
+  text-align:start;
+  overscroll-behavior:contain;
+}
+html[data-mosh-theme="light"] :is(#systemChangesDialog,#systemChangesPreview) {
+  color-scheme:light;
+  --sc-success:#116037;
+}
+#systemChangesDialog[open] {
+  display:grid;
+  grid-template-rows:auto auto minmax(72px,1fr) auto;
+  height:min(820px,calc(100dvh - 2 * var(--dialog-inset)));
+}
+#systemChangesDialog * {box-sizing:border-box;min-width:0}
+:is(#systemChangesDialog,#systemChangesPreview) svg {width:20px;height:20px;flex:none}
+#systemChangesDialog :is(.sc-top,.sc-meta,.sc-actions,#scFilters,#scReply,.sc-row,.sc-images,#scFiles) {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+:is(#systemChangesDialog,#systemChangesPreview) :is(button,select) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:38px!important;
+  width:auto!important;
+  padding:7px 10px!important;
+  font:var(--dialog-label)!important;
+  color:var(--dialog-text)!important;
+  background:var(--dialog-panel)!important;
+  border:1px solid var(--dialog-line)!important;
+  border-radius:var(--dialog-control-radius)!important;
+  box-shadow:none!important;
+  cursor:pointer;
+}
+:is(#systemChangesDialog,#systemChangesPreview) :is(button,select):hover:enabled {
+  border-color:var(--dialog-gold)!important;
+}
+#systemChangesDialog :disabled {opacity:.55;cursor:default}
+#systemChangesDialog .sc-top {padding:16px var(--sc-gap) 12px}
+#systemChangesDialog .sc-top > svg {color:var(--dialog-gold);width:26px;height:26px}
+#systemChangesDialog #scHeading {flex:1;font:var(--dialog-title)!important;color:var(--dialog-text)!important;margin:0}
+#systemChangesDialog #scFilters {
+  padding:0 var(--sc-gap) 14px;
+  gap:6px;
+  flex-wrap:wrap;
+  border-bottom:1px solid var(--dialog-line);
+}
+#systemChangesDialog :is(#scFilters button,[data-sc=reply]) {
+  color:var(--dialog-muted)!important;
+  background:transparent!important;
+  border-color:transparent!important;
+}
+#systemChangesDialog #scFilters [aria-pressed=true] {
+  color:var(--dialog-gold)!important;
+  background:color-mix(in srgb,var(--dialog-gold) 9%,transparent)!important;
+  border-color:color-mix(in srgb,var(--dialog-gold) 42%,transparent)!important;
+}
+#systemChangesDialog #scFilters b {font-weight:500;opacity:.85}
+#systemChangesDialog #scFeed {
+  overflow:auto;
+  overscroll-behavior:contain;
+  padding:var(--sc-gap);
+  background:var(--dialog-field);
+}
+#systemChangesDialog .sc-empty {
+  height:100%;
+  display:grid;
+  justify-items:center;
+  align-content:center;
+  gap:8px;
+  color:var(--dialog-muted);
+  text-align:center;
+}
+#systemChangesDialog .sc-empty svg {width:42px;height:42px;color:var(--dialog-gold);margin-bottom:6px}
+#systemChangesDialog .sc-empty strong {color:var(--dialog-text);font-size:19px}
+#systemChangesDialog article {
+  padding:16px;
+  background:var(--dialog-bg);
+  border:1px solid var(--dialog-line);
+  border-radius:14px;
+}
+#systemChangesDialog article + article {margin-top:14px}
+#systemChangesDialog :is(.sc-meta,.sc-actions) {justify-content:space-between;flex-wrap:wrap}
+#systemChangesDialog :is(.sc-meta,small) {font-size:13px;font-weight:400;color:var(--dialog-muted)}
+#systemChangesDialog article p {
+  margin:8px 0 0;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  text-align:start;
+  font:var(--dialog-input)!important;
+  color:var(--dialog-text)!important;
+}
+#systemChangesDialog .sc-reply {
+  margin-block-start:14px;
+  padding-inline-start:14px;
+  border-inline-start:2px solid var(--dialog-line);
+}
+#systemChangesDialog .sc-actions {padding-top:12px}
+#systemChangesDialog article select {padding-block:4px!important;max-width:100%;height:auto!important}
+#systemChangesDialog [data-status=in_progress] select {color:var(--dialog-gold)!important}
+#systemChangesDialog [data-status=done] select {color:var(--sc-success)!important}
+#systemChangesDialog .sc-compose {padding:14px var(--sc-gap);border-top:1px solid var(--dialog-line)}
+#systemChangesDialog #scReply {color:var(--dialog-gold);margin-bottom:8px}
+#systemChangesDialog #scReply span {flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#systemChangesDialog #scText {
+  flex:1;
+  height:auto!important;
+  padding:10px 12px!important;
+  resize:none;
+  font:var(--dialog-input)!important;
+  text-align:start;
+  background:var(--dialog-field)!important;
+  color:var(--dialog-text)!important;
+  border:1px solid var(--dialog-line)!important;
+  border-radius:12px!important;
+}
+#systemChangesDialog #scText:placeholder-shown {direction:inherit}
+#systemChangesDialog #scText::placeholder {color:var(--dialog-muted)!important;opacity:1}
+#systemChangesDialog #scSend {background:var(--dialog-primary)!important;color:#211904!important;border-color:transparent!important}
+#systemChangesDialog[dir=rtl] #scSend svg {transform:scaleX(-1)}
+#systemChangesDialog .sc-compose small {display:block;margin-top:8px;text-align:center}
+#systemChangesDialog #scError {margin-bottom:8px;color:var(--dialog-gold);overflow-wrap:anywhere}
+#systemChangesDialog :is(#scFiles,.sc-images) {overflow-x:auto}
+#systemChangesDialog .sc-images {padding-top:10px}
+#systemChangesDialog #scFiles:not(:empty) {padding:4px 0 12px}
+#systemChangesDialog #scFiles > div {position:relative;flex:none}
+#systemChangesDialog [data-sc=zoom] {
+  flex:none;
+  width:96px!important;
+  height:74px;
+  padding:0!important;
+  overflow:hidden;
+  cursor:zoom-in;
+}
+#systemChangesDialog [data-sc=zoom] img {width:100%;height:100%;object-fit:cover}
+#systemChangesDialog [data-sc=remove] {
+  position:absolute;
+  top:3px;
+  inset-inline-end:3px;
+  min-height:28px!important;
+  padding:3px!important;
+}
+#systemChangesPreview[open] {width:fit-content;max-width:96vw;cursor:zoom-out}
+#systemChangesPreview img {display:block;max-height:90dvh;max-width:95vw;object-fit:contain}
+#systemChangesPreview button {position:absolute;top:10px;inset-inline-end:10px}
+@media (max-width:500px) {
+  #systemChangesDialog[open] {--sc-gap:12px}
+  #systemChangesDialog :is(.sc-row,.sc-top,#scFilters,.sc-actions) {gap:4px}
+  #systemChangesDialog article {padding:12px}
+  #systemChangesDialog #scFilters button {padding:6px!important;font-size:13px!important;gap:4px}
+  #systemChangesDialog #scSend span {display:none}
+  #systemChangesDialog .sc-compose small {font-size:11px}
+}
