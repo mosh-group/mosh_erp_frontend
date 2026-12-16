@@ -3339,53 +3339,6 @@ function validateTaskCreationDepartment(field){
  window.MoshValidation09?.report([[field,'اختر أحد الأقسام المسموح بإرسال المهام إليها.']]);
  return false;
 }
-let standaloneTaskServiceAttempt = null;
-
-async function submitStandaloneTaskServiceAttempt(attempt) {
- const {owner, body} = attempt;
- const taskId = body.taskId;
- try {
-  if (!owner || String(MoshApi.user?.id || '') !== owner) throw new Error('تغيّر حساب الدخول أثناء إنشاء المهمة.');
-  const result = await MoshApi.request('/r34/task-services/create-task', {method:'POST', body, showLoading:true});
-  if (String(MoshApi.user?.id || '') !== owner) throw new Error('تغيّر حساب الدخول أثناء إنشاء المهمة.');
-  const confirmedDocument = change => change?.data && String(change.data.id) === String(change.id)
-    && Number.isInteger(Number(change.data._version)) && Number(change.data._version) > 0;
-  const taskChanges = Array.isArray(result?.changes) ? result.changes.filter(change => change.resource === 'tasks') : [];
-  const taskResult = new Map(taskChanges.map(change => [String(change.id), change]));
-  const services = Array.isArray(result?.changes) ? result.changes.filter(change => change.resource === 'services') : [];
-  if (String(result?.taskId) !== taskId || services.some(change => !confirmedDocument(change))
-    || !body.operations.every(operation => {
-     const change = taskResult.get(String(operation.id));
-     return confirmedDocument(change) || (String(change?.data?.id) === String(operation.id) && change.data.outcome === 'task_created');
-    })) {
-   throw new Error(window.MoshLanguage?.locale() === 'en-GB'
-    ? 'Could not confirm the task and service save. Press Create Task again to check the same request.'
-    : 'تعذّر تأكيد حفظ المهمة وخدماتها. اضغط «إنشاء المهمة» مرة ثانية للتحقّق من نفس الطلب.');
-  }
-  const primary = taskResult.get(taskId).data;
-  const fullTasks = taskChanges.filter(confirmedDocument);
-  const acceptedTasks = fullTasks.map(change => MoshApi.acceptCreatedTask(change.data, owner));
-  const newServices = services.filter(change => !(state.services || []).some(service =>
-   String(service.id) === String(change.id) && Number(service._version) >= Number(change.data._version)));
-  if (newServices.length) {
-   MoshApi.acceptServerChanges(newServices, owner);
-   servicesCatalog = state.services;
-  }
-  standaloneTaskServiceAttempt = null;
-  return acceptedTasks.find(task => String(task.id) === taskId) || primary;
- } catch (error) {
-  if (error.status && error.status < 500 && ![408, 429].includes(error.status)) standaloneTaskServiceAttempt = null;
-  throw error;
- }
-}
-
-function saveNewTaskWithServices(taskId, operations, serviceLines, owner) {
- const requestId = window.Mosh34?.uid?.() || crypto.randomUUID();
- const body = {taskId:String(taskId), operations, serviceLines, requestId};
- standaloneTaskServiceAttempt = {owner, body, sourceOrderId:standaloneTaskSourceOrderId};
- return submitStandaloneTaskServiceAttempt(standaloneTaskServiceAttempt);
-}
-
 function finishStandaloneTaskCreation(task, sourceOrderId) {
  setDirtyState(false);
  standalonePendingAttachments = [];
@@ -3399,7 +3352,6 @@ function finishStandaloneTaskCreation(task, sourceOrderId) {
   else title.textContent = 'إنشاء مهمة جديدة';
  }
  closeModal('standaloneTaskModal');
- window.MoshTaskServices?.resetCreate?.();
  window.MoshUI19?.toast('تم إرسال المهمة','Task sent');
  if (sourceOrderId !== null) { workingQuote = null; openQuote(sourceOrderId, false); }
  else if (task?.outcome !== 'task_created') refreshTaskViewAfterCreate(task);
@@ -3417,29 +3369,19 @@ document.addEventListener('mosh:permissions-applied',()=>{
  }
 });
 
-function openStandaloneTaskModal(sourceOrderId=null){if(standaloneSaveBusy)return;standaloneTaskServiceAttempt=null;selectTaskCreatePanel('details');document.getElementById('standaloneOpeningComment').value='';setDirtyState(false);standaloneTaskSourceOrderId=sourceOrderId!==null?sourceOrderId:null;standalonePendingAttachments=[];standaloneVoiceChunks=[];stopVoiceTimer();if(standaloneMediaRecorder && standaloneMediaRecorder.state==='recording'){standaloneMediaRecorder.onstop=null;try{standaloneMediaRecorder.stop();}catch(e){}
+function openStandaloneTaskModal(sourceOrderId=null){if(standaloneSaveBusy)return;selectTaskCreatePanel('details');document.getElementById('standaloneOpeningComment').value='';setDirtyState(false);standaloneTaskSourceOrderId=sourceOrderId!==null?sourceOrderId:null;standalonePendingAttachments=[];standaloneVoiceChunks=[];stopVoiceTimer();if(standaloneMediaRecorder && standaloneMediaRecorder.state==='recording'){standaloneMediaRecorder.onstop=null;try{standaloneMediaRecorder.stop();}catch(e){}
 }
 standaloneMediaRecorder=null;standaloneVoiceMode=null;standaloneVoiceChunks=[];stopStandaloneVoiceStream();const sourceOrder=standaloneTaskSourceOrderId!==null
 ?(state.quotations||[]).find(q=>String(q.id)===String(standaloneTaskSourceOrderId)&& q.status==='order')
 :null;const titleEl=document.getElementById('standaloneTaskModalTitle');const createBtn=document.getElementById('standaloneTaskCreateBtn');const customerEl=document.getElementById('standaloneTaskCustomer');if(titleEl){const source=sourceOrder?'إنشاء مهمة مبيعات':'إنشاء مهمة جديدة';if(window.MoshLanguage)window.MoshLanguage.setText(titleEl,source,sourceOrder?'Create Sales Task':'Create Task');else (window.MoshLanguage?window.MoshLanguage.writeUiText(titleEl,window.MoshLanguage.uiCaption(source),"textContent"):(titleEl.textContent=source));}if(createBtn)window.MoshLanguage ? window.MoshLanguage.setText(createBtn,'إنشاء المهمة') : (createBtn.textContent='إنشاء المهمة');document.getElementById('standaloneTaskTitle').value='';const creatorEl=document.getElementById('standaloneTaskCreator');if(creatorEl)creatorEl.value=currentUserDisplayName();
 renderStandaloneCustomerChoices(customerEl, sourceOrder);
-(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(customerEl,"title",((sourceOrder)?(window.MoshLanguage.uiCaption('العميل مرتبط بأمر المبيعات الحالي',"The customer is linked to the current sales order")):(''))):(customerEl.title=sourceOrder?'العميل مرتبط بأمر المبيعات الحالي':''));setTaskCreationDepartmentChoices('standaloneTaskDepartment','المهمات');document.getElementById('standaloneTaskAssignmentMode').value='direct';document.getElementById('standaloneTaskAssignee').value='';refreshStandaloneAssignmentUI();document.getElementById('standaloneTaskDueDate').value='';document.getElementById('standaloneTaskDescription').value='';document.getElementById('standaloneTaskNotes').value='';renderStandaloneAttachments();const micNote=document.getElementById('micLocalNote');if(micNote)micNote.style.display=(location.protocol==='file:'?'block':'none');document.getElementById('standaloneTaskModal').classList.add('show');window.MoshTaskServices?.resetCreate?.();refreshSaveButtons();}
-function cancelStandaloneTask(){if(standaloneSaveBusy)return;standaloneTaskServiceAttempt=null;setDirtyState(false);if(standaloneMediaRecorder && standaloneMediaRecorder.state==='recording'){standaloneMediaRecorder.onstop=null;try{standaloneMediaRecorder.stop();}catch(e){}
+(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(customerEl,"title",((sourceOrder)?(window.MoshLanguage.uiCaption('العميل مرتبط بأمر المبيعات الحالي',"The customer is linked to the current sales order")):(''))):(customerEl.title=sourceOrder?'العميل مرتبط بأمر المبيعات الحالي':''));setTaskCreationDepartmentChoices('standaloneTaskDepartment','المهمات');document.getElementById('standaloneTaskAssignmentMode').value='direct';document.getElementById('standaloneTaskAssignee').value='';refreshStandaloneAssignmentUI();document.getElementById('standaloneTaskDueDate').value='';document.getElementById('standaloneTaskDescription').value='';document.getElementById('standaloneTaskNotes').value='';renderStandaloneAttachments();const micNote=document.getElementById('micLocalNote');if(micNote)micNote.style.display=(location.protocol==='file:'?'block':'none');document.getElementById('standaloneTaskModal').classList.add('show');refreshSaveButtons();}
+function cancelStandaloneTask(){if(standaloneSaveBusy)return;setDirtyState(false);if(standaloneMediaRecorder && standaloneMediaRecorder.state==='recording'){standaloneMediaRecorder.onstop=null;try{standaloneMediaRecorder.stop();}catch(e){}
 }
 standaloneMediaRecorder=null;standaloneVoiceChunks=[];standaloneVoiceMode=null;stopVoiceTimer();stopStandaloneVoiceStream();standalonePendingAttachments=[];standaloneTaskSourceOrderId=null;const customerEl=document.getElementById('standaloneTaskCustomer');if(customerEl){customerEl.disabled=false;customerEl.title='';}
-const titleEl=document.getElementById('standaloneTaskModalTitle');if(titleEl)window.MoshLanguage ? window.MoshLanguage.setText(titleEl,'إنشاء مهمة جديدة') : (titleEl.textContent='إنشاء مهمة جديدة');closeModal('standaloneTaskModal');window.MoshTaskServices?.resetCreate?.();}
+const titleEl=document.getElementById('standaloneTaskModalTitle');if(titleEl)window.MoshLanguage ? window.MoshLanguage.setText(titleEl,'إنشاء مهمة جديدة') : (titleEl.textContent='إنشاء مهمة جديدة');closeModal('standaloneTaskModal');}
 async function saveStandaloneTask(){
 if(standaloneSaveBusy)return;
-if(standaloneTaskServiceAttempt){
- const attempt=standaloneTaskServiceAttempt;
- standaloneSaveBusy=true;
- try {
-  const saved=await submitStandaloneTaskServiceAttempt(attempt);
-  finishStandaloneTaskCreation(saved,attempt.sourceOrderId);
- } catch(error) {MoshApi.showError(error);}
- finally {standaloneSaveBusy=false;}
- return;
-}
 if(window.MoshDeadline34&&!window.MoshDeadline34.ready('standaloneTaskDueDate'))return;if(!Array.isArray(state.salesTasks))state.salesTasks=[];if(standaloneVoiceMode==='recording'){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('أوقف تسجيل الفويس أولاً، وبعدها أنشئ المهمة.'))??(window.MoshLanguage.uiCaption('أوقف تسجيل الفويس أولاً، وبعدها أنشئ المهمة.',"He stopped recording the Voice first, and then he set up the job.")))):(window.MoshLanguage?.english('أوقف تسجيل الفويس أولاً، وبعدها أنشئ المهمة.') ?? 'أوقف تسجيل الفويس أولاً، وبعدها أنشئ المهمة.'))));return;}
 const titleEl=document.getElementById('standaloneTaskTitle');const title=titleEl ? titleEl.value.trim():'';if(!title){window.MoshValidation09?.report([[titleEl,'اكتب اسم المهمة أولاً.']]);return;}
 const customerInput=document.getElementById('standaloneTaskCustomer');const sourceOrder=standaloneTaskSourceOrderId!==null
@@ -3454,9 +3396,6 @@ if(!validateTaskCreationDepartment(departmentField))return;
 const chooseAssignees=canChooseTaskAssignees();
 const selectedMode=document.getElementById('standaloneTaskAssignmentMode')?.value||'direct';
 if(!chooseAssignees&&selectedMode==='team'){MoshApi.showError(new Error('اختيار منفّذي المهمة متاح لمدير القسم.'));return;}
-const taskServices=window.MoshTaskServices;
-const serviceLines=taskServices?.createLines ? taskServices.createLines() : [];
-if(serviceLines===null)return;
 standaloneSaveBusy=true;
 const department=departmentField.value;
 const isCentralTasksDepartment=department==='المهمات';
@@ -3486,10 +3425,7 @@ try{
   if(openingComment)payload.workChat=[{id:crypto.randomUUID(),type:'text',text:openingComment,by:currentUserDisplayName(),time:activityTimestamp()}];
   delete payload.createdAt; delete payload.createdBy; delete payload.history;
   if(sharedMode){
-    savedTask=await MoshSharedDistribution32.createDistributed(payload,assignmentMode,selected,createOwner,null,MoshSharedDistribution32.creationTeams(),serviceLines);
-  }else if(serviceLines.length){
-    const operations=[{resource:'tasks',action:'create',id:payload.id,data:payload}];
-    savedTask=await saveNewTaskWithServices(payload.id,operations,serviceLines,createOwner);
+    savedTask=await MoshSharedDistribution32.createDistributed(payload,assignmentMode,selected,createOwner,null,MoshSharedDistribution32.creationTeams());
   } else {
     savedTask=await MoshApi.request('/tasks',{method:'POST',headers:{'Idempotency-Key':(typeof moshRandomUUID==='function'?moshRandomUUID():(globalThis.crypto&&typeof globalThis.crypto.randomUUID==='function'?globalThis.crypto.randomUUID():String(Date.now())+'-'+Math.random()))},body:payload});
     if (savedTask?.outcome === 'task_created' && String(savedTask.id) === String(payload.id)) {
