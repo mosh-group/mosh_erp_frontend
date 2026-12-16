@@ -1,0 +1,239 @@
+/* Form dialogs share one scale even when switching from a modal to a native dialog. */
+:root {
+  --dialog-bg: #101112;
+  --dialog-field: #0b0c0d;
+  --dialog-panel: #191a1c;
+  --dialog-line: #393a3d;
+  --dialog-text: #f5f2ec;
+  --dialog-muted: #b6b5b2;
+  --dialog-gold: #efbf3c;
+  --dialog-primary: linear-gradient(115deg, #f6d363, #e8b42d);
+  --dialog-backdrop: #000b;
+  --dialog-shadow: 0 24px 88px #0007;
+  --dialog-width: 760px;
+  --dialog-inset: 12px;
+  --dialog-padding: 22px;
+  --dialog-radius: 18px;
+  --dialog-control-radius: 10px;
+  --dialog-font: var(--ui-font-family, Arial, sans-serif);
+  --dialog-title: 700 22px/1.5 var(--dialog-font);
+  --dialog-label: 600 14px/1.5 var(--dialog-font);
+  --dialog-input: 400 15px/1.5 var(--dialog-font);
+  --dialog-button: 600 15px/1.4 var(--dialog-font);
+}
+html[data-mosh-theme="light"] {
+  --dialog-bg: #fffefa;
+  --dialog-field: #fff;
+  --dialog-panel: #f6f5f0;
+  --dialog-line: #ccc8bd;
+  --dialog-text: #272820;
+  --dialog-muted: #686b61;
+  --dialog-gold: #825d07;
+  --dialog-backdrop: #221f1b8f;
+}
+@media (max-width: 500px) {
+  :root {
+    --dialog-inset: 8px;
+    --dialog-padding: 16px;
+    --dialog-title: 700 19px/1.5 var(--dialog-font);
+    --dialog-input: 400 16px/1.5 var(--dialog-font);
+  }
+}
+
+/* Keep the legacy palette scoped to the dialog surface, never the dimmer or page.
+   Reports, table views and small confirmations retain their own widths. */
+html:not([data-mosh-theme="light"]) :is(
+  .modalbox, .hr-pro-modal, .m14-modal, .m15-modal, .o18-dialog, .f21-dialog, .p23-window,
+  .r19-dialog, .r24-dialog, .r24p-dialog, .r25-customer-dialog, .mgr28-modal,
+  .rr28e-dialog, .fw30-dialog, .sd32-dialog, .r39-customer-card, .mr49-dialog,
+  .wd50-log-dialog, .nt52-dialog, .ui09-confirm, #emp47TaskDialog, #r14UnsavedDialog
+) {
+  --ui-panel: var(--dialog-bg);
+  --ui-panel2: var(--dialog-panel);
+  --ui-field: var(--dialog-field);
+  --ui-border: var(--dialog-line);
+  --panel: var(--dialog-bg);
+  --panel2: var(--dialog-panel);
+  --line: var(--dialog-line);
+  background-color: var(--dialog-bg) !important;
+  border-color: var(--dialog-line) !important;
+}
+html:not([data-mosh-theme="light"]) :is(
+  .m14-modal, .m15-modal, .o18-dialog, .f21-dialog, .p23-window, .mgr28-modal,
+  .mr49-dialog, .wd50-log-dialog
+) > :is(header, footer),
+html:not([data-mosh-theme="light"]) :is(
+  .r19-dialog-head, .r29-dialog .r19-dialog-body, .sd32-dialog-head, .sd32-dialog-actions,
+  .r25-customer-head, .r25-customer-actions, .r39-customer-card .customer-form-actions,
+  #emp47TaskHead, #emp47TaskDialog .mw08-chrome, #emp47TaskDialog .task-chat-composer
+) {
+  background: var(--dialog-bg) !important;
+  border-color: var(--dialog-line) !important;
+}
+html:not([data-mosh-theme="light"]) #emp47TaskDialog .mw08-workspace {
+  --mw08-line: var(--dialog-line);
+  --mw08-panel: var(--dialog-panel);
+  --mw08-field: var(--dialog-field);
+  --mw08-muted: var(--dialog-muted);
+}
+html:not([data-mosh-theme="light"]) .r24-dialog {
+  --r24-card: var(--dialog-bg);
+  --r24-field: var(--dialog-field);
+  --r24-line: var(--dialog-line);
+}
+html:not([data-mosh-theme="light"]) :is(
+  .sd32-choice, .sd32-x, .r19-dialog-close, .modalbox .sd32-modebar,
+  #mr49ReturnDialog .mr49-return-files, #mr49ReturnFileList li
+) {
+  background: var(--dialog-panel) !important;
+  border-color: var(--dialog-line) !important;
+}
+html:not([data-mosh-theme="light"]) .sd32-choice:is(:hover, :focus-within, :has(> input:checked)) {
+  border-color: var(--dialog-gold) !important;
+}
+html:not([data-mosh-theme="light"]) .r19-dialog button:not(.primary):not(:disabled):hover {
+  border-color: var(--dialog-gold);
+}
+
+/* Use the same dimensions for assignment and related task forms.
+   The search picker stays compact. */
+:is(#subTaskModal, #salesTaskModal, #sd32Modal) {
+  padding: var(--dialog-inset);
+}
+:is(#subTaskModal, #salesTaskModal, #sd32Modal) > :is(.modalbox, .sd32-dialog) {
+  box-sizing: border-box;
+  width: min(var(--dialog-width), 100%) !important;
+  max-width: 100%;
+  max-height: calc(100dvh - 2 * var(--dialog-inset));
+  border-radius: var(--dialog-radius) !important;
+}
+:is(#subTaskModal, #salesTaskModal) .modalbox,
+#sd32Modal :is(.sd32-dialog-head, .sd32-dialog-body, .sd32-dialog-actions) {
+  padding-inline: var(--dialog-padding) !important;
+}
+:is(#subTaskModal, #salesTaskModal) .modalbox > div:has(> .btn.primary) {
+  flex-wrap: wrap;
+}
+/* The old kicker style also matched the nested translation spans of the title. */
+#sd32ModalTitle span { font: inherit !important; color: inherit !important; }
+
+/* Match the editors despite older global !important typography and field rules. */
+#standaloneTaskModal.show,
+#customerPackagesDialog::backdrop {
+  background: var(--dialog-backdrop) !important;
+}
+html.mosh-compact01 #standaloneTaskModal #standaloneTaskModalTitle,
+#customerPackagesDialog #cpHeading,
+#sd32Modal #sd32ModalTitle,
+#moshDropdownSearchDialog .r19-dialog-head h2,
+:is(#subTaskModal, #salesTaskModal) .toolbar h3 {
+  font: var(--dialog-title) !important;
+  color: var(--dialog-text) !important;
+  margin: 0 !important;
+}
+html.mosh-compact01 #standaloneTaskModal .r25-task-header > .btn,
+#sd32Modal .sd32-x,
+#moshDropdownSearchDialog .r19-dialog-close,
+#customerPackagesDialog .cp-btn.cp-tool {
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  min-height: 38px !important;
+  padding: 0 !important;
+  font: 400 24px/1 var(--dialog-font) !important;
+}
+html.mosh-compact01 #standaloneTaskModal .r25-task-scroll-area label,
+#customerPackagesDialog .cp-field,
+#customerPackagesDialog .cp-field label,
+:is(#subTaskModal, #salesTaskModal) .field label {
+  font: var(--dialog-label) !important;
+  color: var(--dialog-text) !important;
+  margin: 0 !important;
+}
+html.mosh-compact01 #standaloneTaskModal .r25-task-scroll-area,
+#customerPackagesDialog,
+#moshDropdownSearchDialog,
+:is(#subTaskModal, #salesTaskModal) .modalbox {
+  & :is(input:not([type=file],[type=checkbox],[type=radio],[type=hidden],.m14-native-date), select, textarea) {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 44px !important;
+    padding: 9px 12px !important;
+    border: 1px solid var(--dialog-line) !important;
+    border-radius: var(--dialog-control-radius) !important;
+    background-color: var(--dialog-field) !important;
+    color: var(--dialog-text) !important;
+    font: var(--dialog-input) !important;
+  }
+  & :is(input:not([type=file],[type=checkbox],[type=radio],[type=hidden],.m14-native-date), select) {
+    height: 44px !important;
+  }
+  & .m14-date > .m14-date-text { padding-right: 42px !important; }
+  & :is(input, select, textarea):is([aria-invalid=true], .ui09-invalid) { border-color: #d6818d !important; }
+  & :is(input, textarea)::placeholder {
+    color: var(--dialog-muted) !important;
+    font-weight: 400 !important;
+    opacity: 1 !important;
+  }
+  & :is(input, select, textarea):focus-visible {
+    outline: 2px solid var(--dialog-gold) !important;
+    outline-offset: 2px;
+  }
+}
+html.mosh-compact01 #standaloneTaskModal .btn,
+:is(#subTaskModal, #salesTaskModal, #sd32Modal) .btn,
+#customerPackagesDialog .cp-btn:where(:not(.cp-row, .cp-task, .cp-add)) {
+  box-sizing: border-box;
+  min-height: 42px !important;
+  border: 1px solid var(--dialog-line) !important;
+  border-radius: var(--dialog-control-radius) !important;
+  padding: 9px 16px !important;
+  background: var(--dialog-panel) !important;
+  color: var(--dialog-text) !important;
+  font: var(--dialog-button) !important;
+  box-shadow: none !important;
+}
+html.mosh-compact01 #standaloneTaskModal #standaloneTaskCreateBtn,
+:is(#subTaskModal, #salesTaskModal, #sd32Modal) .btn.primary,
+#customerPackagesDialog .cp-btn.cp-gold {
+  background: var(--dialog-primary) !important;
+  border-color: #f6d363 !important;
+  color: #191507 !important;
+  -webkit-text-fill-color: currentColor !important;
+  font-weight: 700 !important;
+}
+html.mosh-compact01 #standaloneTaskModal .btn:is(:enabled:hover, [aria-pressed=true]),
+:is(#subTaskModal, #salesTaskModal, #sd32Modal) .btn:enabled:hover,
+#customerPackagesDialog .cp-btn:enabled:hover {
+  border-color: var(--dialog-gold) !important;
+}
+html.mosh-compact01 #standaloneTaskModal .task-create-tabs .btn[aria-pressed=true] {
+  color: var(--dialog-gold) !important;
+}
+#standaloneTaskModal #createDistributionModes button {
+  font: var(--dialog-label) !important;
+  color: var(--dialog-text) !important;
+  padding-inline: 4px;
+  white-space: normal;
+}
+#standaloneTaskModal #createDistributionModes button:not(.active):hover {
+  background: var(--dialog-field);
+  border-color: var(--dialog-gold);
+}
+#standaloneTaskModal #createDistributionModes button.active {
+  background: var(--dialog-primary) !important;
+  border-color: #f6d363;
+  color: #191507 !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+@media (pointer: coarse) {
+  html.mosh-compact01 #standaloneTaskModal .btn,
+  :is(#subTaskModal, #salesTaskModal, #sd32Modal) .btn,
+  #customerPackagesDialog .cp-btn:where(:not(.cp-row, .cp-task, .cp-add)) { min-height: 44px !important; }
+  html.mosh-compact01 #standaloneTaskModal .r25-task-header > .btn,
+  #sd32Modal .sd32-x,
+  #moshDropdownSearchDialog .r19-dialog-close,
+  #customerPackagesDialog .cp-btn.cp-tool { width: 44px; min-height: 44px !important; }
+}
