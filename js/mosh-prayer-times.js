@@ -13,7 +13,7 @@
  };
  const dateFormatter = new Intl.DateTimeFormat('en-CA',{timeZone:location.timeZone,year:'numeric',month:'2-digit',day:'2-digit'});
  const timeFormat = {timeZone:location.timeZone,hour:'numeric',minute:'2-digit'};
- const timeFormatters = ['ar-SY','en-US'].map(locale=>new Intl.DateTimeFormat(locale,{...timeFormat,hour12:true}));
+ const timeFormatters = ['ar-SY-u-nu-latn','en-US'].map(locale=>new Intl.DateTimeFormat(locale,{...timeFormat,hour12:true}));
  const dialFormatter = new Intl.DateTimeFormat('en-GB',{...timeFormat,hourCycle:'h23'});
  const time = () => window.MoshApi?.serverNow?.() ?? Date.now();
  const reminderLead = 5 * 60_000;
@@ -22,6 +22,26 @@
  const mosqueIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21h20M3 21V9l2-3 2 3v12M17 21V9l2-3 2 3v12M7 14c0-2.5 3.3-4.2 5-6 1.7 1.8 5 3.5 5 6v7M10 21v-3a2 2 0 0 1 4 0v3M12 8V5c-1.7 0-2.6-1.6-2-3 0 1.3 1.2 2.5 2.7 2"/></svg>';
  const coordinates = new adhan.Coordinates(location.latitude,location.longitude);
  const parameters = adhan.CalculationMethod.MuslimWorldLeague();
+
+ const skyline = `<svg class="mosh-prayer-sky" viewBox="0 0 96 68" fill="none" aria-hidden="true">
+   <g class="prayer-night" fill="currentColor">
+     <path d="M37 5a8 8 0 1 0 10 11A9 9 0 0 1 37 5Z"/>
+     <path d="m51 5 .8 2.8 2.7.7-2.7.8L51 12l-.8-2.7-2.7-.8 2.7-.7Z"/>
+     <circle cx="19" cy="14" r=".9"/><circle cx="80" cy="11" r=".8"/><circle cx="27" cy="28" r=".85"/><circle cx="54" cy="20" r=".7"/>
+   </g>
+   <g class="prayer-day" stroke="currentColor" stroke-linecap="round">
+     <circle cx="39" cy="14" r="6" fill="currentColor"/>
+     <path d="M39 3v2m0 18v2M28 14h2m18 0h2m-3-8-2 2M31 6l2 2m0 12-2 2m14-2 2 2"/>
+   </g>
+   <path opacity=".24" fill="currentColor" d="M3 62v-6h4v-5h2v-8l2-5 2 5v8h2v5h12v-8h41v-4q5-2 7-6 2 4 7 6v6h2v-17l2-6 2 6v17h2v5h4v6Z"/>
+   <path opacity=".5" stroke="currentColor" d="M2 62h92M9 33v1m74-13v2m-9 5v1m-45-9v1M5 39h2m67-23h2"/>
+   <g stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" fill="var(--sky-base)">
+     <path d="M62 61V31l-2-3h10l-2 3v30M62 28V18l3-7 3 7v10M65 11V7M61 18h8m-7 5h6M65 34v5"/>
+     <path d="M19 61V40l-1.6-2.5h8.2L24 40v21m-5-23.5V30l2.5-6 2.5 6v7.5M21.5 24v-3M18 30h7m-3.5 13v5"/>
+     <path d="M28 62V49h31v13M31 49c-2-10 9-11 13-19 4 8 15 9 12 19M44 30v-4m-2-1q.5 3 4 1M14 62v-6h14m31 0h16v6M13 56q2-6 8-7 6 1 8 7m29 0q1-6 8-9 7 3 9 9"/>
+     <path d="M33 59v-4q2-4 4 0v4m4 3v-6q3-6 6 0v6m4-3v-4q2-4 4 0v4M9 62h72"/>
+   </g>
+ </svg>`;
 
  let dateKey = '', today = [], all = [], reminders = [];
  let timer, presentationTimer, session = '', localReceipts = [];
@@ -100,10 +120,10 @@
 
  function countdownText(milliseconds) {
    const remaining=Math.max(0,Math.ceil(milliseconds/1000));
-   const hours=Math.floor(remaining/3600);
+   const hours=String(Math.floor(remaining/3600)).padStart(2,'0');
    const minutes=String(Math.floor(remaining/60)%60).padStart(2,'0');
    const seconds=String(remaining%60).padStart(2,'0');
-   return (hours?hours+':':'')+minutes+':'+seconds;
+   return hours+':'+minutes+':'+seconds;
  }
 
  function prayerDial(value) {
@@ -121,22 +141,40 @@
      positions+'<span class="mosh-prayer-hand hour"></span><span class="mosh-prayer-hand minute"></span></span>';
  }
 
- function renderPrayerStatus(element, prayer, current, now, showDial=false) {
-   const key=prayer.start+':'+current;
+ function renderPrayerStatus(element, prayer, previous, now, showDial=false) {
+   const tomorrow=prayer.start>today[today.length-1].start;
+   const key=prayer.start+':'+tomorrow;
    if (element.dataset.prayerStatus!==key) {
      element.dataset.prayerStatus=key;
-     const label=current?caption('ينتهي بعد','Ends in'):caption('تبدأ بعد','Starts in');
-     element.innerHTML='<span class="mosh-prayer-icon">'+mosqueIcon+'</span>'+
-       '<span class="mosh-prayer-copy"><span class="mosh-prayer-heading">'+caption(...prayer.name)+' '+timeLabel(prayer.start)+'</span>'+
-       '<span class="mosh-prayer-countdown">'+label+' <bdi dir="ltr"></bdi></span></span>'+(showDial?prayerDial(prayer.start):'');
+     element.dataset.prayerPhase='next';
+     const [ar,en]=prayer.name;
+     const title=caption('باقي على صلاة '+ar,'Time until '+en);
+     const when=tomorrow?caption('موعدها غداً','Tomorrow'):caption('موعدها','Prayer time');
+     const countdown='<span class="mosh-prayer-copy"><span class="mosh-prayer-heading">'+title+'</span>'+
+       '<span class="mosh-prayer-countdown"><bdi dir="ltr"></bdi></span></span>';
+     const appointment='<span class="mosh-prayer-when">'+when+' '+timeLabel(prayer.start)+'</span>';
+     if (showDial) {
+       element.innerHTML='<span class="mosh-prayer-icon">'+mosqueIcon+'</span>'+
+         '<span class="mosh-prayer-copy">'+countdown+appointment+'</span>'+prayerDial(prayer.start);
+     } else {
+       element.innerHTML=skyline+'<span class="mosh-prayer-info">'+countdown+appointment+
+         '<svg class="prayer-chevron" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m10 3-5 5 5 5"/></svg>'+
+         '<span aria-hidden="true" class="prayer-track"></span></span>';
+     }
      element.hidden=false;
    }
-   const remaining=(current?prayer.end:prayer.start)-now;
    const counter=element.querySelector('.mosh-prayer-countdown bdi');
-   const value=countdownText(remaining);
+   const value=countdownText(prayer.start-now);
    if (counter.textContent!==value) counter.textContent=value;
-   const phase=current?(remaining<=reminderLead?'ending':'current'):'next';
-   if (element.dataset.prayerPhase!==phase) element.dataset.prayerPhase=phase;
+   if (!showDial) {
+     // Keep one interval between successive calls, even across sunrise and midnight.
+     const progress=100*(now-previous.start)/(prayer.start-previous.start);
+     const track=element.querySelector('.prayer-track');
+     const value=Number(progress.toFixed(1))+'%';
+     if (track.style.getPropertyValue('--elapsed')!==value) track.style.setProperty('--elapsed',value);
+     const sky=now>=today[0].end && now<today[3].start?'day':'night';
+     if (element.dataset.sky!==sky) element.dataset.sky=sky;
+   }
  }
 
  function updatePresentation() {
@@ -147,13 +185,14 @@
    const dialog=document.getElementById(dialogId);
    if (!dashboardVisible && !dialog?.open) return;
    const now=time();
-   const active=all.find(prayer=>now>=prayer.start && now<prayer.end);
-   const next=all.find(prayer=>prayer.start>now);
-   const prayer=active || next;
-   if (!prayer) return;
-   if (dashboardVisible) renderPrayerStatus(button,prayer,!!active,now);
+   updateSchedule(now);
+   const nextIndex=all.findIndex(prayer=>prayer.start>now);
+   if (nextIndex<1) return;
+   const next=all[nextIndex], previous=all[nextIndex-1];
+   if (dashboardVisible) renderPrayerStatus(button,next,previous,now);
    if (dialog?.open) {
-     renderPrayerStatus(dialog.querySelector('.mosh-prayer-summary'),prayer,!!active,now,true);
+     const active=now<previous.end?previous:null;
+     renderPrayerStatus(dialog.querySelector('.mosh-prayer-summary'),next,previous,now,true);
      renderScheduleRows(dialog);
      for (const row of dialog.querySelectorAll('tbody tr')) {
        const start=Number(row.dataset.prayerStart);
