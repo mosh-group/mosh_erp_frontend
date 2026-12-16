@@ -357,7 +357,7 @@ function taskReviewActions(key,t){
  const call=action=>'MoshManagerApprovals28.reviewTask('+args+',&quot;'+action+'&quot;)';
  let html='<button type="button" class="btn r35-ui-navigation" onclick="'+call('details')+'">مراجعة تفاصيل المهمة</button>';
  if(taskReviewContext(key,t.id,'approve')){
-  const packageParent=!t.parentTaskId&&typeof getSubTasks==='function'&&getSubTasks(t.id).length>=2;
+  const packageParent=!t.parentTaskId&&!t.customerPackageId&&typeof getSubTasks==='function'&&getSubTasks(t.id).length>=2;
   const approvalLabel=window.MoshPersonalTask?.isPersonal(t)?'اعتماد وإنهاء المهمة':
     t.parentTaskId?(t.sharedDistributionChild?'اعتماد وإنهاء الدور':'اعتماد وإنهاء الخدمة الفرعية'):
     taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة';

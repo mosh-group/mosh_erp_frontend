@@ -1,0 +1,374 @@
+/* Customer packages are orders for deliverables. All execution stays in the normal task workspace. */
+(() => {
+  'use strict';
+  const ui = window.Mosh34;
+  const {E} = ui;
+  const byId = id => document.getElementById(id);
+  const nav = byId('customerPackagesNav');
+  const mode = byId('customerPackageMode');
+  const endpoint = '/customer-packages';
+  const permissions = () => window.MoshApi?.user?.customerPackagePermissions;
+  const available = () => Boolean(ui.owner()) && permissions()?.view === true;
+  const allowed = action => available() && permissions()[action] === true;
+  const english = () => document.documentElement.lang === 'en';
+  const t = (ar, en) => english() ? en : ar;
+  const kinds = {
+    reel: ['ريلز', 'Reels'],
+    post: ['منشورات', 'Posts'],
+    story: ['ستوري', 'Stories']
+  };
+  const labels = {
+    new: ['بانتظار التسويق', 'Awaiting Marketing'],
+    active: ['قيد التنفيذ', 'In progress'],
+    done: ['مكتملة', 'Completed']
+  };
+  const icons = {
+    reel: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM3 9h18M8 3l3 6m3-6 3 6m-7 3 5 3-5 3Z',
+    post: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M15 7h.5',
+    story: 'M12 3a9 9 0 1 1-9 9M4 8l1-1.6M7.5 4.2l1-.5M12 8v8m-4-4h8',
+    back: 'M4 12h16m-7-7 7 7-7 7',
+    close: 'M6 6l12 12M6 18 18 6',
+    refresh: 'M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3',
+    stack: 'm12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5'
+  };
+  const icon = key => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[key]}"/></svg>`;
+  const value = input => `<bdi data-mosh-record>${E(input)}</bdi>`;
+  const date = input => {
+    const d = new Date(input);
+    return Number.isNaN(+d) ? '' : d.toLocaleDateString(t('ar-SY','en-GB'), {dateStyle:'medium'});
+  };
+  const money = pkg => `<bdi dir="ltr">${Number(pkg.budget).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${E(pkg.currency)}</bdi>`;
+  const button = (action, text, attrs = '', style = '') =>
+    `<button type="button" class="r35-ui-navigation cp-btn ${style}" data-cp="${action}" ${attrs}>${text}</button>`;
+  const tool = (action, title) => button(action, icon(action), `aria-label="${title}" title="${title}"`, 'cp-tool');
+  const dialog = document.createElement('dialog');
+  dialog.id = 'customerPackagesDialog';
+  dialog.setAttribute('aria-labelledby', 'cpHeading');
+  document.body.append(dialog);
+  let page;
+  let filter = {};
+  let touched = false;
+
+  function current(view) {
+    return !!view && page === view && dialog.open && available() && view.session.owner === ui.owner();
+  }
+
+  function close() {
+    page = null;
+    filter = {};
+    dialog.close();
+    dialog.removeAttribute('aria-busy');
+    dialog.replaceChildren();
+  }
+
+  function layout(view, title, html) {
+    view.canCreate = allowed('create');
+    view.canLink = allowed('link');
+    dialog.dataset.page = view.type;
+    dialog.dir = t('rtl','ltr');
+    const back = view.type !== 'list' && !view.fromTask;
+    dialog.innerHTML = `<div class="cp-head">
+      ${back ? tool('back', t('العودة للباقات','Back to packages')) : icon('stack')}
+      <h2 tabindex="-1" id="cpHeading">${title}</h2>
+      ${view.type === 'compose' ? '' : tool('refresh', t('تحديث','Refresh'))}
+      ${tool('close',t('إغلاق','Close'))}
+      </div><div class="cp-body">${html}</div>`;
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+    byId('cpHeading').focus({preventScroll:true});
+  }
+
+  function count(pkg, kind) {
+    const total = Number(pkg.targets[kind] || 0);
+    const created = Number(pkg.counts[kind]?.created || 0);
+    const done = Number(pkg.counts[kind]?.done || 0);
+    return {total, created, done, remaining:total-created, active:created-done};
+  }
+
+  function summary(pkg) {
+    let total = 0, created = 0, done = 0;
+    for (const kind of Object.keys(kinds)) {
+      const row = count(pkg, kind);
+      total += row.total;
+      created += row.created;
+      done += row.done;
+    }
+    const status = !created ? 'new' : done === total ? 'done' : 'active';
+    return {status, total, created, done, percent:total ? Math.floor(100 * done / total) : 0};
+  }
+
+  function progress(stats) {
+    return `<span class="cp-progress">
+      <span><b>${stats.percent}%</b> ${stats.done} ${t('من','of')} ${stats.total} ${t('منجزة','completed')}</span>
+      <span class="cp-track" role="progressbar" aria-label="${t('إنجاز الباقة','Package progress')}" aria-valuenow="${stats.percent}"><span style="width:${stats.percent}%"></span></span></span>`;
+  }
+
+  const badge = stats => `<span class="cp-badge cp-${stats.status}">${t(...labels[stats.status])}</span>`;
+
+  function list(view) {
+    layout(view, t('باقات العملاء','Customer packages'), `<div class="cp-filters">
+      <input id="cpSearch" type="search" aria-label="${t('بحث في الباقات','Search packages')}"
+        placeholder="${t('اسم العميل أو الباقة أو رقمها','Customer, package or number')}" value="${E(filter.query || '')}">
+      <select id="cpStage" data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
+        <option value="">${t('كل الحالات','All statuses')}</option>
+        ${Object.entries(labels).map(([key,title]) => `<option value="${key}" ${key === filter.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
+      </select>
+      ${allowed('create') ? button('compose', t('+ باقة جديدة','+ New package'), '', 'cp-gold') : ''}
+      </div><div id="cpRows"></div>`);
+    const render = () => {
+      filter = {query:byId('cpSearch').value, status:byId('cpStage').value};
+      const query = filter.query.trim().toLocaleLowerCase();
+      const matches = view.data.items.filter(pkg =>
+        (!filter.status || summary(pkg).status === filter.status)
+        && [pkg.name,pkg.customer,pkg.number].some(s => String(s).toLocaleLowerCase().includes(query)));
+      byId('cpRows').innerHTML = matches.map(pkg => {
+        const stats = summary(pkg);
+        return button('detail', `<span class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
+          <strong>${value(pkg.name)}</strong></span>${progress(stats)}${badge(stats)}${icon('back')}`,
+          `data-id="${E(pkg.id)}"`, 'cp-row');
+      }).join('') || `<p class="cp-empty" role="status">${view.data.items.length
+        ? t('ما في باقات مطابقة للبحث.','No matching packages.')
+        : t('لا توجد باقات بعد. ستظهر الباقات هنا فور إنشائها.','New packages will appear here as soon as they are created.')}</p>`;
+    };
+    byId('cpSearch').oninput = byId('cpStage').onchange = render;
+    render();
+  }
+
+  function service(pkg, kind) {
+    const row = count(pkg, kind);
+    if (!row.total) return '';
+    return `<section class="cp-card">
+      <h4>${icon(kind)}${t(...kinds[kind])}<b>${row.total}</b></h4>
+      <dl>
+        <div><dt>${t('لم تُنشأ بعد','Unplanned')}</dt><dd>${row.remaining}</dd></div>
+        <div><dt>${t('قيد المتابعة','Open')}</dt><dd>${row.active}</dd></div>
+        <div><dt>${t('منجزة','Done')}</dt><dd>${row.done}</dd></div>
+      </dl>
+      ${allowed('link') ? (row.remaining > 0 ?
+        button('start',t('+ إنشاء مهمة','+ Create task'),`data-kind="${kind}" aria-label="${t('إنشاء مهمة','Create task')} · ${t(...kinds[kind])}"`, 'cp-add')
+        : `<small>${t('تم إنشاء كل المهام','All tasks created')}</small>`) : ''}
+    </section>`;
+  }
+
+  function taskRow(task) {
+    const status = task.done ? t('منجزة','Done') :
+      task.employeeState === 'submitted' ? t('بانتظار الاعتماد','Awaiting approval') :
+      task.employeeState === 'finished' ? t('بانتظار المتابعة','Awaiting follow-up') :
+      task.employeeState === 'new' ? t('جديدة','New') : t('قيد التنفيذ','In progress');
+    const title = task.title || t('مهمة محدودة الصلاحية','Restricted task');
+    const body = `<span class="cp-identity"><strong>${value(title)}</strong>
+      <small>${[task.taskNo, t(...kinds[task.packageItemType]), task.department, task.assignee].filter(Boolean).map(value).join(' · ')}</small></span>
+      <span class="cp-badge ${task.done ? 'cp-done' : ''}">${status}</span>`;
+    return task.canOpen ? button('task',body+icon('back'),`data-id="${E(task.id)}"`,'cp-task') :
+      `<div class="cp-task">${body}</div>`;
+  }
+
+  function detail(view, notice) {
+    const pkg = view.data, stats = summary(pkg);
+    layout(view, t('تفاصيل الباقة','Package details'), `
+      ${notice ? `<p role="status" class="cp-success">${notice}</p>` : ''}
+      <section class="cp-overview">
+        <div class="cp-identity">
+          <small>${value(pkg.number)} · ${value(pkg.customer)}</small>
+          <h3>${value(pkg.name)}</h3>
+          <small>${value(pkg.createdBy)} · ${date(pkg.createdAt)}</small>
+        </div>
+        <div class="cp-budget"><small>${t('صافي ميزانية التمويل','Net ad budget')}</small><strong>${money(pkg)}</strong></div>
+        ${badge(stats)}${progress(stats)}
+      </section>
+      ${pkg.notes ? `<p class="cp-notes" data-mosh-record>${E(pkg.notes)}</p>` : ''}
+      <h3>${t('محتوى الباقة','Deliverables')}</h3>
+      <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
+      <h3>${t('المهام المرتبطة','Linked tasks')} <small>(${stats.created})</small></h3>
+      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار قسم التسويق لإنشاء أول مهمة.','Waiting for Marketing to create the first task.')}</p>`}</div>`);
+  }
+
+  async function load(id, notice = '') {
+    if (!available() || page?.saving) return;
+    const view = page = {type:id ? 'detail' : 'list', id, session:ui.snapshot()};
+    const title = t('باقات العملاء','Customer packages');
+    layout(view, title, `<p class="cp-empty" role="status">${t('جارٍ التحميل…','Loading…')}</p>`);
+    try {
+      view.data = await ui.request(id ? endpoint + '/' + encodeURIComponent(id) : endpoint, {}, view.session);
+      if (current(view)) id ? detail(view, notice) : list(view);
+    } catch (error) {
+      if (current(view)) layout(view, title, `<p role="alert">${E(error.message)}</p>${button('refresh',t('إعادة المحاولة','Retry'))}`);
+    }
+  }
+
+  function compose(fromTask) {
+    if (!allowed('create') || page?.saving) return;
+    const customer = fromTask ? byId('standaloneTaskCustomer').value : '';
+    const options = customersCatalog.filter(c => c.id && c.name && !c.deletedAt && c.active !== false).map(c => {
+      const title = window.MoshCustomerNames36?.display(c) || c.name;
+      return `<option data-mosh-record value="${E(c.id)}" ${c.name === customer ? 'selected' : ''}>${E(title)}</option>`;
+    });
+    const view = page = {type:'compose', fromTask, session:ui.snapshot()};
+    layout(view, t('باقة سوشال ميديا','Social media package'), `
+      <form id="customerPackageForm">
+        <div class="cp-pair">
+          <div class="cp-field"><label for="cpCustomer">${t('العميل','Customer')}</label>
+            <select id="cpCustomer" name="customerId" required>
+              <option value="">${t('اختر عميلاً','Choose a customer')}</option>${options.join('')}
+            </select>
+          </div>
+          <label class="cp-field">${t('اسم الباقة','Package name')}
+            <input name="name" required maxlength="200" pattern=".*\\S.*" placeholder="${t('مثلاً، إدارة صفحات شهر كانون الأول','e.g. December social media')}">
+          </label>
+        </div>
+        <fieldset><legend>${t('المحتوى المتفق عليه','Agreed deliverables')}</legend>
+          <div class="cp-grid">
+            ${Object.entries(kinds).map(([kind, title]) => `<label class="cp-field">
+              <span>${icon(kind)}${t(...title)}</span>
+              <input aria-label="${t(...title)}" name="${kind}" type="number" inputmode="numeric" min="0" max="999" step="1" placeholder="0">
+            </label>`).join('')}
+          </div>
+        </fieldset>
+        <div class="cp-field"><label for="cpBudget">${t('صافي ميزانية التمويل','Net ad budget')}</label>
+          <div class="cp-amount">
+            <input id="cpBudget" name="budget" dir="ltr" type="number" inputmode="decimal" step="0.01" min="0" max="999999999999.99" required placeholder="0.00">
+            <select name="currency" dir="ltr" data-mosh-select-search="off" aria-label="${t('العملة','Currency')}">
+              ${['USD','SYP','EUR','AED','SAR','LBP','JOD','TRY','EGP'].map(code => `<option>${code}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <label class="cp-field">${t('ملاحظات للتسويق (اختياري)','Notes for Marketing (optional)')}
+          <textarea name="notes" rows="3" maxlength="3000"></textarea>
+        </label>
+        <div role="alert" hidden></div>
+        <div class="cp-footer">
+          <button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('إنشاء وإرسال للتسويق','Create and send to Marketing')}</button>
+          ${button(fromTask ? 'close' : 'back', t('رجوع','Back'))}
+        </div>
+      </form>`);
+    const form = byId('customerPackageForm');
+    form.oninput = () => {
+      view.dirty = true;
+      if (!view.pending && !view.saving) form.querySelector('[role=alert]').hidden = true;
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (current(view) && allowed('create') && !view.saving) void save(view, form);
+    };
+  }
+
+  async function save(view, form) {
+    const data = new FormData(form);
+    const targets = Object.fromEntries(Object.keys(kinds).map(key => [key, Number(data.get(key))]));
+    const error = form.querySelector('[role=alert]');
+    if (!Object.values(targets).some(n => n > 0)) {
+      error.textContent = t('حدّد عدد الريلز أو المنشورات أو الستوري المطلوبة.','Specify at least one deliverable.');
+      error.hidden = false;
+      form.elements.reel.focus();
+      return;
+    }
+    const body = {
+      customerId:data.get('customerId'), name:data.get('name').trim(), targets,
+      budget:Number(data.get('budget')).toFixed(2), currency:data.get('currency'), notes:data.get('notes').trim()
+    };
+    view.saving = true;
+    error.hidden = true;
+    ui.busy(dialog, true);
+    let result;
+    try {
+      result = await ui.commit(view, endpoint, body, 'POST', view.session);
+    } catch (e) {
+      if (current(view)) {
+        error.textContent = e.message;
+        error.hidden = false;
+      }
+    } finally {
+      view.saving = false;
+      if (current(view)) ui.busy(dialog, false);
+    }
+    if (!result || !current(view)) return;
+    if (view.fromTask) cancelStandaloneTask();
+    const next = page = {type:'detail', session:view.session, id:result.id, data:result};
+    filter = {};
+    detail(next,t('تم إنشاء الباقة وصارت متاحة لقسم التسويق.','Package created and available to Marketing.'));
+  }
+
+  function exitForm() {
+    return !page?.saving && (!page?.dirty || window.confirm(t('تجاهل بيانات الباقة غير المحفوظة؟','Discard unsaved package details?')));
+  }
+
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    if (exitForm()) close();
+  });
+  dialog.addEventListener('click', event => {
+    const action = event.target.closest('[data-cp]');
+    if (!action || !current(page) || page.saving) return;
+    const {cp, id, kind} = action.dataset;
+    if (cp === 'close' && exitForm()) close();
+    if (cp === 'back' && exitForm()) void load();
+    if (cp === 'refresh') void load(page.id);
+    if (cp === 'compose') compose(false);
+    if (cp === 'detail') void load(id);
+    if (cp === 'start' && allowed('link') && Object.hasOwn(kinds, kind) && count(page.data,kind).remaining > 0) {
+      if (window.MoshCustomerPackageTasks?.start(page.data, kind)) {
+        close();
+        byId('standaloneTaskTitle').focus();
+      } else {
+        window.MoshApi.showError(new Error(t('أغلق مسودة المهمة الحالية وحاول مجدداً.','Close the current task draft and try again.')));
+      }
+    }
+    if (cp === 'task' && page.data.tasks.some(task => task.canOpen && String(task.id) === id)) {
+      close();
+      openAppWith('tasks', () => openTaskDetailsFromAll(id));
+    }
+  });
+
+  function refreshMode() {
+    touched = false;
+    mode.hidden = !allowed('create') || byId('standaloneTaskCustomer').disabled || !byId('customerPackageContext').hidden;
+  }
+
+  function updateAccess() {
+    nav.hidden = !available();
+    if (!allowed('create')) mode.hidden = true;
+    if (page && (!current(page) || page.canCreate !== allowed('create') || page.canLink !== allowed('link'))) close();
+  }
+
+  function translate() {
+    const lang = window.MoshLanguage;
+    if (!lang) return;
+    lang.setText(nav.querySelector('.nav-label'), 'باقات العملاء','Customer packages');
+    lang.setAttribute(nav,'title','باقات العملاء','Customer packages');
+    lang.setAttribute(mode,'aria-label','نوع الطلب','Order type');
+    lang.setText(mode.querySelector('[data-cp=service]'),'خدمة مخصصة','Custom service');
+    lang.setText(mode.querySelector('[data-cp=compose]'),'باقة سوشال ميديا','Social media package');
+  }
+
+  nav.addEventListener('click', event => { event.preventDefault(); void load(); });
+  const taskModal = byId('standaloneTaskModal');
+  taskModal.addEventListener('input', event => {
+    if (event.target.id !== 'standaloneTaskCustomer') touched = true;
+  });
+  mode.querySelector('[data-cp=service]').onclick = () => {
+    selectTaskCreatePanel('details');
+    byId('standaloneTaskTitle').focus();
+  };
+  mode.querySelector('[data-cp=compose]').onclick = () => {
+    if (mode.hidden || !allowed('create') || byId('standaloneTaskCustomer').disabled || standaloneSaveBusy) return;
+    if (standaloneMediaRecorder?.state === 'recording') {
+      window.MoshApi.showError(new Error(t('أوقف التسجيل أولاً.','Stop recording first.')));
+      return;
+    }
+    if ((touched || standalonePendingAttachments.length || byId('standaloneTaskTitle').value) &&
+        !window.confirm(t('عند حفظ الباقة ستُغلق مسودة المهمة. متابعة؟','Saving the package will close the task draft. Continue?'))) return;
+    compose(true);
+  };
+  for (const event of ['mosh:logout-complete','mosh:session-expired']) {
+    document.addEventListener(event, () => { close(); nav.hidden = mode.hidden = true; });
+  }
+  for (const event of ['mosh:permissions-applied','mosh:refreshed','mosh:r19-ready']) {
+    document.addEventListener(event, updateAccess);
+  }
+  window.MoshCustomerPackages = {
+    available, refreshMode, open:() => load(), show:id => load(id),
+    taskSaved:id => load(id, t('تم ربط المهمة بالباقة.','Task linked to package.'))
+  };
+  translate();
+  updateAccess();
+})();

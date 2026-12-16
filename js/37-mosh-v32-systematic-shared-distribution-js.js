@@ -118,7 +118,25 @@ function unitStatus(u){
  var label='قيد التنفيذ';try{label=BASE_WORKFLOW_LABEL?BASE_WORKFLOW_LABEL(u):workflowEmployeeLabel(u)}catch(e){}
  return {label:label,tone:u.employeeState==='submitted'?'review':'work',done:0,total:1};
 }
-function rootProgress(root){var us=deptUnits(root.id),done=us.filter(isDone).length;return {total:us.length,done:done,ready:us.length>0&&done===us.length}}
+function activePart(t){return !t.deletedAt && !['cancelled','canceled'].includes(t.status)}
+function approvedPart(t){return isDone(t) && t.employeeState!=='submitted' && !t.returnedForRevision}
+function rootProgress(root){
+ const units=deptUnits(root.id);
+ const active=root.customerPackageId?units.filter(activePart):units;
+ const done=active.filter(unit=>{
+  if(!root.customerPackageId)return isDone(unit);
+  if(!unit.sharedTeamContainer)return approvedPart(unit);
+  // The assigning manager may have approved all members without access to update the container.
+  const team=members(unit.id).filter(activePart);
+  return team.length>0 && team.every(approvedPart);
+ }).length;
+ return {total:active.length,done,ready:active.length>0 && done===active.length};
+}
+function canApproveLinkedRoot(t,progress){
+ return !!(t.customerPackageId && isRoot(t) && t.status==='in_progress' && t.employeeState==='new'
+  && t.department==='المهمات' && window.MoshAuth37?.canModule?.('tasks','approve')
+  && (progress||rootProgress(t)).ready && approvalSubTasks(t).every(approvedPart));
+}
 
 function sharedPanelHtml(t,containerId){
  if(isRoot(t)){
@@ -126,6 +144,7 @@ function sharedPanelHtml(t,containerId){
   return '<div class="sd32-root-panel">'+
    '<div class="sd32-root-head"><div><span class="sd32-kicker"><span data-mosh-language-label="Shared Task"><span data-mosh-arabic-source>مهمة مشتركة</span></span></span><h3><span data-mosh-language-label="Department and Team Assignments"><span data-mosh-arabic-source>توزيع الأقسام والفريق</span></span></h3><p><span data-mosh-language-label="Each department manages its own staff for this shared task."><span data-mosh-arabic-source>المهمة الرئيسية واحدة، وكل قسم يدير موظفيه بشكل مستقل.</span></span></p></div><div class="sd32-root-actions">'+
    (available.length?'<button type="button" class="btn primary" onclick="MoshSharedDistribution32.openAddDepartments(\''+esc2(t.id)+'\')">'+L('+ إضافة قسم')+'</button>':'')+
+   (canApproveLinkedRoot(t,pr)?'<button type="button" class="btn primary" onclick="finishAllTask('+MoshTaskUI.arg(t.id)+')">'+L('اعتماد المهمة وإرسالها للمحاسبة','Approve task and send to accounting')+'</button>':'')+
    '</div></div>'+
    '<div class="sd32-summary"><span><span data-mosh-language-label="Sections"><span data-mosh-arabic-source>الأقسام</span></span> <b>'+us.length+'</b></span><span><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>المكتمل</span></span> <b>'+pr.done+' / '+pr.total+'</b></span><span class="'+(pr.ready?'ready':'')+'">'+L(pr.ready?'جاهزة للاعتماد النهائي':'قيد التنفيذ')+'</span></div>'+
    '<div class="sd32-groups">'+us.map(function(u){var st=unitStatus(u),dep=deptOfUnit(u),ms=u.sharedTeamContainer?members(u.id):[];return '<div class="sd32-group '+st.tone+'"><div class="sd32-group-top"><div><b>'+L(displayDepartment(dep))+'</b><small>'+L(dep===t.sharedLeadDepartment?'القسم المسؤول الرئيسي':'قسم مشارك')+'</small></div><span>'+L(st.label)+'</span></div>'+
@@ -546,13 +565,17 @@ async function createDistributed(payload,mode,selected,owner,existing=null,teams
    : {...payload,...taskIdentity(needsRootId ? nextId++ : payload.id)};
  if(!existingUnit)makeRoot(root,departments.length>1?'departments':mode,departments[0]);
  const rows=existingUnit?[]:[root];
+ // Distribution assigns work within a single deliverable. Only its root counts against the package.
+ const childPayload={...payload};
+ delete childPayload.customerPackageId;
+ delete childPayload.packageItemType;
  for(const [department,people] of assignedTeams){
   const hasTeam=people.length>0;
   const identity = department===reusedDepartment ? {id:existing.id,number:existing.number,taskNo:existing.taskNo} : taskIdentity(nextId++);
-  const unit={...payload,...identity,attachments:[],parentTaskId:root.id,parentTaskNo:root.taskNo||root.number||'',parentTaskTitle:root.title,sharedDistributionChild:true,sharedRootTaskId:root.id,sharedDepartment:department,sharedNodeType:'department',sharedTeamContainer:hasTeam,department:hasTeam?'المهمات':department,status:hasTeam?'shared_container':'in_progress',assignmentMode:hasTeam?'shared_team':'manager',assignee:'',assigneeId:''};
+  const unit={...childPayload,...identity,attachments:[],parentTaskId:root.id,parentTaskNo:root.taskNo||root.number||'',parentTaskTitle:root.title,sharedDistributionChild:true,sharedRootTaskId:root.id,sharedDepartment:department,sharedNodeType:'department',sharedTeamContainer:hasTeam,department:hasTeam?'المهمات':department,status:hasTeam?'shared_container':'in_progress',assignmentMode:hasTeam?'shared_team':'manager',assignee:'',assigneeId:''};
   if(hasTeam)unit.sharedTeamLead=people[0].name;
   rows.push(unit);
-  for(const [i,p] of people.entries())rows.push({...payload,...taskIdentity(nextId++),attachments:[],department,parentTaskId:unit.id,parentTaskNo:unit.taskNo||unit.number||'',parentTaskTitle:root.title,sharedDistributionChild:true,sharedRootTaskId:root.id,sharedDepartment:department,sharedNodeType:'member',sharedLead:i===0,assignee:p.name,assigneeId:String(p.id),assignmentMode:'manager_assigned'});
+  for(const [i,p] of people.entries())rows.push({...childPayload,...taskIdentity(nextId++),attachments:[],department,parentTaskId:unit.id,parentTaskNo:unit.taskNo||unit.number||'',parentTaskTitle:root.title,sharedDistributionChild:true,sharedRootTaskId:root.id,sharedDepartment:department,sharedNodeType:'member',sharedLead:i===0,assignee:p.name,assigneeId:String(p.id),assignmentMode:'manager_assigned'});
  }
  const operations=rows.map(data=>{
   if(!existing||data.id!==existing.id)return {resource:'tasks',action:'create',id:data.id,data};
@@ -564,7 +587,11 @@ async function createDistributed(payload,mode,selected,owner,existing=null,teams
  });
  const requestId=window.Mosh34?.uid?.()||globalThis.crypto?.randomUUID?.()||'task-assignment-'+Date.now()+'-'+Math.random().toString(36).slice(2);
  const options={method:'POST',headers:{'Idempotency-Key':requestId},body:{operations}};
- let result;try{result=await MoshApi.request('/transactions',options);}catch(e){if(!e.network)throw e;result=await MoshApi.request('/transactions',options);}
+ function submit(){
+  if(String(MoshApi.user?.id||'')!==owner)throw new Error('تغيّر حساب الدخول أثناء توزيع المهمة.');
+  return MoshApi.request('/transactions',options);
+ }
+ let result;try{result=await submit();}catch(e){if(!e.network)throw e;result=await submit();}
  if(!result?.transactionId||!Array.isArray(result.changes))throw new Error('تعذّر تأكيد حفظ التوزيع. حدّث قائمة المهام قبل إعادة المحاولة.');
  if(String(MoshApi.user?.id||'')!==owner)throw new Error('تغيّر حساب الدخول أثناء توزيع المهمة.');
  for(const change of result.changes)if(change.resource==='tasks'&&change.data)MoshApi.acceptCreatedTask(change.data,owner);
@@ -576,5 +603,5 @@ async function createDistributed(payload,mode,selected,owner,existing=null,teams
  if(!existing)refreshMarketingTaskList();
  return root;
 }
-window.MoshSharedDistribution32={isCreationDraft:()=>modalState?.type==='createDraft',createDistributionUI,createDistributed,creationSelection:()=>createDraft?.ids.slice()||[],creationTeams:()=>canChooseTaskAssignees()?createDraft?.teams||{}:{},version:VERSION,openTeam:openTeamModal,openDepartments:function(id){openDepartmentsModal(id,'create')},openAddDepartments:function(id){openDepartmentsModal(id,'add')},closeModal:closeModal,openRoot:openRoot,sync:function(){syncStatuses(true);enhanceBoard()},inspect:function(id){var r=task(id);if(!r)return null;return {root:isRoot(r),mode:r.sharedDistributionMode,ready:r.sharedReady,departments:deptUnits(r.id).map(function(u){return {department:deptOfUnit(u),status:unitStatus(u),assignee:u.assignee,team:members(u.id).map(function(m){return {name:m.assignee,status:m.status,state:m.employeeState}})}})}}};
+window.MoshSharedDistribution32={canApproveLinkedRoot,isCreationDraft:()=>modalState?.type==='createDraft',createDistributionUI,createDistributed,creationSelection:()=>createDraft?.ids.slice()||[],creationTeams:()=>canChooseTaskAssignees()?createDraft?.teams||{}:{},version:VERSION,openTeam:openTeamModal,openDepartments:function(id){openDepartmentsModal(id,'create')},openAddDepartments:function(id){openDepartmentsModal(id,'add')},closeModal:closeModal,openRoot:openRoot,sync:function(){syncStatuses(true);enhanceBoard()},inspect:function(id){var r=task(id);if(!r)return null;return {root:isRoot(r),mode:r.sharedDistributionMode,ready:r.sharedReady,departments:deptUnits(r.id).map(function(u){return {department:deptOfUnit(u),status:unitStatus(u),assignee:u.assignee,team:members(u.id).map(function(m){return {name:m.assignee,status:m.status,state:m.employeeState}})}})}}};
 })();

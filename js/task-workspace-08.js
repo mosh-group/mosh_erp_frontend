@@ -181,7 +181,7 @@
   toolbar.classList.add('mw08-original-toolbar');root.append(toolbar);
   const transfer=button('تحويل المهمة',()=>{const select=$('[id^="managerTransferDept_"]',card);if(select&&permitted(select)){management.open=true;select.scrollIntoView({block:'center',behavior:'auto'});select.focus({preventScroll:true});return;}const field=taskInput(card,'taskEditDepartment_',id);if(field&&!field.disabled&&permitted(field)){editor.open=true;const pv=$('.pv-task-info',editor);if(pv)pv.open=true;field.scrollIntoView({block:'center',behavior:'auto'});field.focus({preventScroll:true});}});
   transfer.hidden=true;actions.append(transfer,button('إجراءات المهمة',()=>{management.open=!management.open;if(management.open)management.scrollIntoView({block:'nearest',behavior:'auto'});}));
-  r={id,card,stage,root,chrome,header,title,parentTitle,subtaskTitle,taskNumber,meta,status,actions,workflowActions,workflowFeedback,transfer,top,info,brief,facts,editor,editorBody,saveActions,management,nativeActions,execution,overlay,signature:''};records.set(card,r);
+  r={id,card,stage,root,chrome,header,title,parentTitle,subtaskTitle,taskNumber,meta,status,actions,workflowActions,workflowFeedback,transfer,top,info,readHead,brief,facts,editor,editorBody,saveActions,management,nativeActions,execution,overlay,signature:''};records.set(card,r);
   if(overlay)window.MoshEmployeeTaskOverlay47?.enforce?.(id);
   root.addEventListener('input',e=>{if(e.target.closest('.mw08-editor'))schedule();});
   return r;
@@ -233,8 +233,12 @@
   const parentName=parent?(window.MoshTaskUI?.title(parent)||parent.title):t.parentTaskTitle;
   const hasParentTitle=!!(t.parentTaskId&&parentName);
   const taskNumber=t.taskNo||t.number||t.id;
-  const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status];const signature=JSON.stringify(values);
+  const viewer=window.MoshApi?.user;
+  const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   if(signature===r.signature)return;r.signature=signature;
+  $('.customer-package-link',r.readHead)?.remove();
+  const packageLink=window.MoshCustomerPackageTasks?.taskLink(t);
+  if(packageLink)r.readHead.append(packageLink);
   if(r.title.hidden!==hasParentTitle)r.title.hidden=hasParentTitle;
   if(r.parentTitle.hidden===hasParentTitle)r.parentTitle.hidden=!hasParentTitle;
   if(r.subtaskTitle.hidden===hasParentTitle)r.subtaskTitle.hidden=!hasParentTitle;

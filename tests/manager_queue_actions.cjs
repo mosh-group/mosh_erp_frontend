@@ -64,6 +64,11 @@ test('self-execution tasks retain approval but do not gain a new return action',
 test('package parent cannot gain direct invoice approval through the queue',()=>{
  const f=setup();f.setSubs([{id:'child1'},{id:'child2'}]);f.api.open('marketing');assert.doesNotMatch(f.nodes.get('mgr28Modal').innerHTML,/اعتماد وإنهاء للفوترة/);
 });
+test('one customer package item with two subtasks still uses ordinary manager approval',()=>{
+ const f=setup();f.task.customerPackageId='PKG/1';f.task.packageItemType='post';
+ f.setSubs([{id:'child1'},{id:'child2'}]);f.api.open('marketing');
+ assert.match(f.nodes.get('mgr28Modal').innerHTML,/اعتماد وإنهاء للفوترة/);
+});
 test('disabled or permission-hidden native decisions are never clicked',()=>{
  const f=setup();f.native.disabled=true;assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),false);f.native.disabled=false;f.native.style.display='none';assert.equal(f.api.reviewTask('marketing',f.task.id,'approve'),false);assert.equal(f.count(),0);
 });

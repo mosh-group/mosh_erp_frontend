@@ -317,6 +317,7 @@ function departmentHeaderActions(){
   }
  }
  if(app==='sales')action('billing','فوترة مهام المبيعات','Sales Task Billing',()=>window.MoshSalesTaskBilling?.available(),()=>window.MoshSalesTaskBilling.open());
+ if(['sales','marketing','accounting','admin'].includes(app))action('customerPackages','باقات العملاء','Customer packages',()=>window.MoshCustomerPackages?.available(),()=>window.MoshCustomerPackages.open());
  if(app==='social')socialHeaderMenu(bar,action('social-menu','قائمة القسم ⌄','Department Menu ⌄',()=>true));
 }
 function socialHeaderMenu(bar,toggle){
@@ -374,7 +375,9 @@ const oldSave=window.saveStaffProfile;if(typeof oldSave==='function')window.save
 const oldStandaloneSave=window.saveStandaloneTask;
 if(typeof oldStandaloneSave==='function')window.saveStandaloneTask=function(...args){const errors=[],title=$('#standaloneTaskTitle'),customer=$('#standaloneTaskCustomer'),person=$('#standaloneTaskAssignee'),mode=$('#standaloneTaskAssignmentMode')?.value;
  if(!title?.value.trim())errors.push([title,'اكتب اسم المهمة.']);
- if(customer?.disabled&&!customer.value.trim())errors.push([customer,'اختر العميل.']);else if(customer?.value.trim()&&!getCatalogCustomerByName(customer.value))errors.push([customer,'اختر عميلاً مسجلاً من القائمة، أو أضفه أولاً.']);
+ if(!window.MoshCustomerPackageTasks?.draft){
+  if(customer?.disabled&&!customer.value.trim())errors.push([customer,'اختر العميل.']);else if(customer?.value.trim()&&!getCatalogCustomerByName(customer.value))errors.push([customer,'اختر عميلاً مسجلاً من القائمة، أو أضفه أولاً.']);
+ }
  if(mode==='direct'&&canChooseTaskAssignees()&&person?.value.trim()){const p=getStaffProfileByName(person.value);if(!p?.id)errors.push([person,'اختر موظفاً مسجلاً في الموارد البشرية.']);else if(!isStaffAssignable(p))errors.push([person,'اختر موظفاً نشطاً.']);}
  if(!report(errors))return false;return oldStandaloneSave.apply(this,args);};
 function departmentAssignmentEntry(){
