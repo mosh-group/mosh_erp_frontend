@@ -77,10 +77,7 @@ html.mosh-compact01 #appShell #employeeSpaceV11 #r19MyFile .r19-file-symbol {dis
 html.mosh-compact01 #appShell #employeeSpaceV11 #r19MyFile .r19-file-chevron {display:none!important}
 html.mosh-compact01 #appShell #employeeSpaceV11 #r19MyFile .r19-file-label {flex:1;text-align:center;padding-inline-end:20px}
 /* The clock is LTR; keep its divider on the physical right, toward the actions. */
-html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock {grid-column:2!important;grid-row:1 / span 2!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-direction:row-reverse!important;gap:12px!important;width:100%!important;min-width:0!important;height:auto!important;min-height:0!important;max-width:none!important;border:0!important;border-right:1px solid #526268!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:6px 0 6px 0!important;padding-right:20px!important}
-html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock>.es11-icon {display:block!important;flex:0 0 34px!important;width:34px!important;height:34px!important;color:var(--compact-text)!important}
-html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardLiveTime {font:700 27px/1.3 Arial,sans-serif!important;color:var(--compact-text)!important;white-space:nowrap!important}
-html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardLiveDate {font-size:12px!important;line-height:1.5!important;color:var(--compact-text)!important;margin-top:5px!important;white-space:normal!important}
+html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock {grid-column:2!important;grid-row:1 / span 2!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-direction:row-reverse!important;gap:12px!important;width:100%!important;min-width:0!important;height:auto!important;min-height:0!important;max-width:none!important;border:0!important;border-right:1px solid #526268!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;padding:0 20px 0 0!important}
 
 /* Notice strip, work at right, tasks at left, and the original collapsible summary. */
 html.mosh-compact01 #appShell #employeeSpaceV11 #moshNoticeStrip52 {padding:10px 20px!important;min-height:52px!important;margin:0 0 16px!important}
@@ -184,7 +181,7 @@ html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .es11
   text-shadow:0 0 2px #000,0 0 4px #0009;
 }
 html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp :is(
-  .es11-clock>.es11-icon, .nt52-heading>svg, .r19-notice-head svg,
+  .nt52-heading>svg, .r19-notice-head svg,
   .wd50-head h3 svg, #r19TimeToggle>svg
 ) {
   color:var(--champagne)!important;
@@ -217,14 +214,11 @@ html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .wd07
  html.mosh-compact01.mosh-meta #appShell:not(.mv-sidebar-collapsed):not(.sidebar-collapsed){--mx-side:260px}
 }
 @media(min-width:1101px) and (max-width:1300px){
- html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header{grid-template-columns:minmax(0,1fr) 390px!important;gap:16px!important;padding:16px!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools{gap:8px 15px!important;grid-template-columns:minmax(160px,1fr) minmax(170px,1fr)!important}
+ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header{grid-template-columns:minmax(0,1fr) 480px!important;gap:16px!important;padding:16px!important}
+ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools{gap:8px 15px!important;grid-template-columns:minmax(160px,1fr) minmax(245px,1.3fr)!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardUserName{font-size:23px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .es11-avatar{width:49px!important;height:49px!important;flex-basis:49px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock{padding-right:15px!important;gap:9px!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock>.es11-icon{width:28px!important;height:28px!important;flex-basis:28px!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardLiveTime{font-size:23px!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardLiveDate{font-size:10px!important}
 }
 @media(max-width:1100px){
  html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header{grid-template-columns:1fr!important;padding:18px!important;gap:17px!important}
@@ -253,9 +247,6 @@ html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .wd07
  html.mosh-compact01 #appShell #employeeSpaceV11 .es11-meta>#employeeDailyManager{font-size:10px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools{grid-template-columns:minmax(145px,1fr) minmax(0,1fr)!important;gap:8px 12px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock{padding-right:10px!important;gap:7px!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock>.es11-icon{display:none!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardLiveTime{font-size:23px!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardLiveDate{font-size:10px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .r20-presence-fact{padding:5px 8px!important;gap:5px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .r20-presence-fact>svg{width:17px!important;height:17px!important;flex-basis:17px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .r20-presence-label{font-size:11px!important}
@@ -286,8 +277,29 @@ html.mosh-compact01:not([data-mosh-theme="light"]) #appShell #dashboardApp .wd07
  html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardUserName{font-size:21px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:8px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .r20-presence-fact>svg{display:none!important}
- html.mosh-compact01 #appShell #employeeSpaceV11 #dashboardLiveTime{font-size:21px!important}
  html.mosh-compact01 #appShell #employeeSpaceV11 .wd51-home-task{flex-wrap:wrap!important}
 }
 
 
+
+@media(width > 560px) {
+ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools:has(#moshPrayerClock:not([hidden])) {
+   grid-template-rows:repeat(2,minmax(40px,auto))!important;
+ }
+}
+/* Give the schedule the full row when the controls would crowd the clock. */
+@media(max-width:560px) {
+ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools {
+   grid-template-rows:auto auto!important;
+   grid-template-columns:repeat(2,minmax(0,1fr))!important;
+   gap:12px 8px!important;
+ }
+ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock {
+   grid-area:1/1/2/-1!important;
+   padding:0!important;
+   border:0!important;
+ }
+ html.mosh-compact01 #appShell #employeeSpaceV11 #r20PresenceHeader {grid-row:2!important}
+ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-header-tools #r19MyFile {grid-column:2!important}
+ html.mosh-compact01 #appShell #employeeSpaceV11 #r19MyFile .r19-file-label {padding-inline-end:0;white-space:normal;line-height:1.15}
+}
