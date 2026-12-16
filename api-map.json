@@ -297,7 +297,7 @@
     "js/58-mosh-activity-reminder.js?v=b7bc6a726c75",
     "js/59-mosh-home-notices.js?v=32b7c166b5d1",
     "js/61-mosh-zkteco-admin.js?v=d6247b65079e",
-    "js/61-mosh-r14-system-polish.js?v=7666d1d3cbfe",
+    "js/61-mosh-r14-system-polish.js?v=d8b896dd648b",
     "js/62-mosh-r16-field-fixes.js?v=fc291e549b44",
     "js/63-mosh-mini-workdesk.js?v=d3db6deef26f",
     "js/r19-home.js?v=2237e990b9af",
@@ -349,6 +349,7 @@
     "js/task-workspace-08.js?v=87dcc7029a69",
     "js/customer-package-tasks.js?v=8c59c96ec089",
     "js/customer-packages.js?v=0606af31c82f",
+    "js/system-changes.js?v=b1f1635c2147",
     "js/ui09-interface.js?v=558bf424cce5",
     "js/ui09-communication.js?v=b54f109b98d2",
     "js/dropdown-search.js?v=4dad3811b1c7"
