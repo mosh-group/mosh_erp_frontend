@@ -16,7 +16,7 @@
 
   function available() {
     const user = window.MoshApi?.user;
-    return Array.isArray(user?.taskCreationDepartments) && user.taskCreationDepartments.length > 0
+    return user?.canBillSalesTasks === true
       && ['view', 'edit', 'create'].every(action => window.MoshAuth37?.canModule('sales', action));
   }
 

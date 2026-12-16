@@ -6,8 +6,6 @@
   const dialogId = 'taskServicesDialog';
   const endpoint = '/r34/task-services';
   const newService = '__new';
-  const ahmadDeebAccountId = 'USR-01M8B9J5A5YZF53V2628CMAWKN';
-  let createDraft;
   const currencies = ['USD', 'SYP', 'EUR', 'AED', 'SAR', 'LBP', 'JOD', 'TRY', 'EGP'];
   const label = (ar, en) => window.MoshLanguage?.markup(ar, en) ?? ui.E(ar);
   const caption = (ar, en) => window.MoshLanguage?.uiCaption(ar, en) ?? ar;
@@ -15,17 +13,15 @@
   const openButton = (task, ar = 'إضافة خدمة', en = 'Add service') =>
     `<button type="button" class="btn r35-ui-navigation" data-task-services-open="${ui.E(task.id)}" data-task-services-title="${ui.E(task.title || '')}">${label(ar, en)}</button>`;
 
-  function itemsHtml(items, draft = false) {
+  function itemsHtml(items) {
     if (!items.length) return `<p class="muted">${label('ما في خدمات مرتبطة بالمهمة بعد.','No services have been added to this task.')}</p>`;
     return `<div style="overflow-x:auto"><table class="list-table"><thead><tr>
       <th>${label('الخدمة','Service')}</th><th>${label('الكمية','Quantity')}</th>
       <th>${label('سعر الوحدة','Unit price')}</th><th>${label('الإجمالي','Total')}</th>
-      ${draft ? `<th><span class="sr-only">${label('إجراءات','Actions')}</span></th>` : ''}
     </tr></thead><tbody>${items.map(item => `<tr data-task-service-item="${ui.E(item.id)}">
       <td><strong>${ui.E(item.name)}</strong>${item.description ? `<div class="muted">${ui.E(item.description)}</div>` : ''}</td>
       <td>${ui.E(item.quantity)}</td><td><bdi>${ui.E(item.unitPrice == null ? '—' : `${item.unitPrice} ${item.currency}`)}</bdi></td>
       <td><bdi>${ui.E(item.total == null ? '—' : `${item.total} ${item.currency}`)}</bdi></td>
-      ${draft ? `<td><button class="btn r35-ui-navigation" type="button" data-task-services-create-remove="${ui.E(item.id)}">${label('إزالة','Remove')}</button></td>` : ''}
     </tr>`).join('')}</tbody></table></div>`;
   }
 
@@ -64,9 +60,9 @@
     return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
   }
 
-  function renderEditor(dialog, serviceState, services, session, resource, holder, draft = null) {
+  function renderEditor(dialog, serviceState, services, session, resource, holder) {
     const host = dialog.querySelector('.r34');
-    host.innerHTML = `${draft ? '' : `<section class="r34-card" data-task-services-items>${itemsHtml(serviceState.items)}</section>`}
+    host.innerHTML = `<section class="r34-card" data-task-services-items>${itemsHtml(serviceState.items)}</section>
       <form class="r34-card" autocomplete="off">
         <div class="r34-grid">
           <label class="r34-full">${label('الخدمة','Service')}
@@ -88,7 +84,7 @@
           <p class="r34-full"><strong>${label('الإجمالي','Total')}</strong> <bdi><output data-task-service-total aria-live="polite">—</output></bdi></p>
         </div>
         <div data-r34-error class="r34-error" role="alert"></div>
-        <footer class="r34-actions"><button class="r34-btn primary r35-ui-navigation" type="submit">${draft ? label('إضافة إلى المهمة','Add to task') : label('حفظ الخدمة','Save service')}</button>
+        <footer class="r34-actions"><button class="r34-btn primary r35-ui-navigation" type="submit">${label('حفظ الخدمة','Save service')}</button>
           ${ui.B(caption('إغلاق','Close'), 'close', dialogId)}</footer>
       </form>`;
     const form = host.querySelector('form');
@@ -125,27 +121,6 @@
         payload.serviceId = fields.serviceId.value;
       }
       form.querySelector('[data-r34-error]').textContent = '';
-      if (draft) {
-        ui.guard(session);
-        if (draft !== createDraft || !draft.host.isConnected) return;
-        const total = lineTotal(payload.unitPrice, fields.quantity.value);
-        const service = payload.newService || services.find(item => String(item.id) === payload.serviceId);
-        if (!total || !service?.name) {
-          ui.error(dialog, new Error(plain('أدخلي اسم الخدمة والسعر والكمية بشكل صحيح.','Enter a valid service name, price, and quantity.')));
-          return;
-        }
-        const duplicate = payload.newService && draft.lines.some(line => line.payload.newService?.name.toLocaleLowerCase() === service.name.toLocaleLowerCase());
-        if (duplicate) {
-          ui.error(dialog, new Error(plain('هالخدمة موجودة ضمن خدمات المهمة. فيك تشيلي السطر وتضيفيها بالكمية الجديدة.','That service is already in the draft. Remove the line to add it with the new quantity.')));
-          return;
-        }
-        draft.lines.push({payload, preview:{id:ui.uid(), name:service.name, description:service.serviceDescription,
-          unitPrice:payload.unitPrice, currency:payload.currency, quantity:payload.quantity, total}});
-        paintCreate(draft);
-        ui.close(dialogId);
-        draft.host.querySelector('[data-task-services-create-add]')?.focus();
-        return;
-      }
       Object.assign(payload, {taskId:serviceState.taskId, _version:serviceState._version});
       ui.busy(dialog, true);
       try {
@@ -183,53 +158,6 @@
     });
   }
 
-  function paintCreate(draft) {
-    draft.host.innerHTML = `<section class="panel"><div class="toolbar"><h3>${label('خدمات المهمة','Task services')}</h3>
-      <button class="btn r35-ui-navigation" type="button" data-task-services-create-add>${label('إضافة خدمة','Add service')}</button></div>
-      <div data-task-services-create-lines>${itemsHtml(draft.lines.map(line => line.preview), true)}</div>
-    </section>`;
-  }
-
-  function resetCreate() {
-    if (createDraft?.dialog?.open) ui.close(dialogId);
-    createDraft = null;
-    const host = document.getElementById('standaloneTaskServices');
-    const modal = document.getElementById('standaloneTaskModal');
-    const auth = window.MoshAuth37;
-    if (!host) return;
-    host.replaceChildren();
-    host.hidden = true;
-    if (!modal?.classList.contains('show') || !Array.isArray(api.user?.taskCreationDepartments)
-      || !auth?.canModule('sales', 'view') || !auth.canModule('sales', 'edit')) return;
-    createDraft = {host, lines:[], owner:ui.owner(), dialog:null};
-    host.hidden = false;
-    paintCreate(createDraft);
-  }
-
-  function createLines() {
-    if (!createDraft || createDraft.owner !== ui.owner()) return [];
-    if (createDraft.dialog?.open) return null;
-    return createDraft.lines.map(line => ({...line.payload}));
-  }
-
-  async function openCreate(draft) {
-    const session = ui.snapshot();
-    const dialog = ui.dialog(dialogId, caption('إضافة خدمة للمهمة','Add a task service'),
-      `<p role="status">${label('جارٍ تحميل الخدمات…','Loading services…')}</p>`, true);
-    draft.dialog = dialog;
-    try {
-      const services = await catalog(session);
-      if (!dialog.open || createDraft !== draft) return;
-      const canCreateService = draft.owner !== ahmadDeebAccountId && window.MoshAuth37?.canModule('sales','create') === true;
-      renderEditor(dialog, {items:[],canCreateService}, services, session, null, null, draft);
-      dialog.querySelector('select[name="serviceId"]')?.focus();
-    } catch (error) {
-      if (!dialog.open || createDraft !== draft) return;
-      dialog.querySelector('.r34').replaceChildren();
-      ui.error(dialog, error);
-    }
-  }
-
   async function open(button) {
     const taskId = button.dataset.taskServicesOpen;
     const resource = `${endpoint}?taskId=${encodeURIComponent(taskId)}`;
@@ -253,16 +181,6 @@
   document.addEventListener('click', event => {
     const button = event.target.closest?.('[data-task-services-open]');
     if (button) void open(button);
-    const draft = createDraft;
-    if (!draft || draft.owner !== ui.owner() || !draft.host.contains(event.target)) return;
-    if (event.target.closest?.('[data-task-services-create-add]')) void openCreate(draft);
-    const remove = event.target.closest?.('[data-task-services-create-remove]');
-    if (remove) {
-      draft.lines = draft.lines.filter(line => line.preview.id !== remove.dataset.taskServicesCreateRemove);
-      paintCreate(draft);
-      draft.host.querySelector('[data-task-services-create-add]')?.focus();
-    }
   });
-  for (const event of ['mosh:session-expired','mosh:logout-complete']) document.addEventListener(event, resetCreate);
-  window.MoshTaskServices = {panelMarkup, companyButton: task => openButton(task, 'خدمات المهمة', 'Task services'), resetCreate, createLines};
+  window.MoshTaskServices = {panelMarkup, companyButton: task => openButton(task, 'خدمات المهمة', 'Task services')};
 })();

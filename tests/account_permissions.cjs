@@ -36,6 +36,33 @@ function fixture({tabs=false,sourceCode=source}={}){
  if(sourceCode.includes("document.addEventListener('mosh:refreshed',refreshPermissions);"))vm.runInContext("document.addEventListener('mosh:refreshed',refreshPermissions);",context);
  return {context,user,links,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
 }
+test('a task creator can distribute a new draft in Sales without editing existing assignments',()=>{
+ const {context,user}=fixture();
+ user.department='المبيعات';
+ user.globalOverrides.createTasks=true;
+ user.moduleOverrides.sales={view:true,create:false,assign:false,edit:false};
+ context.currentApp=()=> 'sales';
+ context.$=selector=>selector==='#standaloneTaskModal.show'?{}:selector==='#standaloneTaskDepartment'?{value:'التصوير'}:null;
+ const header=new Element('+ مهمة جديدة','openStandaloneTaskModal()');
+ header.matches=selector=>selector.includes('.top-actions .new-task');
+ const save=new Element('حفظ التوزيع');
+ save.id='sd32SaveBtn';
+ let draft=true;
+ context.MoshSharedDistribution32={isCreationDraft:()=>draft};
+ const blocked=target=>{
+  let prevented=false;
+  context.blockUnauthorizedClick({target,preventDefault(){prevented=true;},stopImmediatePropagation(){}});
+  return prevented;
+ };
+ assert.equal(blocked(header),false);
+ assert.equal(blocked(save),false);
+ draft=false;
+ assert.equal(blocked(save),true);
+ draft=true;
+ user.globalOverrides.createTasks=false;
+ assert.equal(blocked(header),true);
+ assert.equal(blocked(save),true);
+});
 test('permission pass completes with missing task tab groups and hides every denied department',()=>{
  const f=fixture();assert.doesNotThrow(()=>f.context.applyPermissions());
  for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','tasks','marketing','social'].includes(app),app);assert.equal(link.hasAttribute('aria-expanded'),false);}

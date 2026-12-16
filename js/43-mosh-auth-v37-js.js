@@ -582,7 +582,14 @@ function applyPermissions(){
 }
 function blockUnauthorizedClick(e){if(!activeUser)return;if(e.target.closest?.('dialog[id^=c09]'))return;if(e.target.closest?.('#r14UnsavedDialog'))return;if(e.target.closest('#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;if(e.target.closest('#moshAuthGate,#moshAuthAdmin,#moshAccountModal,#moshAuthEditor'))return;const el=e.target.closest('button,a,[role="button"],[onclick]');if(!el)return;
  if(el.id==='standaloneTaskModal'||el.closest('#standaloneTaskModal')&&el.getAttribute('onclick')==='cancelStandaloneTask()')return;
- if(el.id==='standaloneTaskCreateBtn'){
+ // The header creates a task independently of the currently displayed module.
+ if(el.matches('.top-actions .new-task[onclick*="openStandaloneTaskModal"]')){
+  if(!globalPerm('createTasks')){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية إنشاء مهمة.',true);}
+  return;
+ }
+ // Saving a selection in the new-task dialog only updates the draft.
+ const draftSelection=el.id==='sd32SaveBtn'&&window.MoshSharedDistribution32?.isCreationDraft?.()&&$('#standaloneTaskModal.show');
+ if(el.id==='standaloneTaskCreateBtn'||draftSelection){
   const destination=deptApp($('#standaloneTaskDepartment')?.value||'');
   if(!globalPerm('createTasks')&&!modulePerm(destination,'create')){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية إنشاء مهمة لهذا القسم.',true);}
   return;

@@ -34,6 +34,17 @@ class Element {
   getBoundingClientRect() { return {}; }
 }
 const make = (tag, cls, text) => new Element(tag, cls, text);
+// Billing remains a separate permission when Sales uses the standard task form.
+const salesUser = {taskCreationDepartments: null, canBillSalesTasks: true};
+const billingWindow = {MoshApi: {user: salesUser}, MoshAuth37: {canModule: () => true}};
+vm.runInNewContext(read('r34-sales-task-billing.js'), {window: billingWindow});
+assert.equal(billingWindow.MoshSalesTaskBilling.available(), true);
+salesUser.canBillSalesTasks = false;
+assert.equal(billingWindow.MoshSalesTaskBilling.available(), false);
+salesUser.canBillSalesTasks = true;
+billingWindow.MoshAuth37.canModule = (module, action) => action !== 'create';
+assert.equal(billingWindow.MoshSalesTaskBilling.available(), false);
+
 const sales = require('./department_sidebar_header.cjs')('sales');
 let available = true, billingClicks = 0;
 sales.window.MoshSalesTaskBilling = {available: () => available, open: () => billingClicks++};
