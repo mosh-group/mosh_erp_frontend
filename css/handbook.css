@@ -1,0 +1,164 @@
+/* Keep the employee reader and the HR editor on the application's form palette. */
+#instructionsApp .hb17 { overflow-wrap:anywhere; --hb-border:var(--dialog-line); --hb-muted:var(--dialog-muted); --hb-gold:var(--dialog-gold); }
+#instructionsApp .hb17-top { flex-wrap:wrap; align-items:center; gap:12px; }
+#instructionsApp .hb17-layout { background:var(--dialog-bg); }
+#instructionsApp :is(.hb17-index,.hb17-search,.hb17-block,.hb17-tool) { background:var(--dialog-field); }
+#instructionsApp :is(.hb17-topic-link:hover,.hb17-nav:hover,.hb17-tool:hover,.hb17-statement) { background:var(--dialog-panel); }
+#instructionsApp :is(.hb17-layout,.hb17-block,.hb17-main h2) { scroll-margin-top:var(--hb17-offset,110px); }
+#instructionsApp :is(.hb17-index nav,.hb17-topic-link,.hb17-nav,.hb17-nav span) { min-width:0; }
+#instructionsApp :is(.hb17-nav b,.hb17-code) { max-width:12ch; }
+#instructionsApp .hb17-main :is(.hb17-lead,.hb17-clarification p,.hb17-warning) { white-space:pre-line; }
+#instructionsApp .hb17-index { top:var(--hb17-offset,110px); max-height:calc(100dvh - var(--hb17-offset,110px) - 15px); }
+#instructionsApp #hbStatus:not(:empty) { padding:14px 0; color:var(--dialog-gold); }
+/* The older handbook rules have fixed dark backgrounds and pale foregrounds. */
+html[data-mosh-theme=light] #handbook17 :is(.hb17-block-body,summary,.hb17-lead,.hb17-meta,
+  .hb17-result,.hb17-result b,.hb17-result p,.hb17-clarification p,.hb17-statement,.hb17-footer,
+  h3,.hb17-topic-link b,.hb17-nav b,th,td,#hb17Search) {
+  color:var(--dialog-text) !important;
+  border-color:var(--dialog-line);
+}
+html[data-mosh-theme=light] #handbook17 :is(.hb17-nav:hover,.hb17-nav[aria-current],.hb17-code,
+  .hb17-start button,.hb17-note,.hb17-result:hover,th) {
+  background:#f7efdb !important;
+  color:#694805 !important;
+  border-color:#c3a86d;
+}
+html[data-mosh-theme=light] #handbook17 :is(.hb17-warning,.hb17-empty,small) {
+  color:var(--dialog-muted) !important;
+}
+html[data-mosh-theme=light] #handbook17 #hb17Search { background:var(--dialog-field) !important; }
+html[data-mosh-theme=light] #handbook17 #hb17Search::placeholder { color:var(--dialog-muted) !important; }
+html[data-mosh-theme=light] #hbEditor label { color:var(--dialog-muted) !important; }
+html[data-mosh-theme=light] #hbEditor :is(input,textarea,select,button:not([data-edit=save]):not(.hb-delete)) {
+  color:var(--dialog-text) !important;
+  background:var(--dialog-field) !important;
+}
+#instructionsApp #hbManage, #hbEditor [data-edit="save"] {
+  background:var(--dialog-primary);
+  border:1px solid #e8bd48;
+  color:#241d0b !important;
+  font:var(--dialog-button);
+  border-radius:var(--dialog-control-radius);
+  padding:10px 18px;
+}
+#hbEditor {
+  margin:auto;
+  padding:0;
+  width:min(1090px, 96vw);
+  height:min(850px, 94dvh);
+  max-width:96vw;
+  max-height:94dvh;
+  overflow:hidden;
+  color:var(--dialog-text);
+  background:var(--dialog-bg);
+  border:1px solid var(--dialog-line);
+  border-radius:var(--dialog-radius);
+  box-shadow:var(--dialog-shadow);
+  font:var(--dialog-input);
+  overflow-wrap:anywhere;
+  text-align:start;
+}
+#hbEditor::backdrop { background:var(--dialog-backdrop); }
+#hbEditor[open] { display:flex; flex-direction:column; }
+#hbEditor * { box-sizing:border-box; }
+#hbEditor [hidden] { display:none !important; }
+#hbEditor :is(header,footer) { padding:14px var(--dialog-padding); flex:none; }
+#hbEditor header { border-bottom:1px solid var(--dialog-line); }
+#hbEditor footer { border-top:1px solid var(--dialog-line); color:var(--dialog-muted); font:var(--dialog-label); }
+#hbEditor footer button { flex:none; }
+#hbEditor h2 { font:var(--dialog-title); margin:0; outline:0; }
+#hbEditor h3 { font:700 17px/1.6 var(--dialog-font); margin:0; }
+#hbEditor .hb-row, #hbEditor .hb-order { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+#hbEditor .hb-order { gap:6px; }
+#hbEditor button {
+  background:var(--dialog-panel);
+  border:1px solid var(--dialog-line);
+  border-radius:9px;
+  color:var(--dialog-text);
+  font:var(--dialog-button);
+  cursor:pointer;
+  min-height:38px;
+  padding:7px 12px;
+}
+#hbEditor button:disabled { opacity:.45; cursor:default; }
+#hbEditor button:is(:hover,:focus-visible):enabled { border-color:var(--dialog-gold); }
+#hbEditor :focus-visible:not(h2) { outline:2px solid var(--dialog-gold); outline-offset:1px; }
+#hbEditor [data-edit=close], #hbEditor .hb-order button:not(.hb-delete) { padding:0; width:38px; font-size:21px; }
+#hbEditor .hb-delete { color:#ffada6 !important; background:transparent; }
+html[data-mosh-theme=light] #hbEditor :is(.hb-delete,[role=alert]) { color:#912014 !important; }
+#hbEditor .hb-workspace { display:grid; grid-template-columns: minmax(210px,26%) minmax(0,1fr); min-height:0; flex:1; }
+#hbEditor aside {
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  gap:10px;
+  padding:16px 12px;
+  background:var(--dialog-field);
+  border-inline-end:1px solid var(--dialog-line);
+}
+#hbEditor .hb-topic-list { overflow:auto; flex:1; min-height:0; scrollbar-width:thin; }
+#hbEditor .hb-topic-list button {
+  width:100%;
+  display:flex;
+  gap:10px;
+  align-items:baseline;
+  text-align:start;
+  font:var(--dialog-label);
+  padding:10px;
+  margin:1px 0;
+  border-color:transparent;
+  background:transparent;
+}
+#hbEditor .hb-topic-list bdi { font:500 12px/1.5 Arial,sans-serif; color:var(--dialog-muted); min-width:43px; max-width:62px; }
+#hbEditor aside button[aria-pressed=true] {
+  border-color:var(--dialog-gold);
+  background:color-mix(in srgb,var(--dialog-gold) 11%,var(--dialog-bg));
+}
+#hbEditor :is(aside [aria-pressed=true],aside [aria-pressed=true] bdi,[data-edit^=add-],[data-edit=new-topic],strong) { color:var(--dialog-gold); }
+#hbEditor .hb-pane { min-width:0; overflow:auto; overscroll-behavior:contain; padding:var(--dialog-padding); scrollbar-width:thin; }
+#hbEditor .hb-pair { display:grid; grid-template-columns:1fr 2fr; gap:12px; }
+#hbEditor label { display:grid; gap:6px; margin:12px 0 0; min-width:0; font:var(--dialog-label); color:var(--dialog-muted); }
+#hbEditor :is(input,textarea,select) {
+  font:var(--dialog-input);
+  color:var(--dialog-text);
+  background:var(--dialog-field);
+  border:1px solid var(--dialog-line);
+  width:100%;
+  min-width:0;
+  border-radius:var(--dialog-control-radius);
+  padding:10px 12px;
+  min-height:44px;
+}
+#hbEditor textarea { resize:vertical; line-height:1.75; }
+#hbEditor summary { color:var(--dialog-muted); font:var(--dialog-label); cursor:pointer; padding:8px 0; }
+#hbEditor .hb-more { padding:6px 0 14px; margin-bottom:18px; border-bottom:1px solid var(--dialog-line); }
+#hbEditor :is(.hb-edit-block,.hb-edit-note) { margin-top:12px; background:var(--dialog-panel); border:1px solid var(--dialog-line); border-radius:14px; padding:16px; }
+#hbEditor :is(.hb-preview,.hb-format) { font:var(--dialog-input); margin-top:4px; line-height:1.8; }
+#hbEditor .hb-preview .hb17-table-wrap { overflow:auto; }
+#hbEditor .hb-preview table { border-collapse:collapse; width:100%; }
+#hbEditor .hb-preview :is(th,td) { text-align:start; border:1px solid var(--dialog-line); padding:7px; }
+#hbEditor .hb-preview .hb17-note { color:var(--dialog-gold); }
+#hbEditor [role=alert] { padding:10px var(--dialog-padding); margin:0; color:#ffada6; max-height:20dvh; overflow:auto; }
+@media (max-width:850px) {
+  #instructionsApp .hb17-index { max-height:none; }
+  #hbEditor .hb-workspace { display:flex; flex-direction:column; }
+  #hbEditor aside { display:grid; grid-template-columns:1fr 1fr; gap:6px; min-height:auto; padding:10px; border-inline-end:none; border-bottom:1px solid var(--dialog-line); }
+  #hbEditor .hb-topic-list { grid-column:1/-1; grid-row:2; display:flex; gap:6px; }
+  #hbEditor .hb-topic-list button { width:auto; flex:none; padding:6px; }
+  #hbEditor .hb-topic-list span { white-space:nowrap; max-width:55vw; overflow:hidden; text-overflow:ellipsis; }
+  #hbEditor .hb-pane { flex:1; }
+}
+@media (max-width:580px) {
+  #hbEditor :is(header,footer) { padding:10px 12px; }
+  #hbEditor h2 { font-size:18px; }
+  #hbEditor .hb-pane, #hbEditor :is(.hb-edit-block,.hb-edit-note) { padding:12px; }
+  #hbEditor .hb-pair { grid-template-columns:1fr; gap:0; }
+  #hbEditor .hb-row { flex-wrap:wrap; gap:6px; }
+  #hbEditor .hb-row h3 { font-size:15px; }
+  #hbEditor button, #hbEditor [data-edit=save] { font-size:13px; padding:7px 9px; }
+  #hbEditor footer span { flex:1; font-size:12px; }
+}
+@media (max-height:520px) {
+  #hbEditor[open] { display:block; overflow:auto; }
+  #hbEditor .hb-topic-list { max-height:180px; }
+}

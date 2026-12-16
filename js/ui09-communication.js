@@ -267,7 +267,7 @@ function install(){
    navigationButton('chat','الدردشة','<path d="M5 17a8 8 0 1 1 4 2L3 21z"/><path d="M8 11.5h.15m3.8 0h.15m3.8 0h.15" stroke-width="2.3"/>')
   );
   block.onclick=e=>{const b=e.target.closest('[data-c09]');if(b)open(b.dataset.c09);};
-  nav.append(block);
+  nav.insertBefore(block,nav.querySelector(':scope > #instructionsNavLink'));
  }
  const top=$('.top-actions');if(top&&!$('#c09Shortcut')){const b=document.createElement('button');b.id='c09Shortcut';b.className='btn r35-ui-navigation';b.type='button';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,"title",window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.title='الدردشة'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.setAttribute('aria-label','الدردشة')));b.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg><span data-c09-count="chat" hidden></span>';b.onclick=()=>open('chat');top.append(b);}counts();}
 async function poll(){if(pollBusy||!owner())return;pollBusy=true;try{await counts();if(!document.hidden&&current&&alive(current)&&current.dialog.getAttribute('aria-busy')!=='true')await loadList(current,true);}finally{pollBusy=false;}}

@@ -1586,6 +1586,8 @@
   "تعريف أو شهادة عمل": "Employment verification or certificate",
   "تعزيز كفاءة سير العمل والمساءلة، والحفاظ على بيئة منتجة ومحترمة مع فرص للتحسين. يشير هذا القسم إلى جميع العاملين ومزوّدي الخدمات كما ورد في المصدر.": "Improve workflow and accountability while maintaining a productive, respectful workplace with opportunities to improve. This section covers all employees and service providers as stated in the source.",
   "تعليمات إدارية عامة": "General Administrative Instructions",
+  "تعليمات العمل بموش": "MOSH Work Guidelines",
+  "إدارة تعليمات العمل": "Manage Work Guidelines",
   "تعليمات اللباس": "Dress Code",
   "تعميم": "Announcement",
   "تعميم إداري": "Administrative Circular",

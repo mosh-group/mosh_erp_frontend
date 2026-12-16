@@ -44,9 +44,9 @@ function assertTaskCreationDepartments(departments){
  if(departments.some(department=>!taskCreationDepartmentAllowed(department)))throw new Error('لا تملك صلاحية إنشاء مهمة لهذا القسم.');
 }
 function displayDepartment(dep){try{return departmentDisplayName(dep)}catch(e){return dep?'قسم '+dep:'-'}}
-function staffFor(dep){var out=[];try{var m=getDepartmentManager(dep);if(m&&m.active!==false&&isStaffAssignable(m))out.push(m)}catch(e){}
- try{arr(getDepartmentStaff(dep)).forEach(function(p){if(p&&p.active!==false&&isStaffAssignable(p)&&!out.some(function(x){return String(x.id)===String(p.id)}))out.push(p)})}catch(e){}
- return out;
+function staffFor(department){
+ // Keep the effective manager in their role here even if their home department is elsewhere.
+ return taskEditorAssignees(department);
 }
 function saveSafe(){try{save();return true}catch(e){console.error('MOSH v32 save failed',e);alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر حفظ التوزيع.'))??(window.MoshLanguage.uiCaption('تعذر حفظ التوزيع.',"No distributing.")))):(window.MoshLanguage?.english('تعذر حفظ التوزيع.') ?? 'تعذر حفظ التوزيع.'))));return false}}
 function pushUndo(){try{pushAppUndo()}catch(e){}}
@@ -177,7 +177,6 @@ if(typeof BASE_MANAGER_FINISH_SUB==='function'){
 if(typeof BASE_TASK_MANAGER_CONTROLS==='function'){
  window.taskManagerControlsHtml=function(t,containerId){var h=BASE_TASK_MANAGER_CONTROLS(t,containerId);if(!isShared(t))return h;
   h=h.replace('اعتماد وإنهاء الخدمة الفرعية','اعتماد وإنهاء الدور');
-  h=h.replace(/<div class="task-manager-field">\s*<label>القسم التالي<\/label>[\s\S]*?<\/div>\s*<button type="button" class="btn" onclick="managerTransferTask\([\s\S]*?<\/button>/,'<span class="workflow-status review"><span data-mosh-language-label="This part is linked to the joint mission, adding a new section of the main task."><span data-mosh-arabic-source>هذا الجزء مرتبط بالمهمة المشتركة. إضافة قسم جديد تتم من المهمة الرئيسية.</span></span></span>');
   return h;
  };
 }
@@ -189,20 +188,12 @@ function ensureModal(){
 }
 var modalState=null;
 function closeModal(){var m=document.getElementById('sd32Modal');if(m)m.classList.remove('show');modalState=null}
-function teamCard(p){var n=clean(p.name);return '<label class="sd32-choice"><input type="checkbox" data-sd32-person="'+esc2(p.id)+'"><span><b>'+esc2(n)+'</b><small>'+L(p.department||'')+'</small></span><label class="sd32-lead"><input type="radio" name="sd32Lead" value="'+esc2(p.id)+'" disabled>' +L('مسؤول رئيسي')+'</label></label>'}
+function teamCard(p,department){var n=clean(p.name);return '<label class="sd32-choice"><input type="checkbox" data-sd32-person="'+esc2(p.id)+'"><span><b>'+esc2(n)+'</b><small>'+L(department)+'</small></span><label class="sd32-lead"><input type="radio" name="sd32Lead" value="'+esc2(p.id)+'" disabled>' +L('مسؤول رئيسي')+'</label></label>'}
 function canUseBoardDistribution(t,mode){
  const key=t&&Object.keys(PRODUCTIVE_DEPARTMENTS).find(app=>PRODUCTIVE_DEPARTMENTS[app].department===t.department);
- return !!key&&canShareDepartmentTask(t,key)&&(mode==='team'||(!isShared(t)&&!productiveTaskHasAssignment(t)));
+ return !!key&&(!isShared(t)||deptOfUnit(t)===t.department)&&canShareDepartmentTask(t,key)&&(mode==='team'||(!isShared(t)&&!productiveTaskHasAssignment(t)));
 }
-function usesCreativeBoardRoster(department){
- return typeof creativeAssignmentDepartments!=='undefined'&&creativeAssignmentDepartments.includes(department);
-}
-function boardTeamStaff(department){
- return usesCreativeBoardRoster(department)
-  ?creativeAssignmentRoster(department).map(({profile,department})=>({...profile,department}))
-  :staffFor(department);
-}
-function installBoardTeamControls(body,searchable){
+function installBoardTeamControls(body){
  const choices=body.querySelector('.sd32-choices');
  const bulk=document.createElement('label');
  bulk.className='sd32-choice';
@@ -238,7 +229,6 @@ function installBoardTeamControls(body,searchable){
   syncSelectAll();
  });
  syncSelectAll();
- if(!searchable)return null;
 
  const search=document.createElement('input');
  search.type='search';
@@ -273,12 +263,12 @@ function installBoardTeamControls(body,searchable){
  return search;
 }
 function openTeamModal(id){
- var t=task(id);if(!canUseBoardDistribution(t,'team'))return;var dep=isShared(t)?deptOfUnit(t):clean(t.department);
+ var t=task(id);if(!canUseBoardDistribution(t,'team'))return;var dep=t.department;
  if(!taskCreationDepartmentAllowed(dep)){MoshApi.showError(new Error('لا تملك صلاحية إنشاء مهمة لهذا القسم.'));return;}
- var people=boardTeamStaff(dep);if(people.length<2){alert(window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption('يلزم موظفان متاحان على الأقل لتوزيع المهمة على فريق.','At least two employees must be available to assign a team.'))??'يلزم موظفان متاحان على الأقل لتوزيع المهمة على فريق.');return}
+ var people=staffFor(dep);if(people.length<2){alert(window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption('يلزم موظفان متاحان على الأقل لتوزيع المهمة على فريق.','At least two employees must be available to assign a team.'))??'يلزم موظفان متاحان على الأقل لتوزيع المهمة على فريق.');return}
  ensureModal();modalState={type:'team',taskId:String(id),department:dep};setL(document.getElementById('sd32ModalKicker'),displayDepartment(dep));window.MoshLanguage ? window.MoshLanguage.setText(document.getElementById('sd32ModalTitle'),'توزيع على أكثر من موظف') : (document.getElementById('sd32ModalTitle').textContent='توزيع على أكثر من موظف');
- document.getElementById('sd32ModalBody').innerHTML='<p class="sd32-help"><span data-mosh-language-label="Choose two or more employees and designate one as the lead assignee. Each employee will see their role in the shared task."><span data-mosh-arabic-source>اختر موظفين أو أكثر، وحدد واحداً منهم كمسؤول رئيسي. كل موظف سيظهر عنده دوره بشكل مستقل ضمن نفس المهمة.</span></span></p><div class="sd32-choices">'+people.map(teamCard).join('')+'</div>';
- const search=installBoardTeamControls(document.getElementById('sd32ModalBody'),usesCreativeBoardRoster(dep));
+ document.getElementById('sd32ModalBody').innerHTML='<p class="sd32-help"><span data-mosh-language-label="Choose two or more employees and designate one as the lead assignee. Each employee will see their role in the shared task."><span data-mosh-arabic-source>اختر موظفين أو أكثر، وحدد واحداً منهم كمسؤول رئيسي. كل موظف سيظهر عنده دوره بشكل مستقل ضمن نفس المهمة.</span></span></p><div class="sd32-choices">'+people.map(p=>teamCard(p,dep)).join('')+'</div>';
+ const search=installBoardTeamControls(document.getElementById('sd32ModalBody'));
  document.getElementById('sd32SaveBtn').onclick=saveTeamModal;document.getElementById('sd32Modal').classList.add('show');
  search?.focus();
 }
@@ -289,14 +279,19 @@ async function saveTeamModal(){
 }
 function deptChoice(dep,selected,withLead){return '<label class="sd32-choice dep"><input type="checkbox" data-sd32-dep="'+esc2(dep)+'" '+(selected?'checked':'')+'><span><b>'+L(displayDepartment(dep))+'</b><small><span data-mosh-language-label="The department manager assigns this part of the task"><span data-mosh-arabic-source>يوصل الجزء لمدير القسم للتوزيع</span></span></small></span>'+(withLead?'<label class="sd32-lead"><input type="radio" name="sd32LeadDep" value="'+esc2(dep)+'" '+(selected?'':'disabled')+'>' +L('القسم الرئيسي')+'</label>':'')+'</label>'}
 function openDepartmentsModal(id,mode){
- var t=task(id);if(!t)return;var add=mode==='add';var root=add?(isRoot(t)?t:rootOf(t)):null;if(add&&!root)return;var existing=add?deptUnits(root.id).map(deptOfUnit):[];var deps=allDepartments().filter(function(d){return !existing.includes(d)});
+ const t=task(id),add=mode==='add';
+ if(!t||(!add&&!canUseBoardDistribution(t,'departments')))return;
+ const root=add?(isRoot(t)?t:rootOf(t)):null;
+ if(add&&!root)return;
+ const existing=add?deptUnits(root.id).map(deptOfUnit):[];
+ const deps=allDepartments().filter(d=>!existing.includes(d));
  if(!deps.length){
   const message='لا توجد أقسام أخرى متاحة للتوزيع.';
   const language=window.MoshLanguage;
   alert(language?language.uiPlain(language.uiCaption(message,'There are no other departments available for assignment.')):message);
   return;
  }
- var current=clean((root||t).sharedOriginalDepartment||t.department);ensureModal();modalState={type:add?'addDepartments':'departments',taskId:String((root||t).id)};setL(document.getElementById('sd32ModalKicker'),add?'توسيع التوزيع':'مهمة مشتركة');setL(document.getElementById('sd32ModalTitle'),add?'إضافة قسم للمهمة':'توزيع على أكثر من قسم');
+ var current=clean((root||t).sharedOriginalDepartment||t.department);ensureModal();modalState={type:add?'addDepartments':'departments',taskId:String((root||t).id),department:t.department};setL(document.getElementById('sd32ModalKicker'),add?'توسيع التوزيع':'مهمة مشتركة');setL(document.getElementById('sd32ModalTitle'),add?'إضافة قسم للمهمة':'توزيع على أكثر من قسم');
  document.getElementById('sd32ModalBody').innerHTML='<p class="sd32-help">'+L(add?'القسم الجديد ينضاف بانتظار مديره، والتوزيع الموجود حالياً يبقى كما هو بدون أي تغيير.':'اختر قسمين أو أكثر. كل قسم سيستلم جزءاً من نفس المهمة، ومدير كل قسم يقرر موظفاً واحداً أو فريقاً.')+'</p><div class="sd32-choices">'+deps.map(function(d){return deptChoice(d,!add&&d===current,!add)}).join('')+'</div>';
  if(!add){var body=document.getElementById('sd32ModalBody');body.querySelectorAll('[data-sd32-dep]').forEach(function(ch){ch.addEventListener('change',function(){var radio=ch.closest('.sd32-choice').querySelector('input[type=radio]');radio.disabled=!ch.checked;if(!ch.checked&&radio.checked)radio.checked=false})});var cr=body.querySelector('input[name=sd32LeadDep][value="'+CSS.escape(current)+'"]');if(cr&&!cr.disabled)cr.checked=true}
  document.getElementById('sd32SaveBtn').onclick=saveDepartmentsModal;document.getElementById('sd32Modal').classList.add('show');
@@ -498,14 +493,14 @@ function createDistributionUI(dep,mode){
 async function distributeFromBoard(t,mode,selected,lead){
  const saveButton=document.getElementById('sd32SaveBtn');
  if(saveButton.disabled)return;
- if(!canUseBoardDistribution(t,mode)){
+ if(!canUseBoardDistribution(t,mode)||modalState?.department!==t.department){
   MoshApi.showError(new Error('المهمة لم تعد متاحة للتوزيع.'));
   return;
  }
  const owner=String(MoshApi.user?.id||'');
- const department=isShared(t)?deptOfUnit(t):t.department;
+ const department=t.department;
  const ordered=[lead,...selected.filter(value=>value!==lead)];
- const roster=mode==='team'?boardTeamStaff(department):[];
+ const roster=mode==='team'?staffFor(department):[];
  const names=ordered.map(id=>roster.find(person=>String(person.id)===String(id))?.name).filter(Boolean);
  saveButton.disabled=true;
  try{
@@ -527,37 +522,37 @@ async function createDistributed(payload,mode,selected,owner,existing=null,teams
  const dep=payload.department,team=mode==='team';
  if(!existing&&!canChooseTaskAssignees()&&(team||Object.values(teams).some(ids=>ids.length)))throw new Error('اختيار منفّذي المهمة متاح لمدير القسم.');
  if(new Set(selected).size<2)throw new Error(team?'اختر موظفين على الأقل.':'اختر قسمين على الأقل.');
- let assignedTeams;
- if(existing&&team&&usesCreativeBoardRoster(dep)){
-  const peopleById=new Map(boardTeamStaff(dep).map(person=>[String(person.id),person]));
-  assignedTeams=new Map();
-  for(const id of new Set(selected.map(String))){
-   const person=peopleById.get(id);
-   if(!person)throw new Error('تحقّق من الموظفين المختارين.');
-   if(!assignedTeams.has(person.department))assignedTeams.set(person.department,[]);
-   assignedTeams.get(person.department).push(person);
+ // Existing tasks split by department always reach each manager's queue.
+ // A new task may also specify separate teams at creation.
+ const departments=team?[dep]:[...new Set(selected)];
+ const memberIds=departments.map(department=>{
+  if(team)return selected.map(String);
+  return existing?[]:(teams[department]||[]).map(String);
+ });
+ function resolveTeams(){
+  if(existing&&(task(existing.id)!==existing||existing.department!==dep||!canUseBoardDistribution(existing,mode))){
+   throw new Error('تغيّر قسم المهمة أو صلاحية التوزيع. أعد فتح المهمة.');
   }
-  if([...assignedTeams.values()].flat().length<2)throw new Error('اختر موظفين على الأقل.');
- }else{
-  assignedTeams=new Map((team?[dep]:selected).map(department=>{
-   const ids=team?selected:(teams[department]||[]);
+  assertTaskCreationDepartments(departments);
+  return departments.map((department,index)=>{
+   const ids=memberIds[index];
    if(!ids.length)return [department,[]];
-   const staff=staffFor(department);
-   const people=ids.map(id=>staff.find(person=>String(person.id)===String(id)));
-   if(new Set(ids.map(String)).size<2||people.some(person=>!person)){
+   const staff=new Map(staffFor(department).map(person=>[String(person.id),person]));
+   const people=ids.map(id=>staff.get(id));
+   if(ids.length<2||new Set(ids).size!==ids.length||people.some(person=>!person)){
     throw new Error('تحقّق من الموظفين المختارين في '+displayDepartment(department)+'.');
    }
    return [department,people];
-  }));
+  });
  }
- const departments=[...assignedTeams.keys()];
- assertTaskCreationDepartments(departments);
  const existingUnit=existing&&isShared(existing)&&nodeType(existing)==='department';
- const reusedDepartment=existingUnit?(assignedTeams.has(dep)?dep:departments[0]):null;
  const needsRootId = !existing && payload.id == null;
- const memberCount = [...assignedTeams.values()].reduce((sum, people) => sum + people.length, 0);
- const count = memberCount + assignedTeams.size - Number(existingUnit) + Number(needsRootId);
+ const memberCount = memberIds.reduce((sum, ids) => sum + ids.length, 0);
+ const count = memberCount + departments.length - Number(existingUnit) + Number(needsRootId);
+ // Check before reserving IDs and again after the asynchronous call in case the roster changed.
+ resolveTeams();
  let nextId = count ? await MoshApi.reserveTaskIds(count) : null;
+ const assignedTeams=resolveTeams();
  const root=existingUnit
   ? {id:existing.sharedRootTaskId,title:existing.parentTaskTitle,taskNo:existing.parentTaskNo}
   : existing
@@ -571,7 +566,7 @@ async function createDistributed(payload,mode,selected,owner,existing=null,teams
  delete childPayload.packageItemType;
  for(const [department,people] of assignedTeams){
   const hasTeam=people.length>0;
-  const identity = department===reusedDepartment ? {id:existing.id,number:existing.number,taskNo:existing.taskNo} : taskIdentity(nextId++);
+  const identity = existingUnit ? {id:existing.id,number:existing.number,taskNo:existing.taskNo} : taskIdentity(nextId++);
   const unit={...childPayload,...identity,attachments:[],parentTaskId:root.id,parentTaskNo:root.taskNo||root.number||'',parentTaskTitle:root.title,sharedDistributionChild:true,sharedRootTaskId:root.id,sharedDepartment:department,sharedNodeType:'department',sharedTeamContainer:hasTeam,department:hasTeam?'المهمات':department,status:hasTeam?'shared_container':'in_progress',assignmentMode:hasTeam?'shared_team':'manager',assignee:'',assigneeId:''};
   if(hasTeam)unit.sharedTeamLead=people[0].name;
   rows.push(unit);

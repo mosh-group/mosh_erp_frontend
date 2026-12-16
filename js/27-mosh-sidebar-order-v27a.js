@@ -1,6 +1,6 @@
 (function(){'use strict';
  function label(a){var n=a&&a.querySelector('.nav-label');return n?String(n.textContent||'').trim():'';}
- function appKey(a){var m=(a&&a.getAttribute('onclick')||'').match(/goApp\(\s*['"]([^'"]+)['"]/);return m?m[1]:({"منصة MOSH MEDIA":"platform","المستودعات العامة":"warehouses","الأرشيف العام":"archive","تعليمات إدارية عامة":"instructions"})[label(a)]||'';}
+ function appKey(a){var m=(a&&a.getAttribute('onclick')||'').match(/goApp\(\s*['"]([^'"]+)['"]/);return m?m[1]:({"منصة MOSH MEDIA":"platform","المستودعات العامة":"warehouses","الأرشيف العام":"archive","تعليمات العمل بموش":"instructions"})[label(a)]||'';}
  function nextAnchor(el){var n=el&&el.nextElementSibling;while(n&&n.tagName!=='A')n=n.nextElementSibling;return n;}
  function apply(){
   var nav=document.querySelector('.sidebar .nav')||document.querySelector('aside .nav');if(!nav)return;

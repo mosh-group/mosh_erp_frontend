@@ -91,7 +91,7 @@ function performEscape(){
 document.addEventListener('input',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('change',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('click',e=>{
- if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox,#customerPackagesDialog,#systemChangesDialog,#systemChangesPreview'))return;
+ if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox,#customerPackagesDialog,#systemChangesDialog,#systemChangesPreview,#hbEditor,#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice,#personalRemindersBtn'))return;
  if(bypassExit||!dirty())return;const b=e.target.closest('button,a');if(!b||!visible(b)||!exitCandidate(b))return;
  e.preventDefault();e.stopImmediatePropagation();requestUnsavedExit(()=>b.click());
 },true);
@@ -101,11 +101,11 @@ document.addEventListener('keydown',e=>{
      e.preventDefault();e.stopImmediatePropagation();window.closeTaskChatImage();return;
    }
    // Let these dialogs handle their own cancel event, not the draft underneath.
-   if(q('#r14UnsavedDialog[open],#customerPackagesDialog[open],#systemChangesDialog[open],#systemChangesPreview[open]'))return;
+   if(q('#r14UnsavedDialog[open],#customerPackagesDialog[open],#systemChangesDialog[open],#systemChangesPreview[open],#hbEditor[open],#personalRemindersDialog[open]'))return;
    e.preventDefault();e.stopImmediatePropagation();if(dirty())requestUnsavedExit(performEscape);else performEscape();return;
  }
  if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey)return;
- const t=e.target;if(t?.closest('.task-chat-input'))return; // task chat already sends on Enter
+ const t=e.target;if(t?.closest('.task-chat-input,#hbEditor,#personalRemindersDialog'))return; // These controls handle their own Enter key.
  if(t?.matches('textarea,[contenteditable=true]'))return;
  if(t?.matches('button,a,[data-mosh-image-zoom]'))return;
  const s=activeSurface();if(s===document.body||isFilter(t))return;
@@ -457,9 +457,6 @@ if(typeof window.taskChatSideMetaHtml==='function'){
  window.taskChatSideMetaHtml=function(item){const raw=String(item?.time||'').trim(),m=raw.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);const name=typeof esc==='function'?esc(item?.by||'-'):(item?.by||'-');if(!m)return '<div class="task-chat-side-meta"><span class="who">'+name+'</span><span class="date">'+raw+'</span></div>';const now=new Date(),iso=m[1]+'-'+m[2]+'-'+m[3],today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);const yi=[yesterday.getFullYear(),String(yesterday.getMonth()+1).padStart(2,'0'),String(yesterday.getDate()).padStart(2,'0')].join('-');const day=iso===today?'اليوم':iso===yi?'أمس':m[3]+'/'+m[2]+'/'+m[1];return '<div class="task-chat-side-meta" title="'+raw+'"><span class="who">'+name+'</span><span class="date">'+day+'</span><span class="clock">'+m[4]+':'+m[5]+'</span></div>';};
 }
 
-/* HR-owned handbook and unified comms labels. */
-function relocateHandbook(){const nav=q('#instructionsNavLink');if(nav)nav.style.display='none';const dash=q('#instructionsDashboardCard');if(dash)dash.style.display='none';const hrNav=q('#hrProNav');if(hrNav&&!q('#hrHandbookTab',hrNav)){const b=document.createElement('button');b.id='hrHandbookTab';b.type='button';window.MoshLanguage ? window.MoshLanguage.setText(b,'دليل وسياسات الموارد البشرية') : (b.textContent='دليل وسياسات الموارد البشرية');b.onclick=()=>{if(typeof goApp==='function')goApp('instructions',b)};const reports=hrNav.querySelector('[data-hr-view="reports"]');hrNav.insertBefore(b,reports||hrNav.lastElementChild);}const title=q('#instructionsApp .hb17-kicker');if(title&&title.textContent!=='MOSH GROUP / HR HANDBOOK')title.textContent='MOSH GROUP / HR HANDBOOK';const h=q('#instructionsApp .hb17-top h1');if(h&&h.textContent!=='دليل وسياسات الموارد البشرية')window.MoshLanguage ? window.MoshLanguage.setText(h,'دليل وسياسات الموارد البشرية') : (h.textContent='دليل وسياسات الموارد البشرية');}
-
 /* Wisdom brand must use MOSH gold. */
 function fixWisdom(){qa('[class*="wisdom"]',document).forEach(box=>{qa('*',box).forEach(el=>{if(text(el)==='MOSH GROUP')el.style.color='var(--gold,#d4af37)'})})}
 
@@ -477,7 +474,8 @@ function installStationeryWrappers(){
 /* Observe re-rendered areas because this app replaces large HTML blocks. */
 let scheduled=false;const decorate=()=>{
  scheduled=false;
- relocateHandbook();fixWisdom();enhanceWorkdayLog();markKnownAvatars();installStationeryWrappers();
+ const dash=q('#instructionsDashboardCard');if(dash)dash.style.display='none';
+ fixWisdom();enhanceWorkdayLog();markKnownAvatars();installStationeryWrappers();
  for(const image of qa('.task-attachment-preview img[src],img.it31-preview[src],img.o18-file-image[src]')){
   if(!image.closest('a,button'))enableImageZoom(image);
  }

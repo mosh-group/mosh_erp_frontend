@@ -10,7 +10,7 @@
 <button data-hr-view="performance" onclick="openHRPro('performance',this)">الأداء والتطوير</button>
 <button data-hr-view="requests" onclick="openHRPro('requests',this)">الطلبات والموافقات</button>
 <button id="hrCommunicationsTab" data-hr-view="communications" type="button" onclick="openHRPro('communications',this)">التعاميم والتنبيهات</button>
-<button id="hrHandbookTab" type="button" onclick="goApp('instructions',this)">دليل وسياسات الموارد البشرية</button>
+<button id="hrHandbookTab" class="r35-ui-navigation mosh-auth-hidden" type="button" aria-haspopup="dialog" onclick="openAppWith('instructions',()=>window.MoshHandbook17.manage())">إدارة تعليمات العمل</button>
 <button data-hr-view="reports" onclick="openHRPro('reports',this)">التقارير</button>
 <button type="button" onclick="openDeptExecReportStep3('hr','الموارد البشرية')">إرسال تقرير للمدير التنفيذي</button>
 </div>
