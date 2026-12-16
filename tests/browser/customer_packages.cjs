@@ -100,6 +100,62 @@ async function fixtures(page) {
   };
 }
 
+// The task editor uses a fixed overlay, while the package editor is a native dialog.
+// Compare the rendered result, including the global appearance rules and desktop zoom.
+async function editorStyle(shell, heading, field, submit) {
+  const result = await shell.evaluate((el, selectors) => {
+    // Measure final values after a breakpoint or theme change.
+    for (const effect of el.getAnimations({subtree: true})) {
+      if (effect instanceof CSSTransition) effect.finish();
+    }
+    const style = node => {
+      const {backgroundColor, backgroundImage, borderColor, borderRadius, color, font, height} = getComputedStyle(node);
+      return {backgroundColor, backgroundImage, borderColor, borderRadius, color, font, height};
+    };
+    const {left, right, top, bottom, width} = el.getBoundingClientRect();
+    const {backgroundColor, borderRadius} = style(el);
+    const overflow = Math.max(-left, right - innerWidth, -top, bottom - innerHeight,
+      el.scrollWidth - el.clientWidth, ...Array.from(el.querySelectorAll('.r25-task-scroll-area, form'),
+        body => body.scrollWidth - body.clientWidth));
+    return {width, overflow, backgroundColor, borderRadius, controls: selectors.map(s => style(el.querySelector(s)))};
+  }, [heading, field, submit]);
+  assert.ok(result.overflow <= 1, 'Editor must fit the viewport without horizontal scrolling');
+  return result;
+}
+
+async function checkEditors(page, mode, form) {
+  const task = page.locator('#standaloneTaskModal > .modalbox');
+  const packages = page.locator('#customerPackagesDialog');
+  const service = form.locator('.cp-mode [data-cp=service]');
+  const title = task.locator('#standaloneTaskTitle');
+  await title.fill('تصميم كيس شيبس');
+  await task.locator('#standaloneTaskCustomer').selectOption(customer.name);
+  for (const [width, height, theme] of [[1440, 960, 'dark'], [768, 520, 'dark'], [390, 844, 'dark'],
+    [320, 568, 'dark'], [1440, 960, 'light']]) {
+    await page.setViewportSize({width, height});
+    await page.evaluate(value => window.MoshTheme21.apply(value), theme);
+    const before = await editorStyle(task, '#standaloneTaskModalTitle', '#standaloneTaskTitle', '#standaloneTaskCreateBtn');
+    assert.equal(before.backgroundColor, theme === 'dark' ? 'rgb(16, 17, 18)' : 'rgb(255, 254, 250)');
+    assert.ok(before.width > 0);
+    await mode.click();
+    await form.waitFor();
+    assert.equal(await task.locator('#standaloneTaskCreateBtn').isVisible(), false);
+    assert.equal(await service.getAttribute('aria-pressed'), 'false');
+    assert.equal(await form.locator('.cp-mode [data-cp=compose]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await form.locator('#cpCustomer').inputValue(), customer.id);
+    assert.deepEqual(await editorStyle(packages, '#cpHeading', 'input[name=name]', 'button[type=submit]'),
+      before, 'Matching editor widths, surfaces, headings, fields and actions at ' + width + 'px in ' + theme);
+    if (width === 768) await page.keyboard.press('Escape');
+    else if (width === 320) await form.getByRole('button', {name:'رجوع للمهمة'}).click();
+    else await service.click();
+    await mode.waitFor();
+    assert.equal(await title.inputValue(), 'تصميم كيس شيبس');
+    assert.equal(await task.locator('#standaloneTaskCustomer').inputValue(), customer.name);
+    assert.equal(await page.locator('#r14UnsavedDialog[open]').count(), 0);
+  }
+  await page.evaluate(() => window.MoshTheme21.apply('dark'));
+}
+
 async function checkLayout(page, view) {
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({width, height: width > 400 ? 960 : 844});
@@ -124,10 +180,18 @@ async function main() {
       '--disable-sync', '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND']
   });
   const errors = [];
+  const confirmations = [];
   const page = await browser.newPage({viewport: {width: 1440, height: 960}, offline: true, serviceWorkers: 'block'});
   try {
     page.on('pageerror', error => errors.push(error.message));
-    page.on('dialog', async alert => {errors.push(alert.message()); await alert.dismiss();});
+    page.on('dialog', async alert => {
+      const expected = confirmations.shift();
+      if (alert.type() !== 'confirm' || !expected || !alert.message().includes(expected.text)) {
+        errors.push(alert.message());
+        return alert.dismiss();
+      }
+      return expected.accept ? alert.accept() : alert.dismiss();
+    });
     const {writes, finishReel} = await fixtures(page);
     await page.goto(origin);
     await page.waitForFunction(() => document.querySelector('#appShell') && !document.getElementById('moshEntry36'));
@@ -146,12 +210,21 @@ async function main() {
     if (process.env.MOSH_TEST_SCREENSHOTS) {
       await page.screenshot({path: path.join(process.env.MOSH_TEST_SCREENSHOTS, 'package-mode-1440.png')});
     }
+    await checkEditors(page, mode, form);
     await mode.click();
-    await form.waitFor();
+    await form.locator('input[name=name]').fill(packageName);
+    await form.locator('.cp-mode [data-cp=compose]').click();
+    confirmations.push({text:'بيانات الباقة', accept:false}, {text:'بيانات الباقة', accept:true});
+    await form.locator('.cp-mode [data-cp=service]').click();
+    assert.equal(await form.locator('input[name=name]').inputValue(), packageName);
     await page.keyboard.press('Escape');
-    await dialog.waitFor({state: 'hidden'});
     await mode.waitFor();
+    assert.equal(confirmations.length, 0);
+    assert.equal(await page.locator('#standaloneTaskTitle').inputValue(), 'تصميم كيس شيبس');
     assert.equal(writes.length, 0, 'Back to custom service leaves no persisted package');
+    await closeButton.click();
+    await page.locator('#r14UnsavedDialog [data-r14=discard]').click();
+    await newTask.click();
     await mode.click();
     await form.locator('select[name=customerId]').selectOption(customer.id);
     await form.locator('input[name=name]').fill(packageName);
@@ -184,6 +257,11 @@ async function main() {
     await detail.waitFor();
     assert.ok((await dialog.innerText()).includes(packageName));
     await checkLayout(page, 'package-list');
+    await dialog.locator('[data-cp=compose]').click();
+    await form.waitFor();
+    assert.equal(await form.locator('.cp-mode').count(), 0, 'Sidebar creation has no task draft to return to');
+    await form.locator('[data-cp=back]').click();
+    await detail.waitFor();
     await dialog.locator('#cpSearch').fill('other customer');
     await detail.waitFor({state: 'hidden'});
     await dialog.locator('#cpSearch').fill(customer.name);

@@ -1,55 +1,52 @@
 /* Shared customer package window and the small additions to the standard task editor. */
 /* Keep the editor title and close button above the fixed brand header (500). */
 #standaloneTaskModal.show {z-index:600}
-body:has(#customerPackagesDialog[open][data-page=compose]) #standaloneTaskModal.show {visibility:hidden}
+/* Hide the entire draft, including controls that explicitly set visibility:visible. */
+body:has(#customerPackagesDialog[open][data-page=compose]) #standaloneTaskModal.show {display:none!important}
 #appShell #appSidebar #customerPackagesNav[hidden],
 #standaloneTaskModal :is(#customerPackageMode, #customerPackageContext)[hidden],
 #customerPackagesDialog [hidden] {display:none!important}
 
-#standaloneTaskModal #customerPackageMode,
+:is(#standaloneTaskModal, #customerPackagesDialog) .cp-mode,
 #standaloneTaskModal #customerPackageContext {
   display:flex;
   align-items:center;
   gap:6px;
   padding:4px;
-  border:1px solid color-mix(in srgb, var(--compact-muted) 24%, transparent);
-  background:color-mix(in srgb, var(--compact-text) 3%, transparent);
+  border:1px solid var(--dialog-line);
+  background:var(--dialog-panel);
   border-radius:12px;
 }
-#standaloneTaskModal #customerPackageMode button {
+html[lang=en] #standaloneTaskModal .cp-mode {direction:ltr}
+:is(#standaloneTaskModal, #customerPackagesDialog) .cp-mode button {
   flex:1;
-  font:inherit;
-  font-weight:700;
+  font:var(--dialog-button)!important;
+  min-width:0;
+  min-height:42px;
   padding:9px 5px;
   background:transparent!important;
-  color:var(--compact-muted)!important;
+  color:var(--dialog-muted)!important;
   border:1px solid transparent!important;
   border-radius:9px;
   cursor:pointer;
 }
-#standaloneTaskModal #customerPackageMode button:is([aria-pressed=true],:hover) {
-  color:var(--compact-gold)!important;
-  background:color-mix(in srgb, var(--compact-gold) 10%, transparent)!important;
-  border-color:color-mix(in srgb, var(--compact-gold) 45%, transparent)!important;
+:is(#standaloneTaskModal, #customerPackagesDialog) .cp-mode button:is([aria-pressed=true],:hover) {
+  color:var(--dialog-gold)!important;
+  background:var(--dialog-field)!important;
+  border-color:color-mix(in srgb, var(--dialog-gold) 45%, transparent)!important;
 }
+#customerPackagesDialog .cp-mode button[aria-pressed=true] {cursor:default}
 #standaloneTaskModal #customerPackageContext {
   justify-content:space-between;
   flex-wrap:wrap;
   padding:12px 14px;
-  color:var(--compact-gold);
+  color:var(--dialog-gold);
   overflow-wrap:anywhere;
 }
-#standaloneTaskModal #customerPackageContext span {color:var(--compact-muted)}
+#standaloneTaskModal #customerPackageContext span {color:var(--dialog-muted)}
 .mw08-section-head .customer-package-link {color:var(--compact-gold)!important; white-space:normal}
 
 #customerPackagesDialog {
-  --cp-bg:#101112;
-  --cp-field:#0a0b0c;
-  --cp-panel:#191a1c;
-  --cp-line:#353639;
-  --cp-text:var(--compact-text,#f4f3ef);
-  --cp-muted:var(--compact-muted,#c2c0bf);
-  --cp-gold:var(--compact-gold,#efbf3c);
   --cp-done:#8ed8ac;
   --cp-gap:clamp(16px,3vw,28px);
   color-scheme:dark;
@@ -59,34 +56,32 @@ body:has(#customerPackagesDialog[open][data-page=compose]) #standaloneTaskModal.
   max-height:90dvh;
   margin:auto;
   padding:0;
-  background:var(--cp-bg);
-  border:1px solid var(--cp-line);
-  border-radius:20px;
-  color:var(--cp-text);
-  font:inherit;
-  font-size:15px;
-  line-height:1.55;
+  background:var(--dialog-bg);
+  border:1px solid var(--dialog-line);
+  border-radius:var(--dialog-radius);
+  color:var(--dialog-text);
+  font:var(--dialog-input);
   text-align:start;
   overscroll-behavior:contain;
-  box-shadow:0 24px 88px #0007;
+  box-shadow:var(--dialog-shadow);
 }
 html[data-mosh-theme="light"] #customerPackagesDialog {
   color-scheme:light;
-  --cp-bg:#fffefa;
-  --cp-field:#fff;
-  --cp-panel:#f6f5f0;
-  --cp-line:#d6d3ca;
   --cp-done:#116037;
 }
-#customerPackagesDialog::backdrop {background:#040405bc}
-#customerPackagesDialog[data-page=compose] {width:min(670px,calc(100vw - 28px))}
+#customerPackagesDialog[data-page=compose] {
+  --cp-gap:var(--dialog-padding);
+  width:min(var(--dialog-width),calc(100% - 2 * var(--dialog-inset)));
+  max-height:calc(100dvh - 2 * var(--dialog-inset));
+  scroll-padding-block:80px;
+}
 #customerPackagesDialog * {box-sizing:border-box;min-width:0}
 #customerPackagesDialog :is(h2,h3,h4,p,dl,dd,form) {margin:0;line-height:1.5}
-#customerPackagesDialog h2 {font-size:20px;flex:1;outline:none}
+#customerPackagesDialog h2 {flex:1;outline:none}
 #customerPackagesDialog h3 {font-size:17px}
-#customerPackagesDialog small {font-size:13px;font-weight:400;color:var(--cp-muted)}
+#customerPackagesDialog small {font-size:13px;font-weight:400;color:var(--dialog-muted)}
 #customerPackagesDialog :is(bdi,p) {overflow-wrap:anywhere}
-#customerPackagesDialog svg {width:20px;height:20px;flex:none;color:var(--cp-gold)}
+#customerPackagesDialog svg {width:20px;height:20px;flex:none;color:var(--dialog-gold)}
 #customerPackagesDialog .cp-head {
   position:sticky;
   inset-block-start:0;
@@ -94,9 +89,9 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   display:flex;
   align-items:center;
   gap:12px;
-  background:var(--cp-bg);
+  background:var(--dialog-bg);
   padding:16px var(--cp-gap);
-  border-bottom:1px solid var(--cp-line);
+  border-bottom:1px solid var(--dialog-line);
 }
 #customerPackagesDialog .cp-body {padding:var(--cp-gap);display:grid;gap:18px}
 #customerPackagesDialog .cp-btn {
@@ -105,9 +100,9 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   justify-content:center;
   font:inherit;
   font-weight:600;
-  color:var(--cp-text);
-  background:var(--cp-panel);
-  border:1px solid var(--cp-line);
+  color:var(--dialog-text);
+  background:var(--dialog-panel);
+  border:1px solid var(--dialog-line);
   border-radius:10px;
   padding:9px 16px;
   min-height:42px;
@@ -115,36 +110,19 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   gap:8px;
   transition:border-color .15s,background-color .15s;
 }
-#customerPackagesDialog .cp-btn:enabled:hover {border-color:var(--cp-gold)}
+#customerPackagesDialog .cp-btn:enabled:hover {border-color:var(--dialog-gold)}
 #customerPackagesDialog .cp-btn:disabled {opacity:.55;cursor:progress}
 #customerPackagesDialog .cp-tool {width:38px;min-height:38px;padding:0}
 #customerPackagesDialog .cp-tool svg {color:inherit}
 #customerPackagesDialog[dir=ltr] [data-cp=back] svg,
 #customerPackagesDialog[dir=rtl] :is(.cp-row,.cp-task) svg {transform:rotate(180deg)}
-#customerPackagesDialog .cp-gold {
-  background:linear-gradient(115deg,#f6d363,#e8b42d);
-  border-color:#f6d363;
-  color:#191507!important;
-  -webkit-text-fill-color:currentColor!important;
-  font-weight:750!important;
-}
 #customerPackagesDialog .cp-gold:hover {filter:brightness(1.06)}
 #customerPackagesDialog :is(button,input,textarea,select):focus-visible {
-  outline:2px solid var(--cp-gold)!important;
+  outline:2px solid var(--dialog-gold)!important;
   outline-offset:2px;
 }
-#customerPackagesDialog :is(input,textarea,select) {
-  display:block;
-  width:100%;
-  min-height:44px;
-  padding:9px 12px;
-  border:1px solid var(--cp-line);
-  border-radius:10px;
-  color:var(--cp-text);
-  background-color:var(--cp-field);
-  font:inherit;
-}
-#customerPackagesDialog textarea {resize:vertical}
+#customerPackagesDialog :is(input,textarea,select) {display:block;width:100%}
+#customerPackagesDialog textarea {resize:vertical;height:96px}
 #customerPackagesDialog .cp-filters {display:grid;grid-template-columns:1fr minmax(150px,auto) auto;gap:12px}
 #customerPackagesDialog :is(.cp-identity,.cp-budget,.cp-progress) {display:grid;gap:4px;text-align:start}
 #customerPackagesDialog :is(.cp-row,.cp-task) {
@@ -156,28 +134,28 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   gap:20px;
   padding:16px;
   line-height:1.5;
-  border:1px solid var(--cp-line);
+  border:1px solid var(--dialog-line);
   border-radius:12px;
-  background:var(--cp-panel);
+  background:var(--dialog-panel);
   white-space:normal;
 }
 #customerPackagesDialog .cp-task {grid-template-columns:1fr auto 20px}
 #customerPackagesDialog :is(.cp-row,.cp-task) + :is(.cp-row,.cp-task) {margin-top:10px}
 #customerPackagesDialog .cp-row strong {font-size:17px}
-#customerPackagesDialog .cp-progress {color:var(--cp-muted);font-size:13px;font-weight:400;gap:8px}
-#customerPackagesDialog .cp-progress b {color:var(--cp-text);margin-inline-end:6px}
-#customerPackagesDialog .cp-track {background:color-mix(in srgb,var(--cp-text) 12%,transparent);height:6px;border-radius:4px}
-#customerPackagesDialog .cp-track span {display:block;background:var(--cp-gold);height:100%;border-radius:inherit}
+#customerPackagesDialog .cp-progress {color:var(--dialog-muted);font-size:13px;font-weight:400;gap:8px}
+#customerPackagesDialog .cp-progress b {color:var(--dialog-text);margin-inline-end:6px}
+#customerPackagesDialog .cp-track {background:color-mix(in srgb,var(--dialog-text) 12%,transparent);height:6px;border-radius:4px}
+#customerPackagesDialog .cp-track span {display:block;background:var(--dialog-gold);height:100%;border-radius:inherit}
 #customerPackagesDialog .cp-badge {
   justify-self:end;
   font-size:13px;
   border-radius:20px;
-  color:var(--cp-muted);
+  color:var(--dialog-muted);
   background:color-mix(in srgb,currentColor 8%,transparent);
   padding:5px 12px;
   font-weight:600;
 }
-#customerPackagesDialog .cp-active {color:var(--cp-gold)}
+#customerPackagesDialog .cp-active {color:var(--dialog-gold)}
 #customerPackagesDialog :is(.cp-done,.cp-success) {color:var(--cp-done)}
 #customerPackagesDialog .cp-overview {
   display:grid;
@@ -185,42 +163,51 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   align-items:center;
   gap:16px 30px;
   padding:20px;
-  border:1px solid color-mix(in srgb,var(--cp-gold) 28%,var(--cp-line));
+  border:1px solid color-mix(in srgb,var(--dialog-gold) 28%,var(--dialog-line));
   border-radius:14px;
-  background:linear-gradient(115deg,color-mix(in srgb,var(--cp-gold) 9%,var(--cp-panel)),var(--cp-panel));
+  background:linear-gradient(115deg,color-mix(in srgb,var(--dialog-gold) 9%,var(--dialog-panel)),var(--dialog-panel));
 }
 #customerPackagesDialog .cp-overview h3 {font-size:21px}
 #customerPackagesDialog .cp-overview strong {font-size:19px}
 #customerPackagesDialog .cp-overview .cp-progress {grid-column:1/-1}
-#customerPackagesDialog .cp-notes {white-space:pre-line;color:var(--cp-muted)}
+#customerPackagesDialog .cp-notes {white-space:pre-line;color:var(--dialog-muted)}
 #customerPackagesDialog .cp-grid {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
 #customerPackagesDialog .cp-card {
   padding:16px;
-  border:1px solid var(--cp-line);
-  background:var(--cp-panel);
+  border:1px solid var(--dialog-line);
+  background:var(--dialog-panel);
   border-radius:13px;
 }
 #customerPackagesDialog .cp-card h4 {display:flex;align-items:center;gap:8px;font-size:16px}
 #customerPackagesDialog .cp-card b {margin-inline-start:auto;font-size:18px}
 #customerPackagesDialog dl {margin-block:12px;display:grid;gap:4px;font-size:14px}
 #customerPackagesDialog dl div {display:flex;justify-content:space-between}
-#customerPackagesDialog dt {color:var(--cp-muted)}
+#customerPackagesDialog dt {color:var(--dialog-muted)}
 #customerPackagesDialog dd {font-weight:700}
-#customerPackagesDialog .cp-add {color:var(--cp-gold)!important;width:100%;background:var(--cp-field)}
-#customerPackagesDialog .cp-empty {text-align:center;padding:24px;color:var(--cp-muted);border:1px dashed var(--cp-line);border-radius:12px}
-#customerPackagesDialog form {display:grid;gap:18px}
-#customerPackagesDialog .cp-pair {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#customerPackagesDialog .cp-add {color:var(--dialog-gold)!important;width:100%;background:var(--dialog-field)}
+#customerPackagesDialog .cp-empty {text-align:center;padding:24px;color:var(--dialog-muted);border:1px dashed var(--dialog-line);border-radius:12px}
+#customerPackagesDialog[data-page=compose] .cp-body {padding:0}
+#customerPackagesDialog form {display:grid;gap:18px;padding:var(--cp-gap) var(--cp-gap) 0}
+#customerPackagesDialog .cp-pair {display:grid;grid-template-columns:1fr 1fr;gap:18px}
 #customerPackagesDialog .cp-amount {display:grid;grid-template-columns:1fr 110px;gap:10px}
-#customerPackagesDialog .cp-field {display:grid;gap:7px;align-content:start;margin:0;font:inherit;font-weight:500}
-#customerPackagesDialog fieldset {border:1px solid var(--cp-line);padding:14px;border-radius:13px;margin:0;background:var(--cp-panel)}
+#customerPackagesDialog .cp-field {display:grid;gap:7px;align-content:start}
+#customerPackagesDialog fieldset {border:1px solid var(--dialog-line);padding:14px;border-radius:13px;margin:0;background:var(--dialog-panel)}
 #customerPackagesDialog legend {padding:0 7px;font-weight:700}
 #customerPackagesDialog fieldset label span {display:flex;align-items:center;gap:8px}
-#customerPackagesDialog .cp-footer {display:flex;gap:10px;justify-content:flex-start;padding-top:16px;border-top:1px solid var(--cp-line)}
-#customerPackagesDialog [role=alert] {color:var(--cp-gold);overflow-wrap:anywhere}
+#customerPackagesDialog .cp-footer {
+  display:flex;
+  gap:8px;
+  position:sticky;
+  bottom:0;
+  background:var(--dialog-bg);
+  margin-inline:calc(-1 * var(--cp-gap));
+  padding:15px var(--cp-gap);
+  border-top:1px solid var(--dialog-line);
+}
+#customerPackagesDialog [role=alert] {color:var(--dialog-gold);overflow-wrap:anywhere}
 
 @media (max-width:680px) {
   #customerPackagesDialog .cp-head {gap:8px;padding-block:12px}
-  #customerPackagesDialog .cp-head h2 {font-size:18px}
   #customerPackagesDialog .cp-overview {grid-template-columns:1fr auto;gap:12px;padding:14px}
   #customerPackagesDialog .cp-identity {grid-column:1/-1}
   #customerPackagesDialog .cp-row {grid-template-columns:1fr auto 18px;gap:12px}
@@ -237,5 +224,5 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   #customerPackagesDialog fieldset {padding:10px}
   #customerPackagesDialog fieldset svg {display:none}
   #customerPackagesDialog .cp-footer {flex-wrap:wrap}
-  #customerPackagesDialog .cp-footer button {flex-grow:1;padding-inline:8px}
+  #customerPackagesDialog .cp-footer button {flex-grow:1;padding-inline:8px!important}
 }

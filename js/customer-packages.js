@@ -238,10 +238,23 @@
         <div role="alert" hidden></div>
         <div class="cp-footer">
           <button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('إنشاء وإرسال للتسويق','Create and send to Marketing')}</button>
-          ${button(fromTask ? 'close' : 'back', t('رجوع','Back'))}
+          ${fromTask ? button('service', t('رجوع للمهمة','Back to task')) : button('back', t('رجوع','Back'))}
         </div>
       </form>`);
     const form = byId('customerPackageForm');
+    if (fromTask) {
+      // The native dialog makes the original selector inert. Mirror it without
+      // moving or resetting the task's fields, current tab or attachments.
+      const switcher = mode.cloneNode(true);
+      switcher.removeAttribute('id');
+      const service = switcher.querySelector('[data-cp=service]');
+      service.setAttribute('aria-pressed', 'false');
+      service.title = t('رجوع للمهمة','Back to task');
+      const selected = switcher.querySelector('[data-cp=compose]');
+      selected.removeAttribute('aria-haspopup');
+      selected.setAttribute('aria-pressed', 'true');
+      form.prepend(switcher);
+    }
     form.oninput = () => {
       view.dirty = true;
       if (!view.pending && !view.saving) form.querySelector('[role=alert]').hidden = true;
@@ -262,6 +275,8 @@
       form.elements.reel.focus();
       return;
     }
+    if (view.fromTask && (touched || standalonePendingAttachments.length || byId('standaloneTaskTitle').value) &&
+        !window.confirm(t('عند حفظ الباقة ستُغلق مسودة المهمة. متابعة؟','Saving the package will close the task draft. Continue?'))) return;
     const body = {
       customerId:data.get('customerId'), name:data.get('name').trim(), targets,
       budget:Number(data.get('budget')).toFixed(2), currency:data.get('currency'), notes:data.get('notes').trim()
@@ -288,22 +303,29 @@
     detail(next,t('تم إنشاء الباقة وصارت متاحة لقسم التسويق.','Package created and available to Marketing.'));
   }
 
-  function exitForm() {
-    return !page?.saving && (!page?.dirty || window.confirm(t('تجاهل بيانات الباقة غير المحفوظة؟','Discard unsaved package details?')));
+  function exitForm(toList = false) {
+    if (!current(page) || page.saving) return;
+    const fromTask = page.fromTask;
+    if (page.dirty && !window.confirm(fromTask
+      ? t('ترجع للمهمة وتتجاهل بيانات الباقة غير المحفوظة؟','Return to the task and discard unsaved package details?')
+      : t('تجاهل بيانات الباقة غير المحفوظة؟','Discard unsaved package details?'))) return;
+    if (toList) return void load();
+    close();
+    if (fromTask) mode.querySelector('[data-cp=service]').focus();
   }
 
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    if (exitForm()) close();
+    exitForm();
   });
   dialog.addEventListener('click', event => {
     const action = event.target.closest('[data-cp]');
     if (!action || !current(page) || page.saving) return;
     const {cp, id, kind} = action.dataset;
-    if (cp === 'close' && exitForm()) close();
-    if (cp === 'back' && exitForm()) void load();
+    if (cp === 'close' || (cp === 'service' && page.fromTask)) return exitForm();
+    if (cp === 'back') return exitForm(true);
     if (cp === 'refresh') void load(page.id);
-    if (cp === 'compose') compose(false);
+    if (cp === 'compose' && page.type === 'list') compose(false);
     if (cp === 'detail') void load(id);
     if (cp === 'start' && allowed('link') && Object.hasOwn(kinds, kind) && count(page.data,kind).remaining > 0) {
       if (window.MoshCustomerPackageTasks?.start(page.data, kind)) {
@@ -355,8 +377,6 @@
       window.MoshApi.showError(new Error(t('أوقف التسجيل أولاً.','Stop recording first.')));
       return;
     }
-    if ((touched || standalonePendingAttachments.length || byId('standaloneTaskTitle').value) &&
-        !window.confirm(t('عند حفظ الباقة ستُغلق مسودة المهمة. متابعة؟','Saving the package will close the task draft. Continue?'))) return;
     compose(true);
   };
   for (const event of ['mosh:logout-complete','mosh:session-expired']) {

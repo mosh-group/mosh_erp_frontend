@@ -91,7 +91,7 @@ function performEscape(){
 document.addEventListener('input',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('change',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('click',e=>{
- if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox'))return;
+ if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox,#customerPackagesDialog'))return;
  if(bypassExit||!dirty())return;const b=e.target.closest('button,a');if(!b||!visible(b)||!exitCandidate(b))return;
  e.preventDefault();e.stopImmediatePropagation();requestUnsavedExit(()=>b.click());
 },true);
@@ -100,7 +100,8 @@ document.addEventListener('keydown',e=>{
    if(q('#taskImageLightbox[open]')){
      e.preventDefault();e.stopImmediatePropagation();window.closeTaskChatImage();return;
    }
-   if(q('#r14UnsavedDialog[open]'))return;
+   // Let the package dialog handle its own cancel event, not the draft underneath.
+   if(q('#r14UnsavedDialog[open],#customerPackagesDialog[open]'))return;
    e.preventDefault();e.stopImmediatePropagation();if(dirty())requestUnsavedExit(performEscape);else performEscape();return;
  }
  if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey)return;
