@@ -451,4 +451,18 @@ test('multi-department distribution reserves all children once and preserves the
   assert.deepEqual(Array.from(operations, op => op.data.parentTaskId), [undefined,19,20,20,19,23,23]);
   assert.deepEqual(Array.from(operations.slice(2,4), op => op.data.assigneeId), ['E1','E2']);
   assert.deepEqual(Array.from(operations.slice(5), op => op.data.assigneeId), ['E3','E4']);
+
+  const linked = {id:29, department:'marketing', title:'Reel', customerId:'C',
+    customerPackageId:'P1', packageItemType:'reel'};
+  await globals.createDistributed(linked, 'departments', Object.keys(departments), 'owner', null, departments);
+  assert.equal(operations[0].data.customerPackageId, 'P1');
+  assert.equal(operations[0].data.packageItemType, 'reel');
+  for (const {data} of operations.slice(1)) {
+    assert.equal(data.customerId, 'C');
+    assert.equal(Object.hasOwn(data, 'customerPackageId'), false);
+    assert.equal(Object.hasOwn(data, 'packageItemType'), false);
+  }
+  globals.MoshApi.reserveTaskIds = async () => { globals.MoshApi.user.id = 'other'; return 40; };
+  globals.MoshApi.request = () => assert.fail('Changed accounts must not post a distribution');
+  await assert.rejects(globals.createDistributed(linked, 'team', departments.marketing, 'owner'), /حساب الدخول/);
 });
