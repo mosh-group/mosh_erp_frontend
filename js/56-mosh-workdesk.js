@@ -87,16 +87,17 @@ function resetOwner(){const k=String(user()?.id||'');if(k===ownerKey)return;$('w
 let dayPrompt=null;
 const dayConfirmed=Symbol('confirmed end of workday');
 function dayHeader(){
- return '<div class="wd-today-head"><h3 id="wd06DayTitle">'+icon('bag')+labels('عملي اليوم','My work today')+'</h3>'+
-  '<button type="button" data-wd-today="log" aria-haspopup="dialog">'+icon('history')+labels('سجل اليوم','Today’s log')+'</button>'+
-  '<button type="button" data-wd50-refresh>'+icon('refresh')+'</button></div>'+
-  '<section class="wd06-day" aria-labelledby="wd06DayTitle"><div id="wdTodayMain">'+
+ return '<section class="wd06-day" aria-labelledby="wd06DayTitle"><div class="wd-today-head">'+
+  '<h3 id="wd06DayTitle">'+icon('bag')+labels('عملي اليوم','My work today')+'</h3>'+
+  '<div id="wdTodayMain">'+
     '<div id="wd50Status"><div class="wd-now" role="status" aria-live="polite"><div id="wdTodayState"></div>'+
     '<strong id="wd50StatusLabel"></strong><div id="wd50StatusNote"></div></div>'+
     '<div id="wdTodayTime"><div>'+icon('timer')+'<span id="wdTimeTitle"></span></div><bdi id="wd50StatusTimer" dir="ltr" role="timer"></bdi></div></div>'+
     '<div id="wdTodayActions">'+['work_start','break','no_work','work_end'].map(k=>'<button type="button" data-wd50-day="'+k+'" hidden></button>').join('')+
     '<button type="button" data-wd-today="resume" hidden></button><button type="button" data-wd-today="pick" hidden></button></div></div>'+
-    '<div id="wdTodayPrompt" hidden></div>';
+  '<div class="wd-day-tools"><button type="button" data-wd-today="log" aria-haspopup="dialog">'+icon('history')+labels('سجل اليوم','Today’s log')+'</button>'+
+   '<button type="button" data-wd50-refresh>'+icon('refresh')+'</button></div></div>'+
+  '<div id="wdTodayPrompt" hidden></div>';
 }
 function canStart(t){
  return !!t&&t.status==='in_progress'&&['received','paused'].includes(t.employeeState)&&R.category(t)==='active'&&
@@ -163,7 +164,7 @@ function renderDay(s,r,e){
   durationTitle=['مدة الاستراحة','Break time'];
  }else if(s.kind==='no_work'){
   stateText=['أنت بانتظار مهمة','Waiting for a task'];
-  title=['لا توجد مهمة قيد التنفيذ','No task is running'];
+  title=['',''];
   durationTitle=['مدة الانتظار','Waiting time'];
  }else if(s.kind==='ready'){
   stateText=['أنت جاهز للعمل','Ready to work'];
@@ -183,7 +184,7 @@ function renderDay(s,r,e){
   note=[s.note];
   durationTitle=['وقت غير مسجّل','Unlogged time'];value=M.duration(M.elapsed(s.since,now()));
  }
- updateText('wdTodayState',...stateText);updateText('wd50StatusLabel',...title);
+ updateText('wdTodayState',...stateText);updateText('wd50StatusLabel',...title);$('wd50StatusLabel').hidden=!title[0];
  updateText('wd50StatusNote',...(note.length?note:['']));$('wd50StatusNote').hidden=!note.length;
  $('wdTodayTime').hidden=!durationTitle;
  if(durationTitle)updateText('wdTimeTitle',...durationTitle);
