@@ -19,19 +19,106 @@ html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-icon-btn,
 html.mosh-compact01 #appShell #employeeSpaceV11 .mr49-refresh { display:inline-flex!important; align-items:center; justify-content:center; gap:6px; width:auto!important; height:auto!important; padding:6px 9px!important; font-size:12px!important; white-space:nowrap; color:var(--compact-muted)!important; }
 html.mosh-compact01 #appShell #employeeSpaceV11 .wd06-refresh-icon { font:20px/1 Arial,sans-serif; }
 
-/* Real day status and timer stay above the four original actions. */
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd06-day { display:flex; flex-direction:column; gap:12px; min-width:0; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd06-day-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd06-day-heading h4 { margin:0!important; font:500 13px/1.6 Tahoma,Arial,sans-serif!important; color:var(--compact-muted)!important; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-status { flex:1; justify-content:flex-end; flex-wrap:wrap!important; min-width:0; min-height:0!important; margin:0!important; padding:0!important; gap:6px!important; border:0!important; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-status>div { flex:0 1 auto!important; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-status strong { font-size:12px!important; font-weight:500!important; overflow-wrap:anywhere; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-status bdi { font-size:16px!important; font-variant-numeric:tabular-nums; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-dot { width:6px; height:6px; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-day-controls { gap:var(--mosh-control-gap)!important; padding:0!important; border:0!important; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-day-controls button { min-height:42px!important; padding:8px 6px!important; font-size:13px!important; font-weight:500!important; gap:6px!important; white-space:normal; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-day-controls button[aria-pressed="true"]:disabled { opacity:1!important; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-day-controls svg { width:16px!important; height:16px!important; flex-shrink:0; }
+/* Work status controls */
+#wd50Panel {
+ --day-ink:#f9f7f2; --day-muted:#c6c2bb; --day-gold:#f0c64c; --day-line:#383736; --day-bg:#161616;
+ --day-live:#87d8a6; --day-rest:#f0c873; --day-wait:#9cc8ff;
+}
+html[data-mosh-theme="light"] #wd50Panel {
+ --day-ink:#28241b; --day-muted:#665d50; --day-gold:#906500; --day-line:#d8d1c5; --day-bg:#f8f6f1;
+ --day-live:#226744; --day-rest:#805600; --day-wait:#285584;
+}
+#appShell #employeeSpaceV11 #wd50Panel :is(.wd06-day,.wd-today-head) [hidden] {display:none!important}
+#wd50Panel .wd06-day {display:flex;flex-direction:column;gap:12px;min-width:0;container:workday / inline-size}
+#wd50Panel .wd-today-head {
+ display:flex;align-items:center;gap:10px;padding-block-end:14px;border-bottom:1px solid var(--day-line)
+}
+#wd50Panel .wd-today-head h3 {
+ display:flex;align-items:center;gap:9px;margin:0;margin-inline-end:auto;
+ font-size:20px!important;line-height:1.5;color:var(--day-ink)
+}
+#wd50Panel .wd-today-head h3 svg {width:22px;height:22px;flex-basis:22px;color:var(--day-gold)}
+#wd50Panel :is(.wd-today-head,#wdTodayActions,#wdTodayPrompt) button {
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:44px;padding:8px 16px;border:1px solid var(--day-line);border-radius:10px;
+ background:var(--day-bg);color:var(--day-ink);font:600 15px/1.5 Arial,Tahoma,sans-serif;
+ white-space:normal;overflow-wrap:anywhere;box-shadow:none
+}
+#wd50Panel :is(.wd-today-head,#wdTodayActions,#wdTodayPrompt) button:hover:not(:disabled) {border-color:var(--day-gold)}
+#wd50Panel .wd-today-head button,#wd50Panel #wdTodayActions .wd-end {
+ background:transparent;color:var(--day-muted);border-color:transparent;padding-inline:5px;font-size:14px
+}
+#wd50Panel .wd-today-head button {min-height:36px;padding:5px}
+#wd50Panel .wd-today-head [data-wd50-refresh] {width:36px;border-color:var(--day-line)}
+#wd50Panel #wdTodayActions .wd-end {margin-inline-start:auto}
+#wd50Panel #wdTodayActions .wd-end:hover:not(:disabled) {border-color:#d08272}
+#wd50Panel #wd50Status {
+ --day-state:var(--day-live);display:flex;align-items:center;justify-content:space-between;
+ gap:20px;min-width:0;min-height:72px;margin-bottom:20px;color:var(--day-ink)
+}
+#wd50Panel #wd50Status[data-kind="break"] {--day-state:var(--day-rest)}
+#wd50Panel #wd50Status[data-kind="off"] {--day-state:var(--day-muted)}
+#wd50Panel #wd50Status[data-kind="no_work"] {--day-state:var(--day-wait)}
+#wd50Panel .wd-now {min-width:0;text-align:start;overflow-wrap:anywhere}
+#wd50Panel #wdTodayState {display:flex;align-items:center;gap:9px;font-size:15px;font-weight:600;color:var(--day-state)}
+#wd50Panel #wdTodayState::before {
+ content:"";width:8px;height:8px;border-radius:50%;background:var(--day-state);
+ margin:0 3px;box-shadow:0 0 0 4px color-mix(in srgb,var(--day-state) 12%,transparent)
+}
+#wd50Panel #wd50Status #wd50StatusLabel {display:block;margin-top:3px;font-size:23px!important;line-height:1.55!important;color:var(--day-ink)}
+#wd50Panel #wd50StatusNote {margin-top:4px;font-size:14px;line-height:1.6;color:var(--day-muted)}
+#wd50Panel #wdTodayTime {
+ display:grid;flex:none;justify-items:center;gap:4px;padding-inline:24px 5px;
+ border-inline-start:1px solid var(--day-line);font-variant-numeric:tabular-nums
+}
+#wd50Panel #wdTodayTime>div {display:flex;align-items:center;gap:7px;color:var(--day-muted);font-size:14px}
+#wd50Panel #wdTodayTime svg {color:var(--day-state)}
+#wd50Panel #wd50StatusTimer {font:600 29px/1.25 Arial,sans-serif;letter-spacing:1px;color:var(--day-ink)}
+#wd50Panel [data-kind="task"] #wd50StatusTimer {color:var(--day-gold)}
+#wd50Panel #wdTodayActions,#wd50Panel .wd-confirm-actions {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#wd50Panel :is(#wdTodayActions,#wdTodayPrompt) .wd-primary {
+ background:linear-gradient(110deg,#f6d568,#efbe36);border-color:#f6d568;color:#211906!important;min-width:166px;font-weight:700
+}
+#wd50Panel #wdTodayActions[data-kind="task"] .wd-primary {
+ background:color-mix(in srgb,var(--day-gold) 10%,var(--day-bg));
+ border-color:color-mix(in srgb,var(--day-gold) 50%,var(--day-line));color:var(--day-rest)!important
+}
+#wd50Panel #wdTodayPrompt {color:var(--day-ink);text-align:start}
+#wd50Panel #wdTodayPrompt strong {font-size:19px;line-height:1.5}
+#wd50Panel #wdTodayPrompt p {font-size:14px;line-height:1.7;color:var(--day-muted);margin:7px 0 17px;overflow-wrap:anywhere}
+#wd50Panel #wdTodayPrompt .wd-danger {background:#ffb2a2;color:#32100d!important;border-color:#ffb2a2}
+#wd50Panel .wd-pick-title {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#wd50Panel .wd-start-list {display:grid;max-height:300px;overflow:auto;margin-block:10px}
+#wd50Panel #wdTodayPrompt .wd-start-list button {
+ min-width:0;justify-content:space-between;background:transparent;border-radius:0;text-align:start;
+ border:0;border-top:1px solid var(--day-line);min-height:55px;padding:10px 5px
+}
+#wd50Panel .wd-start-list button:focus-visible {outline-offset:-2px}
+#wd50Panel .wd-start-list button small {display:block;color:var(--day-muted)}
+#wd50Panel .wd-start-list button b {display:flex;align-items:center;gap:6px;flex:none;color:var(--day-gold)}
+@container workday (max-width:640px) {
+ #wd50Panel #wdTodayActions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #wd50Panel #wdTodayActions button {min-width:0;font-size:14px;padding-inline:5px}
+ #wd50Panel #wdTodayActions .wd-primary {grid-column:1/-1}
+ #wd50Panel #wdTodayActions .wd-end {margin:0;border-color:var(--day-line)}
+ #wd50Panel #wdTodayActions[data-kind="ready"] .wd-end {grid-column:1/-1;border-color:transparent}
+ #wd50Panel #wd50Status #wd50StatusLabel {font-size:20px!important}
+ #wd50Panel #wdTodayTime {padding-inline:14px 0}
+ #wd50Panel #wd50StatusTimer {font-size:24px}
+}
+@container workday (max-width:455px) {
+ #wd50Panel #wd50Status {display:block;margin-bottom:16px}
+ #wd50Panel #wdTodayTime {display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 0 0;border:0;border-top:1px solid var(--day-line)}
+ #wd50Panel #wd50StatusTimer {font-size:22px}
+ #wd50Panel #wdTodayActions button:not(.wd-primary) {font-size:13px;gap:5px}
+ #wd50Panel #wdTodayActions button:not(.wd-primary) svg {display:none}
+}
+@media(max-width:480px) {
+ #wd50Panel .wd-today-head {gap:4px;flex-wrap:wrap}
+ #wd50Panel .wd-today-head h3 {font-size:17px!important}
+ #wd50Panel .wd-today-head button {min-height:44px;font-size:13px;gap:4px}
+ #wd50Panel .wd-today-head [data-wd50-refresh] {width:44px}
+}
 html.mosh-compact01 #appShell #employeeSpaceV11 #wd06TimeDisclosure { margin:0; border:1px solid #77612e; background:#282416; border-radius:8px; color:#e5cd94; font-size:12px; }
 html.mosh-compact01 #appShell #employeeSpaceV11 #wd06TimeDisclosure summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:8px; padding:9px 10px; }
 html.mosh-compact01 #appShell #employeeSpaceV11 #wd06TimeDisclosure summary::-webkit-details-marker { display:none; }
@@ -90,8 +177,5 @@ html.mosh-compact01 #appShell #employeeSpaceV11 #r19TimeDetails { padding:var(--
 html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-metrics { gap:var(--mosh-section-gap)!important; }
 
 @media(max-width:420px) {
- html.mosh-compact01 #appShell #employeeSpaceV11 .wd06-day-heading { align-items:flex-start; }
- html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-status { flex-basis:100%; justify-content:flex-start; }
- html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-day-controls button { font-size:12px!important; }
  html.mosh-compact01 #appShell #employeeSpaceV11 .wd51-home-tabs button { font-size:11px!important; }
 }
