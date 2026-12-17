@@ -9,6 +9,11 @@ const $=id=>document.getElementById(id),arr=v=>Array.isArray(v)?v:[],txt=v=>Stri
 const esc=v=>txt(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons={play:'<path d="m8 5 11 7-11 7Z"/>',pause:'<path d="M8 5v14M16 5v14"/>',stop:'<rect x="5" y="5" width="14" height="14" rx="2"/>',cup:'<path d="M4 8h12v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4ZM16 9h2a3 3 0 0 1 0 6h-2M8 2v3M12 2v3"/>',bag:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V3h8v4M9 13h6"/>',check:'<path d="m4 12 5 5L20 6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>'};
 Object.assign(icons,{
+ refresh:'<path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4"/>',
+ history:'<path d="M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/>',
+ swap:'<path d="M3 7h18l-4-4M21 17H3l4 4"/>',
+ list:'<path d="m3 6 2 2 4-4M12 6h9M3 13h18M3 19h18"/>',
+ timer:'<path d="M10 2h4M12 9v4l3-2M18 7l2-2"/><circle cx="12" cy="14" r="8"/>',
  laptop:'<rect x="4" y="3" width="16" height="12" rx="2"/><path d="m4 15-2 5h20l-2-5"/>',
  hourglass:'<path d="M5 2h14M5 22h14M7 2v4l5 6-5 6v4M17 2v4l-5 6 5 6v4"/>',
  done:'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'
@@ -77,7 +82,169 @@ function currentStatus(t=running()[0]){
  if(!r||r.mode==='off')return {kind:'off',label:r?.endedAt?'أنهيت عملي اليوم':'لم أبدأ العمل بعد',since:NaN,note:'البصمة لتسجيل الحضور. يبدأ وقت التنفيذ عند بدء المهمة.'};
  return {kind:'ready',label:'أعمل الآن',since:NaN,note:'لا يُحتسب وقت التنفيذ بمجرد بدء العمل أو استلام المهمة. يبدأ التوقيت عند بدء تنفيذها.'};
 }
-function resetOwner(){const k=String(user()?.id||'');if(k===ownerKey)return;$('wd50LogDialog')?.close();pickerOpen=false;ownerKey=k;selected='';observed=[];lastPresence=null;reportData=null;daySnapshot=null;dayVerifiedAt=0;reportLoaded=false;reportError='';lastError='';info='';reportDate='';reportRequest++;reportBusy=false;lastReportAt=0;taskSig='';pickSig='';}
+function resetOwner(){const k=String(user()?.id||'');if(k===ownerKey)return;$('wd50LogDialog')?.close();pickerOpen=false;dayPrompt=null;ownerKey=k;selected='';observed=[];lastPresence=null;reportData=null;daySnapshot=null;dayVerifiedAt=0;reportLoaded=false;reportError='';lastError='';info='';reportDate='';reportRequest++;reportBusy=false;lastReportAt=0;taskSig='';pickSig='';}
+// Day controls reflect the confirmed state. Only perform() writes a transition.
+let dayPrompt=null;
+const dayConfirmed=Symbol('confirmed end of workday');
+function dayHeader(){
+ return '<div class="wd-today-head"><h3 id="wd06DayTitle">'+icon('bag')+labels('عملي اليوم','My work today')+'</h3>'+
+  '<button type="button" data-wd-today="log" aria-haspopup="dialog">'+icon('history')+labels('سجل اليوم','Today’s log')+'</button>'+
+  '<button type="button" data-wd50-refresh>'+icon('refresh')+'</button></div>'+
+  '<section class="wd06-day" aria-labelledby="wd06DayTitle"><div id="wdTodayMain">'+
+    '<div id="wd50Status"><div class="wd-now" role="status" aria-live="polite"><div id="wdTodayState"></div>'+
+    '<strong id="wd50StatusLabel"></strong><div id="wd50StatusNote"></div></div>'+
+    '<div id="wdTodayTime"><div>'+icon('timer')+'<span id="wdTimeTitle"></span></div><bdi id="wd50StatusTimer" dir="ltr" role="timer"></bdi></div></div>'+
+    '<div id="wdTodayActions">'+['work_start','break','no_work','work_end'].map(k=>'<button type="button" data-wd50-day="'+k+'" hidden></button>').join('')+
+    '<button type="button" data-wd-today="resume" hidden></button><button type="button" data-wd-today="pick" hidden></button></div></div>'+
+    '<div id="wdTodayPrompt" hidden></div>';
+}
+function canStart(t){
+ return !!t&&t.status==='in_progress'&&['received','paused'].includes(t.employeeState)&&R.category(t)==='active'&&
+  t.keyAccountFlow?.status!=='pending'&&!t.workTiming?.activity?.pendingIdle&&allowed(t);
+}
+function breakTask(r){
+ if(r?.mode!=='break'||!r.pausedTaskId)return null;
+ const t=find(r.pausedTaskId);
+ return canStart(t)&&t.employeeState==='paused'&&!R.label(t).includes('بانتظار البدء')?t:null;
+}
+function dayContext(){
+ const r=presence().record;
+ return JSON.stringify([user()?.id,employee()?.id,r?.mode,r?.noWork,r?.pausedTaskId,r?._version,running().map(t=>[t.id,t._version])]);
+}
+function dayButtons(kind,resume,ended){
+ const start=['work_start','laptop','بدء العمل','Start work'];
+ const rest=['break','cup','بدء استراحة','Take a break'];
+ const wait=['no_work','hourglass','لا يوجد عمل لدي','I have no work'];
+ const end=['work_end','done','إنهاء يوم العمل','End workday'];
+ switch(kind){
+  case 'task':return [rest,['pick','swap','تغيير المهمة','Switch task'],end];
+  case 'ready':return [['pick','list','اختيار مهمة','Choose a task'],wait,rest,end];
+  case 'break':return resume?
+   [['resume','play','إنهاء الاستراحة ومتابعة المهمة','End break and resume task'],['work_start','list','إنهاء الاستراحة فقط','End break only'],end]:
+   [['work_start','play','إنهاء الاستراحة','End break'],wait,end];
+  case 'no_work':return [['work_start','play','إنهاء الانتظار','End waiting'],rest,end];
+  default:return [ended?['work_start','laptop','العودة إلى العمل','Return to work']:start];
+ }
+}
+function renderDay(s,r,e){
+ const root=$('wd50Status'),actions=$('wdTodayActions'),paused=breakTask(r);
+ const endAt=M.epoch(r?.endedAt),ended=s.kind==='off'&&Number.isFinite(endAt)&&M.dateKey(endAt,zone())===today();
+ const uncovered=['ready','off'].includes(s.kind)&&Number.isFinite(s.since);
+ const blocked=busy||A.workdeskUncertain()||!e;
+ const layout=JSON.stringify([s.kind,!!paused,ended]);
+ if(actions.dataset.layout!==layout){
+  actions.dataset.layout=layout;
+  for(const b of actions.children)b.hidden=true;
+  dayButtons(s.kind,paused,ended).forEach(([key,symbol,ar,en],index)=>{
+   const b=actions.querySelector('[data-wd50-day="'+key+'"],[data-wd-today="'+key+'"]');
+   b.innerHTML=icon(symbol)+labels(ar,en);
+   b.className=index===0?'wd-primary':key==='work_end'?'wd-end':'';
+   b.hidden=false;actions.appendChild(b);
+  });
+  root.dataset.kind=s.kind;
+  actions.dataset.kind=s.kind;
+ }
+ for(const b of actions.children)b.disabled=blocked||b.hidden;
+ let stateText,title,note=[],durationTitle,value=M.duration(s.elapsedMs);
+ if(s.kind==='task'){
+  stateText=['أنت تعمل الآن على','You’re working on'];
+  title=[s.task.title||'مهمة',s.task.title||'Task'];
+  durationTitle=['وقت تنفيذ المهمة','Total task time'];
+ }else if(s.kind==='break'){
+  stateText=['أنت في استراحة','You’re on a break'];
+  title=paused?[paused.title||'مهمة',paused.title||'Task']:['العمل متوقّف مؤقتاً','Work is paused'];
+  if(paused){
+   const timing=M.taskTiming(paused,now());
+   if(timing.valid){
+    const time=M.duration(timing.totalElapsedMs);
+    note=['توقّف عدّاد المهمة عند \u2066'+time+'\u2069','Task timer paused at '+time];
+   }else note=['توقيت المهمة غير متاح','Task time unavailable'];
+  }
+  durationTitle=['مدة الاستراحة','Break time'];
+ }else if(s.kind==='no_work'){
+  stateText=['أنت بانتظار مهمة','Waiting for a task'];
+  title=['لا توجد مهمة قيد التنفيذ','No task is running'];
+  durationTitle=['مدة الانتظار','Waiting time'];
+ }else if(s.kind==='ready'){
+  stateText=['أنت جاهز للعمل','Ready to work'];
+  title=['ما المهمة التي تريد بدءها؟','Which task would you like to start?'];
+  note=['يبدأ عدّاد المهمة عند بدء التنفيذ.','The task timer starts when you begin the task.'];
+ }else if(ended){
+  stateText=['انتهى يوم العمل','Workday ended'];
+  title=['توقّفت عدّادات العمل','Work timers stopped'];
+  note=['بصمة الخروج تُسجّل بشكل منفصل.','Clock out separately.'];
+  durationTitle=['وقت الإنهاء','End time'];value=clock(endAt).slice(0,5);
+ }else{
+  stateText=['حالة العمل','Work status'];
+  title=['لم تبدأ العمل بعد','You haven’t started work yet'];
+  note=['بصمة الحضور تُسجّل بشكل منفصل.','Clock in separately.'];
+ }
+ if(uncovered){
+  note=[s.note];
+  durationTitle=['وقت غير مسجّل','Unlogged time'];value=M.duration(M.elapsed(s.since,now()));
+ }
+ updateText('wdTodayState',...stateText);updateText('wd50StatusLabel',...title);
+ updateText('wd50StatusNote',...(note.length?note:['']));$('wd50StatusNote').hidden=!note.length;
+ $('wdTodayTime').hidden=!durationTitle;
+ if(durationTitle)updateText('wdTimeTitle',...durationTitle);
+ updateText('wd50StatusTimer',value);
+ attr($('wd50StatusTimer'),'aria-label',...(s.timerIssue?['الوقت غير متاح — بحاجة إلى مراجعة','Time unavailable — review needed']:durationTitle||['مدة الحالة الحالية','Current duration']));
+ if(dayPrompt&&(blocked||dayPrompt.context!==dayContext()))dayPrompt=null;
+ $('wdTodayMain').hidden=!!dayPrompt;$('wdTodayPrompt').hidden=!dayPrompt;
+ if(!dayPrompt&&$('wdTodayPrompt').firstChild)$('wdTodayPrompt').replaceChildren();
+}
+function openDayPrompt(kind,trigger){
+ const active=running()[0],box=$('wdTodayPrompt');
+ const button=(key,ar,en,style='')=>'<button type="button" class="'+style+'" data-wd-today="'+key+'">'+labels(ar,en)+'</button>';
+ dayPrompt={kind,trigger,context:dayContext()};
+ if(kind==='pick'){
+  const choices=rows().filter(canStart);
+  box.innerHTML='<div class="wd-pick-title"><strong>'+labels('اختر مهمة لبدء توقيتها','Choose a task to start its timer')+'</strong>'+
+   button('cancel','رجوع','Back')+'</div>'+
+   (active?'<p>'+labels('عند الانتقال، يتوقّف عدّاد «'+active.title+'».','Switching pauses the timer for “'+active.title+'”.')+'</p>':'')+
+   (choices.length?'<div class="wd-start-list">'+choices.map(t=>
+    '<button type="button" data-wd-today="start" data-task-id="'+esc(t.id)+'"><span>'+esc(t.title||'مهمة')+
+    (t.customer?'<small>'+esc(t.customer)+'</small>':'')+'</span><b>'+icon('play')+
+    (R.label(t).includes('بانتظار البدء')?labels('ابدأ','Start'):labels('استئناف','Resume'))+'</b></button>').join('')+'</div>':
+    '<p>'+labels('لا توجد مهام أخرى جاهزة للتنفيذ. يمكنك استلام مهمة جديدة من «مهامي».','No other tasks are ready. Accept a new task in My tasks.')+'</p>')+
+   (active?button('wait','لا يوجد عمل لدي','I have no work'):'');
+ }else{
+  const end=kind==='end';
+  const question=end?labels('إنهاء يوم العمل؟','End the workday?'):labels('بدء انتظار مهمة جديدة؟','Start waiting for a task?');
+  const note=end?labels('ستتوقّف المهام النشطة مؤقتاً من دون تسليمها. بصمة الخروج تُسجّل بشكل منفصل.','Active tasks will pause without being submitted. Clock out separately.'):
+   active?labels('سيتوقّف توقيت «'+active.title+'» ويبدأ عدّاد الانتظار.','The timer for “'+active.title+'” will pause and waiting time will start.'):
+   labels('ستنتهي الاستراحة ويبدأ عدّاد الانتظار.','Your break will end and waiting time will start.');
+  box.innerHTML='<div role="status"><strong>'+question+'</strong><p>'+note+'</p></div><div class="wd-confirm-actions">'+
+   button('cancel','إلغاء','Cancel')+(end?button('confirm','تأكيد إنهاء اليوم','Confirm end of workday','wd-danger'):button('confirm','بدء الانتظار','Start waiting','wd-primary'))+'</div>';
+ }
+ $('wdTodayMain').hidden=true;box.hidden=false;
+ box.querySelector('[data-wd-today="cancel"]').focus({preventScroll:true});
+}
+function closeDayPrompt(){
+ const previous=dayPrompt;dayPrompt=null;
+ $('wdTodayPrompt').hidden=true;$('wdTodayPrompt').replaceChildren();$('wdTodayMain').hidden=false;
+ if(previous?.trigger?.isConnected)previous.trigger.focus({preventScroll:true});
+ else $('wdTodayActions').querySelector('button:not([hidden])')?.focus({preventScroll:true});
+}
+function dayAction(b){
+ const key=b.dataset.wdToday||b.dataset.wd50Day;
+ if(key==='log')return showLog();
+ if(key==='cancel')return closeDayPrompt();
+ if(b.disabled||busy||A.workdeskUncertain()||!employee())return;
+ if(dayPrompt&&dayPrompt.context!==dayContext()){closeDayPrompt();render();return;}
+ if(key==='pick'||key==='work_end')return openDayPrompt(key==='pick'?'pick':'end',b);
+ if(key==='wait'||(key==='no_work'&&presence().record?.mode==='break'))return openDayPrompt('wait',dayPrompt?.trigger||b);
+ if(key==='confirm'&&dayPrompt){
+  const kind=dayPrompt.kind;closeDayPrompt();
+  if(kind==='end')return perform('work_end',null,dayConfirmed);
+  if(kind==='wait')return perform('no_work');
+ }else if(key==='start'||key==='resume'){
+  const t=key==='resume'?breakTask(presence().record):find(b.dataset.taskId);
+  if(dayPrompt)closeDayPrompt();
+  if(canStart(t))return taskAction('start',t.id);
+  render(true);
+ }else if(b.dataset.wd50Day)return perform(key);
+}
 function mount(){
  const card=$('workProofBar');if(!card||!user())return false;
  if(card.querySelector('#wd50Panel'))return true;
@@ -85,7 +252,10 @@ function mount(){
  const bindings=$('es11OriginalBindings'),oldActions=document.querySelector('#employeeSpaceV11 .es11-header-tools .es11-work-actions');
  if(oldActions&&bindings){oldActions.hidden=true;bindings.appendChild(oldActions);}
  card.classList.add('wd50-card');
- card.innerHTML='<div id="wd50Panel" dir="rtl"><div class="wd50-head"><div><small><span data-mosh-language-label="Tasks and Time Tracking"><span data-mosh-arabic-source>التحكم بالمهام والوقت</span></span></small><h3>'+icon('bag')+'<span data-mosh-language-label="My Work and Tasks"><span data-mosh-arabic-source>لوحة عملي ومهامي</span></span></h3></div><button type="button" class="wd50-icon-btn" data-wd50-refresh title="تحديث لوحة العمل والمهام" aria-label="تحديث لوحة العمل والمهام" data-mosh-language-attributes="{&quot;title&quot;:[&quot;تحديث لوحة العمل والمهام&quot;,&quot;Refresh Work and Tasks&quot;],&quot;aria-label&quot;:[&quot;تحديث لوحة العمل والمهام&quot;,&quot;Refresh Work and Tasks&quot;]}"><span class="wd06-refresh-icon" aria-hidden="true">↻</span><span><span data-mosh-language-label="Refresh"><span data-mosh-arabic-source>تحديث</span></span></span></button></div><section class="wd06-day" aria-labelledby="wd06DayTitle"><div class="wd06-day-heading"><h4 id="wd06DayTitle"><span data-mosh-language-label="Work Status"><span data-mosh-arabic-source>حالة العمل</span></span></h4><div id="wd50Status" class="wd50-status"><span class="wd50-dot"></span><div><strong id="wd50StatusLabel"></strong><small id="wd50StatusNote"></small></div><bdi id="wd50StatusTimer" dir="ltr">—</bdi></div></div><div class="wd50-day-controls" aria-label="اختيار حالة العمل" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;اختيار حالة العمل&quot;,&quot;Choose Work Status&quot;]}">'+[['work_start','laptop','بدء العمل'],['break','cup','بدء الاستراحة'],['no_work','hourglass','لا يوجد عمل لدي'],['work_end','done','إنهاء العمل']].map(([k,i,label])=>'<button type="button" data-wd50-day="'+k+'">'+icon(i)+'<span>'+labels(label)+'</span></button>').join('')+'</div><details id="wd06TimeDisclosure" hidden><summary>'+icon('clock')+'<span id="wd06TimeWarningLabel"><span data-mosh-language-label="Status duration unavailable"><span data-mosh-arabic-source>مدة الحالة غير متاحة</span></span></span><span class="wd06-warning-toggle"><span data-mosh-language-label="Details"><span data-mosh-arabic-source>التفاصيل</span></span></span></summary><div id="wd50TimeWarning" class="wd50-time-warning" role="status" hidden></div></details></section><div id="wd50Notice" class="wd50-notice" role="status" hidden></div><div id="wd50Error" class="wd50-error" role="alert" hidden></div><button id="wd50Resolve" class="wd50-resolve" type="button" data-wd50-resolve hidden><span data-mosh-language-label="Verify Previous Save"><span data-mosh-arabic-source>التحقق من الحفظ السابق</span></span></button><section class="wd06-current" aria-label="المهمة الحالية" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;المهمة الحالية&quot;,&quot;Current Task&quot;]}"><div class="wd50-picker"><label for="wd50PickerToggle"><span data-mosh-language-label="Current Task"><span data-mosh-arabic-source>المهمة الحالية</span></span></label><button type="button" id="wd50PickerToggle" aria-expanded="false" aria-controls="wd50PickerList" data-wd50-picker>'+icon('search')+'<span id="wd50PickedLabel"><span data-mosh-language-label="Choose a task…"><span data-mosh-arabic-source>اختيار مهمة…</span></span></span><span aria-hidden="true">⌄</span></button><div id="wd50PickerList" hidden><input id="wd50Search" type="search" autocomplete="off" aria-label="بحث في مهامي" placeholder="ابحث باسم المهمة أو العميل…" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;بحث في مهامي&quot;,&quot;Search My Tasks&quot;],&quot;placeholder&quot;:[&quot;ابحث باسم المهمة أو العميل…&quot;,&quot;Search by task name or customer…&quot;]}"><div id="wd50PickerResults"></div></div></div><div id="wd50Task" class="wd50-task"></div></section><div class="wd50-summary"><div class="wd50-summary-title"><b><span data-mosh-language-label="Today&#39;s Work Summary"><span data-mosh-arabic-source>ملخص وقت العمل اليوم</span></span></b><small id="wd50ReportState"><span data-mosh-language-label="Loading log…"><span data-mosh-arabic-source>جارٍ تحميل السجل…</span></span></small></div><div class="wd50-metrics">'+[['task','تنفيذ المهام'],['break','استراحة'],['no_work','لا يوجد عمل'],['waste','وقت مهدور غير مسجّل']].map(([k,t])=>'<div class="wd50-metric" data-kind="'+k+'"><span>'+labels(t)+'</span><bdi dir="ltr" id="wd50Total_'+k+'">—</bdi></div>').join('')+'</div><div id="wd50Review" class="wd50-review" hidden></div><button type="button" class="wd50-log-btn" data-wd50-log>'+icon('clock')+'<span data-mosh-language-label="Today&#39;s Log and Time Details ←"><span data-mosh-arabic-source>سجل اليوم وتفاصيل الوقت ←</span></span></button><small class="wd50-rule"><span data-mosh-language-label="Breaks and time with no work are separate from unlogged time. Each minute is counted once."><span data-mosh-arabic-source>الاستراحة وعدم وجود عمل منفصلان عن الوقت غير المسجّل. لا تُحتسب الدقيقة مرتين.</span></span></small></div></div>';
+ card.innerHTML='<div id="wd50Panel" dir="rtl">'+dayHeader()+
+  '<details id="wd06TimeDisclosure" hidden><summary>'+icon('clock')+'<span id="wd06TimeWarningLabel"><span data-mosh-language-label="Status duration unavailable"><span data-mosh-arabic-source>مدة الحالة غير متاحة</span></span></span><span class="wd06-warning-toggle"><span data-mosh-language-label="Details"><span data-mosh-arabic-source>التفاصيل</span></span></span></summary><div id="wd50TimeWarning" class="wd50-time-warning" role="status" hidden></div></details></section><div id="wd50Notice" class="wd50-notice" role="status" hidden></div><div id="wd50Error" class="wd50-error" role="alert" hidden></div><button id="wd50Resolve" class="wd50-resolve" type="button" data-wd50-resolve hidden><span data-mosh-language-label="Verify Previous Save"><span data-mosh-arabic-source>التحقق من الحفظ السابق</span></span></button><section class="wd06-current" aria-label="المهمة الحالية" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;المهمة الحالية&quot;,&quot;Current Task&quot;]}"><div class="wd50-picker"><label for="wd50PickerToggle"><span data-mosh-language-label="Current Task"><span data-mosh-arabic-source>المهمة الحالية</span></span></label><button type="button" id="wd50PickerToggle" aria-expanded="false" aria-controls="wd50PickerList" data-wd50-picker>'+icon('search')+'<span id="wd50PickedLabel"><span data-mosh-language-label="Choose a task…"><span data-mosh-arabic-source>اختيار مهمة…</span></span></span><span aria-hidden="true">⌄</span></button><div id="wd50PickerList" hidden><input id="wd50Search" type="search" autocomplete="off" aria-label="بحث في مهامي" placeholder="ابحث باسم المهمة أو العميل…" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;بحث في مهامي&quot;,&quot;Search My Tasks&quot;],&quot;placeholder&quot;:[&quot;ابحث باسم المهمة أو العميل…&quot;,&quot;Search by task name or customer…&quot;]}"><div id="wd50PickerResults"></div></div></div><div id="wd50Task" class="wd50-task"></div></section><div class="wd50-summary"><div class="wd50-summary-title"><b><span data-mosh-language-label="Today&#39;s Work Summary"><span data-mosh-arabic-source>ملخص وقت العمل اليوم</span></span></b><small id="wd50ReportState"><span data-mosh-language-label="Loading log…"><span data-mosh-arabic-source>جارٍ تحميل السجل…</span></span></small></div><div class="wd50-metrics">'+[['task','تنفيذ المهام'],['break','استراحة'],['no_work','لا يوجد عمل'],['waste','وقت مهدور غير مسجّل']].map(([k,t])=>'<div class="wd50-metric" data-kind="'+k+'"><span>'+labels(t)+'</span><bdi dir="ltr" id="wd50Total_'+k+'">—</bdi></div>').join('')+'</div><div id="wd50Review" class="wd50-review" hidden></div><button type="button" class="wd50-log-btn" data-wd50-log>'+icon('clock')+'<span data-mosh-language-label="Today&#39;s Log and Time Details ←"><span data-mosh-arabic-source>سجل اليوم وتفاصيل الوقت ←</span></span></button><small class="wd50-rule"><span data-mosh-language-label="Breaks and time with no work are separate from unlogged time. Each minute is counted once."><span data-mosh-arabic-source>الاستراحة وعدم وجود عمل منفصلان عن الوقت غير المسجّل. لا تُحتسب الدقيقة مرتين.</span></span></small></div></div>';
+ const refresh=card.querySelector('[data-wd50-refresh]');
+ for(const name of ['title','aria-label'])attr(refresh,name,'تحديث لوحة العمل والمهام','Refresh work and tasks');
  $('wd50Search').addEventListener('input',()=>renderPicker(true));
  compactLayout();mounted=true;taskSig='';render(true);return true;
 }
@@ -103,8 +273,7 @@ function compactLayout(){
   if(current.parentElement!==body)body.appendChild(current);
   if(inbox.parentElement!==body)body.appendChild(inbox);
  }
- const label=panel?.querySelector('.wd50-picker>label');if(label)window.MoshLanguage ? window.MoshLanguage.setText(label,'المهمة الحالية') : (label.textContent='المهمة الحالية');
- const header=panel?.querySelector('.wd50-head>div>small');if(header)window.MoshLanguage ? window.MoshLanguage.setText(header,'إدارة المهام وحالة العمل') : (header.textContent='إدارة المهام وحالة العمل');
+ const label=panel?.querySelector('.wd50-picker>label');if(label)window.MoshLanguage ? window.MoshLanguage.setText(label,'المهمة المحدّدة','Selected task') : (label.textContent='المهمة المحدّدة');
  const attendance=grid.querySelector('.es11-attendance'),bindings=$('es11OriginalBindings');
  if(attendance&&!attendance.querySelector('#wd51PresenceTotal')&&bindings){
   const old=document.createElement('div');old.hidden=true;old.id='wd51LegacyAttendance';
@@ -148,7 +317,7 @@ function actionButtons(t){
 }
 function renderTask(force=false){
  let t=find(selected);if(!t||!own(t)){selected=String(running()[0]?.id||presence().record?.pausedTaskId||'');t=find(selected);if(t&&!own(t)){t=null;selected='';}}
- updateText('wd50PickedLabel',t?'تغيير المهمة':'اختيار مهمة');
+ updateText('wd50PickedLabel','استعراض المهام','Browse tasks');
  const sig=JSON.stringify([selected,t?.work_timing,t?.workTiming,t?._version,t?.employeeState,t?.returnedForRevision,t?.workChat?.at(-1)?.id,t?.workTiming?.activeStartedAt,busy,A.workdeskUncertain(),t&&allowed(t)]);
  if(!force&&sig===taskSig)return;taskSig=sig;
  $('wd50Task').dataset.empty=String(!t);
@@ -160,17 +329,10 @@ function updateText(id,value,translated){const e=$(id);if(!e)return;if(window.Mo
 function render(force=false){
  resetOwner();if(!user())return;if(!$('wd50Panel')){mount();return;}
  observePresence();const s=checkedStatus(currentStatus()),r=presence().record,e=employee();
- $('wd50Status').dataset.kind=s.kind;updateText('wd50StatusLabel',s.label,s.task?'Working on: '+(s.task.title||'Untitled Task'):undefined);const taskNote=s.task?[s.task.customer,'Total Work — Previous and Current Sessions'].filter(Boolean).join(' · '):undefined;updateText('wd50StatusNote',s.note,taskNote);attr($('wd50Status'),'title',s.note,taskNote);
- updateText('wd50StatusTimer',M.duration(s.kind==='task'?s.elapsedMs:Number.isFinite(s.since)?(s.elapsedMs??M.elapsed(s.since,now())):NaN));
+ renderDay(s,r,e);
  $('wd50TimeWarning').hidden=!(s.timerIssue||s.timerHistory);updateText('wd50TimeWarning',s.timerIssue||s.timerHistory||'');
  $('wd06TimeDisclosure').hidden=!(s.timerIssue||s.timerHistory);
  updateText('wd06TimeWarningLabel',s.timerIssue?'مدة الحالة غير متاحة':'سجل التوقيت بحاجة إلى مراجعة');
- attr($('wd50StatusTimer'),'aria-label',s.timerIssue?'الوقت غير متاح — بحاجة إلى مراجعة':'مدة الحالة الحالية');
- for(const b of $('wd50Panel').querySelectorAll('[data-wd50-day]')){
-  const k=b.dataset.wd50Day,on=k==='break'?s.kind==='break':k==='no_work'?s.kind==='no_work':k==='work_end'?s.kind==='off'&&!!r?.endedAt:['task','ready'].includes(s.kind);
-  b.setAttribute('aria-pressed',String(on));b.classList.toggle('active',on);
-  b.disabled=busy||A.workdeskUncertain()||!e||on||(k==='work_end'&&!r&&running().length===0);
- }
  const savedBusy=busy?'جارٍ حفظ التغييرات…':Date.now()<infoUntil?info:'';
  const note=!e?'الحساب غير مرتبط بملف موظف. يلزم ربطه لتسجيل وقت العمل.':savedBusy;
  $('wd50Notice').hidden=!note;updateText('wd50Notice',note);$('wd50Error').hidden=!lastError;updateText('wd50Error',lastError);$('wd50Resolve').hidden=!A.workdeskUncertain();$('wd50Resolve').disabled=busy;
@@ -264,14 +426,14 @@ function renderLog(){
  $('wd50LogRows').innerHTML=d.segments.map(s=>'<tr data-kind="'+s.kind+'"><td dir="ltr">'+clock(s.start)+'</td><td dir="ltr">'+clock(s.end)+'</td><td>'+(s.kind==='task'&&s.title?esc(s.title):labels(s.kind==='task'?'تنفيذ مهمة':M.labels[s.kind]))+'</td><td dir="ltr">'+M.duration(s.end-s.start)+'</td></tr>').join('')||'<tr><td colspan="4"><span data-mosh-language-label="No periods logged for this day."><span data-mosh-arabic-source>لا توجد فترات مسجّلة لهذا اليوم.</span></span></td></tr>';
 }
 async function taskAction(kind,id){return perform(kind,id);}
-async function perform(kind,id){
+async function perform(kind,id,confirmation){
  if(busy)return false;resetOwner();const e=employee();if(!user()||!e){lastError='اربط الحساب بملف الموظف أولاً، دون تغيير صلاحياته.';render();return false;}
  if(A.workdeskUncertain()){lastError='نتيجة الحفظ السابق غير مؤكدة. اضغط «التحقق من الحفظ».';render();return false;}
  const target=find(id),sourceDepartment=target?.department,isFinish=kind==='finish'||kind==='submit',others=running().filter(t=>String(t.id)!==String(id));
  if(kind==='repair_timer'&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.'))??(window.MoshLanguage.uiCaption('استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.',"Resume timing from when the server confirms? Known time will be saved as recorded and the earlier missing period will remain available for review.")))):(window.MoshLanguage?.english('استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.') ?? 'استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.')))))return false;
  if((kind==='start'||kind==='repair_timer')&&others.length&&!confirm((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["إيقاف «","» مؤقتاً والبدء بـ«","»؟"],"Pause “[MOSH0]” and start “[MOSH1]”?",[(others.map(t=>t.title||'مهمة').join('، ')),(target?.title||'المهمة المحددة')])):('إيقاف «'+others.map(t=>t.title||'مهمة').join('، ')+'» مؤقتاً والبدء بـ«'+(target?.title||'المهمة المحددة')+'»؟'))))return false;
  if((kind==='finish'||kind==='submit')&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.'))??(window.MoshLanguage.uiCaption('تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.',"Finish this task? The workday will stay open.")))):(window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.') ?? 'تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.')))))return false;
- if(kind==='work_end'&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.'))??(window.MoshLanguage.uiCaption('إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.',"End work? Active tasks will pause without being sent for review. No clock-out is recorded.")))):(window.MoshLanguage?.english('إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.') ?? 'إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.')))))return false;
+ if(kind==='work_end'&&confirmation!==dayConfirmed&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.'))??(window.MoshLanguage.uiCaption('إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.',"End work? Active tasks will pause without being sent for review. No clock-out is recorded.")))):(window.MoshLanguage?.english('إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.') ?? 'إنهاء العمل؟ ستتوقف المهام النشطة مؤقتاً دون إرسالها للمراجعة، ولا يتم تسجيل بصمة خروج.')))))return false;
  busy=true;daySnapshot=null;dayVerifiedAt=0;lastError='';info='';taskSig='';window.MoshTaskWorkspace08?.schedule();render(true);window.MoshEmployeeTaskWorkflow48?.render?.(true);
  try{
   const result=await A.commitWorkdesk(snapshot=>{
@@ -330,10 +492,10 @@ function install(){
 }
 // Narrow capture: only our own data-marked controls. Server + model both enforce access.
 window.addEventListener('click',ev=>{
- const b=ev.target.closest?.('[data-wd50-day],[data-wd50-action],[data-wd50-pick],[data-wd50-picker],[data-wd50-details],[data-wd50-log],[data-wd50-log-close],[data-wd50-log-refresh],[data-wd50-refresh],[data-wd50-resolve],[data-wd50-select]');
+ const b=ev.target.closest?.('[data-wd-today],[data-wd50-day],[data-wd50-action],[data-wd50-pick],[data-wd50-picker],[data-wd50-details],[data-wd50-log],[data-wd50-log-close],[data-wd50-log-refresh],[data-wd50-refresh],[data-wd50-resolve],[data-wd50-select]');
  if(!b){if(pickerOpen&&!ev.target.closest?.('.wd50-picker'))showPicker(false);return;}if(b.disabled)return;
  ev.preventDefault();ev.stopImmediatePropagation();
- if(b.hasAttribute('data-wd50-day'))perform(b.dataset.wd50Day);
+ if(b.hasAttribute('data-wd50-day')||b.hasAttribute('data-wd-today'))dayAction(b);
  else if(b.hasAttribute('data-wd50-action'))taskAction(b.dataset.wd50Action,b.dataset.taskId);
  else if(b.hasAttribute('data-wd50-pick'))select(b.dataset.wd50Pick);
  else if(b.hasAttribute('data-wd50-picker'))showPicker(!pickerOpen);
@@ -345,7 +507,11 @@ window.addEventListener('click',ev=>{
  else if(b.hasAttribute('data-wd50-resolve'))resolve();
  else if(b.hasAttribute('data-wd50-select')){select(b.dataset.wd50Select);$('mr49ListDialog')?.close();$('wd50Panel')?.scrollIntoView({behavior:'smooth',block:'nearest'});}
 },true);
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&pickerOpen){e.preventDefault();showPicker(false);$('wd50PickerToggle')?.focus();}});
+window.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return;
+ if(pickerOpen){e.preventDefault();showPicker(false);$('wd50PickerToggle')?.focus();}
+ else if(dayPrompt&&$('wdTodayPrompt')?.contains(e.target)){e.preventDefault();closeDayPrompt();}
+});
 document.addEventListener('mosh:saved',ev=>{if(arr(ev.detail?.changes).some(c=>['tasks','work-presence'].includes(c.resource)||(c.resource==='employees'&&c.data?.attendanceRecords))){daySnapshot=null;dayVerifiedAt=0;reportLoaded=false;}});
 ['mosh:saved','mosh:refreshed','mosh:tasks-refreshed'].forEach(type=>document.addEventListener(type,()=>{resetOwner();observePresence();taskSig='';render(true);}));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();if(Date.now()-lastReportAt>60000)refresh();}});
