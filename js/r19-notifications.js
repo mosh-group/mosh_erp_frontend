@@ -73,6 +73,11 @@
         loaded = true; loadError = ''; lastLoaded = Date.now();
         const arriving = inbox.items.filter(n => n.id && !prior.has(n.id) && belongsToCurrent(n) && !isRead(n)
           && (n.type !== 'administrative-circular' || currentCircular(n)));
+        // Some new assignments have a notice before they enter the active-task counts.
+        if (wasLoaded) {
+          const assigned = arriving.filter(n => n.type === 'task' && n.taskEvent === 'assignment' && n.taskId);
+          if (assigned.length) window.MoshTaskInbox49?.requestRefresh?.(assigned.map(n => str(n.taskId)));
+        }
         const incoming = arriving.map(n => ({
           id:'inbox:' + n.id, kind:n.taskEvent === 'deadline' ? 'deadline' : n.type === 'task' ? 'task' : 'notice',
           variant:n.taskEvent === 'assignment' ? 'assignment' : undefined,

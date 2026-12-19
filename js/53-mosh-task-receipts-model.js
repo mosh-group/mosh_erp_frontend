@@ -84,6 +84,7 @@
     const makeId=uuid||(()=>globalThis.crypto.randomUUID());
     const cycle=kind==='return'?{key:makeId(),number:currentCycle(task).number+1}:currentCycle(task);
     const labels={return:'↩ معادة من المدير — دورة استلام جديدة',receive:'تم استلام المهمة',start:'بدأ تنفيذ المهمة',pause:'تم إيقاف المهمة مؤقتاً',submit:'تم إرسال المهمة لمراجعة المدير'};
+    if (task?.socialFlow?.stage === 'publishing') labels.submit='تم إنهاء مهمة النشر المعتمدة';
     let value=labels[kind]+' — الدورة '+cycle.number+'.';
     if(kind==='return')value+='\nالمطلوب تعديله: '+text(detail);
     else if(detail)value+='\n'+text(detail);

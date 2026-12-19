@@ -205,6 +205,17 @@ async function main() {
     const packageName = 'باقة إدارة صفحات التواصل';
     await newTask.click();
     await mode.waitFor();
+    const taskCustomer = page.locator('#standaloneTaskCustomer');
+    assert.equal(await taskCustomer.inputValue(), '');
+    assert.equal(await taskCustomer.locator('option[value=""]').isDisabled(), true);
+    await page.locator('#standaloneTaskTitle').fill('مهمة تحتاج عميلاً');
+    await page.locator('#standaloneTaskModal [data-create-tab=chat]').click();
+    await page.locator('#standaloneTaskCreateBtn').click();
+    await page.locator('#standaloneTaskCustomer[aria-invalid=true]').waitFor();
+    assert.equal(await taskCustomer.isVisible(), true);
+    assert.equal(writes.length, 0, 'Missing customer cannot reserve an ID or post a task');
+    await taskCustomer.selectOption(customer.name);
+    assert.equal(await taskCustomer.getAttribute('aria-invalid'), null);
     const closeButton = page.locator('#standaloneTaskModal .r25-task-header button');
     await closeButton.click({trial: true});
     if (process.env.MOSH_TEST_SCREENSHOTS) {
@@ -329,10 +340,16 @@ async function main() {
     await page.locator('#standaloneTaskTitle').fill('تصميم كيس شيبس');
     await page.locator('#standaloneTaskDepartment').selectOption('التصميم');
     await page.locator('#standaloneTaskCreateBtn').click();
+    assert.equal(await taskCustomer.getAttribute('aria-invalid'), 'true');
+    assert.equal(writes.length, 3);
+    await taskCustomer.selectOption(customer.name);
+    await page.locator('#standaloneTaskCreateBtn').click();
     await page.locator('#standaloneTaskModal').waitFor({state: 'hidden'});
     const ordinary = writes.at(-1);
     assert.equal(ordinary.pathname, '/api/tasks');
     assert.equal(ordinary.body.title, 'تصميم كيس شيبس');
+    assert.equal(ordinary.body.customer, customer.name);
+    assert.equal(ordinary.body.customerId, customer.id);
     assert.equal(ordinary.body.customerPackageId, undefined);
     assert.equal(ordinary.body.packageItemType, undefined);
     assert.deepEqual(errors, []);

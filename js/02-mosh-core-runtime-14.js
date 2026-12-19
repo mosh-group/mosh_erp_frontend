@@ -43,27 +43,45 @@ function customerInfoMarkup(info){
   ];
   return fields.map(([source,english,value])=>taskViewMarkup(source,english)+' <span data-mosh-record>'+esc(value||"").replace(/\n/g,"<br>")+'</span>').join("<br>");
 }
-function customerOptions(selected){return customersCatalog.map(c=>`<option value="${esc(c.name)}" ${c.name===selected?'selected':''}>${esc(MoshCustomerNames36.display(c))}</option>`).join('');}
+function customerOptions(selected,rows=customersCatalog){return rows.map(c=>`<option value="${esc(c.name)}" ${c.name===selected?'selected':''}>${esc(MoshCustomerNames36.display(c))}</option>`).join('');}
 function normalizeCustomerName(value){return String(value||'').trim().toLocaleLowerCase();}
 function getCatalogCustomerByName(value){const key=normalizeCustomerName(value);if(!key)return null;return MoshCustomerNames36.find(customersCatalog,value);}
-function renderStandaloneCustomerChoices(select, sourceOrder){
-  const placeholder = new Option('بدون عميل', '', true, true);
-  window.MoshLanguage?.markUiOption(placeholder, 'No customer');
-  select.replaceChildren(placeholder);
-  select.insertAdjacentHTML('beforeend', customerOptions());
-
-  const orderCustomer = sourceOrder?.customerId && customersCatalog.find(customer =>
-    String(customer.id) === String(sourceOrder.customerId));
-  const customer = orderCustomer || getCatalogCustomerByName(sourceOrder?.customer);
-  if (!customer && sourceOrder?.customer) {
-    select.add(new Option(sourceOrder.customer, sourceOrder.customer));
-  }
-  select.value = customer?.name || sourceOrder?.customer || '';
-  select.disabled = Boolean(sourceOrder);
+function taskCustomerChoices(){
+  return customersCatalog.filter(c=>c?.id && c.name?.trim() && !c.deletedAt && c.active!==false);
 }
-function validateTaskCustomerInput(input){if(!input)return null;const value=input.value.trim();if(!value){window.MoshValidation09?.report([[input,'اختر العميل.']]);return null;}
-const customer=getCatalogCustomerByName(value);if(!customer){window.MoshValidation09?.report([[input,'اختر عميلاً مسجلاً من القائمة، أو أضفه أولاً.']]);return null;}
-input.value=customer.name;return customer;}
+function orderTaskCustomer(order){
+  if(!order)return null;
+  const linked=order.customerId
+    ? customersCatalog.find(c=>String(c.id)===String(order.customerId))
+    : getCatalogCustomerByName(order.customer);
+  if(linked)return linked;
+  // An existing order can be readable even if its customer is outside the current catalog.
+  return order.customer?.trim()?{id:order.customerId||'',name:order.customer}:null;
+}
+function renderStandaloneCustomerChoices(select, sourceOrder){
+  window.MoshValidation09?.clear?.(select);
+  const linked=orderTaskCustomer(sourceOrder);
+  select.disabled=Boolean(sourceOrder);
+  if(linked){
+    select.replaceChildren(new Option(MoshCustomerNames36.display(linked),linked.name,true,true));
+    return;
+  }
+  const rows=taskCustomerChoices();
+  const placeholder = new Option(rows.length?'اختر العميل':'لا يوجد عملاء متاحون لهذا الحساب', '', true, true);
+  placeholder.disabled=true;
+  window.MoshLanguage?.markUiOption(placeholder, rows.length?'Choose a customer':'No customers available for this account');
+  select.replaceChildren(placeholder);
+  if(!sourceOrder)select.insertAdjacentHTML('beforeend',customerOptions(undefined,rows));
+}
+function validateTaskCustomerInput(input,sourceOrder){
+  if(!input)return null;
+  const customer=sourceOrder?orderTaskCustomer(sourceOrder):MoshCustomerNames36.find(taskCustomerChoices(),input.value);
+  if(customer)return customer;
+  if(input.closest?.('[data-create-panel]')?.hidden)selectTaskCreatePanel('details');
+  const message=sourceOrder?'حدّد العميل في أمر المبيعات أولاً.':input.value.trim()?'اختر عميلاً مسجلاً من القائمة، أو أضفه أولاً.':'اختر العميل.';
+  window.MoshValidation09?.report([[input,message]]);
+  return null;
+}
 function todayStr(){return new Date().toISOString().slice(0,10);}
 function activityTimestamp(){const d=new Date();const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;}
 let currentQuoteId=null;let workingQuote=null;let unsavedNewQuoteId=null;let appUndoStack=[];let appIsDirty=false;function setDirtyState(isDirty=true){appIsDirty=!!isDirty;document.querySelectorAll('.save-btn').forEach(btn=>{btn.classList.toggle('dirty',appIsDirty);});}
@@ -3424,9 +3442,8 @@ if(packageDraft && (sourceOrder || !window.MoshCustomerPackageTasks.isCurrent(pa
   MoshApi.showError(new Error('تغيّرت صلاحية إنشاء مهام الباقة. أعد فتح الباقة.'));
   return;
 }
-const hasCustomer=Boolean(sourceOrder||customerInput?.value.trim());
-const selectedCustomer=packageDraft?.customer ?? (hasCustomer?validateTaskCustomerInput(customerInput):null);
-if(hasCustomer&&!selectedCustomer)return;
+const selectedCustomer=packageDraft?.customer ?? validateTaskCustomerInput(customerInput,sourceOrder);
+if(!selectedCustomer)return;
 const departmentField=document.getElementById('standaloneTaskDepartment');
 if(!validateTaskCreationDepartment(departmentField))return;
 const chooseAssignees=canChooseTaskAssignees();
@@ -3451,7 +3468,7 @@ try {id = await MoshApi.reserveTaskIds();assertCurrentDraft();}
 catch(error) {standaloneSaveBusy=false;MoshApi.showError(error);return;}
 const {taskNo} = taskIdentity(id);
 let attachmentMetadata=[];try{attachmentMetadata=await persistStandaloneAttachments(id);}catch(err){standaloneSaveBusy=false;alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر حفظ المرفقات. جرّب مرة ثانية.'))??(window.MoshLanguage.uiCaption('تعذر حفظ المرفقات. جرّب مرة ثانية.',"Try again.")))):(window.MoshLanguage?.english('تعذر حفظ المرفقات. جرّب مرة ثانية.') ?? 'تعذر حفظ المرفقات. جرّب مرة ثانية.'))));return;}
-const newTask={id,number:taskNo,taskNo,salesOrderId:sourceOrder?sourceOrder.id:null,salesOrderNo:sourceOrder?(sourceOrder.number||''):'',origin:sourceOrder?'عرض سعر موافق':'مهمة مباشرة',createdBy:currentUserDisplayName(),customer:sourceOrder?.customer||selectedCustomer?.name||'',customerId:selectedCustomer?.id||'',title,description:document.getElementById('standaloneTaskDescription').value,department,assignee:assignmentMode==='direct'?directAssignee:'',assigneeId:assignmentMode==='direct'?String(directProfile.id):'',assignmentMode,employeeState:'new',reviewManager:assignmentMode==='direct'&&department!=='الإدارة'?getDirectManagerName(directAssignee,department):'',returnedForRevision:false,dueDate:document.getElementById('standaloneTaskDueDate').value,dueRule:window.MoshDeadline34?.ruleFor('standaloneTaskDueDate')||null,notes:document.getElementById('standaloneTaskNotes').value,attachments:attachmentMetadata,status:'in_progress',createdAt:activityTimestamp(),history:[{text:isCentralTasksDepartment
+const newTask={id,number:taskNo,taskNo,salesOrderId:sourceOrder?sourceOrder.id:null,salesOrderNo:sourceOrder?(sourceOrder.number||''):'',origin:sourceOrder?'عرض سعر موافق':'مهمة مباشرة',createdBy:currentUserDisplayName(),customer:selectedCustomer.name,customerId:selectedCustomer.id,title,description:document.getElementById('standaloneTaskDescription').value,department,assignee:assignmentMode==='direct'?directAssignee:'',assigneeId:assignmentMode==='direct'?String(directProfile.id):'',assignmentMode,employeeState:'new',reviewManager:assignmentMode==='direct'&&department!=='الإدارة'?getDirectManagerName(directAssignee,department):'',returnedForRevision:false,dueDate:document.getElementById('standaloneTaskDueDate').value,dueRule:window.MoshDeadline34?.ruleFor('standaloneTaskDueDate')||null,notes:document.getElementById('standaloneTaskNotes').value,attachments:attachmentMetadata,status:'in_progress',createdAt:activityTimestamp(),history:[{text:isCentralTasksDepartment
 ?(sourceOrder?'تم إنشاء مهمة المبيعات وربطها بأمر المبيعات '+(sourceOrder.number||''):'تم إنشاء مهمة جديدة')+' وإضافتها إلى قسم المهمات.'
 :(sourceOrder?'تم إنشاء مهمة المبيعات وربطها بأمر المبيعات '+(sourceOrder.number||''):'تم إنشاء مهمة جديدة')+' وتحويلها إلى قسم '+department+(assignmentMode==='direct'?` وتعيينها مباشرة إلى ${directAssignee}`:' لتوزيعها من مدير القسم'),time:activityTimestamp(),by:currentUserDisplayName()
 }]
@@ -3487,11 +3504,158 @@ standaloneSaveBusy=false;
 if(packageDraft && !window.MoshCustomerPackageTasks.isCurrent(packageDraft))return;
 finishStandaloneTaskCreation({...newTask,...savedTask},sourceOrder?sourceOrder.id:null,packageDraft);
 }
-let currentParentTaskId=null;function openSubTaskModal(parentId){const parent=(state.salesTasks||[]).find(t=>t.id===parentId && !t.parentTaskId);if(!parent)return;currentParentTaskId=parentId;setDirtyState(false);document.getElementById('subTaskTitle').value='';setTaskCreationDepartmentChoices('subTaskDepartment',parent.department||'التصميم');document.getElementById('subTaskAssignmentMode').value='direct';document.getElementById('subTaskAssignee').value='';refreshSubTaskAssignmentUI();document.getElementById('subTaskDueDate').value='';document.getElementById('subTaskDescription').value='';document.getElementById('subTaskNotes').value='';document.getElementById('subTaskModal').classList.add('show');refreshSaveButtons();}
-function cancelSubTask(){setDirtyState(false);currentParentTaskId=null;closeModal('subTaskModal');}
+let currentParentTaskId=null;
+let subTaskEditor=null;
 let subTaskSaving = false;
+const socialSubTaskDepartment = 'السوشال ميديا';
+function currentSubTaskEditor(editor) {
+  return editor && editor === subTaskEditor && editor.session.owner === String(MoshApi.user?.id || '')
+    && document.getElementById('subTaskModal').classList.contains('show');
+}
+function subTaskTeamHint(ar, en) {
+  const hint = document.getElementById('subTaskKeyAccountHint');
+  if (window.MoshLanguage) MoshLanguage.setText(hint, ar, en);
+  else hint.textContent = ar;
+}
+async function loadSubTaskKeyAccounts() {
+  const editor = subTaskEditor;
+  if (!currentSubTaskEditor(editor) || !editor.social || editor.socialAssignment !== 'direct' || editor.loading || editor.loaded) return;
+  const choices = document.getElementById('subTaskKeyAccount');
+  const retry = document.getElementById('subTaskKeyAccountRetry');
+  retry.hidden = true;
+  editor.loading = true;
+  subTaskTeamHint('جارٍ تحميل فريق الكي أكاونت…', 'Loading the Key Account team…');
+  try {
+    const data = await Mosh34.request('/r34/social-subtasks/options', {cache:'no-store'}, editor.session);
+    if (!currentSubTaskEditor(editor) || !MoshApi.user.canCreateSocialSubtask) return;
+    if (!data.keyAccounts?.length) {
+      subTaskTeamHint('لا يوجد موظفو كي أكاونت متاحون حالياً.', 'No Key Account staff are currently available.');
+      retry.hidden = false;
+      return;
+    }
+    choices.replaceChildren(...data.keyAccounts.map(employee => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = employee.id;
+      input.addEventListener('change', () => {
+        window.MoshValidation09?.clear(choices);
+        if (input.checked) editor.selected.push(employee);
+        else editor.selected = editor.selected.filter(item => item.id !== employee.id);
+      });
+      const name = document.createElement('span');
+      name.dataset.moshRecord = '';
+      name.textContent = employee.name;
+      label.append(input, name);
+      return label;
+    }));
+    editor.loaded = true;
+    subTaskTeamHint('اختر شخصاً أو أكثر. أول من يستلم المهمة يتولى تنفيذها.', 'Select one or more people. The first to accept takes the task.');
+  } catch {
+    if (!currentSubTaskEditor(editor)) return;
+    subTaskTeamHint('تعذّر تحميل فريق الكي أكاونت. أعد المحاولة.', 'Could not load the Key Account team. Try again.');
+    retry.hidden = false;
+  } finally {
+    editor.loading = false;
+  }
+}
+function selectSocialAssignment(mode) {
+  const editor = subTaskEditor;
+  if (!currentSubTaskEditor(editor) || !editor.social) return;
+  if (mode !== editor.socialAssignment) setDirtyState(true);
+  editor.socialAssignment = mode;
+  for (const button of document.querySelectorAll('#subTaskSocialAssignment [data-social-assignment]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.socialAssignment === mode));
+  }
+  const direct = mode === 'direct';
+  document.getElementById('subTaskSocialManagerHint').hidden = direct;
+  document.getElementById('subTaskKeyAccountField').hidden = !direct;
+  if (direct) void loadSubTaskKeyAccounts();
+}
+function selectSubTaskType(type) {
+  const editor = subTaskEditor;
+  if (!currentSubTaskEditor(editor)) return;
+  const department = document.getElementById('subTaskDepartment');
+  const social = type === 'social' && editor.canSelectType;
+  if (editor.canSelectType) {
+    if (!social && !Array.from(department.options).some(option => option.value === type)) return;
+    document.getElementById('subTaskType').value = type;
+    if (!social && type !== department.value) {
+      department.value = type;
+      document.getElementById('subTaskAssignee').value = '';
+    }
+  }
+  if (editor.social !== undefined) setDirtyState(true);
+  editor.social = social;
+  document.getElementById('subTaskSocialAssignment').hidden = !social;
+  department.closest('.field').hidden = editor.canSelectType;
+  if (social) {
+    document.getElementById('subTaskAssignmentMode').closest('.field').hidden = true;
+    document.getElementById('subTaskAssigneeField').style.display = 'none';
+    selectSocialAssignment(editor.socialAssignment);
+  } else {
+    document.getElementById('subTaskKeyAccountField').hidden = true;
+    refreshSubTaskAssignmentUI();
+  }
+}
+function openSubTaskModal(parentId) {
+  if (subTaskSaving) return;
+  const parent = (state.salesTasks || []).find(t => String(t.id) === String(parentId) && !t.parentTaskId);
+  if (!parent) return;
+  currentParentTaskId = parent.id;
+  const canSelectType = MoshApi.user?.canCreateSocialSubtask === true && taskCreationDepartmentAllowed(socialSubTaskDepartment);
+  subTaskEditor = {session:Mosh34.snapshot(), canSelectType, socialAssignment:'manager', selected:[]};
+  setDirtyState(false);
+  for (const id of ['subTaskTitle','subTaskAssignee','subTaskDueDate','subTaskDescription','subTaskNotes']) {
+    const field = document.getElementById(id);
+    field.value = '';
+    window.MoshValidation09?.clear(field);
+  }
+  const choices = document.getElementById('subTaskKeyAccount');
+  choices.replaceChildren();
+  window.MoshValidation09?.clear(choices);
+  document.getElementById('subTaskTypeField').hidden = !canSelectType;
+  document.getElementById('subTaskAssignmentMode').value = 'direct';
+  const department = document.getElementById('subTaskDepartment');
+  setTaskCreationDepartmentChoices(department.id, parent.department || 'التصميم');
+  const defaultSocial = canSelectType && department.value === socialSubTaskDepartment;
+  const group = document.getElementById('subTaskOtherDepartments');
+  group.replaceChildren();
+  if (canSelectType) {
+    // Keep the existing department field in sync for staff lookup and validation.
+    department.querySelector('option[value="السوشال ميديا"]')?.remove();
+    const listed = new Set(Array.from(department.options, option => option.value));
+    for (const name of staffProfileDepartments()) {
+      if (name === socialSubTaskDepartment || listed.has(name) || !taskCreationDepartmentAllowed(name)) continue;
+      department.append(new Option(staffProfileDepartmentDisplayName(name), name));
+    }
+    for (const option of department.options) {
+      const copy = option.cloneNode(true);
+      const english = window.MoshLanguage?.translation(option.textContent);
+      group.append(english ? MoshLanguage.markUiOption(copy,english) : copy);
+    }
+    group.hidden = !department.options.length;
+    if (!defaultSocial && parent.department) {
+      const selected = Array.from(department.options).find(option => option.value === parent.department);
+      if (selected) department.value = selected.value;
+    }
+  }
+  document.getElementById('subTaskModal').classList.add('show');
+  selectSubTaskType(defaultSocial || (canSelectType && !department.value) ? 'social' : department.value);
+  refreshSaveButtons();
+}
+function cancelSubTask() {
+  setDirtyState(false);
+  currentParentTaskId = subTaskEditor = null;
+  document.getElementById('subTaskKeyAccount').replaceChildren();
+  closeModal('subTaskModal');
+}
+for (const event of ['mosh:logout-complete','mosh:session-expired']) {
+  document.addEventListener(event, () => { if (subTaskEditor) cancelSubTask(); });
+}
 async function saveSubTask() {
-  if (subTaskSaving || (window.MoshDeadline34 && !MoshDeadline34.ready('subTaskDueDate'))) return;
+  const editor = subTaskEditor;
+  if (subTaskSaving || !currentSubTaskEditor(editor) || (window.MoshDeadline34 && !MoshDeadline34.ready('subTaskDueDate'))) return;
   const parent = state.salesTasks.find(task => String(task.id) === String(currentParentTaskId) && !task.parentTaskId);
   if (!parent) return;
   const titleField = document.getElementById('subTaskTitle');
@@ -3500,18 +3664,32 @@ async function saveSubTask() {
     window.MoshValidation09?.report([[titleField,'اكتب اسم المهمة أولاً.']]);
     return;
   }
-  const assignmentMode = canChooseTaskAssignees() ? (document.getElementById('subTaskAssignmentMode')?.value || 'manager') : 'manager';
   const departmentField = document.getElementById('subTaskDepartment');
-  if (!validateTaskCreationDepartment(departmentField)) return;
-  const department = departmentField.value;
-  const assigneeField = document.getElementById('subTaskAssignee');
-  const assignee = normalizeStaffName(assigneeField?.value);
+  const social = editor.social;
+  const department = social ? socialSubTaskDepartment : departmentField.value;
+  if (social) {
+    if (!MoshApi.user.canCreateSocialSubtask || !taskCreationDepartmentAllowed(department)) {
+      MoshApi.showError(new Error('تغيّرت صلاحيات إنشاء المهمة. أعد فتح النافذة.'));
+      return;
+    }
+    if (editor.socialAssignment === 'direct' && !editor.selected.length) {
+      const choices = document.getElementById('subTaskKeyAccount');
+      if (editor.loaded) {
+        window.MoshValidation09?.report([[choices,'اختر موظف كي أكاونت واحداً على الأقل.']]);
+      } else choices.focus();
+      return;
+    }
+  } else if (!validateTaskCreationDepartment(departmentField) || (editor.canSelectType && department === socialSubTaskDepartment)) return;
+  const assignmentMode = social ? editor.socialAssignment : canChooseTaskAssignees() ? document.getElementById('subTaskAssignmentMode').value : 'manager';
   const direct = assignmentMode === 'direct';
+  const keyAccounts = social && direct ? editor.selected : [];
+  const assigneeField = document.getElementById('subTaskAssignee');
+  const assignee = social ? keyAccounts[0]?.name : normalizeStaffName(assigneeField?.value);
   if (direct && !assignee) {
     window.MoshValidation09?.report([[assigneeField,'اختر الموظف المنفذ أو أرسل المهمة لمدير القسم.']]);
     return;
   }
-  const profile = direct ? r37AssignableProfile(assignee, department, assigneeField) : null;
+  const profile = social ? keyAccounts[0] : direct ? r37AssignableProfile(assignee, department, assigneeField) : null;
   if (direct && !profile) return;
   const now = activityTimestamp(), by = currentUserDisplayName();
   const parentNumber = parent.taskNo || parent.number;
@@ -3521,6 +3699,7 @@ async function saveSubTask() {
     origin:parent.origin || (parent.salesOrderId ? 'أمر مبيعات' : 'مهمة مباشرة'),
     createdBy:by, customer:parent.customer || '', title,
     description:document.getElementById('subTaskDescription').value,
+    ...(social ? {socialKeyAccountIds:keyAccounts.map(employee => String(employee.id))} : {}),
     department, assignee:direct ? assignee : '', assigneeId:direct ? String(profile.id) : '',
     assignmentMode, employeeState:'new', reviewManager:direct ? getDirectManagerName(assignee, department) : '',
     returnedForRevision:false, dueDate:document.getElementById('subTaskDueDate').value,
@@ -3530,19 +3709,59 @@ async function saveSubTask() {
   };
   subTaskSaving = true;
   try {
-    const identity = taskIdentity(await MoshApi.reserveTaskIds());
-    if (String(currentParentTaskId) !== String(parent.id) || !state.salesTasks.includes(parent)) return;
-    pushAppUndo();
-    state.salesTasks.push({...draft, ...identity});
-    parent.history ||= [];
-    parent.history.push({text:'تمت إضافة مهمة فرعية: ' + title + ' (' + identity.taskNo + ')', time:now, by});
-    await save();
-    setDirtyState(false);
-    closeModal('subTaskModal');
-    currentParentTaskId = null;
+    const pending = editor.pendingSocialCreate;
+    const identity = pending?.identity || taskIdentity(await MoshApi.reserveTaskIds());
+    if (!currentSubTaskEditor(editor) || !state.salesTasks.includes(parent)) return;
+    const entry = {text:'تمت إضافة مهمة فرعية: ' + title + ' (' + identity.taskNo + ')', time:now, by};
+    if (social || pending) {
+      // Only the child and its parent's history belong to this transaction. Never flush other editors.
+      const signature = JSON.stringify({...draft, createdAt:undefined, history:undefined});
+      if (pending && signature !== pending.signature) {
+        throw new Error('نتيجة الحفظ السابق غير مؤكدة. حدّث المهام وتحقق منها قبل تعديل الطلب.');
+      }
+      const {options} = editor.pendingSocialCreate ??= {identity, signature, options:{
+        method:'POST', headers:{'Idempotency-Key':'social-subtask-' + identity.id},
+        body:{operations:[
+          {resource:'tasks', action:'update', id:parent.id, version:parent._version, data:{history:[...(parent.history || []),entry]}},
+          {resource:'tasks', action:'create', id:identity.id, data:{...draft, ...identity}}
+        ]}
+      }};
+      const send = () => Mosh34.request('/transactions', options, editor.session);
+      let result;
+      try {
+        result = await send();
+      } catch (error) {
+        if (!error.network || !currentSubTaskEditor(editor)) throw error;
+        result = await send();
+      }
+      const changes = Array.isArray(result?.changes) ? result.changes.filter(change =>
+        change.resource === 'tasks' && [String(parent.id),String(identity.id)].includes(String(change.id))) : [];
+      const receipt = changes.find(change => String(change.id) === String(identity.id));
+      const hidden = receipt?.data === null && receipt.outcome === 'task_created';
+      if (!result?.transactionId || !receipt || changes.some(change =>
+        !(hidden && change === receipt) && (String(change.data?.id) !== String(change.id) || !Number.isInteger(change.data?._version)))) {
+        throw new Error('تعذّر تأكيد إنشاء المهمة الفرعية. حدّث قائمة المهام للتحقق.');
+      }
+      // A receipt can contain just the id if the new department is outside the creator's read scope.
+      MoshApi.acceptServerChanges(changes.filter(change => {
+        const current = state.salesTasks.find(task => String(task.id) === String(change.id));
+        return !current || current._version <= change.data?._version;
+      }), editor.session.owner);
+      if (!MoshApi.transactions.includes(result.transactionId)) MoshApi.transactions.push(result.transactionId);
+      editor.pendingSocialCreate = null;
+    } else {
+      pushAppUndo();
+      state.salesTasks.push({...draft, ...identity});
+      parent.history ||= [];
+      parent.history.push(entry);
+      await save();
+    }
+    if (!currentSubTaskEditor(editor)) return;
+    cancelSubTask();
     openTaskDetails(parent.id);
   } catch (error) {
-    MoshApi.showError(error);
+    if (error.status && error.status < 500 && ![408,429].includes(error.status)) editor.pendingSocialCreate = null;
+    if (currentSubTaskEditor(editor)) MoshApi.showError(error);
   } finally {
     subTaskSaving = false;
   }
@@ -3568,13 +3787,18 @@ async function saveSalesTask() {
   const q = getSavedQ();
   const title = document.getElementById('taskTitle').value.trim();
   if (!q || q.status !== 'order' || !title || getSalesTaskForOrder(q.id)) return;
+  const customer = orderTaskCustomer(q);
+  if (!customer) {
+    MoshApi.showError(new Error('حدّد العميل في أمر المبيعات أولاً.'));
+    return;
+  }
   const departmentField = document.getElementById('taskDepartment');
   if (!validateTaskCreationDepartment(departmentField)) return;
   const department = departmentField.value;
   const now = activityTimestamp(), by = currentUserDisplayName();
   const draft = {
     salesOrderId:q.id, salesOrderNo:q.number, origin:'أمر مبيعات',
-    createdBy:by, customer:q.customer, title, department,
+    createdBy:by, customer:customer.name, customerId:customer.id, title, department,
     description:document.getElementById('taskDescription').value,
     assignee:canChooseTaskAssignees()?document.getElementById('taskAssignee').value:'',
     ...(!canChooseTaskAssignees()?{assigneeId:'',assignmentMode:'manager'}:{}),
@@ -3767,8 +3991,32 @@ function renderProductiveDistributionBoard(key){const cfg=getProductiveConfig(ke
   </div>`;}
 function productiveTaskCustomer(task){return String(task.customer??'').trim();}
 function productiveCustomerOptions(tasks,selected){
- const customers=[...new Set([...tasks.map(productiveTaskCustomer),selected].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+ return taskCustomerOptions(tasks.map(productiveTaskCustomer),selected);
+}
+function taskCustomerOptions(names,selected){
+ const customers=[...new Set([...names,selected].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
  return '<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;All customers&quot;]}">كل العملاء</option>'+customers.map(customer=>'<option value="'+esc(customer)+'"'+(selected===customer?' selected':'')+'>'+esc(customer)+'</option>').join('');
+}
+function taskCustomerHeading(customer){
+ if(!customer)return '';
+ return '<div class="customer-task-card-client" role="heading" aria-level="3"><strong dir="auto" data-mosh-record>'+esc(customer)+'</strong></div>';
+}
+function taskCustomerTools(key,names,selected,placeholder){
+ const query=getAppListState(key).search||'';
+ return `<div class="task-customer-tools">
+  <label><span>${taskViewMarkup('العميل','Customer')}</span>
+   <select data-task-customer-filter>${taskCustomerOptions(names,selected)}</select>
+  </label>
+  <input type="search" class="app-list-search" value="${esc(query)}" placeholder="${esc(placeholder)}"${window.MoshLanguage?.translatedAttributes('placeholder',placeholder)??''} oninput="queueAppListSearch('${esc(key)}',this.value)">
+ </div>${taskCustomerHeading(selected)}`;
+}
+function bindTaskCustomerFilter(box,key){
+ const field=box.querySelector('[data-task-customer-filter]');
+ field.addEventListener('change',()=>{
+  clearTimeout(appListSearchTimers[key]);
+  Object.assign(getAppListState(key),{customer:field.value,page:1});
+  refreshPagedAppView(key);
+ });
 }
 function sharedDepartmentLabel(t){
  if(!t.sharedDistributionChild||t.sharedNodeType!=='department')return '';
@@ -3787,9 +4035,8 @@ function departmentAssignmentButtons(key,t){
 function productiveCustomerTaskCard(customer,tasks,taskAction,start=0){
  if(!customer||!tasks.length)return '';
  return `<section class="customer-task-card panel" aria-label="مهام العميل" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;مهام العميل&quot;,&quot;Customer tasks&quot;]}">
-  <div class="customer-task-card-client"><span><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></span><strong>${esc(customer)}</strong></div>
+  ${taskCustomerHeading(customer)}
   <div class="customer-task-card-details">
-   <h3><span data-mosh-language-label="Customer tasks"><span data-mosh-arabic-source>مهام العميل</span></span></h3>
    ${tasks.map((task,index)=>{
     const description=String(task.caption??'').trim()||String(task.description??'').trim();
     const status=productiveTaskHasAssignment(task)?productiveTaskStateLabel(task):'بانتظار التوزيع';
@@ -3934,6 +4181,7 @@ const pageKey=`prod_${key}_running`;const result=filterAndPageAppList(pageKey,se
     </div>
    </div>
 
+   ${customer&&!result.total?taskCustomerHeading(customer):''}
    ${customer&&result.total?productiveCustomerTaskCard(customer,result.items,task=>(task.teamMembers?productiveTeamMemberButtons(key,task):departmentAssignmentButtons(key,task))+(window.MoshAuth37?.canModule?.(key,'details')?`<button type="button" class="btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(task.id)},'running')">${taskViewMarkup("فتح التفاصيل")}</button>`:''),result.start):result.total?`<table class="list-table">
     <thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th></tr></thead>
     <tbody>
@@ -3962,8 +4210,18 @@ function openDesignRunningTasksPage(){return openProductiveRunningTasksPage('des
 function renderDesignDistributionBoard(){return renderProductiveDistributionBoard('design')}
 function renderDesignRunningTasks(){return renderProductiveRunningTasks('design')}
 function openDesignTaskDetails(id,mode){return openProductiveTaskDetails('design',id,mode||productiveTaskViewModes.design)}
-function renderDepartmentTasks(department,containerId){const box=document.getElementById(containerId);if(!box)return;const activeTasks=(state.salesTasks||[]).filter(t=>t.department===department&&t.status==='in_progress');const counts={all:activeTasks.length,new:activeTasks.filter(t=>departmentTaskBucket(t)==='new').length,working:activeTasks.filter(t=>departmentTaskBucket(t)==='working').length,review:activeTasks.filter(t=>departmentTaskBucket(t)==='review').length
-};const filter=departmentTaskFilters[containerId]||'all';const filtered=filter==='all'?activeTasks:activeTasks.filter(t=>departmentTaskBucket(t)===filter);const key='dept|'+containerId+'|'+encodeURIComponent(department);const result=filterAndPageAppList(key,filtered,t=>[t.taskNo,t.number,t.title,t.customer,t.assignee,t.parentTaskTitle,workflowEmployeeLabel(t),t.reviewManager
+function renderDepartmentTasks(department,containerId){const box=document.getElementById(containerId);if(!box)return;const activeTasks=(state.salesTasks||[]).filter(t=>t.department===department&&t.status==='in_progress');
+ const search=box.querySelector('.app-list-search');
+ const selection=search&&document.activeElement===search?[search.selectionStart,search.selectionEnd]:null;
+ const key='dept|'+containerId+'|'+encodeURIComponent(department);
+ const listState=getAppListState(key);
+ const owner=MoshApi.user?.id;
+ if(listState.owner!==owner)Object.assign(listState,{owner,page:1,customer:'',search:''});
+ const customer=listState.customer||'';
+ const scoped=customer?activeTasks.filter(t=>productiveTaskCustomer(t)===customer):activeTasks;
+ const counts={all:scoped.length,new:scoped.filter(t=>departmentTaskBucket(t)==='new').length,working:scoped.filter(t=>departmentTaskBucket(t)==='working').length,review:scoped.filter(t=>departmentTaskBucket(t)==='review').length
+};const filter=departmentTaskFilters[containerId]||'all';const filtered=filter==='all'?scoped:scoped.filter(t=>departmentTaskBucket(t)===filter);
+ const result=filterAndPageAppList(key,filtered,t=>[t.taskNo,t.number,t.title,t.customer,t.assignee,t.parentTaskTitle,workflowEmployeeLabel(t),t.reviewManager
 ].join(' '));const manager=getDepartmentManager(department);const kpi=(id,label,count)=>`<div class="workflow-kpi ${filter===id?'active':''}" onclick="setDepartmentTaskFilter('${department}','${containerId}','${id}')"><div class="muted">${taskViewMarkup(label)}</div><div class="n">${count}</div></div>`;box.innerHTML=`
   <div class="workflow-manager-strip">
    <div><b><span data-mosh-language-label="Manager"><span data-mosh-arabic-source>مدير</span></span> ${taskViewDepartmentMarkup(departmentDisplayName(department))} <span data-mosh-language-label="and dashboard owner:"><span data-mosh-arabic-source>والمسؤول عن اللوحة:</span></span></b> ${manager?`<span style="color:var(--gold);font-weight:900">${esc(manager.name)}</span>`:'<span class="muted"><span data-mosh-language-label="Human Resources has not set this yet"><span data-mosh-arabic-source>غير محدد بعد من الموارد البشرية</span></span></span>'}</div>
@@ -3978,23 +4236,31 @@ function renderDepartmentTasks(department,containerId){const box=document.getEle
   </div>
 
   <div class="panel">
-   ${result.total?`<table class="list-table">
+   ${taskCustomerTools(key,activeTasks.map(productiveTaskCustomer),customer,'بحث ضمن مهام القسم...')}
+   ${result.total?`<div class="task-customer-table"><table class="list-table">
     <thead>
-     <tr><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task title"><span data-mosh-arabic-source>عنوان المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Responsible for"><span data-mosh-arabic-source>المسؤول عنها</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Direct Manager"><span data-mosh-arabic-source>المدير المباشر</span></span></th></tr>
+     <tr><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task title"><span data-mosh-arabic-source>عنوان المهمة</span></span></th>${customer?'':'<th>'+taskViewMarkup('العميل','Customer')+'</th>'}<th><span data-mosh-language-label="Responsible for"><span data-mosh-arabic-source>المسؤول عنها</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Direct Manager"><span data-mosh-arabic-source>المدير المباشر</span></span></th></tr>
     </thead>
     <tbody>
      ${result.items.map(t=>`<tr class="data" onclick="openDepartmentTaskDetails(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">
       <td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
       <td class="mt54-task-name">${esc(t.title)}${t.parentTaskId?` <span class="muted">— ${esc(t.parentTaskTitle||'-')}</span>`:''}</td>
-      <td class="mt54-client-name">${esc(t.customer||'-')}</td>
+      ${customer?'':`<td class="mt54-client-name">${esc(t.customer||'-')}</td>`}
       <td>${t.assignee||manager?.name?esc(t.assignee||manager.name):taskViewMarkup("مدير القسم")}</td>
       <td><span class="workflow-status ${workflowStatusClass(t)}">${taskViewMarkup(workflowEmployeeLabel(t))}</span></td>
       <td>${esc(t.reviewManager||(!t.assignee?manager?.name:getDirectManagerName(t.assignee,t.department))||'-')}</td>
      </tr>`).join('')}
     </tbody>
-   </table>`:'<div class="empty"><span data-mosh-language-label="There are no tasks in this category."><span data-mosh-arabic-source>لا يوجد مهام ضمن هذا التصنيف.</span></span></div>'}
-   ${appListPagerHtml(key,result,{placeholder:'بحث ضمن مهام القسم...'})}
-  </div>`;}
+   </table></div>`:'<div class="empty"><span data-mosh-language-label="There are no tasks in this category."><span data-mosh-arabic-source>لا يوجد مهام ضمن هذا التصنيف.</span></span></div>'}
+   ${appListPagerHtml(key,result,{search:false})}
+  </div>`;
+ bindTaskCustomerFilter(box,key);
+ if(selection){
+  const next=box.querySelector('.app-list-search');
+  next.focus({preventScroll:true});
+  next.setSelectionRange(...selection);
+ }
+}
 function openDepartmentTaskDetails(id,containerId,department){const productiveKey=getProductiveContext(containerId,department);if(productiveKey){openProductiveTaskDetails(productiveKey,id,productiveTaskViewModes[productiveKey]);return;}
 activeTaskViewContext={source:containerId==='allTasksContainer'?'all':'department',containerId:containerId||'allTasksContainer',department:department||''
 };openTaskDetails(id);}
@@ -4210,6 +4476,7 @@ return true;}
 function taskManagerStatusBannerHtml(t){const labels={new:'بانتظار الاستلام',received:'تم استلام المهمة',working:'المهمة قيد العمل',paused:'المهمة متوقفة مؤقتاً',submitted:'بانتظار مراجعة المدير',finished:'منتهية'};const hints={new:'بانتظار الموظف لبدء دورة التنفيذ',received:'تم الاستلام ويمكن بدء احتساب الوقت',working:'الوقت الفعلي قيد الاحتساب الآن',paused:'يمكن المتابعة أو إنهاء المهمة',submitted:'تم إنهاء التنفيذ وإرسالها للمراجعة',finished:t.status==='in_progress'?'انتهى التنفيذ في القسم الحالي':'انتهت دورة التنفيذ'};const st=t.employeeState||'new';const icon=st==='working'?'▶':st==='paused'?'Ⅱ':st==='submitted'?'✓':'◷';return `<div class="time-status-banner"><div class="time-status-icon">${icon}</div><div><b>${taskViewMarkup(labels[st]||workflowEmployeeLabel(t))}</b><span>${taskViewMarkup(hints[st]||'متابعة حالة تنفيذ المهمة')}</span></div></div>`;}
 function taskManagerEmployeeCardsHtml(t){const rows=taskEmployeeWorkTotals(t);if(!rows.length)return `<div class="empty" style="padding:14px"><span data-mosh-language-label="No time has been recorded for any employee yet."><span data-mosh-arabic-source>لم يبدأ تسجيل وقت لأي موظف بعد.</span></span></div>`;const assignee=normalizeStaffName(t.assignee||'');return `<div class="time-employee-grid">${rows.map(row=>{const name=normalizeStaffName(row.employeeName||'')||'غير محدد';const current=name===assignee;const active=current&&t.employeeState==='working';const stateText=active?'يعمل الآن':current&&t.employeeState==='paused'?'متوقف مؤقتاً':current&&t.employeeState==='submitted'?'بانتظار المراجعة':'سجل محفوظ';const initial=(name.trim().charAt(0)||'م').toUpperCase();return `<div class="time-employee-card ${current?'active':''}"><div class="time-employee-top"><div class="time-employee-name"><div class="time-employee-avatar">${esc(initial)}</div><b>${esc(name)}</b></div><span class="time-employee-state ${active?'active':''}">${(window.MoshLanguage?window.MoshLanguage.uiHtml(window.MoshLanguage.uiCaption(stateText)):(stateText))}</span></div><div class="time-employee-stats"><div class="time-employee-stat"><div class="label"><span data-mosh-language-label="Total employee time"><span data-mosh-arabic-source>إجمالي وقت الموظف</span></span></div><div class="value" data-task-employee-time="${esc(t.id)}" data-employee-id="${esc(row.employeeId||'')}" data-employee-name="${esc(name)}">${formatTaskWorkDuration(row.workedMs)}</div></div><div class="time-employee-stat"><div class="label"><span data-mosh-language-label="Work sessions"><span data-mosh-arabic-source>عدد جلسات العمل</span></span></div><div class="value">${row.sessionCount}</div></div></div></div>`;}).join('')}</div>`;}
 function taskManagerControlsHtml(t,containerId){
+const socialPending=window.MoshSocialSubtask?.pending(t);
 const department=t.department||'',manager=getDepartmentManager(department);
 const isManagerSelf=t.assignmentMode==='manager_self',waitingManager=t.employeeState==='submitted';
 const employeeOptions=departmentAssigneeOptions(department,t.assigneeId,t.assignee);
@@ -4271,7 +4538,7 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
   </div>
  </div>`;const idleReturnControls=taskIdleReturnControlsHtml(t,containerId,department);const activity=taskActivityStats(t);const employeeRows=taskEmployeeWorkTotals(t);return `<div class="task-manager-controls time-dashboard">
   <div class="time-head"><div><div class="time-head-title"><span data-mosh-language-label="Manage and execute task"><span data-mosh-arabic-source>إدارة وتنفيذ المهمة</span></span></div><div class="time-head-sub"><span data-mosh-language-label="Track time, assignments, and status in one place."><span data-mosh-arabic-source>متابعة الوقت، توزيع العمل، وحالة التنفيذ بشكل واضح</span></span></div></div>${taskManagerStatusBannerHtml(t)}</div>
-  ${execution}
+  ${socialPending?'':execution}
   ${idleReturnControls}
   <details class="r371-task-time-details">
    <summary><span data-mosh-language-label="Task calculations and time"><span data-mosh-arabic-source>حسابات ووقت المهمة</span></span> <span aria-hidden="true">⌄</span></summary>
@@ -4289,8 +4556,8 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
   </div>
   <div class="time-employees"><div class="time-section-head"><div><b><span data-mosh-language-label="Task time by employee"><span data-mosh-arabic-source>توزيع وقت المهمة على الموظفين</span></span></b><div><span><span data-mosh-language-label="Each employee’s time is recorded separately within the same task."><span data-mosh-arabic-source>وقت كل موظف محفوظ بشكل مستقل داخل نفس المهمة</span></span></span></div></div></div>${taskManagerEmployeeCardsHtml(t)}</div>
   </details>
-  <div class="time-assignment-block"><div class="time-section-head"><div><b><span data-mosh-language-label="Assignment"><span data-mosh-arabic-source>توزيع المهمة</span></span></b><div><span><span data-mosh-language-label="Select the employee responsible for completing the task"><span data-mosh-arabic-source>حدد الموظف المسؤول الحالي عن التنفيذ</span></span></span></div></div></div><div class="task-manager-row" style="grid-template-columns:minmax(220px,1fr) auto"><div class="task-manager-field"><label><span data-mosh-language-label="Assignee"><span data-mosh-arabic-source>الموظف المنفذ</span></span></label><select id="managerAssignee_${t.id}">${employeeOptions}</select></div><button type="button" class="btn" onclick="managerAssignTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Assignment"><span data-mosh-arabic-source>توزيع</span></span></button></div></div>
-  ${decision}
+  ${t.socialFlow&&t.socialFlow.stage!=='production'?'':`<div class="time-assignment-block"><div class="time-section-head"><div><b><span data-mosh-language-label="Assignment"><span data-mosh-arabic-source>توزيع المهمة</span></span></b><div><span><span data-mosh-language-label="Select the employee responsible for completing the task"><span data-mosh-arabic-source>حدد الموظف المسؤول الحالي عن التنفيذ</span></span></span></div></div></div><div class="task-manager-row" style="grid-template-columns:minmax(220px,1fr) auto"><div class="task-manager-field"><label><span data-mosh-language-label="Assignee"><span data-mosh-arabic-source>الموظف المنفذ</span></span></label><select id="managerAssignee_${t.id}">${employeeOptions}</select></div><button type="button" class="btn" onclick="managerAssignTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Assignment"><span data-mosh-arabic-source>توزيع</span></span></button></div></div>`}
+  ${socialPending?'':decision}
  </div>`;}
 function supportRequestTypeLabel(type){return type==='logistics'?'طلب لوجستي':'طلب شراء'}
 function supportRequestDestination(type){return type==='logistics'?'اللوجستيات':'المشتريات'}
@@ -4338,25 +4605,29 @@ async function renderAllTasks() {
   else if (scopeLabel) scopeLabel.textContent = scopeText;
   const listState = getAppListState('alltasks');
   if (listState.owner !== owner || listState.company !== company || listState.packagesOnly !== packagesOnly) {
-    Object.assign(listState, {owner, company, packagesOnly, page:1, pageSize:APP_LIST_DEFAULT_PAGE_SIZE, search:''});
+    Object.assign(listState, {owner, company, packagesOnly, page:1, pageSize:APP_LIST_DEFAULT_PAGE_SIZE, search:'', customer:'', customers:[]});
     box.replaceChildren();
   } else if (box.dataset.taskPageView !== 'list') box.replaceChildren();
   box.dataset.taskPageView = 'list';
   delete box.dataset.taskPageDetailId;
   const page = listState.page, pageSize = listState.pageSize;
   const search = String(listState.search || '').trim().slice(0, 200);
+  const customer = listState.customer || '';
+  // Keep the choices independent of the current text query and page.
+  const includeCustomers = !search && page === 1;
   const signal = startAllTasksRequest();
   box.setAttribute('aria-busy', 'true');
   allTasksFeedback(box, 'جارٍ تحميل المهام…');
   try {
-    const {data, meta} = await MoshApi.taskPage({page, perPage:pageSize, q:search, signal, company});
+    const {data, meta} = await MoshApi.taskPage({page, perPage:pageSize, q:search, customer, includeCustomers, signal, company});
     if (!allTasksActive(signal) || MoshApi.user?.id !== owner || (MoshApi.user?.canTrackCompanyTasks === true) !== company
       || (company && MoshApi.user?.completedPackageTasksOnly === true) !== packagesOnly
-      || listState.page !== page || listState.pageSize !== pageSize
+      || listState.page !== page || listState.pageSize !== pageSize || (listState.customer || '') !== customer
       || String(listState.search || '').trim().slice(0, 200) !== search) return false;
     if (!Array.isArray(data) || !Number.isInteger(meta?.total) || !Number.isInteger(meta?.lastPage)) {
       throw new Error('استجابة قائمة المهام غير مكتملة.');
     }
+    if (includeCustomers) listState.customers = Array.isArray(meta.customers) ? meta.customers : [];
     if (page > meta.lastPage) {
       listState.page = meta.lastPage;
       return renderAllTasks();
@@ -4409,6 +4680,7 @@ function companyTaskStatusMarkup(task) {
   return '';
 }
 function paintAllTasks(box, result, company, packagesOnly) {
+  const {customer, customers} = getAppListState('alltasks');
   const rows = result.items.map((task, index) => {
     const status = (company && companyTaskStatusMarkup(task)) || (task.status === 'awaiting_invoice'
       ? '<span class="workflow-status review"><span data-mosh-language-label="Awaiting Billing"><span data-mosh-arabic-source>بانتظار الفوترة</span></span></span>'
@@ -4421,7 +4693,7 @@ function paintAllTasks(box, result, company, packagesOnly) {
       <td class="mt54-reference" hidden aria-hidden="true">${esc(task.taskNo || task.number)}</td>
       <td class="mt54-task-name">${esc(task.title)}${company&&task.canManageTaskServices===true?window.MoshTaskServices?.companyButton(task)??"":""}</td>
       ${packageCell}
-      <td class="mt54-client-name">${esc(task.customer || '-')}</td>
+      ${customer ? '' : `<td class="mt54-client-name">${esc(task.customer || '-')}</td>`}
       <td>${taskViewMarkup(departmentDisplayName(task.department) || '-')}</td>
       <td>${esc(task.assignee || '-')}</td>
       <td>${status}</td>
@@ -4437,21 +4709,22 @@ function paintAllTasks(box, result, company, packagesOnly) {
     <th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th>
     <th><span data-mosh-language-label="Task title"><span data-mosh-arabic-source>عنوان المهمة</span></span></th>
     ${packagesOnly ? `<th scope="col">${taskViewMarkup('الباقة', 'Package')}</th>` : ''}
-    <th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></th><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th>
+    ${customer ? '' : '<th>'+taskViewMarkup('العميل','Customer')+'</th>'}<th><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></th><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th>
   </tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">${emptyMessage}</div>`;
-  box.innerHTML = `<div class="panel">${table}${appListPagerHtml('alltasks', result, {placeholder:'بحث بالمهمة، العميل، القسم، الموظف...'})}</div>`;
+  box.innerHTML = `<div class="panel">${taskCustomerTools('alltasks',customers,customer,'بحث بالمهمة، العميل، القسم، الموظف...')}<div class="task-customer-table">${table}</div>${appListPagerHtml('alltasks', result, {search:false})}</div>`;
+  bindTaskCustomerFilter(box,'alltasks');
 }
 function canEditTaskAssignment(task) {
   const auth = window.MoshAuth37;
   const actor = window.MoshApi?.user;
-  if (!actor || !auth || task.sharedDistributionRoot) return false;
+  if (!actor || !auth || task.sharedDistributionRoot || (task.socialFlow && task.socialFlow.stage!=='production')) return false;
   const module = auth.departmentApp(task.department) || (task.department === 'المهمات' ? 'tasks' : task.department);
   return staffManagesDepartment(actor.employeeId, task.department)
     || (auth.canModule(module, 'edit') && auth.canModule(module, 'assign'));
 }
 
 function taskDepartmentLocked(task) {
-  return !!(task.sharedDistributionRoot || task.sharedTeamContainer || task.sharedDistributionChild);
+  return !!(task.socialFlow || task.sharedDistributionRoot || task.sharedTeamContainer || task.sharedDistributionChild);
 }
 
 function taskEditorAssignees(department) {
@@ -4658,7 +4931,7 @@ box.innerHTML=`
    <div class="field" style="grid-template-columns:1fr;margin-top:12px"><label><span data-mosh-language-label="Full Task Details"><span data-mosh-arabic-source>تفاصيل المهمة بشكل كامل</span></span></label><textarea id="taskEditDescription_${t.id}" rows="5">${esc(t.description||'')}</textarea></div>
    <div class="field" style="grid-template-columns:1fr;margin-top:12px"><label><span data-mosh-language-label="Notes to read before starting"><span data-mosh-arabic-source>ملاحظات يجب الاطلاع عليها قبل تنفيذ المهمة</span></span></label><textarea id="taskEditNotes_${t.id}" rows="4">${esc(t.notes||'')}</textarea></div>
 
-   ${t.status==='in_progress'?`<div style="margin-top:14px"><button class="btn primary" onclick="finishSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Complete Subtask"><span data-mosh-arabic-source>إنهاء المهمة الفرعية</span></span></button></div>`:''}
+   ${t.status==='in_progress'&&!window.MoshSocialSubtask?.pending(t)?`<div style="margin-top:14px"><button class="btn primary" onclick="finishSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Complete Subtask"><span data-mosh-arabic-source>إنهاء المهمة الفرعية</span></span></button></div>`:''}
 
    ${window.MoshTaskServices?.panelMarkup(t)??""}
     <details class="task-activities">

@@ -30,7 +30,7 @@ window.MoshConfirm09=(message,english)=>new Promise(resolve=>{
 });
 
 function clearField(f){if(!f)return;f.removeAttribute('aria-invalid');f.classList.remove('ui09-invalid');const id=f.dataset.ui09Error;if(id){document.getElementById(id)?.remove();const ids=(f.getAttribute('aria-describedby')||'').split(' ').filter(x=>x!==id);if(ids.length)f.setAttribute('aria-describedby',ids.join(' '));else f.removeAttribute('aria-describedby');delete f.dataset.ui09Error;}}
-function mark(f,message){if(!f)return;clearField(f);const e=make('small','ui09-field-error','! ');const language=window.MoshLanguage;e.append(language?.label(message,language.errorTranslation?.(message))??document.createTextNode(message));e.id='ui09-error-'+(++seq);e.setAttribute('role','alert');f.classList.add('ui09-invalid');f.setAttribute('aria-invalid','true');f.dataset.ui09Error=e.id;f.setAttribute('aria-describedby',((f.getAttribute('aria-describedby')||'')+' '+e.id).trim());(f.closest('.ui09-password')||f).after(e);}
+function mark(f,message){if(!f)return;clearField(f);const e=make('small','ui09-field-error','! ');const language=window.MoshLanguage;e.append(language?.label(message,language.errorTranslation?.(message))??document.createTextNode(message));e.id='ui09-error-'+(++seq);e.setAttribute('role','alert');f.classList.add('ui09-invalid');f.setAttribute('aria-invalid','true');f.dataset.ui09Error=e.id;f.setAttribute('aria-describedby',((f.getAttribute('aria-describedby')||'')+' '+e.id).trim());(f.closest('.ui09-password,#standaloneTaskModal .mosh-dropdown-search-field')||f).after(e);}
 function reveal(f){if(!f)return;let p=f.parentElement;while(p){if(p.tagName==='DETAILS')p.open=true;p=p.parentElement;}const pane=f.closest('[data-hr-tab-panel],.hr-tab-panel,.hr-profile-pane');if(pane&&typeof switchHrEmployeeTab==='function')switchHrEmployeeTab(pane.dataset.hrTabPanel||pane.dataset.pane||pane.id.replace(/^hrTab_/,''));requestAnimationFrame(()=>{f.scrollIntoView({block:'center',behavior:'smooth'});f.focus({preventScroll:true});});}
 function report(entries){entries=entries.filter(([f])=>f);entries.forEach(([f,m])=>mark(f,m));reveal(entries[0]?.[0]);return entries.length===0;}
 function nativeMessage(f){const v=f.validity;return v.valueMissing?'هذا الحقل مطلوب.':v.typeMismatch?'أدخل قيمة صحيحة.':v.tooShort?'القيمة أقصر من المطلوب.':v.rangeUnderflow||v.rangeOverflow?'القيمة خارج النطاق المسموح.':v.patternMismatch?'القيمة غير مطابقة للتنسيق المطلوب.':'تحقق من قيمة هذا الحقل.';}
@@ -375,10 +375,9 @@ const oldSave=window.saveStaffProfile;if(typeof oldSave==='function')window.save
 const oldStandaloneSave=window.saveStandaloneTask;
 if(typeof oldStandaloneSave==='function')window.saveStandaloneTask=function(...args){const errors=[],title=$('#standaloneTaskTitle'),customer=$('#standaloneTaskCustomer'),person=$('#standaloneTaskAssignee'),mode=$('#standaloneTaskAssignmentMode')?.value;
  if(!title?.value.trim())errors.push([title,'اكتب اسم المهمة.']);
- if(!window.MoshCustomerPackageTasks?.draft){
-  if(customer?.disabled&&!customer.value.trim())errors.push([customer,'اختر العميل.']);else if(customer?.value.trim()&&!getCatalogCustomerByName(customer.value))errors.push([customer,'اختر عميلاً مسجلاً من القائمة، أو أضفه أولاً.']);
- }
+ if(!window.MoshCustomerPackageTasks?.draft&&!customer?.value.trim())errors.push([customer,customer?.disabled?'حدّد العميل في أمر المبيعات أولاً.':'اختر العميل.']);
  if(mode==='direct'&&canChooseTaskAssignees()&&person?.value.trim()){const p=getStaffProfileByName(person.value);if(!p?.id)errors.push([person,'اختر موظفاً مسجلاً في الموارد البشرية.']);else if(!isStaffAssignable(p))errors.push([person,'اختر موظفاً نشطاً.']);}
+ if(errors.length)selectTaskCreatePanel('details');
  if(!report(errors))return false;return oldStandaloneSave.apply(this,args);};
 function departmentAssignmentEntry(){
  const view=$('.view.active'),app=view?.id.replace(/App$/,'');

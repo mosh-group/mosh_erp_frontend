@@ -101,6 +101,45 @@ test('a task creator can distribute a new draft in Sales without editing existin
  assert.equal(blocked(header),true);
  assert.equal(blocked(save),true);
 });
+test('social subtask grant allows the parent shortcut and social save only',()=>{
+ const {context,user,ids,controls,refresh}=fixture({tabs:true});
+ user.moduleOverrides.tasks={view:true,details:true,create:false,delete:false};
+ context.currentApp=()=> 'tasks';
+ const open=new Element('+ إضافة مهمة فرعية','openSubTaskModal("P1")');
+ const save=new Element('حفظ وإضافة المهمة الفرعية','saveSubTask()');
+ const cancel=new Element('إلغاء الأمر','cancelSubTask()');
+ const other=new Element('إضافة مهمة','saveStandaloneTask()');
+ const modal=new Element('حفظ وإضافة المهمة الفرعية إلغاء الأمر');
+ modal.id='subTaskModal';
+ for(const button of [modal,save,cancel]){
+  button.closest=selector=>selector==='#subTaskModal'?modal:Element.prototype.closest.call(button,selector);
+ }
+ controls.set('#tasksApp button, #tasksApp a, #tasksApp [role="button"]',[open,other]);
+ ids.set('#subTaskType',{value:'social'});
+ const socialEditor='#subTaskModal.show #subTaskSocialAssignment:not([hidden])';
+ ids.set(socialEditor,new Element());
+ function blocked(target){
+  let prevented=false;
+  context.blockUnauthorizedClick({target,preventDefault(){prevented=true;},stopImmediatePropagation(){}});
+  return prevented;
+ }
+ refresh();
+ assert.ok(open.classList.contains('mosh-auth-hidden'));
+ assert.ok(blocked(open)&&blocked(save));
+ user.canCreateSocialSubtask=true;
+ refresh();
+ assert.ok(!open.classList.contains('mosh-auth-hidden'));
+ assert.ok(!blocked(open)&&!blocked(save)&&!blocked(cancel)&&!blocked(modal));
+ assert.ok(other.classList.contains('mosh-auth-hidden')&&blocked(other));
+ ids.get('#subTaskType').value='department';
+ assert.ok(blocked(save));
+ ids.get('#subTaskType').value='social';
+ ids.delete(socialEditor);
+ assert.ok(blocked(save));
+ user.canCreateSocialSubtask=false;
+ refresh();
+ assert.ok(open.classList.contains('mosh-auth-hidden')&&blocked(open));
+});
 test('permission pass completes with missing task tab groups and hides every denied department',()=>{
  const f=fixture();assert.doesNotThrow(()=>f.context.applyPermissions());
  for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','tasks','marketing','social'].includes(app),app);assert.equal(link.hasAttribute('aria-expanded'),false);}

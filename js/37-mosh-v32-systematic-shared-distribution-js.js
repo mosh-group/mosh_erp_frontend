@@ -520,6 +520,7 @@ async function distributeFromBoard(t,mode,selected,lead){
 }
 async function createDistributed(payload,mode,selected,owner,existing=null,teams={}){
  const dep=payload.department,team=mode==='team';
+ if(!existing&&!String(payload.customer??'').trim()&&!String(payload.customerId??'').trim())throw new Error('اختر العميل.');
  if(!existing&&!canChooseTaskAssignees()&&(team||Object.values(teams).some(ids=>ids.length)))throw new Error('اختيار منفّذي المهمة متاح لمدير القسم.');
  if(new Set(selected).size<2)throw new Error(team?'اختر موظفين على الأقل.':'اختر قسمين على الأقل.');
  // Existing tasks split by department always reach each manager's queue.

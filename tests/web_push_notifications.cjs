@@ -114,3 +114,79 @@ test('notification clicks focus the MOSH window or open its own scope with a saf
   assert.equal(new URLSearchParams(url.hash.slice(1)).get('kind'), 'task');
   assert.equal(new URLSearchParams(url.hash.slice(1)).get('id'), 'inbox:N19-TASK-1');
 });
+
+test('only fresh task pushes invalidate scoped tabs, without sending task contents or navigating', async () => {
+  const messages = [];
+  const client = url => ({url, postMessage: value => messages.push([url, {...value}])});
+  const index = application + 'index.html?view=dashboard';
+  const app = worker({clients:[
+    client(application), client('https://other.example/erp/'), client(application + 'other.html'),
+    {url:application, postMessage() { throw Error('Tab closed'); }}, client(index),
+  ]});
+  await app.message({action:'SET_MOSH_BINDING', bindingId:binding});
+  const task = {...payload, id:'inbox:TASK-1', kind:'task'};
+  await app.push({...task, bindingId:'OLD_DEVICE'});
+  await app.push({...task, title:''});
+  await app.push({...task, id:'not valid'});
+  await app.push(payload);
+  const local = {...task, id:'inbox:LOCAL'};
+  await app.message({action:'SHOW_MOSH_NOTIFICATION', notification:local});
+  await app.push(local);
+  assert.deepEqual(messages, []);
+  await app.push(task);
+  await app.push(task);
+  const signal = {type:'MOSH_TASKS_CHANGED', bindingId:binding};
+  assert.deepEqual(messages, [[application, signal], [index, signal]]);
+  assert.equal(app.notifications.length, 3);
+  assert.equal(app.windows.length, 0);
+});
+
+test('page accepts task invalidation only from its enrolled worker and keeps click navigation separate', async () => {
+  const pageScript = fs.readFileSync(path.join(__dirname, '../js/mosh-push-notifications.js'), 'utf8');
+  const handlers = {}, calls = [];
+  const location = new URL('index.html', application);
+  const active = {
+    scriptURL:application + 'mosh-push-sw.js',
+    postMessage({action}, [port]) {
+      port.postMessage({result:action === 'GET_MOSH_BINDING' ? binding : []});
+      port.close();
+    },
+  };
+  const registration = {scope:application, active, pushManager:{getSubscription:async () => ({})}};
+  const navigator = {serviceWorker:{
+    getRegistration:async () => registration,
+    addEventListener(type, fn) { handlers[type] = fn; },
+  }};
+  const window = {
+    isSecureContext:true, PushManager:{}, Notification:{permission:'granted'},
+    MoshApi:{user:{id:'employee'},request:async () => ({available:true,bindingId:binding})},
+    MoshTaskInbox49:{requestRefresh:() => calls.push('refresh tasks')},
+    MoshAlerts19:{refresh:async () => calls.push('refresh alerts'),openIncoming:id => calls.push(id)},
+  };
+  const document = {baseURI:application, dispatchEvent() {}, addEventListener(type, fn) { handlers[type] = fn; }};
+  vm.runInNewContext(pageScript, {window, navigator, document, location, URL, URLSearchParams, Event,
+    MessageChannel, setTimeout, clearTimeout});
+  const send = (bindingId = binding, source = active) =>
+    handlers.message({source, data:{type:'MOSH_TASKS_CHANGED', bindingId}});
+  await window.MoshPushNotifications.filterUnpresented(['inbox:X']);
+  assert.equal(window.MoshPushNotifications.status().active, true);
+  send('OTHER_DEVICE');
+  send(binding, {scriptURL:active.scriptURL});
+  registration.scope = 'https://mosh.example/other/';
+  send();
+  registration.scope = application;
+  location.pathname = '/erp/other.html';
+  send();
+  location.pathname = '/erp/';
+  assert.deepEqual(calls, []);
+  send();
+  assert.deepEqual(calls, ['refresh tasks']);
+  handlers.message({source:active, data:{type:'MOSH_NOTIFICATION_OPEN', bindingId:binding, id:'inbox:X', kind:'task'}});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ['refresh tasks', 'refresh alerts', 'X']);
+  window.MoshApi.user = null;
+  handlers['mosh:logout-complete']();
+  send();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ['refresh tasks', 'refresh alerts', 'X']);
+});

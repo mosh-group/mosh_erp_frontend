@@ -32,6 +32,7 @@ const today=()=>M.dateKey(now(),zone());
 function employee(){const p=profile(),u=user();return p?{id:String(p.id),name:p.name,employeeNo:p.employeeNo}:u?.employeeId?{id:String(u.employeeId),name:u.name||u.username}:null;}
 function matchesEmployee(t,e){
  if(!t||!e)return false;
+ if(window.MoshSocialSubtask?.shared(t))return window.MoshSocialSubtask.queued(t);
  const assignedId=txt(t.assigneeId||t.assignedEmployeeId||t.assignedToId);
  if(assignedId)return assignedId===e.id||assignedId===txt(e.employeeNo);
  return txt(t.assignee)===txt(e.name);
@@ -313,19 +314,23 @@ function renderPicker(force=false){
  if(matches.length>25)target.insertAdjacentHTML('beforeend','<small><span data-mosh-language-label="The first 25 results came from"><span data-mosh-arabic-source>ظهرت أول 25 نتيجة من</span></span> '+matches.length+'<span data-mosh-language-label="Write a part of the name to narrow the search."><span data-mosh-arabic-source>؛ اكتب جزءاً من الاسم لتضييق البحث.</span></span></small>');
 }
 function actionButtons(t){
+ const social=window.MoshSocialSubtask;
+ const transfer=social?.button(t,'wd50-task-btn primary')||'';
+ if(transfer&&(social.handoffOnly(t)||!allowed(t)))return transfer;
  if(t.keyAccountFlow?.status==='pending')return window.MoshKeyAccountFlow?.button(t,'wd50-task-btn')||'<p class="wd50-empty">'+labels('بانتظار موافقة العميل')+'</p>';
  if(!allowed(t))return '<p class="wd50-empty"><span data-mosh-language-label="View only. This account cannot perform the task."><span data-mosh-arabic-source>للاطلاع فقط. لا يملك هذا الحساب صلاحية تنفيذ المهمة.</span></span></p>';
  if(t.status!=='in_progress')return '<p class="wd50-empty"><span data-mosh-language-label="This task is currently unavailable."><span data-mosh-arabic-source>المهمة ليست متاحة للتنفيذ حالياً.</span></span></p>';
  const cat=R.category(t),st=t.employeeState,off=busy||A.workdeskUncertain();
  const b=(k,label,style='')=>'<button type="button" class="wd50-task-btn '+style+'" data-wd50-action="'+k+'" data-task-id="'+esc(t.id)+'" '+(off?'disabled':'')+'>'+icon(k==='receive'?'check':k==='pause'?'pause':k==='finish'?'check':'play')+labels(label)+'</button>';
- if(cat==='new')return b('receive','استلام المهمة','primary');
+ if(cat==='new')return b('receive','استلام المهمة',transfer?'':'primary')+transfer;
  if(cat==='review')return '<p class="wd50-empty"><span data-mosh-language-label="Awaiting manager review. Work on the task is paused."><span data-mosh-arabic-source>بانتظار مراجعة المدير؛ التنفيذ متوقف.</span></span></p>';
  if(cat!=='active')return '<p class="wd50-empty"><span data-mosh-language-label="This task is complete."><span data-mosh-arabic-source>المهمة منتهية.</span></span></p>';
- if(st==='working')return (!M.taskTiming(t,now()).valid?b('repair_timer','استئناف التوقيت من الآن','primary'):'')+b('pause','إيقاف مؤقت')+b('finish','إنهاء المهمة',M.taskTiming(t,now()).valid?'primary':'');
- return b('start',R.label(t).includes('بانتظار البدء')?'بدء المهمة':'استئناف المهمة','primary')+(st==='paused'&&!R.label(t).includes('بانتظار البدء')?b('finish','إنهاء المهمة'):'');
+ if(st==='working')return (!M.taskTiming(t,now()).valid?b('repair_timer','استئناف التوقيت من الآن','primary'):'')+b('pause','إيقاف مؤقت')+(social?.pending(t)?transfer:b('finish','إنهاء المهمة',M.taskTiming(t,now()).valid?'primary':''));
+ return b('start',R.label(t).includes('بانتظار البدء')?'بدء المهمة':'استئناف المهمة',transfer?'':'primary')+(social?.pending(t)?transfer:st==='paused'&&!R.label(t).includes('بانتظار البدء')?b('finish','إنهاء المهمة'):'');
 }
 function renderTask(force=false){
  let t=find(selected);if(!t||!own(t)){selected=String(running()[0]?.id||presence().record?.pausedTaskId||'');t=find(selected);if(t&&!own(t)){t=null;selected='';}}
+ const step=window.MoshSocialSubtask?.stage(t);
  const sig=JSON.stringify([selected,t?.title,t?.customer,t?.status,t?.work_timing,t?.workTiming,t?._version,t?.employeeState,t?.returnedForRevision,t?.workChat?.at(-1)?.id,t?.workTiming?.activeStartedAt,busy,A.workdeskUncertain(),t&&allowed(t)]);
  if(!force&&sig===taskSig)return;taskSig=sig;
  $('wd50Task').dataset.empty=String(!t);
@@ -333,7 +338,7 @@ function renderTask(force=false){
  $('wd50Task').innerHTML=t?
   '<div class="wd50-task-head"><div><button type="button" class="wd51-task-title" data-mr49-open="'+esc(t.id)+'"><b>'+esc(t.title||'مهمة')+'</b></button>'+
   '<div class="wd51-row-info"><small class="wd53-task-client">'+(t.customer?esc(t.customer):labels('لم يُحدَّد عميل','No customer specified'))+'</small>'+
-  '<span class="wd50-task-state">'+labels(R.label(t))+'</span></div></div>'+
+  '<span class="wd50-task-state">'+(step?labels(...step)+(t.employeeState==='new'?'':' · '+labels(R.label(t))):labels(R.label(t)))+'</span></div></div>'+
   '<button type="button" class="wd50-details" data-wd50-details="'+esc(t.id)+'">'+labels('التفاصيل ←','Details →')+'</button></div>'+
   (t.returnedForRevision?'<div class="wd50-return"><b>'+labels('↩ مُعادة من المدير','↩ Returned by manager')+'</b><p>'+esc(R.reason(t)||'راجع ملاحظات المدير.')+'</p></div>':'')+
   '<div class="wd50-task-actions">'+actionButtons(t)+'</div>':'';
@@ -444,6 +449,10 @@ async function perform(kind,id,confirmation){
  if(busy)return false;resetOwner();const e=employee();if(!user()||!e){lastError='اربط الحساب بملف الموظف أولاً، دون تغيير صلاحياته.';render();return false;}
  if(A.workdeskUncertain()){lastError='نتيجة الحفظ السابق غير مؤكدة. اضغط «التحقق من الحفظ».';render();return false;}
  const target=find(id),sourceDepartment=target?.department,isFinish=kind==='finish'||kind==='submit',others=running().filter(t=>String(t.id)!==String(id));
+ if(window.MoshSocialSubtask?.pending(target)&&(isFinish||window.MoshSocialSubtask.handoffOnly(target))){
+  void window.MoshSocialSubtask.open(id);
+  return false;
+ }
  if(kind==='repair_timer'&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.'))??(window.MoshLanguage.uiCaption('استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.',"Resume timing from when the server confirms? Known time will be saved as recorded and the earlier missing period will remain available for review.")))):(window.MoshLanguage?.english('استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.') ?? 'استئناف التوقيت من لحظة تأكيد الخادم؟ سيُحفظ الوقت المعروف كما هو، وتبقى الفترة القديمة المفقودة للمراجعة دون تخمين.')))))return false;
  if((kind==='start'||kind==='repair_timer')&&others.length&&!confirm((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["إيقاف «","» مؤقتاً والبدء بـ«","»؟"],"Pause “[MOSH0]” and start “[MOSH1]”?",[(others.map(t=>t.title||'مهمة').join('، ')),(target?.title||'المهمة المحددة')])):('إيقاف «'+others.map(t=>t.title||'مهمة').join('، ')+'» مؤقتاً والبدء بـ«'+(target?.title||'المهمة المحددة')+'»؟'))))return false;
  if((kind==='finish'||kind==='submit')&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.'))??(window.MoshLanguage.uiCaption('تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.',"Finish this task? The workday will stay open.")))):(window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.') ?? 'تأكيد إنهاء تنفيذ المهمة؟ يوم العمل يبقى مفتوحاً.')))))return false;
@@ -453,7 +462,7 @@ async function perform(kind,id,confirmation){
   const result=await A.commitWorkdesk(snapshot=>{
    const p=presence(snapshot),ownTasks=arr(snapshot.salesTasks).filter(own);
    const operations=M.plan({kind,taskId:id,tasks:ownTasks,presence:p.record,presenceId:p.id,employee:e,actor:user()?.name||user()?.username,receiptModel:R,canTask:allowed});
-   if(kind==='finish'||kind==='submit'){const t=ownTasks.find(t=>String(t.id)===String(id));const op=operations.find(op=>op.resource==='tasks'&&op.id===String(id));if(t&&op&&typeof getDirectManagerName==='function')op.data.reviewManager=getDirectManagerName(t.assignee,t.department)||'';}
+   if(kind==='finish'||kind==='submit'){const t=ownTasks.find(t=>String(t.id)===String(id));const op=operations.find(op=>op.resource==='tasks'&&op.id===String(id));if(t&&op&&t.socialFlow?.stage!=='publishing'&&typeof getDirectManagerName==='function')op.data.reviewManager=getDirectManagerName(t.assignee,t.department)||'';}
    return operations;
   });
   if((kind==='start'||kind==='repair_timer')&&!M.taskTiming(find(id),now()).valid){

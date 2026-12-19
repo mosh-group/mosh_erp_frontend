@@ -369,6 +369,52 @@ test('a page request forwards search and page size without storing its rows as e
   assert.equal(globals.state.salesTasks.length, 0);
 });
 
+test('ordinary and company task pages send an exact customer separately from free text and reset cleanly', async () => {
+  const {api} = fixture();
+  const customer = 'رضا & شركاه + فرع ٢';
+  api.request = async url => new URL(url, 'http://localhost');
+  for (const company of [false, true]) {
+    const params = {company, page:1, perPage:10};
+    const first = await api.taskPage({...params, customer, includeCustomers:true});
+    assert.equal(first.pathname, company ? '/task-views/company' : '/tasks');
+    assert.equal(first.searchParams.get('customer'), customer);
+    assert.equal(first.searchParams.get('includeCustomers'), '1');
+    const next = await api.taskPage({...params, page:2, customer, q:'تصميم'});
+    assert.equal(next.searchParams.get('customer'), customer);
+    assert.equal(next.searchParams.get('q'), 'تصميم');
+    assert.equal(next.searchParams.has('includeCustomers'), false);
+    assert.equal((await api.taskPage({...params, customer:''})).searchParams.has('customer'), false);
+  }
+});
+
+test('customer options deduplicate names, preserve an empty selection and render names as text', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../js/02-mosh-core-runtime-14.js'), 'utf8');
+  const scope = {esc: s => s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')};
+  vm.runInNewContext(source.slice(source.indexOf('function productiveTaskCustomer('), source.indexOf('function taskCustomerTools(')), scope);
+  const name = 'مطاعم <الياسمين>';
+  const options = scope.productiveCustomerOptions([{customer:name},{customer:' '+name+' '},{customer:''},{}],name);
+  assert.equal(options.match(/<option /g).length,2);
+  assert.match(options,/ selected>مطاعم &lt;الياسمين&gt;/);
+  assert.match(scope.productiveCustomerOptions([],name),/ selected>/);
+  const heading = scope.taskCustomerHeading(name);
+  assert.match(heading,/role="heading"/);
+  assert.match(heading,/data-mosh-record>مطاعم &lt;الياسمين&gt;/);
+  assert.equal(scope.taskCustomerHeading(''),'');
+});
+
+test('dashboard customer filters keep similar names and legacy tasks separate across every status', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../js/54-mosh-task-inbox.js'), 'utf8');
+  const scope = {text: v => String(v ?? '').trim()};
+  vm.runInNewContext(source.slice(source.indexOf('function byCustomer('), source.indexOf('function renderArrival(')), scope);
+  const customer = 'الياسمين';
+  const rows = [{customer}, {customer:customer+' الشامي'}, {}];
+  const groups = {new:rows,active:rows,review:rows};
+  const filtered = scope.byCustomer(groups,customer);
+  for (const key of Object.keys(groups)) assert.deepEqual(filtered[key],[rows[0]]);
+  assert.equal(scope.byCustomer(groups,''),groups);
+  assert.equal(groups.new.length,3);
+});
+
 test('opening a task hydrates its family into editable baseline without creating records on save', async () => {
   const {api, globals} = fixture();
   const root = task('TASK/1');
@@ -409,6 +455,42 @@ test('dashboard polling does not replace task state after navigating to another 
   assert.equal(globals.state.salesTasks[0].id, 'original');
 });
 
+test('concurrent dashboard signals join one read and identical responses do not redraw tasks', async () => {
+  const {api, globals} = fixture([task('A')]);
+  let requests = 0, renders = 0;
+  globals.document.addEventListener('mosh:tasks-refreshed', () => renders++);
+  api.request = async (url, options) => {
+    assert.equal(url, '/task-views/mine');
+    assert.equal(options.cache, 'no-store');
+    requests++;
+    return [task('A'), task('B')];
+  };
+  const first = api.refreshDashboardTasks();
+  assert.equal(api.refreshDashboardTasks(), first);
+  assert.equal(await first, true);
+  assert.equal(await api.refreshDashboardTasks(), true);
+  assert.equal(requests, 2);
+  assert.equal(renders, 1);
+  assert.deepEqual(Array.from(globals.state.salesTasks, row => row.id), ['A', 'B']);
+});
+
+test('an assignment read cannot replace a task draft or survive a fresh session for the same account', async () => {
+  for (const reason of ['edited','signed back in']) {
+    const {api, globals} = fixture([task('original')]);
+    let reply;
+    api.request = () => new Promise(resolve => {reply = resolve;});
+    const loading = api.refreshDashboardTasks();
+    if (reason === 'edited') globals.state.salesTasks[0].title = 'My draft';
+    else {
+      globals.document.dispatchEvent(new CustomEvent('mosh:logout-complete'));
+      globals.document.dispatchEvent(new CustomEvent('mosh:login-complete'));
+    }
+    reply([task('stale')]);
+    assert.equal(await loading, false, reason);
+    assert.equal(globals.state.salesTasks[0].title, reason === 'edited' ? 'My draft' : 'original');
+  }
+});
+
 test('multi-department distribution reserves all children once and preserves their hierarchy', async () => {
   const source = fs.readFileSync(path.join(__dirname, '../js/37-mosh-v32-systematic-shared-distribution-js.js'), 'utf8');
   const distribute = source.slice(source.indexOf('async function createDistributed('), source.indexOf('window.MoshSharedDistribution32='));
@@ -437,8 +519,11 @@ test('multi-department distribution reserves all children once and preserves the
   const permissions = core.slice(core.indexOf('function canChooseTaskAssignees('), core.indexOf('function allowedTaskCreationDepartments('));
   const validate = source.slice(source.indexOf('function assertTaskCreationDepartments('), source.indexOf('function displayDepartment('));
   vm.runInNewContext(permissions + validate + distribute, globals);
+  const campaign = {id:19, department:'marketing', title:'Campaign'};
+  await assert.rejects(globals.createDistributed(campaign,'departments',Object.keys(departments),'owner',null,departments), /العميل/);
+  assert.deepEqual(ids, []);
   const root = await globals.createDistributed(
-    {id:19, department:'marketing', title:'Campaign'},
+    {...campaign, customer:'Acme', customerId:'C'},
     'departments',
     Object.keys(departments),
     'owner',
@@ -447,6 +532,7 @@ test('multi-department distribution reserves all children once and preserves the
   );
   assert.deepEqual(ids, [6]);
   assert.equal(root.id, 19);
+  assert.ok(operations.every(op => op.data.customer === 'Acme' && op.data.customerId === 'C'));
   assert.deepEqual(Array.from(operations, op => op.id), [19,20,21,22,23,24,25]);
   assert.deepEqual(Array.from(operations, op => op.data.parentTaskId), [undefined,19,20,20,19,23,23]);
   assert.deepEqual(Array.from(operations.slice(2,4), op => op.data.assigneeId), ['E1','E2']);

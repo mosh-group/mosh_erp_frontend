@@ -99,6 +99,18 @@ test('a queued duplicate claimed by another tab is skipped before presentation',
 test('a modal popover fallback remains usable in browsers without the popover method',async()=>{const f=await fixture();const create=f.document.createElement;f.document.createElement=tag=>{const el=create(tag);delete el.showPopover;delete el.hidePopover;return el;};f.setItems([notice('one')]);assert.equal(await f.refresh(),true);assert.ok(f.popup);f.advance(5000);assert.equal(f.popup,null);});
 test('notices wait until the login boot screen has finished before starting five seconds',async()=>{const opts={booting:true},f=await fixture([notice('one')],opts);assert.equal(f.popup,null);opts.booting=false;f.alerts.mount();assert.ok(f.popup);f.advance(4999);assert.ok(f.popup);f.advance(1);assert.equal(f.popup,null);});
 
+test('new assignment notices trigger one dashboard refresh only for the current recipient',async()=>{
+ const f=await fixture(),batches=[];
+ f.context.window.MoshTaskInbox49={requestRefresh:ids=>batches.push(Array.from(ids).sort())};
+ const assignment={type:'task',taskEvent:'assignment'};
+ f.setItems([notice('one',{...assignment,taskId:'T1'}),notice('two',{...assignment,taskId:'T2'}),
+  notice('other',{...assignment,taskId:'other',recipientIds:['EMP-B']}),
+  notice('reminder',{type:'task',taskEvent:'deadline',taskId:'later'})]);
+ await f.refresh();
+ await f.refresh();
+ assert.deepEqual(batches,[['T1','T2']]);
+});
+
 test('a new inbox arrival waits for the first trusted gesture to play its sound',async()=>{
  const f=await fixture([],{audio:true});
  f.setItems([notice('arrived')]);await f.refresh();

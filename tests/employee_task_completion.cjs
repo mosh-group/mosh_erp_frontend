@@ -10,7 +10,7 @@ const script = fs.readFileSync(path.join(__dirname, '../js/54-mosh-task-inbox.js
 const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 
 function fixture() {
-  const events = new Map(), clicks = [], requests = [], tasks = [];
+  const events = new Map(), intervals = new Map(), clicks = [], requests = [], tasks = [];
   let account = {id:'U1', employeeId:'E1'};
   let canCreate = false;
   let canCompleted = true;
@@ -43,12 +43,13 @@ function fixture() {
       },
     },
     addEventListener(name, fn){ if(name==='click')clicks.push(fn); },
-    setInterval(){},
+    setInterval(fn, ms){intervals.set(ms, fn);},
   };
   context.window = context;
   vm.runInNewContext(script,context);
   return {
-    nodes,dialog,requests,tasks, api:context.MoshTaskInbox49,
+    nodes,dialog,requests,tasks, api:context.MoshTaskInbox49,transport:api,
+    tick:()=>intervals.get(1500)(),
     setCanCreate(next){canCreate=next;},
     setCanCompleted(next){canCompleted=next;},
     createCalls:()=>createCalls,
@@ -64,6 +65,44 @@ function fixture() {
     },
   };
 }
+
+test('assignment hints wait for a save and preserve a second arrival during the first read',async()=>{
+  const f=fixture(), reads=[];
+  f.nodes.dashboardApp={classList:{contains:()=>true}};
+  f.transport.isSaving=()=>true;
+  f.transport.refreshDashboardTasks=()=>new Promise(resolve=>reads.push(resolve));
+  f.api.requestRefresh(['A']);
+  f.tick();
+  assert.equal(reads.length,0);
+  f.transport.isSaving=()=>false;
+  f.tick();
+  f.api.requestRefresh(['B']);
+  f.tick();
+  assert.equal(reads.length,1);
+  f.tasks.push({id:'A',assigneeId:'E1'});
+  reads[0](true);
+  await nextTurn();
+  f.tick();
+  assert.equal(reads.length,2);
+  f.tasks.push({id:'B',assigneeId:'E1'});
+  reads[1](true);
+  await nextTurn();
+  f.api.requestRefresh(['B']);
+  f.tick();
+  assert.equal(reads.length,2);
+});
+
+test('pending assignment hints are cleared on logout',()=>{
+  const f=fixture();
+  let reads=0;
+  f.transport.refreshDashboardTasks=async()=>{reads++;return true;};
+  f.api.requestRefresh();
+  f.emit('mosh:logout-complete');
+  f.setAccount({id:'U2',employeeId:'E2'});
+  f.nodes.dashboardApp={classList:{contains:()=>true}};
+  f.tick();
+  assert.equal(reads,0);
+});
 
 test('personal task control is offered and opens only when the current account is eligible',()=>{
   const f=fixture();

@@ -542,6 +542,15 @@ function semanticAction(el){
 }
 function specialAction(el){const t=clean(window.MoshLanguage?.sourceText(el)||el.innerText||el.textContent||'');if(/لوحة التحكم|القائمة الرئيسية/.test(t))return 'dashboard';if(t==='مهام جارية'||t==='المهام الجارية'||t==='مهامي'||t==='مهام الإدارة'||t.startsWith('مهام قسم '))return 'running';if(t.includes('اعتماد المدير'))return 'approvals';return ''}
 function controlAction(el){
+ // This grant belongs to the social workflow, independent of the department displaying the parent.
+ const handler=el.getAttribute('onclick')||'';
+ if(activeUser?.canCreateSocialSubtask===true&&handler.startsWith('openSubTaskModal('))return '';
+ if(el.closest('#subTaskModal')){
+  // A click in an input can resolve to the modal's backdrop handler. Cancelling a draft is not deletion.
+  if(el.id==='subTaskModal'||handler==='cancelSubTask()')return '';
+  if(handler==='saveSubTask()'&&activeUser?.canCreateSocialSubtask===true&&
+     $('#subTaskType')?.value==='social'&&$('#subTaskModal.show #subTaskSocialAssignment:not([hidden])'))return '';
+ }
  // Handbook titles and snippets are HR-authored text, not action labels.
  if(el.closest('#handbook17'))return el.hasAttribute('data-hb-print')?'print':'view';
  if(el.closest('#hbEditor'))return ''; // The editor and its API use canManageHandbook.
