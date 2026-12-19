@@ -114,6 +114,72 @@ html:not([data-mosh-theme="light"]) .r19-dialog button:not(.primary):not(:disabl
 :is(#subTaskModal, #salesTaskModal) .modalbox > div:has(> .btn.primary) {
   flex-wrap: wrap;
 }
+/* The subtask editor also opens from the employee task overlay (99000). */
+#subTaskModal.show { z-index: 99001; }
+#subTaskModal [hidden] { display: none !important; }
+#subTaskModal .field:has(#subTaskAssignmentMode) { align-self: start; }
+#subTaskModal :is(.social-assignment-options, #subTaskKeyAccount) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#subTaskModal :is(#subTaskSocialAssignment, #subTaskKeyAccountField) {
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+#subTaskSocialManagerHint, #subTaskKeyAccountHint {
+  color: var(--dialog-muted);
+  font: 400 14px/1.5 var(--dialog-font);
+}
+#subTaskModal #subTaskKeyAccount label {
+  display: flex !important;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--dialog-line);
+  border-radius: var(--dialog-control-radius);
+  background: var(--dialog-field);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+#subTaskModal #subTaskKeyAccount input[type=checkbox] {
+  flex: none;
+  width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  margin: 0;
+  accent-color: #efbf3c;
+  cursor: pointer;
+}
+#subTaskModal #subTaskKeyAccount label:hover {
+  border-color: var(--dialog-gold);
+}
+#subTaskModal .social-assignment-options .btn[aria-pressed=true],
+#subTaskModal #subTaskKeyAccount label:has(input:checked) {
+  background: color-mix(in srgb, var(--dialog-gold) 10%, var(--dialog-field)) !important;
+  border-color: var(--dialog-gold) !important;
+  color: var(--dialog-gold) !important;
+}
+#subTaskModal #subTaskKeyAccount[aria-invalid=true] label {
+  border-color: #d6818d;
+}
+@media (min-width: 640px) {
+  #subTaskSocialAssignment:not([hidden]) ~ .field:has(#subTaskDueDate) {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    column-gap: 16px;
+    align-items: center;
+    & > label, & .r34-deadline small { grid-column: 1 / -1; }
+    & .r34-deadline { display: contents; }
+    & .r34-deadline :is(.mosh-dropdown-search-field, select) { width: 100%; }
+  }
+}
+@media (max-width: 480px) {
+  #subTaskModal .social-assignment-options .btn { padding-inline: 5px !important; white-space: normal; }
+  #subTaskModal #subTaskKeyAccount { grid-template-columns: minmax(0, 1fr); }
+}
 /* The old kicker style also matched the nested translation spans of the title. */
 #sd32ModalTitle span { font: inherit !important; color: inherit !important; }
 

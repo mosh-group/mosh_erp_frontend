@@ -37,7 +37,16 @@ function validEvent(data) {
   return data && validBinding(data.bindingId) && validId(data.id) && kinds.has(data.kind);
 }
 
-async function show(data) {
+async function notifyTaskWindows(bindingId) {
+  const clients = await self.clients.matchAll({type:'window', includeUncontrolled:true});
+  for (const client of clients) {
+    if (!appWindow(client.url)) continue;
+    try { client.postMessage({type:'MOSH_TASKS_CHANGED', bindingId}); }
+    catch (_) { /* A tab may have closed since matchAll. */ }
+  }
+}
+
+async function show(data, fromPush = false) {
   if (!validEvent(data) || typeof data.title !== 'string' || !data.title.trim()) return false;
   const state = await store();
   if (state.bindingId !== data.bindingId) return false;
@@ -52,6 +61,9 @@ async function show(data) {
     data: {bindingId, id, kind},
   });
   await state.save({bindingId, seen: [...state.seen, id].slice(-256)});
+  // Local notifications already came from the page. Only a fresh server push
+  // invalidates its task list, and the page fetches its own authorized data.
+  if (fromPush && kind === 'task') await notifyTaskWindows(bindingId).catch(() => {});
   return true;
 }
 
@@ -92,7 +104,7 @@ async function replaceBinding(state, bindingId) {
 self.addEventListener('push', event => {
   let data;
   try { data = event.data?.json(); } catch (_) { return; }
-  event.waitUntil(serialize(() => show(data)));
+  event.waitUntil(serialize(() => show(data, true)));
 });
 
 self.addEventListener('notificationclick', event => {

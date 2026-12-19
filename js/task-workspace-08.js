@@ -32,15 +32,19 @@
   if(!t||t.status!=='in_progress'||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.()||!auth.canModule?.(app,'view')||(!auth.canModule?.(app,'details')&&!(window.MoshEmployeeTasks41?.isMine?.(t)&&auth.canModule?.(app,'status'))))return [];
   const model=window.MoshReceiptModel49,group=model?.category(t)||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState||'new'];
   const mine=!!window.MoshEmployeeTasks41?.isMine?.(t),state=t.employeeState||'new',waiting=model?.label(t)?.includes('بانتظار البدء');
-  const executionKinds=group==='new'?['receive']:group!=='active'?[]:
+  const social=window.MoshSocialSubtask,socialTitle=social?.entry(t);
+  const managed=social?.pending(t);
+  const executionKinds=managed&&(social.handoffOnly(t)||!mine)?[]:group==='new'?['receive']:group!=='active'?[]:
    state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start'];
   const canExecute=mine&&auth.canModule(app,'status');
   const eligible=kind=>{
+   if(managed&&['finish','approve','return','follow-up'].includes(kind))return false;
    if(kind==='follow-up')return app==='tasks'&&state==='finished'&&auth.canModule(app,'approve');
    if(kind==='approve'||kind==='return')return group==='review'&&auth.canModule(app,'approve');
    return canExecute&&executionKinds.includes(kind);
   };
   const inbox=window.MoshTaskInbox49,result=new Map(),busy=!!inbox?.isBusy?.(r.id);
+  if(socialTitle)result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:true,disabled:busy});
   const labels={receive:'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:'إنهاء المهمة',return:'إعادة للتعديل'};
   // Employee-overlay controls use delegated listeners. Clicking their native button preserves them.
   const sources=[...all('[data-emp48-action]',r.execution),...all('button[onclick]',r.card)];
@@ -60,7 +64,7 @@
    result.set(kind,{kind,source,label:labels[kind]||source.textContent.trim(),primary:kind!=='pause'&&kind!=='return',disabled});
   }
   for(const kind of executionKinds){
-   if(result.has(kind))continue;
+   if(result.has(kind)||(managed&&kind==='finish'))continue;
    const reason=!mine?(t.assignee?assignmentReason+t.assignee:'لازم تتوزّع المهمة قبل الاستلام.'):
     !canExecute?'صلاحية تنفيذ المهمة غير مفعّلة لهذا الحساب.':'';
    result.set(kind,{kind,label:labels[kind],primary:kind!=='pause',disabled:!!reason||busy||!inbox?.perform,reason});
@@ -81,14 +85,15 @@
      // Re-resolve after every state/permission/render change; never click a stale control.
      const current=workflowActions(r).find(action=>action.kind===item.kind);
      if(!current||current.disabled){syncWorkflowActions(r);return;}
-     if(current.source)current.source.click();
+     if(current.kind==='social')void window.MoshSocialSubtask.open(r.id,r.root);
+     else if(current.source)current.source.click();
      else window.MoshTaskInbox49?.perform?.(current.kind,r.id);
      schedule();
     });
     b.classList.add('mw08-workflow-button');b.dataset.workflowAction=item.kind;
     r.workflowButtons.set(item.kind,b);r.workflowActions.append(b);
    }
-   setUi(b,item.label);b.classList.toggle('mw08-workflow-primary',item.primary);b.classList.toggle('primary',item.primary);
+   setUi(b,item.label,item.english);b.classList.toggle('mw08-workflow-primary',item.primary);b.classList.toggle('primary',item.primary);
    attrUi(b,'title',item.reason||'',reasonEnglish(item.reason));
    if(b.disabled!==item.disabled)b.disabled=item.disabled;
   }
@@ -221,7 +226,7 @@
   setUi($('summary',r.editor),editable?'تعديل التفاصيل':'عرض التفاصيل');
   const target=$('[id^="managerTransferDept_"]',card)||taskInput(card,'taskEditDepartment_',r.id);
   const transferAction=$('button[onclick*="managerTransferTask"]',card),t=task(r.id);
-  const canTransfer=!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild;
+  const canTransfer=!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
   r.transfer.hidden=!canTransfer;r.transfer.disabled=!!transferAction?.disabled;
   const hasManagement=all('button',management).some(b=>permitted(b))||!!manager||!!support;
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
@@ -235,7 +240,8 @@
   const taskNumber=t.taskNo||t.number||t.id;
   const viewer=window.MoshApi?.user;
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
-  if(signature===r.signature)return;r.signature=signature;
+  const taskSignature=signature+(t.socialFlow?.stage||'');
+  if(taskSignature===r.signature)return;r.signature=taskSignature;
   $('.customer-package-link',r.readHead)?.remove();
   const packageLink=window.MoshCustomerPackageTasks?.taskLink(t);
   if(packageLink)r.readHead.append(packageLink);
@@ -250,7 +256,10 @@
   const meta=[t.customer,department].filter(Boolean).join(' · ');
   if(englishDepartment!==department)setUi(r.meta,meta,[t.customer,englishDepartment].filter(Boolean).join(' · '));else set(r.meta,meta);
   const waitingForClient=t.keyAccountFlow?.status==='pending';
-  setUi(r.status,waitingForClient?'بانتظار موافقة العميل':typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status,waitingForClient?'Awaiting Client Approval':undefined);set(r.brief,t.description||'');r.brief.hidden=!t.description;
+  const step=window.MoshSocialSubtask?.stage(t);
+  if(step)setUi(r.status,...step);
+  else setUi(r.status,waitingForClient?'بانتظار موافقة العميل':typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status,waitingForClient?'Awaiting Client Approval':undefined);
+  set(r.brief,t.description||'');r.brief.hidden=!t.description;
   const facts=[['العميل',t.customer,false],['القسم',department,true],['المسؤول',t.assignee||'بانتظار التوزيع',!t.assignee],['التسليم',t.dueDate||'غير محدد',!t.dueDate]];
   r.facts.replaceChildren();for(const [key,value,systemLabel] of facts){const item=make('div');item.append(nodeUi('dt','',key),systemLabel?nodeUi('dd','',value||'—'):make('dd','',value||'—'));r.facts.append(item);}
   let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}set($('p',note),t.notes||'');note.hidden=!t.notes;

@@ -27,10 +27,29 @@ function setupCounts({hidden=false,native=false,desktop=false}={}){
  });
  const start=code.indexOf('let lastCounts=');
  vm.runInContext(code.slice(start,code.indexOf('function install(',start)),context);
- return {sounds,toasts,inboxRefreshes,notifications,requests,opened,switchTo:id=>{identity=id;context.generation++;},
+ return {context,sounds,toasts,inboxRefreshes,notifications,requests,opened,switchTo:id=>{identity=id;context.generation++;},
   poll:next=>{response=next;return context.counts();},advance:ms=>{clock+=ms;},setDesktop:enabled=>{desktop=enabled;}};
 }
 const messageMarker=(id,minute)=>({id,at:`2026-12-07T09:${minute}:00Z`});
+
+test('dashboard refreshes once per assignment batch, version change or handoff even during a save',async()=>{
+ const {context,poll}=setupCounts();
+ const updates=[];
+ context.state={salesTasks:[{id:'one',_version:1}]};
+ context.document.getElementById=id=>id==='dashboardApp'?{classList:{contains:()=>true}}:null;
+ context.window.MoshTaskInbox49={requestRefresh:()=>updates.push(true)};
+ const first={id:'one',version:1},second={id:'two',version:1},third={id:'three',version:1};
+ const send=assignedTasks=>poll({chat:0,mail:0,assignedTasks});
+ await send([first]);
+ assert.equal(updates.length,0);
+ await send([first,second,third]);
+ await send([third,first,second]);
+ assert.equal(updates.length,1);
+ await send([first,second,{...third,version:2}]);
+ assert.equal(updates.length,2);
+ await send([first,second]);
+ assert.equal(updates.length,3);
+});
 
 test('new chat and mail reach the central sound queue once even when unread counts are unchanged',async()=>{
  const {poll,sounds,toasts,inboxRefreshes}=setupCounts();

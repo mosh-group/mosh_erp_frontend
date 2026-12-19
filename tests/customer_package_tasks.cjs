@@ -11,7 +11,7 @@ const pkg = {id:'P1', name:'حملة', number:'PKG/1', customerId:'C1', customer
   targets:{story:3, post:1}, counts:{story:{created:1}, post:{created:1}}};
 
 function fixture() {
-  const listeners = {}, fields = {}, opened = [], posted = [], errors = [];
+  const listeners = {}, fields = {}, opened = [], posted = [], errors = [], invalid=[];
   const field = id => fields[id] ||= {
     value:'', options:[], classList:new Set(), setAttribute(){},
     replaceChildren(...children) {this.children=children;this.value=children[0]?.value || '';},
@@ -23,6 +23,8 @@ function fixture() {
       addEventListener:(key,handler)=>{listeners[key]=handler;}},
     Option:class {constructor(name,value){this.value=value;}},
     standaloneSaveBusy:false, standaloneTaskSourceOrderId:null, standaloneVoiceMode:null, state:{salesTasks:[]},
+    customersCatalog:[{id:'C1',name:'شركة'},{id:'C2',name:'Archived',active:false},{id:'C3',name:'Deleted',deletedAt:'now'}],
+    MoshValidation09:{report:entries=>invalid.push(...entries)},
     openStandaloneTaskModal(){}, cancelStandaloneTask(){sandbox.MoshCustomerPackageTasks.clear();},
     validateTaskCreationDepartment:()=>true, canChooseTaskAssignees:()=>false,
     taskIdentity:id=>({taskNo:id}), persistStandaloneAttachments:async()=>[], pushAppUndo(){},
@@ -36,10 +38,49 @@ function fixture() {
     MoshCustomerPackages:{show:id=>opened.push(id)},
   };
   sandbox.window = sandbox;
-  vm.runInNewContext(source('customer-package-tasks.js') +
+  vm.runInNewContext(source('r36-customer-names.js')+source('customer-package-tasks.js') +
+    section('function customerOptions(', 'function todayStr(') +
     section('async function saveStandaloneTask()', 'let currentParentTaskId='), sandbox);
-  return {sandbox, api:sandbox.MoshCustomerPackageTasks, field, listeners, opened, posted, errors};
+  return {sandbox, api:sandbox.MoshCustomerPackageTasks, field, listeners, opened, posted, errors, invalid};
 }
+
+test('ordinary tasks require a registered, available customer before reserving IDs or uploading files', async()=>{
+  const {sandbox,field,posted,invalid}=fixture();
+  const input=field('standaloneTaskCustomer');
+  field('standaloneTaskTitle').value='Task';
+  const calls=[];
+  sandbox.MoshApi.reserveTaskIds=async()=>{calls.push('reserve');return 3;};
+  sandbox.persistStandaloneAttachments=async()=>{calls.push('upload');return [];};
+  for(const name of ['','   ','Unknown','Archived','Deleted']){
+    input.value=name;
+    await sandbox.saveStandaloneTask();
+    assert.equal(invalid.pop()[0],input);
+  }
+  assert.deepEqual(calls,[]);
+  assert.equal(posted.length,0);
+  input.value='شركة';
+  await sandbox.saveStandaloneTask();
+  assert.deepEqual(calls,['reserve','upload']);
+  assert.equal(posted[0].customerId,'C1');
+  assert.equal(posted[0].customer,'شركة');
+});
+
+test('order tasks keep the source customer regardless of the select and cannot start from an unlinked order',async()=>{
+  const {sandbox,field,posted,invalid}=fixture();
+  field('standaloneTaskTitle').value='Task';
+  field('standaloneTaskCustomer').value='شركة';
+  sandbox.standaloneTaskSourceOrderId=42;
+  const order={id:42,status:'order'};
+  sandbox.state.quotations=[order];
+  sandbox.getSalesTaskForOrder=()=>null;
+  await sandbox.saveStandaloneTask();
+  assert.equal(posted.length,0);
+  assert.match(invalid[0][1],/أمر المبيعات/);
+  Object.assign(order,{customerId:'C4',customer:'Client hidden from catalog'});
+  await sandbox.saveStandaloneTask();
+  assert.equal(posted[0].customerId,'C4');
+  assert.equal(posted[0].customer,order.customer);
+});
 
 test('only available items start a draft and the package customer ID survives a filtered catalog', async () => {
   const {sandbox, api, field, posted, opened} = fixture();

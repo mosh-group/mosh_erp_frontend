@@ -44,6 +44,7 @@ function filterMine(tasks){
  return tasks.filter(t=>t&&taskMatches(t,tk));
 }
 function taskMatches(t,tk){
+ if(window.MoshSocialSubtask?.shared(t))return window.MoshSocialSubtask.queued(t);
  // Server-filtered rows only. Explicit assignment wins over old names/worker history.
  if(Object.prototype.hasOwnProperty.call(t,'assigneeId'))return !!String(t.assigneeId||'')&&tk.ids.has(String(t.assigneeId));
  if(t.employeeId)return tk.ids.has(String(t.employeeId));

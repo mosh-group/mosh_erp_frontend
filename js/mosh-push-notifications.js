@@ -242,8 +242,22 @@
     }
   }
 
+  async function refreshTasks(bindingId, source) {
+    if (!validBinding(bindingId) || location.origin !== scope.origin
+      || (location.pathname !== scope.pathname && location.pathname !== new URL('index.html', scope).pathname)) return;
+    const started = epoch;
+    if (!current()) await restore();
+    const active = current();
+    if (!active || pending || epoch !== started || active.bindingId !== bindingId
+      || active.registration.scope !== scope.href || active.registration.active !== source) return;
+    await window.MoshTaskInbox49?.requestRefresh?.();
+  }
+
   worker?.addEventListener('message', event => {
-    if (event.source?.scriptURL === workerUrl && event.data?.type === 'MOSH_NOTIFICATION_OPEN') {
+    if (event.source?.scriptURL !== workerUrl) return;
+    if (event.data?.type === 'MOSH_TASKS_CHANGED') {
+      void refreshTasks(event.data.bindingId, event.source).catch(() => {});
+    } else if (event.data?.type === 'MOSH_NOTIFICATION_OPEN') {
       void navigate(event.data).catch(() => {});
     }
   });

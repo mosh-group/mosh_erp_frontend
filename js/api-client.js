@@ -673,8 +673,15 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     document.dispatchEvent(new CustomEvent('mosh:local-discarded'));return true;
   };
   let mineRequest = null;
+  for (const event of ['mosh:logout-complete', 'mosh:session-expired', 'mosh:login-complete']) {
+    document.addEventListener?.(event, () => { mineRequest = null; });
+  }
+  function canRefreshMine() {
+    return ready && api.user?.id && !api.user.mustChange && !sessionBlocked && !workdeskUncertain
+      && !api.hasRetainedDraft() && !api.isSaving() && !sectionRequests.size && activeSection() === 'dashboard';
+  }
   api.refreshDashboardTasks = function () {
-    if (!ready || !api.user || activeSection() !== 'dashboard' || api.isSaving() || sectionRequests.size) return Promise.resolve(false);
+    if (!canRefreshMine()) return Promise.resolve(false);
     const owner = String(api.user.id);
     if (mineRequest?.owner === owner) return mineRequest.promise;
     const before = copy(baseline.salesTasks);
@@ -683,13 +690,14 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     mineRequest = request;
     request.promise = api.request('/task-views/mine', {cache: 'no-store'}).then(tasks => {
       if (!Array.isArray(tasks)) throw new Error('استجابة مهامي غير صالحة.');
-      if (mineRequest !== request || String(api.user?.id) !== owner || activeSection() !== 'dashboard'
-        || api.isSaving() || sectionRequests.size || !equal(before, baseline.salesTasks) || !equal(before, state.salesTasks)) return false;
+      if (mineRequest !== request || !canRefreshMine() || String(api.user.id) !== owner
+        || !equal(before, baseline.salesTasks) || !equal(before, state.salesTasks)) return false;
+      if (taskDataset === 'mine' && equal(before, tasks)) return true;
       state.salesTasks = copy(tasks);
       baseline.salesTasks = copy(tasks);
       taskDataset = 'mine';
       hydratedTaskIds.clear();
-      lastSavedStateRaw = JSON.stringify(state);
+      lastSavedStateRaw = JSON.stringify(baseline);
       document.dispatchEvent(new CustomEvent('mosh:tasks-refreshed'));
       return true;
     }).finally(() => {
@@ -697,9 +705,11 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     });
     return request.promise;
   };
-  api.taskPage = function ({page, perPage, q, signal, company = false}) {
+  api.taskPage = function ({page, perPage, q, signal, company = false, customer, includeCustomers = false}) {
     const query = new URLSearchParams(company ? {page, perPage} : {view:'main', page, perPage});
     if (q) query.set('q', q);
+    if (customer) query.set('customer', customer);
+    if (includeCustomers) query.set('includeCustomers', '1');
     const path = company ? '/task-views/company' : '/tasks';
     return api.request(path + '?' + query, {envelope:true, cache:'no-store', signal, showLoading:true});
   };

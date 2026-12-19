@@ -176,6 +176,22 @@ async function handle(s,b){const act=b.dataset.c09;if(act==='download')return do
  if(['reply','reply-all','forward'].includes(act)){let ids=act==='forward'?[]:act==='reply-all'?[m.sender_id,...m.recipients.map(p=>p.id)]:[String(m.sender_id)===s.owner?m.recipients[0]?.id:m.sender_id];ids=[...new Set(ids)].filter(x=>x&&x!==s.owner&&s.people.some(p=>p.id===x));return compose(s,{recipientIds:ids,subject:(act==='forward'?'تحويل: ':'رد: ')+m.subject,body:'\n\n—— '+m.sender_name+' · '+stamp(m.created_at)+' ——\n'+m.body,replyTo:act==='forward'?null:m.id,attachmentKeys:act==='forward'?m.attachments.map(f=>f.key):[]});}
  if(act==='move')return move(s);let payload;if(act==='star')payload={starred:!m.starred};if(act==='archive')payload={box:'archive'};if(act==='trash')payload={box:s.folder==='trash'?'inbox':'trash'};if(act==='unread')payload={unread:true};if(payload){await request('/messages/'+enc(m.id),{method:'PATCH',body:payload});if(!alive(s))return;if(act==='star'){m.starred=!m.starred;(window.MoshLanguage?window.MoshLanguage.writeUiText(b,((m.starred)?(window.MoshLanguage.uiCaption('★ مميزة',"★ Starred")):(window.MoshLanguage.uiCaption('☆ تمييز',"☆ Star"))),"textContent"):(b.textContent=m.starred?'★ مميزة':'☆ تمييز'));}else{s.selected=null;$('.c09-reader',s.dialog).innerHTML=empty('تم تحديث الرسالة.','Message updated.');}await loadList(s);counts();}}
 let lastCounts=null,countsBusy=false,lastBackgroundCount=-Infinity;
+function onDashboard(){
+ return !document.hidden&&document.getElementById?.('dashboardApp')?.classList.contains('active');
+}
+function checkAssignments(refs,previous){
+ // These references are change hints, not an authoritative task list. Fetch
+ // the permitted list once per change, including handoffs away from this user.
+ const assigned=new Map(refs.map(ref=>[String(ref.id),Number(ref.version)]));
+ lastCounts.assigned=assigned;
+ const removed=previous&&[...previous.keys()].some(id=>!assigned.has(id));
+ const changed=[...assigned].filter(([id,version])=>previous?.get(id)!==version);
+ if(!removed&&!changed.length)return;
+ const local=new Map((state.salesTasks||[]).map(t=>[String(t.id),Number(t._version)]));
+ if(removed||changed.some(([id,version])=>!local.has(id)||local.get(id)<version)){
+  window.MoshTaskInbox49.requestRefresh();
+ }
+}
 function newerIncoming(marker,previous){
  if(typeof marker?.id!=='string'||!marker.id||typeof marker.at!=='string'||!marker.at)return false;
  return !previous||marker.at>previous.at||(marker.at===previous.at&&marker.id>previous.id);
@@ -183,7 +199,7 @@ function newerIncoming(marker,previous){
 async function counts(){
  const who=owner(),session=generation,background=document.hidden;
  const alerts=window.MoshAlerts19;
- if(!who||countsBusy||(background&&(!alerts?.desktopEnabled?.()||Date.now()-lastBackgroundCount<15000)))return;
+ if(!who||countsBusy||Date.now()<api().retryUntil||(background&&(!alerts?.desktopEnabled?.()||Date.now()-lastBackgroundCount<15000)))return;
  if(background)lastBackgroundCount=Date.now();
  countsBusy=true;
  try{
@@ -215,6 +231,10 @@ async function counts(){
    if(!document.hidden)ui().toast(notices.join(' · '));
    if(alerts?.notifyIncoming)alerts.notifyIncoming(incoming);
    else alerts?.queueSound?.(incoming.map(entry=>entry.id));
+  }
+  if(onDashboard()&&window.MoshTaskInbox49?.requestRefresh&&Array.isArray(n.assignedTasks)&&typeof state!=='undefined'){
+   checkAssignments(n.assignedTasks,previous?.assigned);
+   return;
   }
   if(!document.hidden&&!api().isSaving?.()&&typeof state!=='undefined'){
    const local=new Map((state.salesTasks||[]).map(t=>[String(t.id),t]));
@@ -271,7 +291,14 @@ function install(){
  }
  const top=$('.top-actions');if(top&&!$('#c09Shortcut')){const b=document.createElement('button');b.id='c09Shortcut';b.className='btn r35-ui-navigation';b.type='button';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,"title",window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.title='الدردشة'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.setAttribute('aria-label','الدردشة')));b.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg><span data-c09-count="chat" hidden></span>';b.onclick=()=>open('chat');top.append(b);}counts();}
 async function poll(){if(pollBusy||!owner())return;pollBusy=true;try{await counts();if(!document.hidden&&current&&alive(current)&&current.dialog.getAttribute('aria-busy')!=='true')await loadList(current,true);}finally{pollBusy=false;}}
-setInterval(poll,5000);document.addEventListener('visibilitychange',poll);
+// Only the visible dashboard checks for assignments between regular chat polls.
+let betweenPolls=false;
+setInterval(()=>{
+ betweenPolls=!betweenPolls;
+ if(!betweenPolls)void poll();
+ else if(onDashboard())void counts();
+},2500);
+document.addEventListener('visibilitychange',poll);
 for(const type of ['mosh:ui-ready','mosh:login-complete'])document.addEventListener(type,install);for(const type of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(type,()=>{generation++;lastCounts=null;lastBackgroundCount=-Infinity;current=null;all('dialog[id^=c09]').forEach(d=>{d._r19AfterSave=null;ui().close(d.id,true);d.replaceChildren();});all('[data-c09-count]').forEach(b=>{b.hidden=true;b.textContent='';});});
 window.MoshCommunication09={open};install();
 })();
