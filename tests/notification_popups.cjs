@@ -111,6 +111,75 @@ test('new assignment notices trigger one dashboard refresh only for the current 
  assert.deepEqual(batches,[['T1','T2']]);
 });
 
+const distribution=notice('queue',{type:'task',taskEvent:'distribution',source:'المونتاج',taskId:'P1',
+ title:'مهمة بانتظار التوزيع: تجهيز الريل',body:'القسم: المونتاج · افتح توزيع المهام لاختيار المنفّذ.'});
+function installDistribution(f){
+ const {window}=f.context,opened=[],pager={search:'unrelated',pageSize:10,page:3};
+ window.MoshAuth37={departmentApp:name=>name==='المونتاج'?'editing':'admin',canModule:()=>true,can:()=>false};
+ window.getProductiveConfig=key=>({department:key==='editing'?'المونتاج':'الإدارة'});
+ window.getAppListState=()=>pager;
+ window.canDistributeDepartmentTask=(task,app)=>task.department===window.getProductiveConfig(app).department&&!task.assigneeId;
+ window.MoshDepartmentDashboard={openAssignment:app=>opened.push(app)};
+ window.MoshAdministration24={openTasks:mode=>opened.push('admin:'+mode)};
+ f.context.openAppWith=async(app,enter)=>{
+  const department=window.getProductiveConfig(app).department;
+  f.context.state.salesTasks=[{id:'P0',department,assigneeId:'someone'},
+   ...Array.from({length:10},(_,i)=>({id:'other-'+i,department})),{id:'P1',department}];
+  return enter();
+ };
+ return {opened,pager};
+}
+
+test('a distribution notice chimes once and opens the source department queue outside the personal inbox',async()=>{
+ const f=await fixture([],{audio:true}),{opened,pager}=installDistribution(f);
+ let personalRefreshes=0;
+ f.context.window.MoshTaskInbox49={requestRefresh:()=>personalRefreshes++};
+ await f.gesture();
+ f.setItems([distribution]);await f.refresh();await f.soundTick();
+ assert.match(f.popup.innerHTML,/مهمة بانتظار التوزيع: تجهيز الريل/);
+ assert.match(f.popup.innerHTML,/القسم: المونتاج/);
+ assert.match(f.popup.innerHTML,/فتح توزيع القسم/);
+ const notes=f.audio.notes.length;
+ assert.ok(notes>0);
+ assert.equal(f.context.state.salesTasks.length,0);
+ f.openPopup();await new Promise(setImmediate);
+ assert.deepEqual(opened,['editing']);
+ assert.deepEqual(pager,{page:2,pageSize:10,search:''});
+ await f.refresh();await f.soundTick();
+ assert.equal(f.audio.notes.length,notes);
+ assert.equal(f.popup,null);
+ assert.equal(f.alerts.unread(),1);
+ assert.equal(personalRefreshes,0);
+ assert.ok(f.calls.every(call=>call.route==='/r19/notifications'));
+});
+
+test('distribution routing respects assignment permission, account changes and unsaved work',async()=>{
+ const f=await fixture(),{opened}=installDistribution(f);
+ f.setItems([distribution]);await f.refresh();
+ let continueNavigation;
+ f.context.appIsDirty=true;
+ f.context.window.MoshR14Polish={requestUnsavedExit:fn=>{continueNavigation=fn;}};
+ f.openPopup();
+ assert.deepEqual(opened,[]);
+ assert.equal(typeof continueNavigation,'function');
+ f.context.window.MoshAuth37.canModule=(app,action)=>action!=='assign';
+ assert.equal(await continueNavigation(),false);
+ f.context.window.MoshAuth37.canModule=()=>true;
+ f.switchTo('B');
+ assert.equal(await continueNavigation(),false);
+ assert.deepEqual(opened,[]);
+});
+
+test('clicking an admin distribution notification on the desktop opens the administration assignment view',async()=>{
+ const f=await fixture([],{desktopPermission:'granted',focused:false}),{opened}=installDistribution(f);
+ f.setItems([{...distribution,source:'الإدارة',body:'القسم: الإدارة · افتح توزيع المهام لاختيار المنفّذ.'}]);
+ await f.refresh();await f.soundTick();
+ assert.equal(f.native.items.length,1);
+ f.native.items[0].onclick();await new Promise(setImmediate);
+ assert.deepEqual(opened,['admin:assign']);
+ assert.equal(f.alerts.unread(),1);
+});
+
 test('a new inbox arrival waits for the first trusted gesture to play its sound',async()=>{
  const f=await fixture([],{audio:true});
  f.setItems([notice('arrived')]);await f.refresh();
