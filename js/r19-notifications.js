@@ -140,19 +140,27 @@
   const sourceLabel = value => Object.hasOwn(deptMap,str(value)) || str(value)==='تكنولوجيا المعلومات' ? viewLabel(str(value)) : E(value);
   const setLabel = (node,source,translated) => { if(window.MoshLanguage)window.MoshLanguage.setText(node,source,translated);else node.textContent=source; };
   const setLabelAttr = (node,name,source,translated) => { if(window.MoshLanguage)window.MoshLanguage.setAttribute(node,name,source,translated);else node.setAttribute(name,source); };
+  const isDistribution = n => n?.type === 'task' && n.taskEvent === 'distribution';
+  function distributionApp(n) {
+    if (!isDistribution(n) || !n.taskId || !n.source || !belongsToCurrent(n)) return '';
+    const auth = window.MoshAuth37, app = auth?.departmentApp?.(n.source);
+    return app && window.getProductiveConfig?.(app)?.department === n.source
+      && ['view','list','details','assign'].every(action => auth.canModule(app,action)) ? app : '';
+  }
+  const distributionLabel = () => viewLabel('فتح توزيع القسم ←','Open department assignments →');
   function noticeTitle(notice, fallback = '', plain = false) {
     const title = str(notice.title);
     if (notice.type === 'key-account-client-approval') {
       const english = 'Tasks awaiting client approval';
       return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title, english)) ?? title : viewLabel(title, english);
     }
-    const deadlinePrefix = 'تذكير بموعد التسليم:';
-    if (notice.taskEvent === 'deadline' && title.startsWith(deadlinePrefix)) {
-      const taskTitle = title.slice(deadlinePrefix.length);
-      const english = 'Task deadline reminder:';
+    const [label, english] = isDistribution(notice) ? ['مهمة بانتظار التوزيع:', 'Task awaiting assignment:']
+      : notice.taskEvent === 'deadline' ? ['تذكير بموعد التسليم:', 'Task deadline reminder:'] : [];
+    if (label && title.startsWith(label)) {
+      const taskTitle = title.slice(label.length);
       return plain
-        ? (window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(deadlinePrefix,english)) ?? deadlinePrefix) + taskTitle
-        : viewLabel(deadlinePrefix,english) + E(taskTitle);
+        ? (window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(label,english)) ?? label) + taskTitle
+        : viewLabel(label,english) + E(taskTitle);
     }
     const format = plain ? source => window.MoshLanguage?.english(source) ?? source : viewLabel;
     if (!title) return format(fallback);
@@ -165,6 +173,11 @@
     if (notice.type === 'key-account-client-approval') {
       const english = 'Tasks awaiting client approval: ' + Number(notice.details?.pendingCount ?? 0);
       return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message, english)) ?? message : viewLabel(message, english);
+    }
+    if (isDistribution(notice) && notice.source && message) {
+      const department = window.MoshLanguage?.translation?.(notice.source) || notice.source;
+      const english = 'Department: ' + department + ' · Open assignments to choose an employee.';
+      return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message,english)) ?? message : viewLabel(message,english);
     }
     if (notice.taskEvent === 'deadline' && notice.details?.dueDate) {
       const date = str(notice.details.dueDate);
@@ -193,11 +206,12 @@
       if (!n || !rememberPopup(id)) continue;
       const who = identity(), epoch = inboxEpoch, node = document.createElement('article');
       const taskInfo = noticeTaskInfo(n);
+      const actionLabel = distributionApp(n) ? distributionLabel() : viewLabel('عرض الإشعار ←','View notification ←');
       node.id = 'r19IncomingPopup'; node.className = 'r19-incoming-popup' + (taskInfo ? ' is-task' : '') + (n.urgent ? ' is-urgent' : '');
       node.dir = 'rtl'; node.dataset.noticeId = id;
       node.setAttribute('role','status'); node.setAttribute('aria-live','polite'); node.setAttribute('aria-atomic','true');
       node.setAttribute('popover','manual');
-      node.innerHTML = '<div class="r19-popup-heading"><span class="r19-popup-icon">' + icon + '</span><span><span data-mosh-language-label="New Notification"><span data-mosh-arabic-source>إشعار جديد</span></span></span><button type="button" class="r19-popup-close" aria-label="إخفاء التنبيه" title="إخفاء التنبيه" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;],&quot;title&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;]}"><span aria-hidden="true">×</span><span class="r19-popup-sr"><span data-mosh-language-label="Dismiss Alert"><span data-mosh-arabic-source>إخفاء التنبيه</span></span></span></button></div><h3>' + noticeTitle(n,'إشعار جديد') + '</h3><p>' + noticeBody(n) + '</p><footer><small>' + E(n.source || typeLabels[n.type] || 'MOSH') + '</small><button type="button" data-r19-alert-open="' + E(id) + '"><span data-mosh-language-label="View notification ←"><span data-mosh-arabic-source>عرض الإشعار ←</span></span></button></footer><span class="r19-popup-progress" aria-hidden="true"></span>';
+      node.innerHTML = '<div class="r19-popup-heading"><span class="r19-popup-icon">' + icon + '</span><span><span data-mosh-language-label="New Notification"><span data-mosh-arabic-source>إشعار جديد</span></span></span><button type="button" class="r19-popup-close" aria-label="إخفاء التنبيه" title="إخفاء التنبيه" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;],&quot;title&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;]}"><span aria-hidden="true">×</span><span class="r19-popup-sr"><span data-mosh-language-label="Dismiss Alert"><span data-mosh-arabic-source>إخفاء التنبيه</span></span></span></button></div><h3>' + noticeTitle(n,'إشعار جديد') + '</h3><p>' + noticeBody(n) + '</p><footer><small>' + E(n.source || typeLabels[n.type] || 'MOSH') + '</small><button type="button" class="r35-ui-navigation" data-r19-alert-open="' + E(id) + '">' + actionLabel + '</button></footer><span class="r19-popup-progress" aria-hidden="true"></span>';
       node.querySelector('.r19-popup-close').addEventListener('click',event => {
         event.preventDefault(); event.stopPropagation();
         if (identity() === who && epoch === inboxEpoch) dismissPopup();
@@ -735,7 +749,10 @@
     P.dialog('r19Alerts','مركز الإشعارات','<div id="r19AlertBody"></div>',{wide:true});
     renderDialog(true, focusedTask?.id); mount(); return true;
   }
-  function openIncoming(id) { return open(id, {groupTask:true}); }
+  function openIncoming(id) {
+    const notice = rows().find(n => n.id === str(id));
+    return distributionApp(notice) ? openDistribution(notice) : open(id, {groupTask:true});
+  }
   function dialogBody() { return $('r19AlertBody') || $('r19Alerts')?.querySelector('.r19-dialog-body'); }
 
   function noticeTaskInfo(notice) {
@@ -776,7 +793,7 @@
   function alertRow(notice, grouped = false) {
     const read = isRead(notice);
     const heading = grouped ? 'h4' : 'h3';
-    const open = ' data-r19-alert-open="' + E(notice.id) + '"';
+    const open = (isDistribution(notice) ? ' class="r35-ui-navigation"' : '') + ' data-r19-alert-open="' + E(notice.id) + '"';
     return '<article class="r19-alert-row ' + (read ? 'is-read' : 'is-unread') + '"><div class="r19-alert-row-meta">' +
       badge(notice) + '<span class="r19-alert-read-state">' + viewLabel(read ? 'تم الاطلاع' : 'غير مقروء') + '</span></div><' +
       heading + '><button type="button" data-mosh-record' + open + '>' + noticeTitle(notice) + '</button></' + heading +
@@ -799,12 +816,13 @@
     if (!d?.open || !body) return;
     const all = rows(), n = all.find(x => x.id === currentId);
     const linkedTask = n ? task(n.taskId) : null;
-    const canOpenLinkedTask = !!n?.taskId && n.taskEvent !== 'approval' && (
+    const assignmentApp = distributionApp(n);
+    const canOpenLinkedTask = !!n?.taskId && n.taskEvent !== 'approval' && !isDistribution(n) && (
       linkedTask ? canViewTask(linkedTask) : n.type === 'task' && ['assignment','update','deadline'].includes(n.taskEvent)
     );
     const taskInfo = currentId ? null : new Map(all.filter(x => x.type === 'task').map(x => [x.id, noticeTaskInfo(x)]));
     const snapshot = currentId
-      ? [currentId,n,n && isRead(n),canOpenLinkedTask,linkedTask?._version,acknowledging]
+      ? [currentId,n,n && isRead(n),canOpenLinkedTask,assignmentApp,linkedTask?._version,acknowledging]
       : [tab,type,query,all.map(x => [x.id,x.title,x.body,x.urgent,isRead(x),taskInfo.get(x.id)]),options(),desktopEnabled(),window.MoshPushNotifications?.status(),acknowledging,loaded,loadError];
     const signature = () => JSON.stringify([page,snapshot]);
     const sig = signature();
@@ -818,6 +836,8 @@
       const taskAction = canOpenLinkedTask ? '<div class="r19-alert-linked-task"><span><span data-mosh-language-label="Linked Task"><span data-mosh-arabic-source>المهمة المرتبطة</span></span></span>' +
         (linkedTask ? '<b data-mosh-record>' + E(taskTitle(linkedTask)) + '</b><small data-mosh-record>' + E(taskClient(linkedTask)) + '</small>' + taskBadges(linkedTask) : '') +
         '<button type="button" data-r19-alert-task="' + E(n.taskId) + '"><span data-mosh-language-label="Open Task Details ←"><span data-mosh-arabic-source>فتح تفاصيل المهمة ←</span></span></button></div>'
+        : assignmentApp ? '<div class="r19-alert-linked-task"><button type="button" class="r35-ui-navigation" data-r19-alert-action="distribution">' +
+            distributionLabel() + '</button></div>'
         : n.type === 'key-account-client-approval' && window.MoshKeyAccountFlow?.available()
           ? '<div class="r19-alert-linked-task"><button type="button" class="r35-ui-navigation" data-r19-alert-action="client-approvals">' +
             viewLabel('فتح المهام المنتظرة', 'Open Pending Tasks') + '</button></div>' : '';
@@ -832,7 +852,7 @@
       const decisionAction = n.type === 'r24-decision' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-decision="' + E(n.sourceId) + '"><span data-mosh-language-label="Read Decision and Details ←"><span data-mosh-arabic-source>قراءة القرار وتفاصيله ←</span></span></button><div id="r24DecisionNoticeDetails"></div></div>' : '';
       const purchaseAction = n.type === 'r24-purchase-approval' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-purchase="' + E(n.sourceId) + '">' + viewLabel('مراجعة طلب الشراء ←','Review Purchase Request →') + '</button></div>' : '';
 
-      body.innerHTML = '<article class="r19-alert-detail" dir="rtl"><button type="button" class="r19-alert-back" data-r19-alert-action="back"><span data-mosh-language-label="→ All Notifications"><span data-mosh-arabic-source>→ كل الإشعارات</span></span></button><div class="r19-alert-detail-meta">' + badge(n) + '<time>' + E(formatDate(n.createdAt)) + '</time></div><h3 data-mosh-record>' + noticeTitle(n) + '</h3><p class="r19-alert-source"><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '  + sourceLabel(n.source) + '</p><div class="r19-alert-message">' + noticeBody(n,'لا يوجد نص إضافي.') + '</div>' + (details ? '<p class="r19-alert-detail-note">' + E(details) + '</p>' : '') + taskAction + reviewAction + procedureAction + alertReplyAction + adminReplyAction + decisionAction + purchaseAction + '<div class="r19-alert-receipt ' + (read ? 'is-read' : '') + '">' + (read ? viewLabel('✓ تم تسجيل الاطلاع','✓ Acknowledged') + (readAt ? ' · ' + E(formatDate(readAt)) : '') : viewLabel('يبقى الإشعار غير مقروء حتى تضغط «تم الاطلاع».','Select Acknowledge to mark the notification as read.')) + (n.type === 'task' && n.taskEvent!=='approval' ? '<small><span data-mosh-language-label="Use the task&#39;s dedicated buttons to acknowledge and start it."><span data-mosh-arabic-source>استلام المهمة وبدء تنفيذها يتمان من أزرار المهمة المخصصة.</span></span></small>' : '') + '</div><footer>' + (read ? '<span class="r19-alert-read"><span data-mosh-language-label="✓ Saved to Archive"><span data-mosh-arabic-source>✓ محفوظ في الأرشيف</span></span></span>' : '<button type="button" class="r19-alert-primary" data-r19-alert-ack="' + E(n.id) + '" ' + (acknowledging ? 'disabled' : '') + '>' + viewLabel(acknowledging ? 'جارٍ تسجيل الاطلاع…' : '✓ تم الاطلاع') + '</button>') + '<button type="button" data-r19-alert-action="back"><span data-mosh-language-label="Back to List"><span data-mosh-arabic-source>العودة إلى القائمة</span></span></button></footer></article>';
+      body.innerHTML = '<article class="r19-alert-detail" dir="rtl"><button type="button" class="r19-alert-back" data-r19-alert-action="back"><span data-mosh-language-label="→ All Notifications"><span data-mosh-arabic-source>→ كل الإشعارات</span></span></button><div class="r19-alert-detail-meta">' + badge(n) + '<time>' + E(formatDate(n.createdAt)) + '</time></div><h3 data-mosh-record>' + noticeTitle(n) + '</h3><p class="r19-alert-source"><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '  + sourceLabel(n.source) + '</p><div class="r19-alert-message">' + noticeBody(n,'لا يوجد نص إضافي.') + '</div>' + (details ? '<p class="r19-alert-detail-note">' + E(details) + '</p>' : '') + taskAction + reviewAction + procedureAction + alertReplyAction + adminReplyAction + decisionAction + purchaseAction + '<div class="r19-alert-receipt ' + (read ? 'is-read' : '') + '">' + (read ? viewLabel('✓ تم تسجيل الاطلاع','✓ Acknowledged') + (readAt ? ' · ' + E(formatDate(readAt)) : '') : viewLabel('يبقى الإشعار غير مقروء حتى تضغط «تم الاطلاع».','Select Acknowledge to mark the notification as read.')) + (n.type === 'task' && n.taskEvent!=='approval' && !isDistribution(n) ? '<small><span data-mosh-language-label="Use the task&#39;s dedicated buttons to acknowledge and start it."><span data-mosh-arabic-source>استلام المهمة وبدء تنفيذها يتمان من أزرار المهمة المخصصة.</span></span></small>' : '') + '</div><footer>' + (read ? '<span class="r19-alert-read"><span data-mosh-language-label="✓ Saved to Archive"><span data-mosh-arabic-source>✓ محفوظ في الأرشيف</span></span></span>' : '<button type="button" class="r19-alert-primary" data-r19-alert-ack="' + E(n.id) + '" ' + (acknowledging ? 'disabled' : '') + '>' + viewLabel(acknowledging ? 'جارٍ تسجيل الاطلاع…' : '✓ تم الاطلاع') + '</button>') + '<button type="button" data-r19-alert-action="back"><span data-mosh-language-label="Back to List"><span data-mosh-arabic-source>العودة إلى القائمة</span></span></button></footer></article>';
       return;
     }
     if (!body.querySelector('.r19-alerts-center')) { body.innerHTML = centerFrame(); $('r19AlertType').value = type; }
@@ -963,6 +983,41 @@
     }
     if (role() === 'admin' && window.openTaskDetailsFromAll) { return openAppWith('tasks',()=>{window.openTaskDetailsFromAll(t.id);schedule();return true;}); }
     P.toast('افتح المهمة من قائمة مهام قسمك.'); return false;
+  }
+  function openDistribution(notice) {
+    const who = identity(), epoch = inboxEpoch, app = distributionApp(notice);
+    if (!app) return false;
+    const current = () => identity() === who && inboxEpoch === epoch
+      && distributionApp(rows().find(n => n.id === notice.id)) === app;
+    const go = async () => {
+      if (!current()) return false;
+      removePopup();
+      P.close('r19Alerts');
+      try {
+        // Unassigned tasks are not in the personal dashboard. Enter the department
+        // first so its own task loader, permissions and distribution controls apply.
+        return await openAppWith(app, async () => {
+          if (!current()) return false;
+          const listState = window.getAppListState('prod_' + app + '_distribution');
+          const index = tasks().filter(t => window.canDistributeDepartmentTask(t, app))
+            .findIndex(t => str(t.id) === str(notice.taskId));
+          listState.search = '';
+          listState.page = index < 0 ? 1 : Math.floor(index / listState.pageSize) + 1;
+          const result = app === 'admin' ? window.MoshAdministration24.openTasks('assign')
+            : await window.MoshDepartmentDashboard.openAssignment(app);
+          if (result === false || !current()) return false;
+          $(app + 'Assign_' + notice.taskId)?.focus();
+          return true;
+        });
+      } catch {
+        if (current()) P.toast('تعذّر فتح توزيع القسم.', 'Could not open department assignments.');
+        return false;
+      }
+    };
+    if (typeof appIsDirty !== 'undefined' && appIsDirty && window.MoshR14Polish) {
+      return window.MoshR14Polish.requestUnsavedExit(go);
+    }
+    return go();
   }
   async function openLinkedReview(noticeId) {
     const notice=rows().find(n=>n.id===noticeId&&n.taskEvent==='approval');
@@ -1172,6 +1227,7 @@
     else if (b.hasAttribute('data-r19-task-urgency')) { const t = task(b.dataset.r19TaskUrgency); setUrgent(t?.id,!isUrgent(t)); }
     else {
       const action = b.dataset.r19AlertAction;
+      if (action === 'distribution') void openDistribution(rows().find(n => n.id === currentId));
       if (action === 'client-approvals') { P.close('r19Alerts'); window.MoshKeyAccountFlow?.open('', true); }
       if (action === 'all') open('all');
       if (action === 'back') { currentId = ''; dialogSignature = ''; renderDialog(true); }
