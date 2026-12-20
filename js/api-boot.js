@@ -5,8 +5,21 @@
  const api=window.MoshApi,entry=document.getElementById('moshEntry36'),form=document.getElementById('entry36Form'),submit=document.getElementById('entry36Submit'),status=document.getElementById('entry36Status'),retry=document.getElementById('entry36Retry');
  document.getElementById('entry36Version')?.remove();
  const credentials=form?[form.elements.username,form.elements.password]:[];
+ const passwordToggle=document.getElementById('entry36TogglePassword');
+ function showPassword(visible){
+  if(!passwordToggle||!form)return;
+  form.elements.password.type=visible?'text':'password';
+  const ar=visible?'إخفاء كلمة المرور':'إظهار كلمة المرور';
+  const en=visible?'Hide password':'Show password';
+  if(window.MoshLanguage?.setAttribute)window.MoshLanguage.setAttribute(passwordToggle,'aria-label',ar,en);
+  else passwordToggle.setAttribute('aria-label',ar);
+ }
+ passwordToggle?.addEventListener('click',()=>{
+  if(!running)showPassword(form.elements.password.type==='password');
+ });
  let credentialRejected=false;
  function clearCredentials(){
+  showPassword(false);
   for(const input of credentials){input.value='';input.readOnly=true;}
  }
  clearCredentials();
@@ -300,7 +313,11 @@
    if(navigator.onLine===false){schedule();return;}
    checking=true;
    try{
-    const status=await api.request('/auth/session',{...options,cache:'no-store',timeoutMs:4500});
+    let status=await api.request('/auth/session',{...options,cache:'no-store',timeoutMs:4500});
+    // The read-only probe cannot issue the new session cookie or CSRF token.
+    if(status?.resumeRequired && status.accountId===account.id && !lifetime.signal.aborted && api.user?.id===account.id){
+     status=await api.request('/auth/status',{...options,cache:'no-store'});
+    }
     if(lifetime.signal.aborted||api.user?.id!==account.id)return;
     const changed=status?.authenticated===true&&status.accountId&&String(status.accountId)!==String(account.id);
     if(status?.authenticated===false||changed){
@@ -362,6 +379,7 @@
   }catch(error){failed(error);}finally{running=false;}
  }
  if(form)form.addEventListener('submit',async event=>{event.preventDefault();if(running||loginRetryAt>Date.now()||!sessionReady||modulesStarted)return;for(const input of credentials)if(!input.value)input.readOnly=false;if(!form.reportValidity())return;running=true;credentialRejected=false;submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ تسجيل الدخول…');
+  showPassword(false);
   const username=form.elements.username.value.trim(),password=form.elements.password.value;
   try{
    const {user}=await request('/auth/login',{method:'POST',body:{username,password}});

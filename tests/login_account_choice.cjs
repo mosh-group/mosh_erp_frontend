@@ -46,7 +46,7 @@ async function page(options = {}) {
         };
       }
       if (route === '/auth/session') {
-        return {authenticated: !!server.accountId, accountId: server.accountId};
+        return {authenticated: !!server.accountId, accountId: server.accountId, resumeRequired: server.resumeRequired};
       }
       if (route === '/auth/me') return {id: server.accountId};
       if (route === '/auth/login') {
@@ -256,6 +256,20 @@ test('boot and retries never switch to another tab’s new account', async () =>
     assert.ok(p.expectedBootstrapIds.every(id => id === selected));
     assert.equal(p.routes().filter(route => route === '/auth/login').length, authenticated ? 0 : 1);
   }
+});
+
+test('a returning tab renews its own remembered session without replaying credentials', async () => {
+  const p = await page();
+  p.server.resumeRequired = true;
+  await p.focus();
+  assert.deepEqual(p.routes().slice(-2), ['/auth/session', '/auth/status']);
+  assert.equal(p.routes().includes('/auth/login'), false);
+  assert.equal(p.api.user.id, 'previous-account');
+  assert.equal(p.counts.bootstrap, 1);
+  p.server.accountId = 'another-account';
+  await p.focus();
+  assert.equal(p.routes().at(-1), '/auth/session');
+  assert.equal(p.api.user, null);
 });
 
 test('a tab stops showing its old workspace when the browser account changes', async () => {

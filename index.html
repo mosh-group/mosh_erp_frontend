@@ -138,6 +138,12 @@ html.mosh-booting #moshEntry36[data-phase="boot-failed"]{display:none!important}
 #moshEntry36 h1{margin:0;text-align:center;font:700 29px/1.4 Arial,sans-serif;color:#d4af37}#moshEntry36 h2{font-size:19px;margin:12px 0 20px;text-align:center}
 #moshEntry36 label{display:block;margin-top:14px;font-size:14px}#moshEntry36 input{display:block;width:100%;min-width:0;box-sizing:border-box;height:44px;padding:8px 12px;margin-top:5px;border:1px solid #414147;border-radius:8px;background:#08080a;color:#fff;font:inherit;direction:ltr;text-align:left}
 #moshEntry36 button{font:inherit;border:1px solid #48484e;border-radius:8px;padding:8px 14px;background:#222226;color:#f5f5f5;cursor:pointer}#moshEntry36 [type=submit]{width:100%;margin-top:20px;background:#d4af37;color:#16120a;border:0;font-weight:bold}#moshEntry36 button:disabled{opacity:.6;cursor:wait}
+#moshEntry36 .entry36-password{position:relative;margin-top:5px}
+#moshEntry36 #entry36Password{margin-top:0;padding-right:48px}
+#entry36Password::-ms-reveal{display:none}
+#moshEntry36 #entry36TogglePassword{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:inherit}
+#entry36TogglePassword:focus-visible{outline:2px solid #d4af37;outline-offset:-4px}
+#entry36Password[type=password]+button .entry36-slash{display:none}
 #moshEntry36 [hidden]{display:none!important}#entry36Status{font-size:13px;margin:14px 0 0;white-space:pre-wrap;min-height:22px}#entry36Version{display:block;text-align:center;color:#9a9aa0;margin-top:18px;font-size:12px}
 html[data-mosh-theme=light] #moshEntry36{background:#f4f3ef;color:#242329}html[data-mosh-theme=light] #moshEntry36 .entry36-card{background:#fff;border-color:#d8d8dd}html[data-mosh-theme=light] #moshEntry36 input{background:#fafafa;color:#222;border-color:#ccc}
 #moshEntry36 .entry36-spinner{display:none;width:34px;height:34px;box-sizing:border-box;border:3px solid #d4af3740;border-block-start-color:#d4af37;border-radius:50%;margin-inline:auto;animation:entry36-spin .8s linear infinite}
@@ -207,7 +213,16 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <section id="moshEntry36" data-phase="checking" aria-label="تسجيل الدخول إلى موش" dir="rtl">
  <div class="entry36-card"><button id="moshEntryLanguageSwitch" type="button" aria-label="Switch interface to English" lang="en">English</button><h1><b class="mosh-group-brand" role="img" aria-label="موش غروب · MOSH GROUP">MOSH GROUP</b></h1><h2>تسجيل الدخول</h2>
  <form id="entry36Form" autocomplete="off" hidden><label for="entry36Username">اسم المستخدم</label><input id="entry36Username" name="username" autocomplete="off" maxlength="80" required readonly>
- <label for="entry36Password">كلمة المرور</label><input id="entry36Password" name="password" type="password" autocomplete="off" maxlength="128" required readonly>
+ <label for="entry36Password">كلمة المرور</label>
+ <div class="entry36-password">
+  <input id="entry36Password" name="password" type="password" autocomplete="off" maxlength="128" required readonly>
+  <button id="entry36TogglePassword" type="button" aria-controls="entry36Password" aria-label="إظهار كلمة المرور">
+   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
+    <path class="entry36-slash" d="M3 3l18 18"/>
+   </svg>
+  </button>
+ </div>
  <button id="entry36Submit" type="submit" disabled>دخول</button></form>
  <span class="entry36-spinner" aria-hidden="true"></span><p id="entry36Status" role="status" aria-atomic="true">جارٍ التحقق من الجلسة…</p><button id="entry36Retry" type="button" hidden>إعادة المحاولة</button></div>
 </section>
@@ -957,6 +972,6 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <script src="js/api-client.js?v=143a5ab9b2e4"></script>
 <script src="js/ui-auto-update.js?v=8f1d7b0ea259"></script>
 <script src="js/page-loader.js?v=ae6232ce6e9d"></script>
-<script src="js/api-boot.js?v=1e6247ae1616"></script>
+<script src="js/api-boot.js?v=cb206ead3f1a"></script>
 </body>
 </html>

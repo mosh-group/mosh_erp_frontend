@@ -9,7 +9,8 @@
   const endpoint = '/customer-packages';
   const permissions = () => window.MoshApi?.user?.customerPackagePermissions;
   const available = () => Boolean(ui.owner()) && permissions()?.view === true;
-  const allowed = action => available() && permissions()[action] === true;
+  const allowed = action => Boolean(ui.owner()) && permissions()?.[action] === true
+    && (action === 'create' || available());
   const english = () => document.documentElement.lang === 'en';
   const t = (ar, en) => english() ? en : ar;
   const kinds = {
@@ -50,7 +51,8 @@
   let touched = false;
 
   function current(view) {
-    return !!view && page === view && dialog.open && available() && view.session.owner === ui.owner();
+    return !!view && page === view && dialog.open && view.session.owner === ui.owner()
+      && (view.type === 'compose' ? allowed('create') : available());
   }
 
   function close() {
@@ -298,9 +300,15 @@
     }
     if (!result || !current(view)) return;
     if (view.fromTask) cancelStandaloneTask();
+    const success = ['تم إنشاء الباقة وصارت متاحة لمدير السوشال ميديا.','Package created and available to the social media manager.'];
+    if (!available() || !result.counts) {
+      close();
+      window.MoshUI19.toast(...success);
+      return;
+    }
     const next = page = {type:'detail', session:view.session, id:result.id, data:result};
     filter = {};
-    detail(next,t('تم إنشاء الباقة وصارت متاحة لمدير السوشال ميديا.','Package created and available to the social media manager.'));
+    detail(next,t(...success));
   }
 
   function exitForm(toList = false) {
