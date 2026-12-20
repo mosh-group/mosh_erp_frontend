@@ -526,7 +526,7 @@ Object.keys(PRODUCTIVE_DEPARTMENTS).forEach(nameDashboardControl);
 document.addEventListener('mosh:page-mounted',event=>nameDashboardControl(event.detail.app));
 function openMainDepartmentTasks(app) {
  const root=document.getElementById(cfg(app)?.appId);
- if(root?.dataset.departmentTaskKind==='subtask'){
+ if(['subtask','personal'].includes(root?.dataset.departmentTaskKind)){
   root.dataset.departmentTaskKind='main';
   resetAppListPage('prod_'+app+'_running');
  }

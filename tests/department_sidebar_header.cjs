@@ -4,7 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../js/ui09-interface.js'), 'utf8');
+const makeControl = source.slice(source.indexOf('const make='), source.indexOf('const auth='));
 const routes = source.slice(source.indexOf('const departmentIds='), source.indexOf('async function lifecycle('));
+const dashboard = fs.readFileSync(path.join(__dirname, '../js/13-mosh-department-dashboards-v9-js.js'), 'utf8');
+const mainRoute = dashboard.slice(dashboard.indexOf('function openMainDepartmentTasks('), dashboard.indexOf('async function refreshRunningDepartmentTasks('));
 
 function navigation(app) {
   const calls = [], permissions = new Set(['view', 'dashboard', 'running']);
@@ -15,31 +18,55 @@ function navigation(app) {
   };
   const native = {dataset: {mode: 'distribution'}};
   const buttons = [native];
+  function button() {
+    const classes = new Set(), attrs = new Map();
+    return {
+      dataset:{},
+      set innerHTML(value) { assert.fail('Personal names must be rendered as text'); },
+      classList:{add:key=>classes.add(key),remove:key=>classes.delete(key),contains:key=>classes.has(key)},
+      setAttribute:(key,value)=>attrs.set(key,value), removeAttribute:key=>attrs.delete(key), getAttribute:key=>attrs.get(key),
+      remove() {buttons.splice(buttons.indexOf(this), 1);}
+    };
+  }
+  const running = button();
+  running.dataset.mode = 'running';
+  running.textContent = 'مهام القسم';
   const find = key => buttons.find(button => button.dataset.departmentAction === key);
   const bar = {append: button => buttons.push(button)};
   const window = {
     goApp: (key, target) => {assert.equal(target, link); calls.push(key);},
     MoshHR13: {go: page => calls.push(page)},
     MoshDepartmentDashboard: {openDashboard: key => calls.push('dashboard/' + key)},
-    openProductiveRunningTasksPage: key => calls.push('running/' + key)
+    openProductiveRunningTasksPage: key => {
+      calls.push('running/' + key);
+      // The native running route activates its own tab first, before UI09 decorates it.
+      find('subtasks')?.classList.remove('active');
+      find('subtasks')?.removeAttribute('aria-current');
+      running.classList.add('active');
+      running.setAttribute('aria-current','page');
+    }
   };
   const context = vm.createContext({
-    window, document: {getElementById: id => id === view.id && view},
+    window, document: {getElementById: id => id === view.id && view, createElement:button},
     auth: () => ({canModule: (key, action) => key === app && permissions.has(action)}),
     navigateSafely: fn => fn(), resetAppListPage() {},
-    make: () => ({dataset: {}, remove() {buttons.splice(buttons.indexOf(this), 1);}}),
+    cfg:key=>({appId:key+'App'}),
     all: selector => selector.startsWith('#appSidebar .nav a') ? [link] : [],
     $: selector => {
       if (selector === '.view.active' || selector === '#' + view.id) return view;
       if (selector === '#m15Tabs_' + app) return bar;
+      if (selector === '[data-department-running-label]') return running;
+      if (selector === '[data-mode="running"].active' && running.classList.contains('active')) return running;
       const key = selector.match(/data-department-action="([^"]+)"/);
       return key && find(key[1]);
     }
   });
-  vm.runInContext(routes, context);
+  vm.runInContext(makeControl+routes, context);
+  vm.runInContext(mainRoute, context);
+  running.onclick = () => context.openMainDepartmentTasks(app);
   context.sidebar();
   context.sidebar();
-  return {link, window, view, permissions, calls, buttons, native, find, refresh: context.departmentHeaderActions};
+  return {link, window, view, permissions, calls, buttons, native, running, find, refresh: context.departmentHeaderActions};
 }
 
 module.exports = navigation;
@@ -62,6 +89,56 @@ if (require.main === module) {
     nav.link.click();
     assert.equal(nav.window.MoshSidebar09.openLinkedSection(app), false);
     assert.equal(nav.calls.length, before);
+  }
+  for (const app of ['design','editing']) {
+    const nav = navigation(app);
+    let manager = null, name = 'نور <اسم> & علي';
+    nav.window.MoshPermissions38 = {
+      ownTasksOnly:key=>key===app&&name!==null&&!manager,
+      personalTabName:key=>key===app?name:null
+    };
+    nav.window.productiveTaskManager = key=>key===app?manager:null;
+    nav.refresh();
+    assert.equal(nav.find('subtasks'),undefined);
+    assert.equal(nav.running.textContent,'المهام الخاصة بـ نور <اسم> & علي');
+    nav.link.click();
+    assert.deepEqual(nav.calls,[app,'running/'+app]);
+    function checkSelection(kind) {
+      const tab = nav.find('subtasks');
+      tab.onclick();
+      nav.refresh();
+      assert.equal(nav.view.dataset.departmentTaskKind,kind);
+      assert.equal(nav.calls.at(-1),'running/'+app);
+      assert.equal(tab.getAttribute('aria-current'),'page');
+      assert.equal(tab.classList.contains('active'),true);
+      assert.equal(nav.running.classList.contains('active'),false);
+      nav.running.onclick();
+      nav.refresh();
+      assert.equal(nav.view.dataset.departmentTaskKind,'main');
+      assert.equal(nav.running.getAttribute('aria-current'),'page');
+      assert.equal(tab.classList.contains('active'),false);
+    }
+    name='وليد';
+    manager={id:'manager',employeeId:'E1',name};
+    nav.refresh();
+    assert.equal(nav.running.textContent,'مهام القسم');
+    const tab = nav.find('subtasks');
+    assert.equal(tab.dataset.mode,'subtasks');
+    assert.equal(tab.textContent,'المهام الخاصة بـ وليد');
+    checkSelection('personal');
+    manager=null;
+    name='';
+    nav.refresh();
+    assert.equal(nav.running.textContent,'مهامي');
+    assert.equal(nav.find('subtasks'),undefined);
+    const before = nav.calls.length;
+    tab.onclick();
+    assert.equal(nav.calls.length,before);
+    name=null;
+    nav.refresh();
+    assert.equal(nav.running.textContent,'مهام القسم');
+    assert.equal(nav.find('subtasks').textContent,'المهام الفرعية');
+    checkSelection('subtask');
   }
   console.log('PASS: direct navigation, deep links, header actions and permission changes.');
 }
