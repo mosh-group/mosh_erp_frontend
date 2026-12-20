@@ -36,7 +36,7 @@ function fixture({tabs=false,sourceCode=source}={}){
  if(sourceCode.includes("document.addEventListener('mosh:refreshed',refreshPermissions);"))vm.runInContext("document.addEventListener('mosh:refreshed',refreshPermissions);",context);
  return {context,user,links,ids,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
 }
-test('active employees can read work guidelines without HR access, unless explicitly denied',()=>{
+test('active employees can read the handbook even with an old denial and without HR access',()=>{
  const f=fixture();
  delete f.user.moduleOverrides.instructions;
  f.context.applyPermissions();
@@ -44,9 +44,15 @@ test('active employees can read work guidelines without HR access, unless explic
  assert.equal(f.links.hr.classList.contains('mosh-auth-hidden'),true);
  assert.equal(f.context.modulePerm('instructions','edit'),false);
  assert.equal(f.context.modulePerm('instructions','view',{...f.user,active:false}),false);
- f.user.moduleOverrides.instructions={view:false};
+ f.user.moduleOverrides.instructions={view:false,edit:true,create:true,delete:true,print:false};
  f.refresh();
- assert.equal(f.links.instructions.classList.contains('mosh-auth-hidden'),true);
+ assert.equal(f.links.instructions.classList.contains('mosh-auth-hidden'),false);
+ assert.equal(f.context.modulePerm('instructions','print'),false);
+ for(const action of ['create','edit','delete']){
+  assert.equal(f.context.modulePerm('instructions',action),false);
+  assert.equal(f.context.modulePerm('instructions',action,{...f.user,isRoot:true,roleId:'app_programmer'}),false);
+  assert.equal(f.context.modulePerm('instructions',action,{...f.user,canManageHandbook:true}),true);
+ }
 });
 test('HR editor entry follows the current server capability and both routes',()=>{
  const f=fixture(),tab=new Element('إدارة تعليمات العمل');
@@ -61,7 +67,7 @@ test('HR editor entry follows the current server capability and both routes',()=
  assert.equal(visible(),false);
  f.user.moduleOverrides.hr.view=true;
  f.user.moduleOverrides.instructions.view=false;
- assert.equal(visible(),false);
+ assert.equal(visible(),true);
  f.user.moduleOverrides.instructions.view=true;
  f.user.canManageHandbook=false;
  assert.equal(visible(),false);
@@ -142,7 +148,7 @@ test('social subtask grant allows the parent shortcut and social save only',()=>
 });
 test('permission pass completes with missing task tab groups and hides every denied department',()=>{
  const f=fixture();assert.doesNotThrow(()=>f.context.applyPermissions());
- for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','tasks','marketing','social'].includes(app),app);assert.equal(link.hasAttribute('aria-expanded'),false);}
+ for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','tasks','marketing','social','instructions'].includes(app),app);assert.equal(link.hasAttribute('aria-expanded'),false);}
 });
 test('all task tabs, including multiple matching nodes, obey saved action permissions',()=>{
  const f=fixture({tabs:true});f.context.applyPermissions();

@@ -153,6 +153,53 @@ test('a distribution notice chimes once and opens the source department queue ou
  assert.ok(f.calls.every(call=>call.route==='/r19/notifications'));
 });
 
+test('dashboard keeps acknowledged queues and packages actionable until removal or permission loss',async()=>{
+ const f=await fixture(),opened=[];
+ installDistribution(f);
+ f.api.user.customerPackagePermissions={view:true,link:true};
+ f.context.window.MoshCustomerPackages={available:()=>true,show:id=>opened.push(id)};
+ const pkg=notice('pack',{type:'customer-package-distribution',sourceId:'PKG-A',readAt:'now',
+   details:{number:'PKG-000001',name:'<test>',pendingCount:3}});
+ f.setItems([{...distribution,readAt:'now'},pkg,{...pkg,id:'other',recipientIds:['EMP-B']}]);
+ await f.refresh();
+ assert.equal(f.alerts.unread(),0);
+ assert.equal(f.alerts.pendingAssignments().length,2);
+ await f.alerts.openIncoming('pack');
+ assert.deepEqual(opened,['PKG-A']);
+ f.api.user.customerPackagePermissions.link=false;
+ assert.equal(f.alerts.pendingAssignments().length,1);
+ f.context.window.MoshAuth37.canModule=(app,action)=>action!=='assign';
+ assert.equal(f.alerts.pendingAssignments().length,0);
+ f.api.user.customerPackagePermissions.link=true;
+ f.context.appIsDirty=true;
+ let resume;
+ f.context.window.MoshR14Polish={requestUnsavedExit:fn=>{resume=fn;}};
+ f.alerts.openIncoming('pack');
+ f.setItems([]);await f.refresh();
+ assert.equal(resume(),false);
+ assert.deepEqual(opened,['PKG-A']);
+ assert.equal(f.alerts.pendingAssignments().length,0);
+});
+
+test('manager queue counts task ids once, remaining package items and separate social approvals',()=>{
+ const inbox=fs.readFileSync(path.join(__dirname,'../js/54-mosh-task-inbox.js'),'utf8');
+ const context=vm.createContext({window:{MoshSocialSubtask:{entry:t=>t.manager}},allowed:t=>!t.hidden});
+ const render=vm.runInContext(inbox.slice(inbox.indexOf('const list='),inbox.indexOf('const $='))+
+   inbox.slice(inbox.indexOf('const mark='),inbox.indexOf(';',inbox.indexOf('const mark='))+1)+
+   inbox.slice(inbox.indexOf('function distributionHtml('),inbox.indexOf('function revealTask('))+'distributionHtml',context);
+ const pkg=notice('pack',{type:'customer-package-distribution',details:{number:'PKG-000001',name:'<test>',pendingCount:3}});
+ const task={id:'A',manager:true,title:'<title>',socialFlow:{stage:'distribution'}};
+ const html=render([task,{...task,id:'B',socialFlow:{stage:'approval'}}],
+   [pkg,distribution,distribution,{...distribution,id:'queue-2',taskId:'P2'}]);
+ assert.match(html,/مهام بانتظار التوزيع \(6\)/);
+ assert.match(html,/بانتظار اعتماد النشر \(1\)/);
+ assert.match(html,/المونتاج \(2\)/);
+ assert.match(html,/data-r19-alert-open="pack"/);
+ assert.equal((html.match(/data-social-open=/g)||[]).length,2);
+ assert.doesNotMatch(html,/<test>|<title>/);
+ assert.equal(render([{...task,manager:false},{...task,hidden:true},{...task,socialFlow:{stage:'production'}}],[]),'');
+});
+
 test('distribution routing respects assignment permission, account changes and unsaved work',async()=>{
  const f=await fixture(),{opened}=installDistribution(f);
  f.setItems([distribution]);await f.refresh();

@@ -287,7 +287,10 @@ async function main() {
     assert.equal(await page.locator('#standaloneTaskCustomer').inputValue(), customer.name);
     const title = await page.locator('#standaloneTaskTitle').inputValue();
     assert.match(title, /ريل/);
-    assert.equal(await page.locator('#standaloneTaskDepartment').inputValue(), 'التسويق');
+    assert.equal(await page.locator('#standaloneTaskDepartment').inputValue(), 'السوشال ميديا');
+    assert.equal(await page.locator('#createDistributionModes').isVisible(), false);
+    assert.equal(await page.locator('#standaloneAssigneeField').isVisible(), false);
+    assert.match(await page.locator('#createDistributionChoices').innerText(), /مدير السوشال ميديا/);
     await page.locator('#standaloneTaskCreateBtn').click();
     await dialog.getByText(title, {exact: false}).first().waitFor();
     assert.equal(await dialog.locator('.cp-progress [role=progressbar]').getAttribute('aria-valuenow'), '0',
@@ -299,6 +302,8 @@ async function main() {
     assert.equal(saved.customerId, customer.id);
     assert.equal(saved.customerPackageId, packageId);
     assert.equal(saved.packageItemType, 'reel');
+    assert.equal(saved.assignmentMode, 'manager');
+    assert.equal(saved.assigneeId, '');
     await checkLayout(page, 'package-detail');
     await dialog.locator('[data-cp="task"][data-id="201"]').click();
     await page.locator('#allTasksContainer .customer-package-link').click();
@@ -339,6 +344,8 @@ async function main() {
     assert.equal(writes.length, 3);
     await page.locator('#standaloneTaskTitle').fill('تصميم كيس شيبس');
     await page.locator('#standaloneTaskDepartment').selectOption('التصميم');
+    assert.equal(await page.locator('#createDistributionModes').isVisible(), true);
+    assert.equal(await page.locator('#createDistributionChoices').innerText(), '');
     await page.locator('#standaloneTaskCreateBtn').click();
     assert.equal(await taskCustomer.getAttribute('aria-invalid'), 'true');
     assert.equal(writes.length, 3);

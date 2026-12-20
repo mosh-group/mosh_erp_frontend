@@ -18,7 +18,7 @@
     story: ['ستوري', 'Stories']
   };
   const labels = {
-    new: ['بانتظار التسويق', 'Awaiting Marketing'],
+    new: ['بانتظار مدير السوشال ميديا', 'Awaiting the social media manager'],
     active: ['قيد التنفيذ', 'In progress'],
     done: ['مكتملة', 'Completed']
   };
@@ -180,7 +180,7 @@
       <h3>${t('محتوى الباقة','Deliverables')}</h3>
       <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
       <h3>${t('المهام المرتبطة','Linked tasks')} <small>(${stats.created})</small></h3>
-      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار قسم التسويق لإنشاء أول مهمة.','Waiting for Marketing to create the first task.')}</p>`}</div>`);
+      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير السوشال ميديا لإنشاء أول مهمة.','Waiting for the social media manager to create the first task.')}</p>`}</div>`);
   }
 
   async function load(id, notice = '') {
@@ -232,12 +232,12 @@
             </select>
           </div>
         </div>
-        <label class="cp-field">${t('ملاحظات للتسويق (اختياري)','Notes for Marketing (optional)')}
+        <label class="cp-field">${t('ملاحظات لمدير السوشال ميديا (اختياري)','Notes for the social media manager (optional)')}
           <textarea name="notes" rows="3" maxlength="3000"></textarea>
         </label>
         <div role="alert" hidden></div>
         <div class="cp-footer">
-          <button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('إنشاء وإرسال للتسويق','Create and send to Marketing')}</button>
+          <button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('إنشاء وإرسال لمدير السوشال ميديا','Create and send to the social media manager')}</button>
           ${fromTask ? button('service', t('رجوع للمهمة','Back to task')) : button('back', t('رجوع','Back'))}
         </div>
       </form>`);
@@ -300,7 +300,7 @@
     if (view.fromTask) cancelStandaloneTask();
     const next = page = {type:'detail', session:view.session, id:result.id, data:result};
     filter = {};
-    detail(next,t('تم إنشاء الباقة وصارت متاحة لقسم التسويق.','Package created and available to Marketing.'));
+    detail(next,t('تم إنشاء الباقة وصارت متاحة لمدير السوشال ميديا.','Package created and available to the social media manager.'));
   }
 
   function exitForm(toList = false) {
