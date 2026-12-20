@@ -40,6 +40,7 @@ function bootstrap() {
 async function fixtures(page) {
   const boot = bootstrap();
   const writes = [];
+  let createOnly = false;
   let pkg;
   await page.context().route('**/*', async route => {
     const request = route.request();
@@ -58,7 +59,7 @@ async function fixtures(page) {
           createdBy: user.name, createdAt: '2026-12-16T08:30:00Z', tasks: [],
           counts: {post: {created: 0, done: 0}, story: {created: 0, done: 0}, reel: {created: 0, done: 0}}
         };
-        data = pkg;
+        data = createOnly ? {id: packageId} : pkg;
       } else if (pathname === pkgPath) data = {items: pkg ? [{...pkg, tasks: undefined}] : []};
       else if (pathname === pkgPath + '/' + packageId) data = pkg;
       else if (pathname === '/api/task-views/reserve') {
@@ -93,6 +94,7 @@ async function fixtures(page) {
   });
   return {
     writes,
+    restrictToCreation() { createOnly = true; },
     finishReel() {
       Object.assign(pkg.tasks[0], {status: 'completed', done: true, employeeState: 'finished'});
       pkg.counts.reel.done = 1;
@@ -192,7 +194,7 @@ async function main() {
       }
       return expected.accept ? alert.accept() : alert.dismiss();
     });
-    const {writes, finishReel} = await fixtures(page);
+    const {writes, finishReel, restrictToCreation} = await fixtures(page);
     await page.goto(origin);
     await page.waitForFunction(() => document.querySelector('#appShell') && !document.getElementById('moshEntry36'));
     page.setDefaultTimeout(6000);
@@ -359,6 +361,24 @@ async function main() {
     assert.equal(ordinary.body.customerId, customer.id);
     assert.equal(ordinary.body.customerPackageId, undefined);
     assert.equal(ordinary.body.packageItemType, undefined);
+    // Permission to create from New Task must not grant access to existing packages.
+    restrictToCreation();
+    await page.evaluate(() => {
+      MoshApi.user.customerPackagePermissions = {view: false, create: true, link: false};
+      document.dispatchEvent(new CustomEvent('mosh:permissions-applied'));
+    });
+    await newTask.click();
+    await mode.click();
+    await form.locator('select[name=customerId]').selectOption(customer.id);
+    await form.locator('input[name=name]').fill('Create only');
+    await form.locator('input[name=budget]').fill('25');
+    await form.locator('input[name=story]').fill('1');
+    await form.locator('button[type=submit]').click();
+    await dialog.waitFor({state:'hidden'});
+    await page.locator('#r19Toast').filter({hasText:/تم إنشاء الباقة|Package created/}).waitFor();
+    assert.equal(writes.at(-1).pathname, pkgPath);
+    assert.equal(await nav.isVisible(), false);
+    assert.equal(await page.locator('#standaloneTaskModal').isVisible(), false);
     assert.deepEqual(errors, []);
     console.log('PASS customer packages, linked task creation, normal draft reset, layout and permissions.');
   } catch (error) {

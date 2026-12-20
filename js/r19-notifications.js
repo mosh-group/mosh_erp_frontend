@@ -216,9 +216,26 @@
   function clearPopups() { removePopup(); popupQueue = []; popupQueued.clear(); }
   function dismissPopup() { removePopup(); showNextPopup(); }
   function availablePopup(id) { return inbox.items.find(n => str(n.id) === id && belongsToCurrent(n) && !isRead(n)); }
+  function activeModal() {
+    const selector = window.CSS?.supports?.('selector(:modal)') ? 'dialog:modal' : 'dialog[open]';
+    return document.activeElement?.closest?.(selector) || Array.from(document.querySelectorAll(selector)).pop();
+  }
+  function placePopup(node, notice) {
+    // showModal makes everything outside the dialog inert, even a visible popover.
+    const host = (isDistribution(notice) && activeModal()) || document.body;
+    if (node.parentElement === host) return;
+    host.appendChild(node);
+    try { node.showPopover?.(); } catch (_) {}
+  }
+  function followDistributionPopup() {
+    if (!popupNode) return;
+    const notice = availablePopup(popupNode.dataset.noticeId);
+    if (isDistribution(notice)) placePopup(popupNode, notice);
+  }
   function showNextPopup() {
     if (lastIdentity !== identity()) { syncOwner(); return; }
-    if (popupNode || $('r19Alerts')?.open || !user() || user().mustChange || document.visibilityState === 'hidden' || document.documentElement.classList.contains('mosh-booting')) return;
+    if (popupNode) return followDistributionPopup();
+    if ($('r19Alerts')?.open || !user() || user().mustChange || document.visibilityState === 'hidden' || document.documentElement.classList.contains('mosh-booting')) return;
     while (popupQueue.length) {
       const id = popupQueue.shift(); popupQueued.delete(id);
       const n = availablePopup(id);
@@ -242,10 +259,8 @@
         const number = taskInfo.number ? ' · <bdi dir="ltr">' + E(taskInfo.number) + '</bdi>' : '';
         node.querySelector('h3')?.insertAdjacentHTML('beforebegin','<div class="r19-popup-task-client">' + label + number + '</div>');
       }
-      popupNode = node; document.body.appendChild(node);
-      // A manual popover remains visible above open forms without blocking them,
-      // moving keyboard focus, or requiring browser notification permission.
-      try { node.showPopover?.(); } catch (_) {}
+      popupNode = node;
+      placePopup(node, n);
       popupTimer = setTimeout(() => {
         if (popupNode !== node) return;
         if (identity() !== who || epoch !== inboxEpoch) { clearPopups(); return; }
@@ -1024,13 +1039,31 @@
   function openDistribution(notice) {
     const who = identity(), epoch = inboxEpoch, app = distributionApp(notice);
     if (!app) return false;
+    const fromPopup = popupNode?.dataset.noticeId === str(notice.id);
+    if (fromPopup) removePopup();
     const current = () => identity() === who && inboxEpoch === epoch
       && distributionApp(rows().find(n => n.id === notice.id)) === app;
     const go = async () => {
       if (!current()) return false;
-      removePopup();
+      if (!fromPopup) removePopup();
       P.close('r19Alerts');
       try {
+        if (fromPopup) {
+          // Use each dialog's own cancel path. Never force past a save or a veto.
+          for (let dialog = activeModal(); dialog; dialog = activeModal()) {
+            if (dialog.getAttribute('aria-busy') === 'true') return false;
+            if (P.isDirty?.(dialog)) return P.guard(dialog, go);
+            if (dialog.requestClose) dialog.requestClose();
+            else if (dialog.dispatchEvent(new Event('cancel', {cancelable:true}))) dialog.close();
+            if (dialog.open || !current()) return false;
+          }
+          // Legacy forms use .modal.show instead of a native dialog.
+          for (const modal of Array.from(document.querySelectorAll('.modal.show')).reverse()) {
+            if (modal.getAttribute('aria-busy') === 'true') return false;
+            modal.querySelector('[data-close-modal],button[onclick^="close"],button[onclick="cancelStandaloneTask()"]')?.click();
+            if (modal.classList.contains('show') || activeModal() || !current()) return false;
+          }
+        }
         // Unassigned tasks are not in the personal dashboard. Enter the department
         // first so its own task loader, permissions and distribution controls apply.
         return await openAppWith(app, async () => {
@@ -1308,6 +1341,9 @@
   window.addEventListener('focus', refreshVisibleInbox);
   window.addEventListener('online', () => { if (document.visibilityState !== 'hidden' || desktopEnabled()) void refresh(true); });
   document.addEventListener('close', schedule, true);
+  document.addEventListener('toggle', e => {
+    if (e.target.tagName === 'DIALOG') followDistributionPopup();
+  }, true);
   async function openDesktopAlert({id,kind} = {}) {
     const accountId = desktopAccountId(), epoch = inboxEpoch;
     if (!accountId || accountId !== desktopAccount || typeof id !== 'string') return;
