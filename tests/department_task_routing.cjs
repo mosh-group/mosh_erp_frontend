@@ -62,6 +62,21 @@ function ids(markup) {
   return [...markup.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]).sort();
 }
 
+test('social handoffs and team production cannot be changed through ordinary assignment', async () => {
+  const c=fixture();
+  c.fields.managerAssignee_T={value:'d'};
+  for(const stage of ['distribution','key_account','approval','publishing','production']){
+    c.task.socialFlow={stage,pendingProductionIds:stage==='production'?['p','x']:[]};
+    assert.equal(c.canDistributeDepartmentTask(c.task,'design'),false);
+    assert.equal(await c.saveDepartmentTaskAssignment('design',c.task,'d'),false);
+    c.managerAssignTask('T','box',design);
+    assert.equal(c.writes.length,0);
+  }
+  c.task.socialFlow={stage:'production'};
+  assert.equal(c.canDistributeDepartmentTask(c.task,'design'),true);
+  assert.equal(c.canShareDepartmentTask(c.task,'design'),false);
+});
+
 test('one manager has independent rosters that track the effective HR mapping', () => {
   const c=fixture();
   assert.deepEqual(ids(c.productiveAssigneeOptions('design')),['d','manager']);

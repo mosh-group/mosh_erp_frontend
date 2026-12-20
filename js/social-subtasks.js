@@ -1,4 +1,4 @@
-/* A social subtask keeps the same id and conversation throughout its handoffs.
+/* A social task keeps the same id and conversation throughout its handoffs.
    The server issues the possible actions and recipient directory for each step. */
 (() => {
   'use strict';
@@ -11,12 +11,19 @@
   const plain = (ar,en) => E(window.MoshLanguage?.uiPlain(caption(ar,en)) ?? ar);
   const user = () => window.MoshApi?.user;
   const find = id => state.salesTasks?.find(t => String(t.id) === String(id));
-  const pending = t => t?.status === 'in_progress' && ['distribution','key_account','production','approval'].includes(t.socialFlow?.stage);
-  const shared = t => pending(t) && t.socialFlow.stage === 'key_account' && t.employeeState === 'new'
-    && t.socialFlow.keyAccountIds?.length > 1;
-  const queued = t => shared(t) && user()?.canUseKeyAccountFlow === true
-    && t.socialFlow.keyAccountIds.includes(String(user().employeeId));
-  const handoffOnly = t => shared(t) || (pending(t) && ['distribution','approval'].includes(t.socialFlow.stage));
+  const step = t => t?.socialFlow?.stage || t?.legacySocialStage;
+  const pending = t => t?.status === 'in_progress' && t.keyAccountFlow?.status !== 'pending'
+    && ['distribution','key_account','production','approval'].includes(step(t));
+  const team = t => pending(t) && step(t) === 'production' && t.socialFlow.pendingProductionIds?.length > 0;
+  const awaitingDecision = t => pending(t) && !t.parentTaskId && step(t) === 'approval'
+    && user()?.canUseKeyAccountFlow === true && !!user()?.employeeId
+    && t.socialFlow?.keyAccountId === String(user().employeeId);
+  const shared = t => team(t) || awaitingDecision(t) || (pending(t) && step(t) === 'key_account' && t.employeeState === 'new'
+    && t.socialFlow?.keyAccountIds?.length > 1);
+  const queued = t => team(t) ? t.socialFlow.pendingProductionIds.includes(String(user()?.employeeId))
+    : awaitingDecision(t) || (shared(t) && user()?.canUseKeyAccountFlow === true && t.socialFlow.keyAccountIds.includes(String(user().employeeId)));
+  const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval'].includes(step(t))
+    || (t.legacySocialStage === 'key_account' && t.employeeState === 'submitted')));
   const stages = {
     distribution:['بانتظار توزيع مدير السوشال ميديا','Awaiting assignment by the social media manager'],
     key_account:['عند الكي أكاونت','With Key Account'],
@@ -27,6 +34,7 @@
   const labels = {
     distribute:['توزيع على الكي أكاونت','Assign to Key Account'],
     route:['تحويل للتنفيذ','Assign production'],
+    deliver:['تسليم حصتي','Deliver my part'],
     review:['إرسال للاعتماد','Request approval'],
     return:['إعادة للكي أكاونت','Return to Key Account'],
     approve:['اعتماد وإرسال للنشر','Approve and assign publishing'],
@@ -35,26 +43,30 @@
   const messages = {
     distribute:['أُرسلت المهمة إلى فريق الكي أكاونت المحدد.','Task sent to the selected Key Account staff.'],
     route:['تم تحويل المهمة للتنفيذ.','Task assigned for production.'],
+    deliver:['تم تسليم حصتك. بانتظار بقية الفريق.','Your part is complete. Waiting for the rest of the team.'],
     review:['أُرسلت المهمة لمدير السوشال ميديا للاعتماد.','Sent to the social media manager for approval.'],
     return:['رجعت المهمة للكي أكاونت.','Task returned to Key Account.'],
     approve:['تم الاعتماد وإسناد المهمة لموظف النشر.','Approved and assigned for publishing.'],
     claim:['تم استلام المهمة.','Task claimed.']
   };
   function stage(t) {
-    return t?.status === 'in_progress' && stages[t.socialFlow?.stage];
+    if (t?.legacySocialStage && t.employeeState === 'submitted') return stages.approval;
+    return t?.status === 'in_progress' && stages[step(t)];
   }
   function entry(t) {
     if (!pending(t) || !user()?.employeeId) return null;
     const owner = String(t.assigneeId) === String(user().employeeId);
     const manager = typeof effectiveDepartmentManagers === 'function'
       && String(effectiveDepartmentManagers()[t.department] || '') === String(user().employeeId);
-    if (t.socialFlow.stage === 'distribution') return manager ? labels.distribute : null;
-    if (t.socialFlow.stage === 'key_account') {
+    if (step(t) === 'distribution') return manager ? labels.distribute : null;
+    if (step(t) === 'key_account') {
       if (shared(t) ? queued(t) : owner && user().canUseKeyAccountFlow)
         return ['تحويل أو طلب اعتماد','Transfer or request approval'];
       return manager && t.employeeState === 'new' ? ['تعديل التوزيع','Change assignment'] : null;
     }
-    if (t.socialFlow.stage === 'approval') return manager ? ['مراجعة النشر','Review for publishing'] : null;
+    if (step(t) === 'approval') return manager || t.legacySocialStage === 'approval'
+      ? ['مراجعة النشر','Review for publishing'] : awaitingDecision(t) ? labels.route : null;
+    if (team(t)) return queued(t) ? (t.socialFlow.pendingProductionIds.length > 1 ? labels.deliver : labels.return) : null;
     return owner || manager ? labels.return : null;
   }
 
@@ -68,13 +80,38 @@
   const field = (title,html) => '<label><span>'+label(...title)+'</span>'+html+'</label>';
   const select = (name,html) => '<select required name="'+name+'" data-mosh-select-search="off">'+html+'</select>';
   const hint = (ar,en) => '<p class="social-hint">'+label(ar,en)+'</p>';
+  const selectedIds = form => Array.from(form.querySelectorAll('input[name=employeeIds]:checked'), el => el.value);
+
+  function productionChoices(container, dept, confirm) {
+    if (!dept) {
+      container.innerHTML = hint('تصل المهمة مباشرة إلى وليد في قسم التصميم.','The task goes directly to Walid in Design.');
+      confirm.disabled = false;
+      return;
+    }
+    container.innerHTML = '<fieldset class="social-team"><legend>'+
+      label('اختر موظفاً أو أكثر، أو مدير القسم للتوزيع','Choose one or more employees, or the manager for assignment')+'</legend>'+
+      '<label><input type="checkbox" name="manager">'+label('مدير القسم للتوزيع','Department manager for assignment')+'</label>'+
+      dept.employees.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'">'+
+        '<span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+'</fieldset>'+
+      hint('عند اختيار أكثر من موظف، يسلّم كل واحد حصته ثم يعيد آخر منفّذ المهمة للكي أكاونت.',
+        'Each selected employee delivers their part. The last person returns the task to Key Account.');
+    confirm.disabled = true;
+    container.onchange = event => {
+      const input = event.target;
+      if (input.checked) {
+        const other = input.name === 'manager' ? 'employeeIds' : 'manager';
+        container.querySelectorAll('input[name='+other+']').forEach(el => {el.checked = false;});
+      }
+      confirm.disabled = !container.querySelector('input:checked');
+    };
+  }
 
   function recipients(form, data, command) {
     const fields = form.querySelector('[data-social-fields]');
     const confirm = form.querySelector('[type=submit]');
     confirm.disabled = false;
     confirm.innerHTML = label(...labels[command]);
-    if (command === 'distribute') {
+    if (command === 'distribute' || command === 'return') {
       const choices = data.keyAccounts || [];
       fields.innerHTML = choices.length ? '<fieldset class="social-team"><legend>'+
         label('اختر موظف كي أكاونت واحداً أو أكثر','Choose one or more Key Account employees')+'</legend>'+
@@ -88,18 +125,21 @@
       update();
     } else if (command === 'route') {
       const destinations = data.departments || [];
-      fields.innerHTML = field(['جهة التنفيذ','Destination'], select('department',
+      fields.innerHTML = (data.stage === 'approval' || find(data.id)?.employeeState === 'submitted'
+        ? hint('عند تأكيد التحويل يُسحب طلب المراجعة السابق.','Confirming this transfer withdraws the previous review request.') : '') +
+        field(['جهة التنفيذ','Destination'], select('department',
         placeholder('اختر القسم أو وليد','Choose a department or Walid') +
         destinations.map(d => option(d.name,d.name)).join('') +
         (data.walid ? option('@walid',data.walid.name) : ''))) + '<div data-social-people></div>';
       const dest = form.elements.department;
+      confirm.disabled = true;
       dest.onchange = () => {
         const dept = destinations.find(d => d.name === dest.value);
-        form.querySelector('[data-social-people]').innerHTML = dept
-          ? field(['المستلم','Recipient'],select('employeeId',placeholder('اختر مدير القسم أو موظفاً','Select the manager or an employee') +
-             '<option value="@manager">'+plain('مدير القسم للتوزيع','Department manager for assignment')+'</option>'+people(dept.employees)))
-          : hint('تصل المهمة مباشرة إلى وليد في قسم التصميم.','The task goes directly to Walid in Design.');
+        productionChoices(form.querySelector('[data-social-people]'),dept,confirm);
       };
+    } else if (command === 'deliver') {
+      fields.innerHTML = hint('سيُسجّل تسليم حصتك فقط. تبقى المهمة عند بقية المنفّذين حتى آخر تسليم.',
+        'Only your part will be marked delivered. The task stays with the remaining team members.');
     } else if (command === 'review') {
       fields.innerHTML = hint('تصل المهمة إلى مدير السوشال ميديا. بعد الاعتماد يختار فراس أو شريف للنشر.',
         'The social media manager reviews the task and chooses Firas or Sharif to publish.');
@@ -107,21 +147,21 @@
       fields.innerHTML = hint('بتأكيد الاستلام تصبح المهمة لك وتختفي من قائمة بقية المستلمين.',
         'Claiming assigns this task to you and removes it from the other recipients’ inboxes.');
     } else {
-      const publishing = command === 'approve';
-      const choices = publishing ? data.publishers : data.keyAccounts;
+      const choices = data.publishers;
       confirm.disabled = !choices?.length;
-      fields.innerHTML = choices?.length ? field(publishing ? ['مسؤول النشر','Publisher'] : ['موظف الكي أكاونت','Key Account'],
+      fields.innerHTML = choices?.length ? field(['مسؤول النشر','Publisher'],
         select('employeeId',placeholder('اختر الموظف','Select an employee') + people(choices)))
         : hint('لا يوجد موظف متاح حالياً لهذه الخطوة.','No eligible recipient is available for this step.');
-      if (!publishing && choices?.some(p => p.id === data.keyAccountId)) form.elements.employeeId.value = data.keyAccountId;
     }
     form.querySelector('[data-social-note]').hidden = command === 'claim';
   }
 
   function payload(data, form, command) {
     const input = {version:data.version,command};
-    if (command === 'distribute') {
-      input.employeeIds = Array.from(form.querySelectorAll('input[name=employeeIds]:checked'), el => el.value);
+    if (command === 'distribute' || command === 'return') {
+      const ids = selectedIds(form);
+      if (command === 'return' && ids.length === 1) input.employeeId = ids[0];
+      else input.employeeIds = ids;
     } else if (command === 'route') {
       const dest = form.elements.department.value;
       if (dest === '@walid') {
@@ -129,10 +169,13 @@
         input.employeeId = data.walid.id;
       } else {
         input.department = dest;
-        const id = form.elements.employeeId.value;
-        if (id !== '@manager') input.employeeId = id;
+        if (!form.elements.manager?.checked) {
+          const ids = selectedIds(form);
+          if (ids.length === 1) input.employeeId = ids[0];
+          else input.employeeIds = ids;
+        }
       }
-    } else if (command === 'return' || command === 'approve') {
+    } else if (command === 'approve') {
       input.employeeId = form.elements.employeeId.value;
     }
     const note = form.elements.note.value.trim();
@@ -158,14 +201,17 @@
     }
     window.MoshWorkdesk50?.render?.(true);
     window.MoshTaskWorkspace08?.schedule();
-    window.MoshUI19?.toast?.(caption(...messages[command]));
+    if (command === 'distribute' && document.querySelector('#socialApp.active #socialTaskWorkspace .design-distribution-table')) {
+      window.renderProductiveDistributionBoard?.('social');
+    }
+    window.MoshUI19?.toast?.(...messages[command]);
     void window.MoshAlerts19?.refresh?.(true);
   }
   async function submit(v, form, command) {
     if (!active(v) || v.busy || !form.reportValidity() || !v.data.actions.includes(command)) return;
     if (find(v.id)?._version !== v.data.version) return stale(v);
     const input = payload(v.data,form,command);
-    if (command === 'distribute' && !input.employeeIds.length) return;
+    if (input.employeeIds?.length === 0) return;
     v.busy = true;
     ui.busy(v.dialog,true);
     try {
@@ -192,7 +238,7 @@
   }
   function render(v,t) {
     const data = v.data;
-    const commands = ['route','review','claim','approve','return','distribute'].filter(k => data.actions.includes(k));
+    const commands = ['route','review','claim','approve','deliver','return','distribute'].filter(k => data.actions.includes(k));
     if (!commands.length) return stale(v);
     const choices = commands.length === 1 ? '' :
       '<div class="social-commands" role="group">'+commands.map(command =>
@@ -221,7 +267,7 @@
     const t = find(id);
     if (!entry(t) || view?.dialog.open) return;
     if ((typeof appIsDirty !== 'undefined' && appIsDirty) || window.MoshApi?.isSaving?.()) {
-      window.MoshUI19?.toast?.(caption('تأكّد من حفظ التعديلات أولاً ثم افتح مسار المهمة.','Finish saving your edits before opening the task workflow.'));
+      window.MoshUI19?.toast?.('تأكّد من حفظ التعديلات أولاً ثم افتح مسار المهمة.','Finish saving your edits before opening the task workflow.');
       return;
     }
     const title = caption('مسار مهمة السوشال ميديا','Social media workflow');
@@ -234,7 +280,7 @@
     try {
       const data = await ui.request(v.path,{cache:'no-store'},v.session);
       if (!active(v)) return;
-      if (String(data.id) !== v.id || data.version !== find(id)?._version || data.stage !== t.socialFlow.stage) return stale(v);
+      if (String(data.id) !== v.id || data.version !== find(id)?._version || data.stage !== step(t)) return stale(v);
       v.data = data;
       render(v,t);
     } catch (error) {

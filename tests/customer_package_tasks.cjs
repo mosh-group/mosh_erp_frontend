@@ -44,6 +44,31 @@ function fixture() {
   return {sandbox, api:sandbox.MoshCustomerPackageTasks, field, listeners, opened, posted, errors, invalid};
 }
 
+test('packages default to social when available, and standalone social tasks always go to its manager', async()=>{
+  for(const mode of ['direct','team','departments']){
+    const {sandbox,api,field,posted}=fixture();
+    sandbox.canChooseTaskAssignees=()=>true;
+    sandbox.refreshStandaloneAssignmentUI=()=>{};
+    const department=field('standaloneTaskDepartment');
+    if(mode==='direct'){
+      department.options=[{value:'التسويق'},{value:'السوشال ميديا'}];
+      assert.equal(api.start(pkg,'story'),true);
+      assert.equal(department.value,'السوشال ميديا');
+    }else{
+      department.value='السوشال ميديا';
+      field('standaloneTaskTitle').value='Task';
+      field('standaloneTaskCustomer').value='شركة';
+    }
+    field('standaloneTaskAssignmentMode').value=mode;
+    field('standaloneTaskAssignee').value='موظف';
+    await sandbox.saveStandaloneTask();
+    assert.equal(posted.length,1);
+    assert.equal(posted[0].assignmentMode,'manager');
+    assert.equal(posted[0].assignee,'');
+    assert.equal(posted[0].assigneeId,'');
+  }
+});
+
 test('ordinary tasks require a registered, available customer before reserving IDs or uploading files', async()=>{
   const {sandbox,field,posted,invalid}=fixture();
   const input=field('standaloneTaskCustomer');

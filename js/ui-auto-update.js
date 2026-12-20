@@ -5,7 +5,12 @@
  const edits=new Set(),original=new WeakMap();
  let started=false,checking=false,reloading=false,pending=false,manifestBase='',lastActivity=Date.now(),notice=null;
  const pageUrl=new URL(location.href);pageUrl.searchParams.delete('mosh_update');
- function assets(doc){return JSON.stringify(Array.from(doc.querySelectorAll('link[rel="stylesheet"][href],script[src]')).map(el=>el.getAttribute(el.tagName==='SCRIPT'?'src':'href')));}
+ function assets(doc){
+  // Deferred styles are the same release assets before and after activation.
+  return JSON.stringify(Array.from(doc.querySelectorAll('link[rel="stylesheet"][href],script[src],template[data-r36-deferred-style]'))
+   .map(el=>el.tagName==='TEMPLATE'?el.content.querySelector('link[rel="stylesheet"][href]'):el)
+   .filter(Boolean).map(el=>el.getAttribute(el.tagName==='SCRIPT'?'src':'href')));
+ }
  let assetsBase='';
  function manifestSignature(value){if(!value||!Array.isArray(value.scripts)||!value.scripts.length||!value.resources||!value.settings)throw new Error('Invalid UI manifest');return JSON.stringify(value);}
  function consumeResume(){

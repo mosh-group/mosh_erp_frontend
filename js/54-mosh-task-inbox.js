@@ -64,9 +64,10 @@
   }
   function actionHtml(t){
     const id=String(t.id), group=model.category(t), st=text(t.employeeState)||'new';
-    const clientFlow=window.MoshKeyAccountFlow?.button(t,'emp48-btn')||'';
     const social=window.MoshSocialSubtask;
-    if(social?.handoffOnly(t))return '';
+    const transfer=social?.button?.(t,'emp48-btn primary')||'';
+    if(social?.handoffOnly(t))return transfer;
+    const clientFlow=transfer+(window.MoshKeyAccountFlow?.button(t,'emp48-btn')||'');
     let html='';
     if(t.keyAccountFlow?.status==='pending') html='<p class="emp48-wait">'+(window.MoshLanguage?.markup('بانتظار موافقة العميل','Awaiting Client Approval')??'بانتظار موافقة العميل')+'</p>';
     else if(!mine(t)) html='<p class="emp48-note warn"><span data-mosh-language-label="Only the assigned employee can perform this task."><span data-mosh-arabic-source>تنفيذ المهمة متاح للموظف المسندة إليه فقط.</span></span></p>';
@@ -531,6 +532,40 @@
       (arrivals.length>1?'<span dir="ltr">+'+(arrivals.length-1)+'</span>':'')+
       '<span>'+mark('عرض المهمة ←','View task →')+'</span></button>';
   }
+  // Keep the live queue visible across task filters, including acknowledged alerts.
+  function distributionHtml(tasks,notices){
+    const departments=new Map(),buttons=[];
+    let remaining=0,approvals=0;
+    const button=(action,id,label)=>'<button type="button" class="mr49-all r35-ui-navigation" '+action+'="'+esc(id)+'">'+label+'</button>';
+    for(const n of notices){
+      if(n.type==='task'&&n.taskEvent==='distribution'){
+        if(!departments.has(n.source))departments.set(n.source,{id:n.id,tasks:new Set()});
+        departments.get(n.source).tasks.add(n.taskId);
+      }else if(n.type==='customer-package-distribution'){
+        remaining+=Number(n.details.pendingCount);
+        buttons.push(button('data-r19-alert-open',n.id,mark('باقة بانتظار التوزيع','Package awaiting assignment')+
+          ' · '+esc(n.details.number)+' · '+esc(n.details.name)+' ('+esc(n.details.pendingCount)+')'));
+      }
+    }
+    for(const [department,queue] of departments){
+      remaining+=queue.tasks.size;
+      buttons.push(button('data-r19-alert-open',queue.id,mark('مهام بانتظار التوزيع','Tasks awaiting assignment')+
+        ' · '+mark(department)+' ('+queue.tasks.size+')'));
+    }
+    // Managed social tasks already receive a personal assignment notice.
+    for(const t of tasks){
+      const step=t.socialFlow?.stage;
+      if((step!=='distribution'&&step!=='approval')||!allowed(t,'view')||!allowed(t,'details')||!window.MoshSocialSubtask?.entry?.(t))continue;
+      if(step==='distribution')remaining++;else approvals++;
+      const label=step==='distribution'?mark('بانتظار التوزيع','Awaiting assignment'):mark('بانتظار اعتماد النشر','Awaiting publishing approval');
+      buttons.push(button('data-social-open',t.id,label+' · '+esc(t.title)));
+    }
+    if(buttons.length<2)return buttons.join('');
+    const counts=[];
+    if(remaining)counts.push(mark('مهام بانتظار التوزيع','Tasks awaiting assignment')+' ('+remaining+')');
+    if(approvals)counts.push(mark('بانتظار اعتماد النشر','Awaiting publishing approval')+' ('+approvals+')');
+    return '<details><summary class="mr49-all">'+counts.join(' · ')+'</summary>'+buttons.join(' ')+'</details>';
+  }
   // A selection from the full list or a reminder can belong to a different filter.
   function revealTask(id){
     const t=task(id),tab=model.category(t);
@@ -573,6 +608,7 @@
         '<label class="wd51-home-search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span class="wd51-sr-only"><span data-mosh-language-label="Search My Tasks"><span data-mosh-arabic-source>البحث في مهامي</span></span></span>'+
         '<input id="wd51HomeSearch" type="search" autocomplete="off" placeholder="ابحث باسم المهمة أو العميل…" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;ابحث باسم المهمة أو العميل…&quot;,&quot;Search by task name or customer…&quot;]}"></label></div>'+
         '<div id="wd51Arrival" role="status" aria-live="polite" hidden></div>'+
+        '<div id="wd51Distribution" role="status" aria-live="polite" hidden></div>'+
         '<div id="wd51HomeCustomerHeading" hidden></div>'+
         '<div id="wd51HomeRows" class="wd51-home-rows"></div>'+
         '<div class="mr49-home-footer"><button type="button" id="wd51HomeAll" class="mr49-all" data-mr49-list="all"><span data-mosh-language-label="View All My Tasks ←"><span data-mosh-arabic-source>عرض جميع مهامي ←</span></span></button>'+
@@ -589,6 +625,7 @@
       ...row,title:row.title||(row.resource==='hr-requests'?window.hrProTypeLabel?.(row.type):'')||'طلب موظف'
     }));
     const all=[...unfiltered.new,...unfiltered.active,...unfiltered.review];
+    const distribution=distributionHtml(all,window.MoshAlerts19?.pendingAssignments?.()||[]);
     const taskPanel=$('wd50Task'),current=taskPanel?.closest('.wd06-current');
     const selectedId=taskPanel?.dataset.taskId||'';
     const picked=all.find(t=>String(t.id)===selectedId&&(!homeCustomer||text(t.customer)===homeCustomer));
@@ -606,8 +643,12 @@
     const allowPersonalTask=!!window.MoshPersonalTask?.available?.();
     const allowCompleted=canViewCompleted();
     const clientFlow=window.MoshKeyAccountFlow?.button(null,'mr49-all')||'';
-    const sig=JSON.stringify([uid,homeTab,homeQuery,homeCustomer,selectedId,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.employeeState,t.returnedForRevision,model.reason(t),allowed(t,'view'),allowed(t,'details')]),approvals,refreshError,allowPersonalTask,allowCompleted,clientFlow]);
+    const sig=JSON.stringify([uid,homeTab,homeQuery,homeCustomer,selectedId,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.employeeState,t.returnedForRevision,model.reason(t),allowed(t,'view'),allowed(t,'details')]),approvals,refreshError,allowPersonalTask,allowCompleted,clientFlow,distribution]);
     if(sig===cardSignature)return;cardSignature=sig;
+    const slot=$('wd51Distribution'),expanded=slot.querySelector('details')?.open;
+    slot.hidden=!distribution;
+    slot.innerHTML=distribution;
+    if(expanded&&slot.querySelector('details'))slot.querySelector('details').open=true;
     showCustomerFilter('wd51HomeCustomer',all,homeCustomer);
     const footer=card.querySelector('.mr49-home-footer');
     footer?.querySelector('[data-key-account-open]')?.remove();
@@ -660,7 +701,7 @@
     }).join('');
     const reviewRows=homeTab==='review'?approvals.filter(row=>!q||[row.title,row.employeeName,row.department].some(value=>text(value).toLocaleLowerCase('ar').includes(q))):[];
     const approvalsPreview=reviewRows.slice(0,3).map(approvalRow).join('');
-    const empty=!all.length&&!approvals.length&&!homeCustomer;
+    const empty=!all.length&&!approvals.length&&!homeCustomer&&!distribution;
     $('wd51HomeSearch').closest('label').hidden=empty&&!q&&document.activeElement!==$('wd51HomeSearch');
     const noRows=q?'لا توجد نتائج مطابقة للبحث.':empty?'لا توجد مهام أو طلبات حالياً.':homeTab==='new'?'لا توجد مهام جديدة بانتظار الاستلام.':homeTab==='active'?'لا توجد مهام جارية حالياً.':'لا توجد عناصر بانتظار المراجعة.';
     const moreApprovals=reviewRows.length>3?'<button type="button" class="mr49-more" data-r34="inbox-hr"><span data-mosh-language-label="Presentation of requests for accreditation"><span data-mosh-arabic-source>عرض طلبات الاعتماد (</span></span>'+reviewRows.length+') ←</button>':'';
@@ -896,6 +937,7 @@
       showCustomerFilter('mr49Customer',[],'');
       knownNew=null;arrivals=[];homeOwner='';cardSignature='';
       $('wd51Arrival')?.replaceChildren();
+      $('wd51Distribution')?.replaceChildren();
     });
   }
   function catchUp(){

@@ -31,13 +31,17 @@ function bootstrap(manager) {
   const user = {id:manager?'HR':'STAFF', name:'اختبار', username:'test', active:true, isRoot:false, _version:1,
     roleId:manager?'role_manager':'role_employee', department:manager?'الموارد البشرية':'التصميم',
     taskScope:manager?'department':'mine', landing:'dashboard', canManageHandbook:manager,
-    moduleOverrides:manager?{hr:{view:true, edit:true, dashboard:true}}:{}};
+    moduleOverrides:{instructions:{view:false, edit:!manager}, hr:{view:manager, edit:manager, dashboard:manager}}};
   return {state, user, users:[user], roles:[], security:{sessionMinutes:480}, resources, settingPaths,
     loadedResources:Object.keys(resources), settings:{}, csrfToken:'test-token', revision:1};
 }
 
-async function setup(page, store, manager) {
+async function setup(page, store, manager, generalManager = false) {
   const boot = bootstrap(manager);
+  if (generalManager) {
+    Object.assign(boot.user, {id:'GENERAL', department:'الإدارة', roleId:'app_programmer', isRoot:true});
+    delete boot.user.moduleOverrides.hr;
+  }
   const writes = [];
   await page.context().route('**/*', async route => {
     const req = route.request();
@@ -192,6 +196,13 @@ async function main() {
     await staff.setViewportSize({width:390,height:720});
     await capture(staff,'mobile-reader');
     assert.ok(await staff.locator('#handbook17').evaluate(el => el.scrollWidth <= el.clientWidth+1));
+
+    const director = await open();
+    const directorWrites = await setup(director,store,true,true);
+    await director.locator('#instructionsNavLink').click();
+    await director.locator('#hbManage').click();
+    await director.locator('#hbEditor[open]').waitFor();
+    assert.equal(directorWrites.length,0);
 
     await page.locator('#hbManage').click();
     await action('topic').filter({hasText:heading}).click();

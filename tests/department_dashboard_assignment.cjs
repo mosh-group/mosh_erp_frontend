@@ -104,6 +104,18 @@ assert.equal(sandbox.MoshDepartmentDashboard.openDashboard('sales'), false);
 deniedAction = '';
 assert.equal(JSON.stringify(sandbox.state), originalData, 'Navigation must not modify business records');
 
+// A social manager opens the dedicated handoff, while legacy tasks keep their selector.
+sandbox.MoshSocialSubtask = {entry: () => true, button: t => '<button data-social-open="' + t.id + '">توزيع</button>'};
+sandbox.state.salesTasks.push({id:42, title:'Social', department:configs.social.department, status:'in_progress', assignee:'Manager', socialFlow:{stage:'distribution'}});
+await sandbox.openDepartmentTaskView('social','assign');
+const socialBoard = elements[configs.social.workspaceId].innerHTML;
+assert.match(socialBoard, /data-social-open="42"/);
+assert.doesNotMatch(socialBoard, /socialAssign_42/);
+assert.match(socialBoard, /socialAssign_social-unassigned/);
+assert.match(socialBoard, /Assigned active tasks.*?<div class="value">1<\/div>/);
+sandbox.state.salesTasks.pop();
+delete sandbox.MoshSocialSubtask;
+
 // Delayed IT data loads must redraw the selected assignment page, not running tasks.
 for (const id of ['it31Body', 'f21Page', 'f21TasksFold']) elements[id] = new Element(id);
 sandbox.showTabs = () => {};

@@ -27,7 +27,11 @@
     if (task && (task.origin === 'personal-task' || task.parentTaskId || task.sharedDistributionRoot
       || task.sharedTeamContainer || String(task.assigneeId) !== String(account().employeeId)
       || !['new', 'in_progress'].includes(task.status))) return '';
-    const label = task ? ['تحويل وموافقة العميل', 'Transfer and Client Approval'] : title;
+    if (task?.socialFlow && (task.socialFlow.stage !== 'key_account' || task.socialFlow.keyAccountIds?.length !== 1)) return '';
+    const social = task?.department === 'السوشال ميديا' || task?.legacySocialStage === 'key_account';
+    if (social && (task.employeeState === 'submitted' || task.keyAccountFlow?.status === 'approved')) return '';
+    const label = social ? ['موافقة العميل', 'Client Approval']
+      : task ? ['تحويل وموافقة العميل', 'Transfer and Client Approval'] : title;
     return '<button type="button" class="r35-ui-navigation ' + ui().E(className) + '" data-key-account-open="' +
       ui().E(task?.id) + '">' + markup(...label) + '</button>';
   }
@@ -41,7 +45,7 @@
     if (!available() || !ui()) return false;
     if (view?.dialog.open) return true;
     const current = {
-      session: ui().snapshot(), pendingOnly, taskId, request: {}, busy: false, items: null,
+      session: ui().snapshot(), pendingOnly, taskId:String(taskId), request: {}, busy: false, items: null,
       dialog: ui().dialog(dialogId, window.MoshLanguage?.uiCaption(...title) ?? title[0],
         '<div role="status" data-key-account-feedback></div><div data-key-account-content></div>'),
     };
@@ -91,10 +95,13 @@
   function rowHtml(row, destinations) {
     const E = ui().E;
     const allowed = row.actions ?? [];
-    const status = stages[row.flowStatus];
+    const status = row.socialReview && row.flowStatus === 'approved'
+      ? ['سُجّلت موافقة العميل', 'Client approval recorded'] : stages[row.flowStatus];
+    const commandLabel = command => command === 'approve' && row.socialReview
+      ? ['تسجيل موافقة العميل وطلب اعتماد المدير', 'Log client approval and request manager approval'] : cmdLabels[command];
     const action = (command, primary = false) => allowed.includes(command)
       ? '<button type="button" class="r34-btn r35-ui-navigation' + (primary ? ' primary' : '') +
-        '" data-key-account-command="' + command + '">' + markup(...cmdLabels[command]) + '</button>' : '';
+        '" data-key-account-command="' + command + '">' + markup(...commandLabel(command)) + '</button>' : '';
     const options = Object.entries(destinations ?? {}).map(([key, label]) =>
       '<option value="' + E(key) + '">' + E(plain(label, targetEn[key])) + '</option>'
     ).join('');
@@ -149,8 +156,8 @@
     const groups = clientGroups(current, rows);
     current.dialog.classList.toggle('key-account-client-layout', groups.length > 1);
     container.innerHTML = toolbar + (rows.some(row => row.actions?.includes('send'))
-      ? '<p>' + markup('بعد التواصل مع العميل خارج MOSH، سجّلي الإرسال هون. عند تسجيل موافقته، بتروح المهمة لفراس للنشر.',
-        'Contact the client outside MOSH, then log the send here. Logging approval sends the task to Firas for publishing.') + '</p>' : '') +
+      ? '<p>' + markup('بعد التواصل مع العميل خارج MOSH، سجّل الإرسال هنا. مهام السوشال ميديا تحتاج اعتماد المدير قبل النشر.',
+        'Contact the client outside MOSH, then log the send here. Social media tasks require manager approval before publishing.') + '</p>' : '') +
       (groups.length ? '<div class="key-account-client-grid">' + groups.map(group => clientCard(group, current.destinations)).join('') + '</div>'
         : ui().empty(window.MoshLanguage?.uiCaption('ما في مهام ضمن هالعرض.', 'No tasks in this view.') ?? 'ما في مهام ضمن هالعرض.'));
   }
@@ -178,6 +185,7 @@
       current.items = current.items.map(item => item.id === updated.id ? updated : item);
       current.pendingCount = current.items.filter(item => item.flowStatus === 'pending').length;
       const saved = command === 'send' ? ['تم تسجيل الإرسال للعميل.', 'Sending to client logged.']
+        : command === 'approve' && updated.socialReview ? ['سُجّلت موافقة العميل وأُرسلت المهمة للمدير لاعتماد النشر.', 'Client approval recorded. Sent for manager approval.']
         : command === 'approve' ? ['تم تسجيل الموافقة وتحويل المهمة لفراس.', 'Approval logged and task sent to Firas.']
           : ['تم تحويل المهمة.', 'Task transferred.'];
       current.dialog.querySelector('[data-key-account-feedback]').innerHTML = markup(...saved);
