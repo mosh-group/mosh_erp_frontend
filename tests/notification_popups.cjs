@@ -111,6 +111,20 @@ test('marketing handoffs localize the action and preserve the escaped task name'
  assert.match(f.popup.innerHTML,/final approval or request changes/);
 });
 
+test('historical assignment notices use the current Marketing wording in app and desktop alerts',async()=>{
+ const messages=['اختر موظفي السوشال ميديا لتوزيع المهمة عليهم.','اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.'];
+ for(const body of messages)for(const language of ['ar','en']){
+  const f=await fixture([],{language,desktopPermission:'granted',focused:false});
+  const translated=(source,english)=>english||source;
+  if(language==='en')f.context.window.MoshLanguage={markup:translated,uiCaption:translated,uiPlain:value=>value};
+  f.setItems([notice('assignment',{type:'task',taskEvent:'assignment',body})]);
+  await f.refresh();await f.soundTick();
+  const expected=language==='ar'?'اختر موظفاً أو أكثر من قسم التسويق لاستلام المهمة.':'Choose one or more Marketing employees for this task.';
+  assert.ok(f.popup.innerHTML.includes(expected));
+  assert.equal(f.native.items[0].settings.body,expected);
+ }
+});
+
 test('new assignment notices trigger one dashboard refresh only for the current recipient',async()=>{
  const f=await fixture(),batches=[];
  f.context.window.MoshTaskInbox49={requestRefresh:ids=>batches.push(Array.from(ids).sort())};

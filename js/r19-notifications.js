@@ -168,9 +168,13 @@
     ['مهمة بانتظار التسليم النهائي:', 'Task awaiting final delivery:'],
     ['تم التسليم للتسويق:', 'Delivered to Marketing:'],
   ];
+  const marketingAssignment = 'اختر موظفاً أو أكثر من قسم التسويق لاستلام المهمة.';
+  const previousMarketingAssignments = new Set([
+    'اختر موظفي السوشال ميديا لتوزيع المهمة عليهم.',
+    'اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.',
+  ]);
   const assignmentMessages = new Map([
-    ['اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.', 'Choose the marketing Key Account staff for this task.'],
-    ['اختر موظفاً أو أكثر من قسم التسويق لاستلام المهمة.', 'Choose one or more Marketing employees for this task.'],
+    [marketingAssignment, 'Choose one or more Marketing employees for this task.'],
     ['راجع المهمة واختر مسؤول النشر عند الاعتماد.', 'Review the task and choose a publisher when approving.'],
     ['اختر موظفاً من قسمك لتنفيذ طلب التسويق.', 'Assign the Marketing request to a member of your department.'],
     ['بعد التنفيذ أرسل العمل لموظف التسويق الذي طلبه أو لمدير قسمك للمراجعة.', 'When ready, send the work to the Marketing requester or your department manager for review.'],
@@ -205,8 +209,9 @@
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
     if (notice.taskEvent === 'assignment') {
-      const english = assignmentMessages.get(message);
-      if (english) return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message, english)) ?? message : viewLabel(message, english);
+      const action = previousMarketingAssignments.has(message) ? marketingAssignment : message;
+      const english = assignmentMessages.get(action);
+      if (english) return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(action, english)) ?? action : viewLabel(action, english);
     }
     if (notice.type === 'key-account-client-approval' || isPendingPackage(notice)) {
       const english = (isPendingPackage(notice) ? 'Tasks left to create: ' : 'Tasks awaiting client approval: ')

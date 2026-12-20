@@ -12,7 +12,7 @@ assert.ok(start >= 0 && end > start);
 const social = 'التسويق';
 const team = [{id:'K1', name:'ريم'}, {id:'K2', name:'عمر'}];
 
-function fixture({canCreate = true, request = async () => ({keyAccounts:team}), commit} = {}) {
+function fixture({canCreate = true, request = async () => ({marketingEmployees:team}), commit} = {}) {
   const tasks = [{id:'P', taskNo:'T01', title:'باقة', department:'التسويق', customer:'عميل', _version:4}];
   const fields = {}, errors = [], requests = [], writes = [];
   function receipt(options) {
@@ -85,6 +85,10 @@ function fixture({canCreate = true, request = async () => ({keyAccounts:team}), 
 
 test('subtask type is a single dropdown and changing back to a department hides social options', async () => {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const assignment = html.slice(html.indexOf('id="subTaskSocialAssignment"'), html.indexOf('id="subTaskDepartment"'));
+  assert.match(assignment, /موظفي التسويق مباشرةً/);
+  assert.match(assignment, /Marketing staff/);
+  assert.doesNotMatch(assignment, /كي أكاونت|Key Account/i);
   const select = html.match(/<select id="subTaskType"[\s\S]*?<\/select>/)?.[0];
   assert.match(select, /onchange="selectSubTaskType\(this.value\)"/);
   assert.match(select, /<option value="social"/);
@@ -138,14 +142,14 @@ test('default social intake only updates parent history and creates a single chi
   assert.equal('socialFlow' in task,false);
 });
 
-for (const count of [1,2]) test('direct assignment to ' + count + ' Key Account staff keeps one shared subtask', async () => {
+for (const count of [1,2]) test('direct assignment to ' + count + ' Marketing staff keeps one shared subtask', async () => {
   const {ctx, field, choose, tasks, errors, requests, writes} = fixture();
   assert.ok(field('subTaskOtherDepartments').children.some(option => option.value === 'التسويق'));
   ctx.selectSocialAssignment('direct');
   await nextTurn();
   await ctx.saveSubTask();
   assert.equal(tasks.length,1);
-  assert.equal(errors.length,1);
+  assert.deepEqual(errors,['اختر موظفاً واحداً على الأقل من قسم التسويق.']);
   assert.deepEqual(requests,[['/r34/social-subtasks/options','U1']]);
   choose(1);
   if (count === 2) choose(0);
@@ -156,6 +160,41 @@ for (const count of [1,2]) test('direct assignment to ' + count + ' Key Account 
   assert.equal(tasks[1].assigneeId,'K2');
   assert.equal(tasks[1].assignee,team[1].name);
   assert.equal(tasks[1].assignmentMode,'direct');
+});
+
+test('empty Marketing list uses the server reason and retries without showing legacy recipients', async () => {
+  let data = {marketingEmployees:[],keyAccounts:team,marketingAvailability:'no_linked_account'};
+  const {ctx,field,choose,tasks,writes} = fixture({request:async () => data});
+  ctx.MoshSocialSubtask = {rosterHint:response => response.marketingAvailability === 'no_linked_account'
+    ? ['لا توجد حسابات مرتبطة بموظفي التسويق.', 'No linked Marketing accounts.'] : null};
+  ctx.selectSocialAssignment('direct');
+  await nextTurn();
+  assert.equal(field('subTaskKeyAccount').children.length,0);
+  assert.equal(field('subTaskKeyAccountHint').textContent,'لا توجد حسابات مرتبطة بموظفي التسويق.');
+  assert.equal(field('subTaskKeyAccountRetry').hidden,false);
+  await ctx.saveSubTask();
+  assert.equal(writes.length,0);
+  data = {marketingEmployees:[{},team[1]],keyAccounts:[team[0]],marketingAvailability:'ready'};
+  await ctx.loadSubTaskKeyAccounts();
+  assert.equal(field('subTaskKeyAccountRetry').hidden,true);
+  choose(0);
+  await ctx.saveSubTask();
+  assert.equal(tasks[1].assigneeId,'K2');
+});
+
+test('a malformed directory allows retry and a previous server can still provide Marketing staff', async () => {
+  let data = {marketingEmployees:[{}],keyAccounts:team};
+  const {ctx,field,choose,tasks} = fixture({request:async () => data});
+  ctx.selectSocialAssignment('direct');
+  await nextTurn();
+  assert.equal(field('subTaskKeyAccount').children.length,0);
+  assert.match(field('subTaskKeyAccountHint').textContent,/موظفي التسويق/);
+  assert.equal(field('subTaskKeyAccountRetry').hidden,false);
+  data = {keyAccounts:team};
+  await ctx.loadSubTaskKeyAccounts();
+  choose(0);
+  await ctx.saveSubTask();
+  assert.equal(tasks[1].assigneeId,'K1');
 });
 
 test('switching back to the manager discards direct selections in the request', async () => {

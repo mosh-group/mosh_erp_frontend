@@ -228,6 +228,80 @@ test('a stale version, a session change or an unsaved edit cannot send a handoff
   assert.doesNotMatch(body.innerHTML,/<form>/);
 });
 
+function distributionDialog() {
+  const {ui,actor,task,flow,window}=load();
+  window.MoshApi.acceptServerChanges=()=>{};
+  actor('manager');
+  const item=task('distribution','manager');
+  let result, form, fields, confirm, retry, onChange, selected;
+  const reads=[], writes=[];
+  const body={
+    set innerHTML(html) {
+      this.html=html;
+      if(!html.includes('<form>')) return;
+      selected=false;
+      retry={};
+      fields={querySelector(selector){
+        if(selector==='fieldset' && this.innerHTML.includes('<fieldset'))
+          return {addEventListener(event,callback){onChange=callback;}};
+        if(selector==='input:checked' && selected) return {value:selected};
+        return null;
+      }};
+      confirm={};
+      form={elements:{note:{value:'',setCustomValidity(){}}},reportValidity:()=>true,
+        querySelector:key=>({
+          '[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':{querySelector:()=>({})},
+          '[data-refresh-marketing]':fields.innerHTML?.includes('data-refresh-marketing') ? retry : null
+        })[key],querySelectorAll:selector=>selector.includes('checked') && selected ? [{value:selected}] : []};
+    },
+    querySelector:key=>key==='form' ? form : null
+  };
+  const dialog={open:true,removeAttribute(){},querySelector:key=>key==='[data-social-handoff]'?body:null};
+  Object.assign(ui,{snapshot:()=>({}),guard(){},busy(){},dialog:()=>dialog,
+    request:async(path,opts)=>{reads.push([path,opts.cache]);return {id:item.id,version:3,stage:'distribution',actions:['distribute'],...result};},
+    commit:async(holder,path,input)=>{writes.push(input);return {id:item.id,task:null};},
+    close(){dialog.open=false;},error(node,error){throw error;}});
+  return {item,reads,writes,flow,body,dialog,get fields(){return fields;},get confirm(){return confirm;},get form(){return form;},
+    open(data){result=data;return flow.open(item.id);},retry(data){result=data;return retry.onclick();},
+    choose(id){selected=id;onChange();}};
+}
+
+test('a package reel reloads Marketing employees without losing the manager’s note or using stale recipients',async()=>{
+  const f=distributionDialog();
+  await f.open({marketingEmployees:[],marketingAvailability:'no_linked_account',keyAccounts:[{id:'wrong',name:'غير متاح'}]});
+  assert.match(f.body.html,/بانتظار توزيع مدير التسويق/);
+  assert.match(f.fields.innerHTML,/حسابات دخول/);
+  assert.doesNotMatch(f.fields.innerHTML,/wrong|كي أكاونت/i);
+  assert.equal(f.confirm.disabled,true);
+  f.form.elements.note.value='مراجعة الريل';
+  await f.retry({marketingEmployees:[null,{id:'new',name:'موظف جديد'}],keyAccounts:[]});
+  assert.equal(f.reads.length,2);
+  for(const read of f.reads) assert.deepEqual(read,['/r34/social-subtasks/T1','no-store']);
+  assert.match(f.fields.innerHTML,/موظف جديد/);
+  assert.equal(f.form.elements.note.value,'مراجعة الريل');
+  assert.equal(f.confirm.disabled,true);
+  assert.equal(f.writes.length,0);
+  f.choose('new');
+  assert.equal(f.confirm.disabled,false);
+  f.form.onsubmit({preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(f.dialog.open,false);
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'distribute',employeeIds:['new'],note:'مراجعة الريل'}]);
+});
+
+test('an older server can populate the directory and refresh cannot silently accept a changed task',async()=>{
+  const f=distributionDialog();
+  await f.open({keyAccounts:[{id:'one',name:'ريم'}]});
+  assert.match(f.fields.innerHTML,/ريم/);
+  const changed=distributionDialog();
+  await changed.open({marketingEmployees:[],marketingAvailability:'no_staff'});
+  assert.match(changed.fields.innerHTML,/الموارد البشرية/);
+  changed.item._version=4;
+  await changed.retry({version:4,marketingEmployees:[{id:'one',name:'ريم'}]});
+  assert.match(changed.body.html,/تغيّرت المهمة/);
+  assert.equal(changed.writes.length,0);
+});
+
 test('command bodies preserve the task version and use employee IDs for distribution, return and publishing',()=>{
   const {ctx}=load();
   // Exercise the same private payload builder used on form submit.

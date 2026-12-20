@@ -3550,16 +3550,20 @@ async function loadSubTaskKeyAccounts() {
   const retry = document.getElementById('subTaskKeyAccountRetry');
   retry.hidden = true;
   editor.loading = true;
-  subTaskTeamHint('جارٍ تحميل فريق الكي أكاونت…', 'Loading the Key Account team…');
+  subTaskTeamHint('جارٍ تحميل موظفي التسويق…', 'Loading Marketing staff…');
   try {
     const data = await Mosh34.request('/r34/social-subtasks/options', {cache:'no-store'}, editor.session);
     if (!currentSubTaskEditor(editor) || !MoshApi.user.canCreateSocialSubtask) return;
-    if (!data.keyAccounts?.length) {
-      subTaskTeamHint('لا يوجد موظفو كي أكاونت متاحون حالياً.', 'No Key Account staff are currently available.');
+    const directory = data?.marketingEmployees ?? data?.keyAccounts;
+    const staff = Array.isArray(directory) ? directory.filter(person => person?.id && person.name) : [];
+    if (!staff.length) {
+      const hint = window.MoshSocialSubtask?.rosterHint?.(data) ??
+        ['تعذّر عرض قائمة موظفي التسويق. أعد المحاولة.', 'Could not display Marketing staff. Try again.'];
+      subTaskTeamHint(...hint);
       retry.hidden = false;
       return;
     }
-    choices.replaceChildren(...data.keyAccounts.map(employee => {
+    choices.replaceChildren(...staff.map(employee => {
       const label = document.createElement('label');
       const input = document.createElement('input');
       input.type = 'checkbox';
@@ -3579,7 +3583,7 @@ async function loadSubTaskKeyAccounts() {
     subTaskTeamHint('اختر شخصاً أو أكثر. أول من يستلم المهمة يتولى تنفيذها.', 'Select one or more people. The first to accept takes the task.');
   } catch {
     if (!currentSubTaskEditor(editor)) return;
-    subTaskTeamHint('تعذّر تحميل فريق الكي أكاونت. أعد المحاولة.', 'Could not load the Key Account team. Try again.');
+    subTaskTeamHint('تعذّر تحميل موظفي التسويق. أعد المحاولة.', 'Could not load Marketing staff. Try again.');
     retry.hidden = false;
   } finally {
     editor.loading = false;
@@ -3700,7 +3704,7 @@ async function saveSubTask() {
     if (editor.socialAssignment === 'direct' && !editor.selected.length) {
       const choices = document.getElementById('subTaskKeyAccount');
       if (editor.loaded) {
-        window.MoshValidation09?.report([[choices,'اختر موظف كي أكاونت واحداً على الأقل.']]);
+        window.MoshValidation09?.report([[choices,'اختر موظفاً واحداً على الأقل من قسم التسويق.']]);
       } else choices.focus();
       return;
     }
