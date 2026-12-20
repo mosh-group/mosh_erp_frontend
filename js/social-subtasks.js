@@ -34,6 +34,22 @@
     : awaitingDecision(t) || (shared(t) && canReceive() && t.socialFlow.keyAccountIds.includes(String(user().employeeId)));
   const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval','requester_review'].includes(step(t))
     || (t.legacySocialStage === 'key_account' && t.employeeState === 'submitted')));
+  // A recipient can open this specific assignment without access to the department.
+  // Older client-approval flags never grant additional task permissions.
+  function marketingAssignment(t, action = 'details') {
+    const actor = user();
+    if (actor?.canReceiveSocialTasks !== true || !actor.employeeId || actor.active === false || actor.mustChange ||
+        t?.department !== 'التسويق' || t.status !== 'in_progress' || t.deletedAt || t.archivedAt) return false;
+    const read = action === 'view' || action === 'details';
+    if (!read && (action !== 'status' || actor.canExecuteMarketingAssignment !== true || handoffOnly(t))) return false;
+    const flow = t.socialFlow, employeeId = String(actor.employeeId);
+    if (step(t) === 'approval') return read && awaitingDecision(t);
+    if (flow?.stage === 'key_account' && flow.keyAccountIds?.length > 1)
+      return read && Array.isArray(flow.keyAccountIds) && queued(t);
+    if (String(t.assigneeId) !== employeeId) return false;
+    if (!flow) return t.legacySocialStage === 'key_account';
+    return flow.keyAccountId === employeeId && (flow.stage === 'key_account' || (read && flow.stage === 'requester_review'));
+  }
   const stages = {
     distribution:['بانتظار توزيع مدير التسويق','Awaiting assignment by the marketing manager'],
     key_account:['عند موظف التسويق','With Marketing'],
@@ -125,6 +141,8 @@
         'Marketing staff have no linked sign-in accounts. Link each account to its HR profile.'];
       case 'account_unavailable': return ['حسابات موظفي التسويق غير جاهزة لاستلام المهام. راجع تفعيل الحسابات وإتمام تسجيل الدخول.',
         'Marketing accounts cannot receive tasks yet. Check account activation and sign-in requirements.'];
+      case 'publishing_account': return ['الحسابات المرتبطة مخصّصة للنشر. راجع ربط موظفي التسويق بحسابات الدخول في الموارد البشرية.',
+        'The linked accounts are reserved for publishing. Check the sign-in accounts linked to Marketing staff in HR.'];
       case 'access_denied': return ['راجع صلاحية عرض تفاصيل مهام التسويق للحسابات النشطة.',
         'Check whether active accounts can view Marketing task details.'];
       default: return ['تعذّر عرض قائمة موظفي التسويق. حدّث القائمة وحاول مجدداً.',
@@ -370,5 +388,5 @@
     if (target.closest('#mgr28Modal')) window.MoshManagerApprovals28?.close?.();
     void open(target.dataset.socialOpen,target.closest('.mw08-workspace'));
   });
-  window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,stage,entry,open,button,rosterHint};
+  window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,marketingAssignment,stage,entry,open,button,rosterHint};
 })();

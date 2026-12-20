@@ -132,6 +132,102 @@ test('both selected employees see one queued task, then only the claimant can ro
   assert.equal(flow.queued(t),false);
 });
 
+test('Marketing access follows the current assignment and does not grant department or approval rights',()=>{
+  const {flow,task,window}=load();
+  const user=window.MoshApi.user={employeeId:'two',canReceiveSocialTasks:true,canExecuteMarketingAssignment:true};
+  const t=task('key_account','one',['one','two']);
+  t.socialFlow.keyAccountId='one';
+  assert.equal(flow.marketingAssignment(t),true);
+  assert.equal(flow.marketingAssignment(t,'status'),false);
+  assert.equal(flow.marketingAssignment({...t,employeeState:'received'}),false);
+  t.socialFlow.keyAccountIds=['one'];
+  assert.equal(flow.marketingAssignment(t),false);
+  t.assigneeId='two';
+  assert.equal(flow.marketingAssignment(t),false);
+  t.socialFlow.keyAccountId='two';
+  t.socialFlow.keyAccountIds=['two'];
+  for(const action of ['view','details','status'])assert.equal(flow.marketingAssignment(t,action),true);
+  for(const action of ['list','edit','assign','approve','attachments'])assert.equal(flow.marketingAssignment(t,action),false);
+  for(const change of [{department:'النشر'},{deletedAt:'now'},{archivedAt:'now'},{status:'completed'},
+    {assigneeId:'other'},{socialFlow:null}])assert.equal(flow.marketingAssignment({...t,...change}),false);
+  for(const stage of ['distribution','production','production_review','publishing']){
+    assert.equal(flow.marketingAssignment({...t,socialFlow:{...t.socialFlow,stage}}),false);
+  }
+  const legacy={...t,socialFlow:null,legacySocialStage:'key_account'};
+  assert.equal(flow.marketingAssignment(legacy,'status'),true);
+  assert.equal(flow.marketingAssignment({...legacy,assigneeId:'one'}),false);
+  t.socialFlow.stage='requester_review';
+  assert.equal(flow.marketingAssignment(t),true);
+  assert.equal(flow.marketingAssignment(t,'status'),false);
+  t.assigneeId='manager';
+  assert.equal(flow.marketingAssignment(t),false);
+  t.socialFlow.stage='approval';
+  assert.equal(flow.marketingAssignment(t),true);
+  assert.equal(flow.marketingAssignment(t,'status'),false);
+  assert.equal(flow.marketingAssignment({...t,parentTaskId:'P'}),false);
+  user.canReceiveSocialTasks=false;
+  user.canUseKeyAccountFlow=true;
+  assert.equal(flow.marketingAssignment(t),false);
+  assert.equal(flow.marketingAssignment(legacy),false);
+});
+
+test('assigned Marketing tasks open from the inbox and notifications with the section hidden',()=>{
+  const {flow,task,window,ctx}=load();
+  const user=window.MoshApi.user={employeeId:'two',canReceiveSocialTasks:true,canExecuteMarketingAssignment:false};
+  const t=task('key_account','one',['one','two']);
+  t.socialFlow.keyAccountId='one';
+  window.MoshAuth37={current:()=>user,canModule:()=>false};
+  const mine=item=>flow.shared(item)?flow.queued(item):item.assigneeId===user.employeeId;
+  window.MoshEmployeeTasks41={isMine:mine};
+  const parts=(file,...ranges)=>{
+    const code=fs.readFileSync(path.join(__dirname,'../js/'+file),'utf8');
+    return ranges.map(([start,end])=>{
+      const a=code.indexOf(start),b=code.indexOf(end,a);
+      assert.ok(a>=0&&b>a,start);
+      return code.slice(a,b);
+    }).join('\n');
+  };
+  const checks=vm.runInNewContext([
+    parts('54-mosh-task-inbox.js',['function allowed(t,action)','function myRows()'],['function actionHtml(','async function perform(']),
+    parts('50-mosh-v47-employee-task-overlay-js.js',['function canDetails(','function ensure(']),
+    parts('44-mosh-v38-my-tasks-enforcement-js.js',['function canOpenRow(','function rowActions(']),
+    parts('r19-notifications.js',['function taskMine(','function scan(']),
+    parts('56-mosh-workdesk.js',['function allowed(t)','function rows()']).replace('function allowed','function workdeskAllowed'),
+    parts('task-workspace-08.js',['function workflowActions(','function syncWorkflowActions(']),
+    '({allowed,canDetails,canOpenRow,taskMine,canViewTask,workdeskAllowed,workflowActions,nextReceiptAction,actionHtml})'
+  ].join('\n'),{window,task:()=>ctx.state.salesTasks[0],user:()=>user,mine,own:mine,isMine:mine,
+    taskApp:()=> 'marketing',app:()=> 'marketing',workflowApp:()=> 'marketing',all:()=>[],role:()=>'employee',
+    deptMap:{[social]:'marketing'},str:String,text:String,model:receipts,busy:new Set(),errors:new Map()});
+  const header=()=>Array.from(checks.workflowActions({id:t.id}),row=>row.kind);
+  const access=expected=>{
+    for(const open of [checks.taskMine,checks.canViewTask,item=>checks.allowed(item,'details'),
+      item=>checks.canDetails('marketing',item),item=>checks.canOpenRow(item,'marketing')]){
+      assert.equal(!!open(t),expected);
+    }
+  };
+  access(true);
+  assert.deepEqual(header(),['social']);
+  assert.equal(checks.nextReceiptAction(t),'');
+  t.assigneeId='two';
+  t.socialFlow.keyAccountId='two';
+  t.socialFlow.keyAccountIds=['two'];
+  access(true);
+  assert.equal(checks.workdeskAllowed(t),false);
+  assert.match(checks.actionHtml(t),/data-social-open/);
+  assert.doesNotMatch(checks.actionHtml(t),/data-emp48-action/);
+  assert.deepEqual(header(),['social']);
+  user.canExecuteMarketingAssignment=true;
+  assert.equal(checks.workdeskAllowed(t),true);
+  assert.equal(checks.nextReceiptAction(t),'receive');
+  assert.deepEqual(header(),['social','receive']);
+  t.assigneeId='one';
+  t.socialFlow.keyAccountId='one';
+  t.socialFlow.keyAccountIds=['one'];
+  access(false);
+  assert.equal(checks.workdeskAllowed(t),false);
+  assert.deepEqual(header(),[]);
+});
+
 test('only the assigned worker can send a production task for review and only the publisher gets a completion receipt',()=>{
   const {flow,task,actor} = load();
   const t = task('production','employee');
@@ -300,6 +396,12 @@ test('an older server can populate the directory and refresh cannot silently acc
   await changed.retry({version:4,marketingEmployees:[{id:'one',name:'ريم'}]});
   assert.match(changed.body.html,/تغيّرت المهمة/);
   assert.equal(changed.writes.length,0);
+});
+
+test('a reserved publishing account is distinguished from a legacy permission response',()=>{
+  const {flow}=load();
+  assert.match(flow.rosterHint({marketingAvailability:'publishing_account'})[0],/للنشر/);
+  assert.match(flow.rosterHint({marketingAvailability:'access_denied'})[0],/صلاحية/);
 });
 
 test('command bodies preserve the task version and use employee IDs for distribution, return and publishing',()=>{

@@ -39,7 +39,7 @@ function matchesEmployee(t,e){
 }
 function own(t){return !!user()&&matchesEmployee(t,employee());}
 const taskApp=t=>depMap[txt(t?.sharedDepartment||t?.department)]||window.MoshAuth37?.departmentApp?.()||'';
-function allowed(t){const app=taskApp(t);return own(t)&&(window.MoshPersonalTask?.owns(t)||!!app&&['view','details','status'].every(a=>window.MoshAuth37?.canModule?.(app,a)));}
+function allowed(t){const app=taskApp(t);return own(t)&&(window.MoshPersonalTask?.owns(t)||window.MoshSocialSubtask?.marketingAssignment?.(t,'status')||!!app&&['view','details','status'].every(a=>window.MoshAuth37?.canModule?.(app,a)));}
 function rows(){
  const e=user()&&employee();
  return e?arr(state.salesTasks).filter(t=>matchesEmployee(t,e)&&['new','active','review'].includes(R.category(t))):[];
