@@ -757,12 +757,14 @@
   // or deliver invented messages to another account.
   function push() { refreshWanted = true; return refresh(true); }
   function taskMine(t) {
+    if (window.MoshSocialSubtask?.marketingAssignment?.(t)) return true;
     const keys = [str(user()?.id),str(user()?.employeeId)].filter(Boolean);
     return !!t && [t.assigneeId,t.assignedToId,t.assigneeUserId,t.employeeId].some(value => value != null && keys.includes(str(value)));
   }
   function canViewTask(t) {
     const u = user();
     if (!u || u.active === false || !t || t.deletedAt) return false;
+    if (window.MoshSocialSubtask?.marketingAssignment?.(t)) return true;
     const app = deptMap[t.sharedDepartment || t.department] || '';
     const auth = window.MoshAuth37;
     if (app && auth?.canModule && (!auth.canModule(app,'view') || !auth.canModule(app,'details'))) return false;

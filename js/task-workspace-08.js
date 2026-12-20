@@ -29,14 +29,15 @@
  }
  function workflowActions(r){
   const t=task(r.id),auth=window.MoshAuth37,app=t&&workflowApp(t);
-  if(!t||t.status!=='in_progress'||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.()||!auth.canModule?.(app,'view')||(!auth.canModule?.(app,'details')&&!(window.MoshEmployeeTasks41?.isMine?.(t)&&auth.canModule?.(app,'status'))))return [];
+  if(!t||t.status!=='in_progress'||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
+  const social=window.MoshSocialSubtask,assignment=social?.marketingAssignment?.(t);
+  if(!assignment&&(!auth.canModule?.(app,'view')||(!auth.canModule?.(app,'details')&&!(window.MoshEmployeeTasks41?.isMine?.(t)&&auth.canModule?.(app,'status')))))return [];
   const model=window.MoshReceiptModel49,group=model?.category(t)||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState||'new'];
   const mine=!!window.MoshEmployeeTasks41?.isMine?.(t),state=t.employeeState||'new',waiting=model?.label(t)?.includes('بانتظار البدء');
-  const social=window.MoshSocialSubtask,socialTitle=social?.entry(t);
-  const managed=social?.pending(t);
-  const executionKinds=managed&&(social.handoffOnly(t)||!mine)?[]:group==='new'?['receive']:group!=='active'?[]:
+  const socialTitle=social?.entry(t),managed=social?.pending(t);
+  const canExecute=mine&&(social?.marketingAssignment?.(t,'status')||auth.canModule(app,'status'));
+  const executionKinds=managed&&(social.handoffOnly(t)||!mine||(assignment&&!canExecute))?[]:group==='new'?['receive']:group!=='active'?[]:
    state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start'];
-  const canExecute=mine&&auth.canModule(app,'status');
   const eligible=kind=>{
    if(managed&&['finish','approve','return','follow-up'].includes(kind))return false;
    if(kind==='follow-up')return app==='tasks'&&state==='finished'&&auth.canModule(app,'approve');

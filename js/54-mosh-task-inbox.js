@@ -31,6 +31,7 @@
   const mine=t=>!!t&&!!user()&&!!window.MoshEmployeeTasks41?.isMine?.(t);
   function allowed(t,action){
     if(!user())return false;
+    if(window.MoshSocialSubtask?.marketingAssignment?.(t,action))return true;
     if(['view','details','status'].includes(action)&&window.MoshPersonalTask?.owns?.(t))return true;
     const module=app(t);
     return !!module&&!!window.MoshAuth37?.canModule?.(module,action);
@@ -70,6 +71,7 @@
     const transfer=social?.button?.(t,'emp48-btn primary')||'';
     if(social?.handoffOnly(t))return transfer;
     const clientFlow=transfer+(window.MoshKeyAccountFlow?.button(t,'emp48-btn')||'');
+    if(transfer&&social.marketingAssignment?.(t)&&!allowed(t,'status'))return clientFlow;
     let html='';
     if(t.keyAccountFlow?.status==='pending') html='<p class="emp48-wait">'+(window.MoshLanguage?.markup('بانتظار موافقة العميل','Awaiting Client Approval')??'بانتظار موافقة العميل')+'</p>';
     else if(!mine(t)) html='<p class="emp48-note warn"><span data-mosh-language-label="Only the assigned employee can perform this task."><span data-mosh-arabic-source>تنفيذ المهمة متاح للموظف المسندة إليه فقط.</span></span></p>';

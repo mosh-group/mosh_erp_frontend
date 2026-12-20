@@ -19,9 +19,11 @@ function canTask(t,u=user()){if(!u||!t)return false;const s=scope();if(s==='all'
 function allTasks(){try{return arr(appState()?.salesTasks).filter(Boolean)}catch(e){return []}}
 function activeTask(t){const st=norm(t?.status),es=norm(t?.employeeState);return !['completed','cancelled','canceled','deleted','done','منتهية','ملغاة'].includes(st)&&!['completed','done','منتهية'].includes(es)}
 function rowActionKey(account,id){return JSON.stringify([account,id])}
+function canOpenRow(t,app){return window.MoshAuth37?.canModule?.(app,'details')||window.MoshSocialSubtask?.marketingAssignment?.(t)}
 function rowActions(t,app,openLabel='فتح'){
- if(!window.MoshAuth37?.canModule?.(app,'details'))return '';
- const open='<button type="button" class="auth38-open" data-auth38-open="'+esc(t.id)+'">'+taskViewMarkup(openLabel)+'</button>';
+ if(!canOpenRow(t,app))return '';
+ const scoped=window.MoshSocialSubtask?.marketingAssignment?.(t)?' r35-ui-navigation':'';
+ const open='<button type="button" class="auth38-open'+scoped+'" data-auth38-open="'+esc(t.id)+'">'+taskViewMarkup(openLabel)+'</button>';
  const inbox=window.MoshTaskInbox49,action=inbox?.nextReceiptAction?.(t);
  if(!action)return open;
  const saving=rowActionsInFlight.has(rowActionKey(window.MoshApi?.user?.id,String(t.id)));
@@ -41,7 +43,7 @@ async function performRowAction(app,id,action){
  const key=rowActionKey(owner,id);
  const stillHere=()=>window.MoshApi?.user?.id===owner&&section?.classList.contains('active')&&
   shouldMine(app)&&(!navigationState||navigation.isCurrent(navigationState));
- if(!owner||!stillHere()||!window.MoshAuth37?.canModule?.(app,'details')||!inbox?.perform||
+ if(!owner||!stillHere()||!canOpenRow(t,app)||!inbox?.perform||
     rowActionsInFlight.has(key)||inbox.isBusy?.(id)||inbox.nextReceiptAction?.(t)!==action)return;
  rowActionsInFlight.add(key);
  try{
