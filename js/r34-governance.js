@@ -304,17 +304,17 @@ function restoreButton(dialog,task){
   ? U.B(caption('استرجاع المهمة','Restore Task'),'cancelled-restore',task.id,true)
   : '';
 }
-async function cancelled(){
+async function cancelled(packageId=''){
  const s=U.snapshot();
- const d=U.dialog('r34Cancelled',caption('الأرشيف — مهمات ملغية','Archive — Canceled Tasks'),
+ const d=U.dialog('r34Cancelled',packageId?caption('مهام الباقة المؤرشفة','Archived package tasks'):caption('الأرشيف — مهمات ملغية','Archive — Canceled Tasks'),
   U.empty(caption('جارٍ التحميل…','Loading…')));
  d._r34Tasks=[];
  d._r34CanRestore=false;
  d._r34ArchiveOwner=s.owner;
  try{
   const out=await U.request('/r34/cancelled-tasks',{},s);
-  if(!d.isConnected||!d.open)return;
-  d._r34Tasks=out.items||[];
+  if(!d.isConnected||!d.open||d._r34ArchiveOwner!==U.owner())return;
+  d._r34Tasks=(out.items||[]).filter(task=>!packageId||task.cancellation?.packageId===packageId);
   d._r34CanRestore=out.canRestore===true;
   const rows=d._r34Tasks.map(task=>card(task.title,
    `<p>${[task.taskNo||task.number,task.department,task.customer,task.cancellation?.reason].filter(Boolean).map(E).join(' · ')}</p>
@@ -330,6 +330,7 @@ function cancelledDetail(id){
  if(!task)return;
  U.dialog('r34CancelledDetail',task.title,
   U.note(task.cancellation?.reason||caption('مهمة ملغاة','Canceled Task'))+
+  (task.cancellation?.packageId?(task.attachments||[]).map(file=>`<div class="r34-card">${window.MoshChat34.attachmentHtml(file)}</div>`).join(''):'')+
   window.MoshChat34.readOnlyHtml(task.workChat||[])+
   `<h4><span data-mosh-language-label="Task history"><span data-mosh-arabic-source>سجل المهمة</span></span></h4>
   ${(task.history||[]).map(h=>`<div class="r34-card">${E(h.text||h.action||'')}<small>${E(h.by||h.actorName||'')} · ${E(U.stamp(h.at||h.time||h.createdAt))}</small></div>`).join('')}
@@ -351,7 +352,19 @@ function restoreCancelledTask(id){
 }
 function mount(){if(!U.owner())return;const top=$('.topbar .top-actions');if(top&&!$('#r34ApprovalsTop')){const b=document.createElement('button');b.type='button';b.id='r34ApprovalsTop';b.className='btn ghost';b.dataset.r34='inbox-pending';window.MoshLanguage ? window.MoshLanguage.setText(b,'اعتماداتي') : (b.textContent='اعتماداتي');top.insertBefore(b,top.querySelector('#topUserAvatar'));}
  for(const panel of $$('.hr-manager-panel'))if(!panel.parentElement.querySelector('.r34-hierarchy-entry')){const entry=document.createElement('section');entry.className='r34-hierarchy-entry r34';entry.innerHTML='<h3><span data-mosh-language-label="Administration — Department manager reporting lines"><span data-mosh-arabic-source>الإدارة — تبعية مدراء الأقسام</span></span></h3><p><span data-mosh-language-label="Department manager → Higher supervisor → General manager"><span data-mosh-arabic-source>مدير القسم ← المسؤول الأعلى ← المدير العام</span></span></p>'+B('تحديد تبعية المدراء والتـنفيذي','hierarchy');panel.insertAdjacentElement('afterend',entry);}
- const archive=$('#archiveTabTasks')?.parentElement;if(archive&&!$('#r34CancelledTab')){const b=document.createElement('button');b.id='r34CancelledTab';b.type='button';b.dataset.r34='cancelled';window.MoshLanguage ? window.MoshLanguage.setText(b,'مهمات ملغية') : (b.textContent='مهمات ملغية');archive.appendChild(b);}
+ const archive=$('#archiveTabTasks')?.parentElement;
+ if(archive){
+  const hasPackages=window.MoshCustomerPackages?.available();
+  let tab=$('#r34PackageArchive');
+  if(hasPackages&&!tab){
+   tab=document.createElement('button');tab.id='r34PackageArchive';tab.type='button';
+   if(window.MoshLanguage)window.MoshLanguage.setText(tab,'باقات مؤرشفة','Archived packages');else tab.textContent='باقات مؤرشفة';
+   tab.onclick=()=>window.MoshCustomerPackages.openArchive();
+   archive.appendChild(tab);
+  }
+  if(tab && tab.hidden===!!hasPackages)tab.hidden=!hasPackages;
+ }
+ if(archive&&!$('#r34CancelledTab')){const b=document.createElement('button');b.id='r34CancelledTab';b.type='button';b.dataset.r34='cancelled';window.MoshLanguage ? window.MoshLanguage.setText(b,'مهمات ملغية') : (b.textContent='مهمات ملغية');archive.appendChild(b);}
 }
 let mountQueued=false;new MutationObserver(()=>{if(!mountQueued){mountQueued=true;requestAnimationFrame(()=>{mountQueued=false;mount();});}}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-r34]');if(!b||b.dataset.r34==='close')return;const a=b.dataset.r34,id=b.dataset.id||'';let job;
