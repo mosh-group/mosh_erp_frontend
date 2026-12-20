@@ -19,7 +19,7 @@
     story: ['ستوري', 'Stories']
   };
   const labels = {
-    new: ['بانتظار مدير السوشال ميديا', 'Awaiting the social media manager'],
+    new: ['بانتظار مدير التسويق', 'Awaiting the marketing manager'],
     active: ['قيد التنفيذ', 'In progress'],
     done: ['مكتملة', 'Completed']
   };
@@ -274,7 +274,7 @@
       <h3>${t('محتوى الباقة','Deliverables')}</h3>
       <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
       <h3>${t('المهام المرتبطة','Linked tasks')} <small>(${stats.created})</small></h3>
-      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير السوشال ميديا لإنشاء أول مهمة.','Waiting for the social media manager to create the first task.')}</p>`}</div>
+      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير التسويق لإنشاء أول مهمة.','Waiting for the marketing manager to create the first task.')}</p>`}</div>
       ${pkg.archivePreview ? button('archive',t('حذف الباقة ونقلها للأرشيف','Remove and archive package')) : ''}`);
   }
 
@@ -331,12 +331,12 @@
             </select>
           </div>
         </div>
-        <label class="cp-field">${t('ملاحظات لمدير السوشال ميديا (اختياري)','Notes for the social media manager (optional)')}
+        <label class="cp-field">${t('ملاحظات لمدير التسويق (اختياري)','Notes for the marketing manager (optional)')}
           <textarea name="notes" rows="3" maxlength="3000"></textarea>
         </label>
         <div role="alert" hidden></div>
         <div class="cp-footer">
-          <button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('إنشاء وإرسال لمدير السوشال ميديا','Create and send to the social media manager')}</button>
+          <button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('إنشاء وإرسال لمدير التسويق','Create and send to the marketing manager')}</button>
           ${fromTask ? button('service', t('رجوع للمهمة','Back to task')) : button('back', t('رجوع','Back'))}
         </div>
       </form>`);
@@ -397,7 +397,7 @@
     }
     if (!result || !current(view)) return;
     if (view.fromTask) cancelStandaloneTask();
-    const success = ['تم إنشاء الباقة وصارت متاحة لمدير السوشال ميديا.','Package created and available to the social media manager.'];
+    const success = ['تم إنشاء الباقة وصارت متاحة لمدير التسويق.','Package created and available to the marketing manager.'];
     if (!available() || !result.counts) {
       close();
       window.MoshUI19.toast(...success);

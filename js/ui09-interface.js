@@ -325,8 +325,8 @@ function socialHeaderMenu(bar,toggle){
  if(!toggle){menu?.remove();return;}
  if(!menu){
   menu=make('div');menu.id='ui09SocialMenu';menu.setAttribute('popover','auto');
-  const customers=make('button','ui09-tree-leaf r35-ui-navigation','عملاء السوشال ميديا');
-  window.MoshLanguage?.setText(customers,'عملاء السوشال ميديا','Social Media Customers');
+  const customers=make('button','ui09-tree-leaf r35-ui-navigation','عملاء قسم النشر');
+  window.MoshLanguage?.setText(customers,'عملاء قسم النشر','Publishing Customers');
   customers.type='button';
   customers.dataset.mode='customers';
   customers.onclick=()=>{if(auth()?.canModule('social','view'))navigateSafely(()=>window.openSocialCustomers());};

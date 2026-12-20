@@ -4,7 +4,7 @@ if(window.MoshPermissions38)return;
 const norm=v=>String(v==null?'':v).trim().toLowerCase().replace(/\s+/g,' ');
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arr=v=>Array.isArray(v)?v:[];
-const appDept={admin:'الإدارة',hr:'الموارد البشرية',sales:'المبيعات',marketing:'التسويق',social:'السوشال ميديا',design:'التصميم',photo:'التصوير',editing:'المونتاج',promotion:'الترويج',logistics:'اللوجستيات',purchases:'المشتريات',accounting:'المحاسبة',warehouses:'المستودعات العامة',platform:'MOSH MEDIA'};
+const appDept={admin:'الإدارة',hr:'الموارد البشرية',sales:'المبيعات',marketing:'التسويق',social:'النشر',design:'التصميم',photo:'التصوير',editing:'المونتاج',promotion:'الترويج',logistics:'اللوجستيات',purchases:'المشتريات',accounting:'المحاسبة',warehouses:'المستودعات العامة',platform:'MOSH MEDIA'};
 let q='';let installing=false;const customerFilters=new Map(),rowActionsInFlight=new Set();
 function user(){try{return window.MoshAuth37?.current?.()||null}catch(e){return null}}
 function scope(){try{return window.MoshAuth37?.taskScope?.()||'all'}catch(e){return 'all'}}

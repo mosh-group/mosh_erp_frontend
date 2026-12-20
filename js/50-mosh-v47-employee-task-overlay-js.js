@@ -3,7 +3,7 @@
 if(window.MoshEmployeeTaskOverlay47)return;
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const arr=v=>Array.isArray(v)?v:[];
-const deptMap={'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات العامة':'warehouses','المستودعات':'warehouses','MOSH MEDIA':'platform'};
+const deptMap={'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','النشر':'social','قسم النشر':'social','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات العامة':'warehouses','المستودعات':'warehouses','MOSH MEDIA':'platform'};
 let previousContext=null,currentId='',currentApp='';
 function task(id){try{return arr(state?.salesTasks).find(x=>String(x?.id)===String(id))||null}catch(e){return null}}
 function isMine(t){try{if(window.MoshEmployeeTasks41?.isMine)return !!window.MoshEmployeeTasks41.isMine(t)}catch(e){}try{if(window.MoshPermissions38?.isMine)return !!window.MoshPermissions38.isMine(t)}catch(e){}return false}

@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const receipts = require('../js/53-mosh-task-receipts-model.js');
 
 const src = fs.readFileSync(path.resolve(__dirname, '../js/social-subtasks.js'), 'utf8');
-const social = 'السوشال ميديا';
+const social = 'التسويق';
 function load() {
   const ui = {E:String};
   const window = {Mosh34:ui,MoshApi:{}};
@@ -26,7 +26,7 @@ function load() {
   return {ctx,window,ui,flow,actor,task,managers};
 }
 
-test('the current social manager distributes and approves in separate stages',()=>{
+test('the current marketing manager distributes and approves in separate stages',()=>{
   const {flow,task,actor,managers} = load();
   const t = task('distribution','manager');
   actor('marketing');
@@ -84,7 +84,28 @@ test('social posts use a separate client action only for a single owner and requ
   const row={id:'42',socialReview:true,flowStatus:'pending',actions:['approve']};
   assert.match(client.rowHtml(row),/طلب اعتماد المدير/);
   assert.doesNotMatch(client.rowHtml({...row,flowStatus:'approved',actions:[]}),/فراس/);
-  assert.match(client.rowHtml({...row,socialReview:false}),/فراس/);
+  assert.doesNotMatch(client.rowHtml({...row,socialReview:false}),/فراس/);
+});
+
+test('social assignment works for new staff without giving them client approval access',()=>{
+  const {flow,task,window,ctx} = load();
+  const clientSrc=fs.readFileSync(path.resolve(__dirname,'../js/mosh-key-account-flow.js'),'utf8');
+  vm.runInNewContext(clientSrc,ctx);
+  const t=task('key_account','one',['one','new']);
+  window.MoshApi.user={employeeId:'new',canReceiveSocialTasks:true,canUseKeyAccountFlow:false};
+  assert.equal(flow.queued(t),true);
+  assert.match(flow.entry(t)[0],/تحويل/);
+  t.assigneeId='new';
+  t.socialFlow.keyAccountIds=['new'];
+  assert.match(flow.entry(t)[0],/اعتماد/);
+  assert.equal(window.MoshKeyAccountFlow.button(t),'');
+  t.socialFlow.stage='approval';
+  t.socialFlow.keyAccountId='new';
+  t.assigneeId='manager';
+  assert.match(flow.entry(t)[0],/تحويل/);
+  window.MoshApi.user={employeeId:'new',canReceiveSocialTasks:false,canUseKeyAccountFlow:true};
+  assert.equal(flow.entry(t),null);
+  assert.equal(flow.queued(t),false);
 });
 
 test('both selected employees see one queued task, then only the claimant can route it',()=>{

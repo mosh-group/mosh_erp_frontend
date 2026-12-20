@@ -388,7 +388,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&l
 function quoteTotals(q){let subtotal=0,tax=0,cost=0;q.lines.filter(x=>x.type==='product').forEach(l=>{const base=Number(l.qty||0)*Number(l.price||0)*(1-Number(l.discount||0)/100);subtotal+=base;tax+=base*Number(l.tax||0)/100;cost+=Number(l.qty||0)*Number(l.cost||0)
 });return{subtotal,tax,total:subtotal+tax,margin:subtotal-cost,marginPct:subtotal?((subtotal-cost)/subtotal*100):0};}
 const MENU_FIRST_DEPARTMENT_APPS=new Set(['sales','admin','hr','marketing','social','design','photo','editing','promotion','logistics','purchases','accounting','platform'
-]);const PRODUCTIVE_DEPARTMENTS={social:{app:'social',appId:'socialApp',contentId:'socialAppContent',workspaceId:'socialTaskWorkspace',department:'السوشال ميديا',label:'السوشال ميديا'},it:{app:'it',appId:'itApp',contentId:'itAppContent',workspaceId:'itTaskList',department:'تكنولوجيا المعلومات',label:'تكنولوجيا المعلومات'},admin:{app:'admin',appId:'adminApp',contentId:'adminProductiveWorkspace',workspaceId:'adminProductiveWorkspace',department:'الإدارة',label:'الإدارة'},sales:{app:'sales',appId:'salesApp',contentId:'salesDynamic',workspaceId:'salesDynamic',department:'المبيعات',label:'المبيعات'},hr:{app:'hr',appId:'hrApp',contentId:'hrAppContent',workspaceId:'hrAppTasks',department:'الموارد البشرية',label:'الموارد البشرية'},design:{app:'design',appId:'designApp',contentId:'designAppContent',workspaceId:'designTaskWorkspace',department:'التصميم',label:'التصميم'},marketing:{app:'marketing',appId:'marketingApp',contentId:'marketingAppContent',workspaceId:'marketingTaskWorkspace',department:'التسويق',label:'التسويق'},photo:{app:'photo',appId:'photoApp',contentId:'photoAppContent',workspaceId:'photoTaskWorkspace',department:'التصوير',label:'التصوير'},editing:{app:'editing',appId:'editingApp',contentId:'editingAppContent',workspaceId:'editingTaskWorkspace',department:'المونتاج',label:'المونتاج'},promotion:{app:'promotion',appId:'promotionApp',contentId:'promotionAppContent',workspaceId:'promotionTaskWorkspace',department:'الترويج',label:'الترويج'},logistics:{app:'logistics',appId:'logisticsApp',contentId:'logisticsAppContent',workspaceId:'logisticsAppTasks',department:'اللوجستيات',label:'اللوجستيات'},purchases:{app:'purchases',appId:'purchasesApp',contentId:'purchasesAppContent',workspaceId:'purchasesAppContent',department:'المشتريات',label:'المشتريات'},accounting:{app:'accounting',appId:'accountingApp',contentId:'accountingTasksContent',workspaceId:'accountingDepartmentTasks',department:'المحاسبة',label:'المحاسبة'},platform:{app:'platform',appId:'platformApp',contentId:'platformAppContent',workspaceId:'platformTaskWorkspace',department:'MOSH MEDIA',label:'MOSH MEDIA'}
+]);const PRODUCTIVE_DEPARTMENTS={social:{app:'social',appId:'socialApp',contentId:'socialAppContent',workspaceId:'socialTaskWorkspace',department:'النشر',label:'النشر'},it:{app:'it',appId:'itApp',contentId:'itAppContent',workspaceId:'itTaskList',department:'تكنولوجيا المعلومات',label:'تكنولوجيا المعلومات'},admin:{app:'admin',appId:'adminApp',contentId:'adminProductiveWorkspace',workspaceId:'adminProductiveWorkspace',department:'الإدارة',label:'الإدارة'},sales:{app:'sales',appId:'salesApp',contentId:'salesDynamic',workspaceId:'salesDynamic',department:'المبيعات',label:'المبيعات'},hr:{app:'hr',appId:'hrApp',contentId:'hrAppContent',workspaceId:'hrAppTasks',department:'الموارد البشرية',label:'الموارد البشرية'},design:{app:'design',appId:'designApp',contentId:'designAppContent',workspaceId:'designTaskWorkspace',department:'التصميم',label:'التصميم'},marketing:{app:'marketing',appId:'marketingApp',contentId:'marketingAppContent',workspaceId:'marketingTaskWorkspace',department:'التسويق',label:'التسويق'},photo:{app:'photo',appId:'photoApp',contentId:'photoAppContent',workspaceId:'photoTaskWorkspace',department:'التصوير',label:'التصوير'},editing:{app:'editing',appId:'editingApp',contentId:'editingAppContent',workspaceId:'editingTaskWorkspace',department:'المونتاج',label:'المونتاج'},promotion:{app:'promotion',appId:'promotionApp',contentId:'promotionAppContent',workspaceId:'promotionTaskWorkspace',department:'الترويج',label:'الترويج'},logistics:{app:'logistics',appId:'logisticsApp',contentId:'logisticsAppContent',workspaceId:'logisticsAppTasks',department:'اللوجستيات',label:'اللوجستيات'},purchases:{app:'purchases',appId:'purchasesApp',contentId:'purchasesAppContent',workspaceId:'purchasesAppContent',department:'المشتريات',label:'المشتريات'},accounting:{app:'accounting',appId:'accountingApp',contentId:'accountingTasksContent',workspaceId:'accountingDepartmentTasks',department:'المحاسبة',label:'المحاسبة'},platform:{app:'platform',appId:'platformApp',contentId:'platformAppContent',workspaceId:'platformTaskWorkspace',department:'MOSH MEDIA',label:'MOSH MEDIA'}
 };function resetDepartmentLanding(app){document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));if(app==='sales'){const host=document.getElementById('salesDynamic');if(host)host.innerHTML='';currentSalesMode='';return;}
 if(app==='accounting'){['accountingTasksContent','accountingPackagesContent','accountingBillingContent','accountingInvoicesContent'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});return;}
 const content=document.getElementById(app+'AppContent');if(content)content.style.display='none';if(app==='purchases')document.getElementById('purchasesRequestsContent')?.style &&(document.getElementById('purchasesRequestsContent').style.display='none');if(app==='logistics')document.getElementById('logisticsRequestsContent')?.style &&(document.getElementById('logisticsRequestsContent').style.display='none');if(app==='hr'){const staff=document.getElementById('hrStaffConfigContent');if(staff)staff.style.display='none';}
@@ -396,7 +396,7 @@ const content=document.getElementById(app+'AppContent');if(content)content.style
 function openDepartmentTasksPage(appId,department,containerId){const content=document.getElementById(appId+'Content');if(content)content.style.display='block';if(appId==='purchasesApp'){const r=document.getElementById('purchasesRequestsContent');if(r)r.style.display='none'}
 if(appId==='logisticsApp'){const r=document.getElementById('logisticsRequestsContent');if(r)r.style.display='none'}
 if(appId==='hrApp'){const staff=document.getElementById('hrStaffConfigContent');if(staff)staff.style.display='none';}
-document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));const labels={adminApp:'قسم الإدارة',hrApp:'قسم الموارد البشرية',marketingApp:'قسم التسويق',socialApp:'قسم السوشال ميديا',designApp:'قسم التصميم',photoApp:'قسم التصوير',editingApp:'قسم المونتاج',promotionApp:'قسم الترويج',logisticsApp:'قسم اللوجستيات',purchasesApp:'قسم المشتريات'
+document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));const labels={adminApp:'قسم الإدارة',hrApp:'قسم الموارد البشرية',marketingApp:'قسم التسويق',socialApp:'قسم النشر',designApp:'قسم التصميم',photoApp:'قسم التصوير',editingApp:'قسم المونتاج',promotionApp:'قسم الترويج',logisticsApp:'قسم اللوجستيات',purchasesApp:'قسم المشتريات'
 };document.getElementById('crumb').innerHTML=`<b>${labels[appId]?taskViewMarkup(labels[appId]):taskViewDepartmentMarkup(department)}</b> / ${taskViewMarkup("مهام القسم")}`;renderDepartmentTasks(department,containerId);}
 function openAccountingSection(mode){['accountingTasksContent','accountingPackagesContent','accountingBillingContent','accountingInvoicesContent'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none';});document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));if(mode==='tasks'){const el=document.getElementById('accountingTasksContent');if(el)el.style.display='block';document.getElementById('crumb').innerHTML='<b><span data-mosh-language-label="Accounting"><span data-mosh-arabic-source>قسم المحاسبة</span></span></b> / '+taskViewMarkup('مهام القسم');renderDepartmentTasks('المحاسبة','accountingDepartmentTasks');return;}
 if(mode==='packages'){const el=document.getElementById('accountingPackagesContent');if(el)el.style.display='block';document.getElementById('crumb').innerHTML='<b><span data-mosh-language-label="Accounting"><span data-mosh-arabic-source>قسم المحاسبة</span></span></b> / '+taskViewMarkup('قائمة الباقات');renderAccountingPackages();return;}
@@ -412,7 +412,7 @@ function goApp(app,link,addHistory=true){if(app==='archive' && !hasPermission('v
 closeSubTaskWorkspace();
 if(addHistory){const active=document.querySelector('.view.active');if(active){const id=active.id;if(id==='dashboardApp')pushHistory({type:'app',app:'dashboard'});else if(id==='salesApp')pushHistory({type:'quotes'});else if(id==='tasksApp')pushHistory({type:'app',app:'tasks'});else if(id==='adminApp')pushHistory({type:'app',app:'admin'});else if(id==='hrApp')pushHistory({type:'app',app:'hr'});else if(id==='designApp')pushHistory({type:'app',app:'design'});else if(id==='photoApp')pushHistory({type:'app',app:'photo'});else if(id==='editingApp')pushHistory({type:'app',app:'editing'});else if(id==='marketingApp')pushHistory({type:'app',app:'marketing'});else if(id==='socialApp')pushHistory({type:'app',app:'social'});else if(id==='purchasesApp')pushHistory({type:'app',app:'purchases'});else if(id==='promotionApp')pushHistory({type:'app',app:'promotion'});else if(id==='logisticsApp')pushHistory({type:'app',app:'logistics'});else if(id==='accountingApp')pushHistory({type:'app',app:'accounting'});else if(id==='instructionsApp')pushHistory({type:'app',app:'instructions'});else if(id==='platformApp')pushHistory({type:'app',app:'platform'});else if(id==='archiveApp')pushHistory({type:'app',app:'archive'});}
 }
-document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(app+'App').classList.add('active');document.querySelectorAll('.nav a').forEach(a=>a.classList.remove('active'));if(link)link.classList.add('active');const heading=({it:'قسم تكنولوجيا المعلومات',dashboard:'اللوحة الرئيسية',employeePortal:'بوابة الموظف',tasks:'المهمات',admin:'قسم الإدارة',hr:'قسم الموارد البشرية',sales:'قسم المبيعات',marketing:'قسم التسويق',social:'قسم السوشال ميديا',design:'قسم التصميم',photo:'قسم التصوير',editing:'قسم المونتاج',promotion:'قسم الترويج',logistics:'قسم اللوجستيات',purchases:'قسم المشتريات',accounting:'قسم المحاسبة',instructions:'تعليمات العمل بموش',platform:'منصة MOSH GROUP',archive:'الأرشيف العام'}[app]);document.getElementById('crumb').innerHTML='<b>'+(window.MoshLanguage?.markup(heading)??heading)+'</b>';if(MENU_FIRST_DEPARTMENT_APPS.has(app))resetDepartmentLanding(app);if(PRODUCTIVE_DEPARTMENTS[app]&&app!=='admin'&&app!=='it')openProductiveDistributionPage(app);if(app==='tasks')renderAllTasks();if(app==='archive'){archiveTaskSection='tasks';openArchiveSection('tasks')}
+document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(app+'App').classList.add('active');document.querySelectorAll('.nav a').forEach(a=>a.classList.remove('active'));if(link)link.classList.add('active');const heading=({it:'قسم تكنولوجيا المعلومات',dashboard:'اللوحة الرئيسية',employeePortal:'بوابة الموظف',tasks:'المهمات',admin:'قسم الإدارة',hr:'قسم الموارد البشرية',sales:'قسم المبيعات',marketing:'قسم التسويق',social:'قسم النشر',design:'قسم التصميم',photo:'قسم التصوير',editing:'قسم المونتاج',promotion:'قسم الترويج',logistics:'قسم اللوجستيات',purchases:'قسم المشتريات',accounting:'قسم المحاسبة',instructions:'تعليمات العمل بموش',platform:'منصة MOSH GROUP',archive:'الأرشيف العام'}[app]);document.getElementById('crumb').innerHTML='<b>'+(window.MoshLanguage?.markup(heading)??heading)+'</b>';if(MENU_FIRST_DEPARTMENT_APPS.has(app))resetDepartmentLanding(app);if(PRODUCTIVE_DEPARTMENTS[app]&&app!=='admin'&&app!=='it')openProductiveDistributionPage(app);if(app==='tasks')renderAllTasks();if(app==='archive'){archiveTaskSection='tasks';openArchiveSection('tasks')}
 }
 function toggleDrop(id){document.querySelectorAll('.dropdown').forEach(d=>{if(d.id!==id)d.classList.remove('show')});document.getElementById(id).classList.toggle('show');}
 document.addEventListener('click',e=>{if(!e.target.closest('.menu'))document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'))});const salesReportState={reportType:'customer',lockedType:'',query:'',dateFrom:'',dateTo:'',status:'',customer:'',salesperson:'',service:'',salesTeam:'',quoteNumber:'',generalSearch:'',totalMin:'',totalMax:'',groupBy:''
@@ -2549,11 +2549,16 @@ function getDepartmentManager(department){
 function getManagedDepartmentsForStaff(profileOrId){const profile=typeof profileOrId==='object'?profileOrId:getStaffProfileById(profileOrId);if(!profile)return[];const id=String(profile.id||'');return Object.entries(state.departmentManagers||{}).filter(([,managerId])=>String(managerId)===id).map(([department])=>department);}
 function staffManagesDepartment(profileOrId,department){const profile=typeof profileOrId==='object'?profileOrId:getStaffProfileById(profileOrId);return !!profile&&!!department&&String(effectiveDepartmentManagers()[department]||'')===String(profile.id||'');}
 function staffManagesAnyDepartment(profileOrId){return getManagedDepartmentsForStaff(profileOrId).length>0;}
+function hrManagerDisplayName(manager, department){
+ const names=window.MoshApi?.departmentManagerCoverage?.managerDisplayNames;
+ if(manager && (department==='التسويق'||department==='النشر') && names?.[manager.id])return names[manager.id];
+ return manager?.name||'';
+}
 function getStaffDirectManagerName(profile){
  if(!profile)return '';
  const id=String(profile.id||'');
  const supervisorName=manager=>manager&&String(manager.id)!==id&&
-  manager.active!==false&&!manager.archivedAt&&isStaffAssignable(manager)?manager.name||'':'';
+  manager.active!==false&&!manager.archivedAt&&isStaffAssignable(manager)?hrManagerDisplayName(manager,profile.department):'';
  const hierarchy=window.MoshApi?.reportingHierarchy;
  if(hierarchy?.enabled){
   if(id&&id===String(hierarchy.generalManagerId))return '';
@@ -2826,7 +2831,12 @@ async function saveTaskCompletion(t){
 function setDepartmentTaskFilter(department,containerId,filter){departmentTaskFilters[containerId]=filter||'all';renderDepartmentTasks(department,containerId);}
 function departmentTaskBucket(t){if(t.employeeState==='submitted')return 'review';if(['received','working','paused'].includes(t.employeeState))return 'working';return 'new';}
 function refreshStandaloneAssignmentUI(){const department=document.getElementById('standaloneTaskDepartment')?.value||'';const modeEl=document.getElementById('standaloneTaskAssignmentMode');const modeField=document.getElementById('standaloneAssignmentModeField');const field=document.getElementById('standaloneAssigneeField');const input=document.getElementById('standaloneTaskAssignee');const list=document.getElementById('standaloneStaffList');const administration=department==='الإدارة';
-const socialIntake=department==='السوشال ميديا';
+const socialField=document.getElementById('standaloneSocialField');
+const socialChoice=document.getElementById('standaloneSocialTask');
+const packageDraft=window.MoshCustomerPackageTasks?.draft;
+if(socialField)socialField.hidden=department!=='التسويق'||!!packageDraft;
+if(socialChoice&&(department!=='التسويق'||packageDraft))socialChoice.checked=false;
+const socialIntake=department==='التسويق'&&(!!packageDraft||socialChoice?.checked===true);
 if(socialIntake&&modeEl)modeEl.value='direct';
 const chooseAssignees=!socialIntake&&canChooseTaskAssignees();
 const mode=modeEl?.value||'direct';if(modeField)modeField.style.display='grid';if(field){field.hidden=!chooseAssignees;field.style.display=chooseAssignees&&mode==='direct'?'grid':'none';}window.MoshSharedDistribution32?.createDistributionUI(department,mode);
@@ -2834,8 +2844,8 @@ const modes=document.getElementById('createDistributionModes');
 if(modes)modes.style.display=socialIntake?'none':'';
 const choices=document.getElementById('createDistributionChoices');
 if(socialIntake&&choices){
- const hint='تصل المهمة إلى مدير السوشال ميديا لتوزيعها على الفريق.';
- if(window.MoshLanguage)window.MoshLanguage.setText(choices,hint,'The social media manager assigns the task to the team.');
+ const hint='تصل المهمة إلى مدير التسويق لتوزيعها على الفريق.';
+ if(window.MoshLanguage)window.MoshLanguage.setText(choices,hint,'The marketing manager assigns the task to the team.');
  else choices.textContent=hint;
 }
 if(input){input.disabled=!chooseAssignees;if(mode!=='direct'||!chooseAssignees)input.value='';}if(field){const label=field.querySelector('label');if(label){const source=administration?'المسؤول الإداري':'الموظف المنفذ';if(window.MoshLanguage)window.MoshLanguage.setText(label,source,administration?'Administrative supervisor':'Assignee');else (window.MoshLanguage?window.MoshLanguage.writeUiText(label,window.MoshLanguage.uiCaption(source),"textContent"):(label.textContent=source));}}if(input)(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(input,"placeholder",((administration)?(window.MoshLanguage.uiCaption('اختر المدير أو المسؤول الإداري',"Select a manager or administrative officer")):(window.MoshLanguage.uiCaption('اختر موظف من القسم',"Choose an employee from the department")))):(input.placeholder=administration?'اختر المدير أو المسؤول الإداري':'اختر موظف من القسم'));if(input){const previous=input.value;const key=Object.keys(PRODUCTIVE_DEPARTMENTS).find(k=>PRODUCTIVE_DEPARTMENTS[k].department===department);const people=chooseAssignees?(key?getProductiveAssignablePeople(key):getDepartmentStaff(department)):[];input.innerHTML='<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No assignee&quot;]}">بدون منفّذ</option>'+people.map(p=>`<option value="${esc(p.name)}">${esc(p.name)}</option>`).join('');if([...input.options].some(option=>option.value===previous))input.value=previous;}}
@@ -2946,20 +2956,20 @@ function hrDepartmentManagersHtml(){const candidates=departmentManagerCandidates
        <td><b>${esc(departmentDisplayName(department))}</b></td>
        <td>
         <span class="hr-manager-current ${manager?'set':''}">
-         ${(window.MoshLanguage?window.MoshLanguage.uiHtml(((manager)?(esc(manager.name)):(window.MoshLanguage.uiCaption('غير محدد',"Not Set")))):(manager?esc(manager.name):'غير محدد'))}
+         ${(window.MoshLanguage?window.MoshLanguage.uiHtml(((manager)?(esc(hrManagerDisplayName(manager,department))):(window.MoshLanguage.uiCaption('غير محدد',"Not Set")))):(manager?esc(hrManagerDisplayName(manager,department)):'غير محدد'))}
         </span>
        </td>
        <td>
         <select data-hr-backup-department="${esc(department)}" aria-label="المدير البديل لقسم ${esc(departmentDisplayName(department))}">
          <option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No substitute&quot;]}">بدون بديل</option>
-         ${candidates.filter(p=>String(p.id)!==String(manager?.id||'')).map(p=>`<option value="${esc(p.id)}" ${backupId===String(p.id)?'selected':''}>${esc(p.name)} · ${esc(departmentDisplayName(p.department||''))}</option>`).join('')}
+         ${candidates.filter(p=>String(p.id)!==String(manager?.id||'')).map(p=>`<option value="${esc(p.id)}" ${backupId===String(p.id)?'selected':''}>${esc(hrManagerDisplayName(p,department))} · ${esc(departmentDisplayName(p.department||''))}</option>`).join('')}
         </select>
         ${coverage?.acting?.[department]===backupId&&backupId?'<small class="hr-manager-current set"><span data-mosh-language-label="Currently leads Administration"><span data-mosh-arabic-source>يتولى الإدارة حالياً</span></span></small>':''}
        </td>
        <td>
         <select id="hrDeptManager_${department}" data-hr-manager-department="${esc(department)}" aria-label="مدير قسم ${esc(departmentDisplayName(department))}">
          <option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No manager&quot;]}">بدون مدير</option>
-         ${candidates.map(p=>`<option value="${esc(p.id)}" ${String(manager?.id||'')===String(p.id)?'selected':''}>${esc(p.name)} · ${esc(departmentDisplayName(p.department||''))}${p.jobTitle?` · ${esc(p.jobTitle)}`:''}</option>`).join('')}
+         ${candidates.map(p=>`<option value="${esc(p.id)}" ${String(manager?.id||'')===String(p.id)?'selected':''}>${esc(hrManagerDisplayName(p,department))} · ${esc(departmentDisplayName(p.department||''))}${p.jobTitle?` · ${esc(p.jobTitle)}`:''}</option>`).join('')}
         </select>
        </td>
        <td><button type="button" class="btn" onclick="assignDepartmentManagerFromHR('${department}')"><span data-mosh-language-label="Assign Manager"><span data-mosh-arabic-source>تعيين المدير</span></span></button> <button type="button" class="btn" onclick="assignDepartmentManagerBackupFromHR('${department}')"><span data-mosh-language-label="Save Acting Manager"><span data-mosh-arabic-source>حفظ البديل</span></span></button></td>
@@ -3265,7 +3275,7 @@ function previewEmployeeTasks(id){const p=getStaffProfileById(id);const box=docu
     <div class="employee-bucket"><h4><span data-mosh-language-label="Completed ("><span data-mosh-arabic-source>منتهية (</span></span>${finished.length})</h4>${list(finished)}</div>
    </div>
   </div>`;}
-const salesTaskDepartments=['تكنولوجيا المعلومات','التصميم','التصوير','المونتاج','التسويق','السوشال ميديا','المشتريات','الترويج','اللوجستيات','المبيعات','الموارد البشرية','الإدارة','المحاسبة'];function departmentDisplayName(name){if(name==='MOSH MEDIA')return 'منصة موش';if(name==='اللوجستيات'||name==='قسم اللوجستيات')return 'قسم الخدمات الإدارية';return name ?(String(name).startsWith('قسم ')?String(name):'قسم '+String(name)):'-';}
+const salesTaskDepartments=['تكنولوجيا المعلومات','التصميم','التصوير','المونتاج','التسويق','النشر','المشتريات','الترويج','اللوجستيات','المبيعات','الموارد البشرية','الإدارة','المحاسبة'];function departmentDisplayName(name){if(name==='MOSH MEDIA')return 'منصة موش';if(name==='اللوجستيات'||name==='قسم اللوجستيات')return 'قسم الخدمات الإدارية';return name ?(String(name).startsWith('قسم ')?String(name):'قسم '+String(name)):'-';}
 const ATTACHMENTS_DB_NAME='mosh_erp_task_attachments_v1';const ATTACHMENTS_STORE='attachments';let standalonePendingAttachments=[];let standaloneMediaRecorder=null;let standaloneVoiceChunks=[];let standaloneVoiceStream=null;let standaloneVoiceTimerInterval=null;let standaloneVoiceStartedAt=0;let standaloneVoiceMode=null;let standaloneSaveBusy=false;let standaloneTaskSourceOrderId=null;function openAttachmentsDB(){throw new Error("المرفقات محفوظة على الخادم.");}
 async function storeAttachmentRecord(record){return MoshApi.upload(record);}
 async function getAttachmentRecord(key){return MoshApi.file(key);}
@@ -3437,6 +3447,7 @@ standaloneMediaRecorder=null;standaloneVoiceMode=null;standaloneVoiceChunks=[];s
 :null;const titleEl=document.getElementById('standaloneTaskModalTitle');const createBtn=document.getElementById('standaloneTaskCreateBtn');const customerEl=document.getElementById('standaloneTaskCustomer');if(titleEl){const source=sourceOrder?'إنشاء مهمة مبيعات':'إنشاء مهمة جديدة';if(window.MoshLanguage)window.MoshLanguage.setText(titleEl,source,sourceOrder?'Create Sales Task':'Create Task');else (window.MoshLanguage?window.MoshLanguage.writeUiText(titleEl,window.MoshLanguage.uiCaption(source),"textContent"):(titleEl.textContent=source));}if(createBtn)window.MoshLanguage ? window.MoshLanguage.setText(createBtn,'إنشاء المهمة') : (createBtn.textContent='إنشاء المهمة');document.getElementById('standaloneTaskTitle').value='';const creatorEl=document.getElementById('standaloneTaskCreator');if(creatorEl)creatorEl.value=currentUserDisplayName();
 renderStandaloneCustomerChoices(customerEl, sourceOrder);
 window.MoshCustomerPackages?.refreshMode();
+const socialChoice=document.getElementById('standaloneSocialTask');if(socialChoice)socialChoice.checked=false;
 (window.MoshLanguage?window.MoshLanguage.writeUiAttribute(customerEl,"title",((sourceOrder)?(window.MoshLanguage.uiCaption('العميل مرتبط بأمر المبيعات الحالي',"The customer is linked to the current sales order")):(''))):(customerEl.title=sourceOrder?'العميل مرتبط بأمر المبيعات الحالي':''));setTaskCreationDepartmentChoices('standaloneTaskDepartment','المهمات');document.getElementById('standaloneTaskAssignmentMode').value='direct';document.getElementById('standaloneTaskAssignee').value='';refreshStandaloneAssignmentUI();document.getElementById('standaloneTaskDueDate').value='';document.getElementById('standaloneTaskDescription').value='';document.getElementById('standaloneTaskNotes').value='';renderStandaloneAttachments();const micNote=document.getElementById('micLocalNote');if(micNote)micNote.style.display=(location.protocol==='file:'?'block':'none');document.getElementById('standaloneTaskModal').classList.add('show');refreshSaveButtons();}
 function cancelStandaloneTask(){if(standaloneSaveBusy)return;window.MoshCustomerPackageTasks?.clear();setDirtyState(false);if(standaloneMediaRecorder && standaloneMediaRecorder.state==='recording'){standaloneMediaRecorder.onstop=null;try{standaloneMediaRecorder.stop();}catch(e){}
 }
@@ -3459,7 +3470,7 @@ const selectedCustomer=packageDraft?.customer ?? validateTaskCustomerInput(custo
 if(!selectedCustomer)return;
 const departmentField=document.getElementById('standaloneTaskDepartment');
 if(!validateTaskCreationDepartment(departmentField))return;
-const socialIntake=departmentField.value==='السوشال ميديا';
+const socialIntake=departmentField.value==='التسويق'&&(!!packageDraft||document.getElementById('standaloneSocialTask')?.checked===true);
 const chooseAssignees=!socialIntake&&canChooseTaskAssignees();
 const selectedMode=socialIntake?'manager':document.getElementById('standaloneTaskAssignmentMode')?.value||'direct';
 if(!chooseAssignees&&selectedMode==='team'){MoshApi.showError(new Error('اختيار منفّذي المهمة متاح لمدير القسم.'));return;}
@@ -3494,6 +3505,7 @@ try{
   assertCurrentDraft();
   pushAppUndo();
   const payload={...newTask};
+  if(socialIntake)payload.socialMediaTask=true;
   if(packageDraft){
     payload.customerPackageId=packageDraft.customerPackageId;
     payload.packageItemType=packageDraft.packageItemType;
@@ -3521,7 +3533,7 @@ finishStandaloneTaskCreation({...newTask,...savedTask},sourceOrder?sourceOrder.i
 let currentParentTaskId=null;
 let subTaskEditor=null;
 let subTaskSaving = false;
-const socialSubTaskDepartment = 'السوشال ميديا';
+const socialSubTaskDepartment = 'التسويق';
 function currentSubTaskEditor(editor) {
   return editor && editor === subTaskEditor && editor.session.owner === String(MoshApi.user?.id || '')
     && document.getElementById('subTaskModal').classList.contains('show');
@@ -3632,15 +3644,14 @@ function openSubTaskModal(parentId) {
   document.getElementById('subTaskAssignmentMode').value = 'direct';
   const department = document.getElementById('subTaskDepartment');
   setTaskCreationDepartmentChoices(department.id, parent.department || 'التصميم');
-  const defaultSocial = canSelectType && department.value === socialSubTaskDepartment;
+  const defaultSocial = canSelectType && (parent.socialMediaTask || parent.customerPackageId || parent.socialFlow);
   const group = document.getElementById('subTaskOtherDepartments');
   group.replaceChildren();
   if (canSelectType) {
     // Keep the existing department field in sync for staff lookup and validation.
-    department.querySelector('option[value="السوشال ميديا"]')?.remove();
     const listed = new Set(Array.from(department.options, option => option.value));
     for (const name of staffProfileDepartments()) {
-      if (name === socialSubTaskDepartment || listed.has(name) || !taskCreationDepartmentAllowed(name)) continue;
+      if (listed.has(name) || !taskCreationDepartmentAllowed(name)) continue;
       department.append(new Option(staffProfileDepartmentDisplayName(name), name));
     }
     for (const option of department.options) {
@@ -3693,7 +3704,7 @@ async function saveSubTask() {
       } else choices.focus();
       return;
     }
-  } else if (!validateTaskCreationDepartment(departmentField) || (editor.canSelectType && department === socialSubTaskDepartment)) return;
+  } else if (!validateTaskCreationDepartment(departmentField)) return;
   const assignmentMode = social ? editor.socialAssignment : canChooseTaskAssignees() ? document.getElementById('subTaskAssignmentMode').value : 'manager';
   const direct = assignmentMode === 'direct';
   const keyAccounts = social && direct ? editor.selected : [];
@@ -5979,7 +5990,7 @@ function moshAiVisibleTasks(){const all=(state.salesTasks||[]).filter(t=>!t.pare
 function moshAiGetCurrentTask(){if(moshAiCurrentTaskId!==null){const found=(state.salesTasks||[]).find(t=>String(t.id)===String(moshAiCurrentTaskId));if(found)return found;}
 const edit=document.querySelector('[id^="taskEditTitle_"]');if(edit){const id=String(edit.id).replace('taskEditTitle_','');const found=(state.salesTasks||[]).find(t=>String(t.id)===id);if(found)return found;}
 return null;}
-function moshAiActiveViewName(){const currentTask=moshAiGetCurrentTask();if(currentTask)return `${MoshTaskUI.title(currentTask)}`;const active=document.querySelector('.view.active');if(!active)return moshAiCaption('النظام','System');const map={dashboardApp:'اللوحة الرئيسية',tasksApp:'المهمات',adminApp:'قسم الإدارة',hrApp:'الموارد البشرية',salesApp:'قسم المبيعات',marketingApp:'قسم التسويق',socialApp:'قسم السوشال ميديا',designApp:'قسم التصميم',photoApp:'قسم التصوير',editingApp:'قسم المونتاج',promotionApp:'قسم الترويج',logisticsApp:'قسم اللوجستيات',purchasesApp:'قسم المشتريات',accountingApp:'قسم المحاسبة',platformApp:'منصة MOSH GROUP',instructionsApp:'تعليمات العمل بموش',archiveApp:'الأرشيف العام'
+function moshAiActiveViewName(){const currentTask=moshAiGetCurrentTask();if(currentTask)return `${MoshTaskUI.title(currentTask)}`;const active=document.querySelector('.view.active');if(!active)return moshAiCaption('النظام','System');const map={dashboardApp:'اللوحة الرئيسية',tasksApp:'المهمات',adminApp:'قسم الإدارة',hrApp:'الموارد البشرية',salesApp:'قسم المبيعات',marketingApp:'قسم التسويق',socialApp:'قسم النشر',designApp:'قسم التصميم',photoApp:'قسم التصوير',editingApp:'قسم المونتاج',promotionApp:'قسم الترويج',logisticsApp:'قسم اللوجستيات',purchasesApp:'قسم المشتريات',accountingApp:'قسم المحاسبة',platformApp:'منصة MOSH GROUP',instructionsApp:'تعليمات العمل بموش',archiveApp:'الأرشيف العام'
 };return moshAiCaption(map[active.id]||'النظام');}
 function moshAiRefreshContext(){const chip=document.getElementById('moshAiContextChip');const userLine=document.getElementById('moshAiUserLine');if(chip)moshAiWrite(chip,moshAiActiveViewName());if(userLine){const profile=moshAiGetProfile();const managed=moshAiManagedDepartments(profile);const role=getCurrentRole();const scope=moshAiCanSeeAllTasks()
 ? moshAiCaption('رؤية إدارية كاملة','Full administrative access')

@@ -37,7 +37,7 @@ function isDone(t){return !!t&&['completed','awaiting_invoice','invoiced','archi
 function allDepartments(){
  let departments;
  try{departments=arr(salesTaskDepartments).slice()}
- catch(e){departments=['التصميم','التصوير','المونتاج','التسويق','السوشال ميديا','المشتريات','الترويج','اللوجستيات','المبيعات','الموارد البشرية','الإدارة','المحاسبة']}
+ catch(e){departments=['التصميم','التصوير','المونتاج','التسويق','النشر','المشتريات','الترويج','اللوجستيات','المبيعات','الموارد البشرية','الإدارة','المحاسبة']}
  return allowedTaskCreationDepartments(departments);
 }
 function assertTaskCreationDepartments(departments){

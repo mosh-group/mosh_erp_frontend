@@ -59,7 +59,7 @@ function openTask(id){
  const t=arr(appState()?.salesTasks).find(x=>String(x?.id)===String(id));if(!t||!isMine(t))return false;
  try{if(typeof hrProCloseModal==='function')hrProCloseModal()}catch(e){}
  try{
-  const depMap={'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات العامة':'warehouses','MOSH MEDIA':'platform'};
+  const depMap={'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','النشر':'social','قسم النشر':'social','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات العامة':'warehouses','MOSH MEDIA':'platform'};
   const accountApp=window.MoshAuth37?.departmentApp?.()||'';
   let app=depMap[String(t.sharedDepartment||t.department||'').trim()]||accountApp||'';
   // For an employee in "my tasks only" mode, always open the task inside an allowed department shell.

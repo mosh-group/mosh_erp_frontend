@@ -17,8 +17,8 @@
   const customers=(state.customers||[]).filter(c=>c&&!c.deletedAt&&c.active!==false);
   const tabs={discovery:'مرحلة اكتشاف العميل',guide:'دليل العميل',plans:'الخطة',notes:'الملاحظات',tasks:'المهمات',interactions:'المتابعة'};
   function list(){
-   window.MoshLanguage ? window.MoshLanguage.setText($('#crumb'),'قسم السوشال ميديا / عملاء القسم') : ($('#crumb').textContent='قسم السوشال ميديا / عملاء القسم');
-   host.innerHTML='<section class="mk33-panel"><h2><span data-mosh-language-label="Social Media Customers"><span data-mosh-arabic-source>عملاء قسم السوشال ميديا</span></span></h2><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل </span></span><select class="mk33-select" data-customer><option value="">'+(customers.length?'اختر العميل':'لا يوجد عملاء متاحون')+'</option>'+customers.map((c,i)=>'<option value="'+i+'">'+esc(c.name)+'</option>').join('')+'</select></label></section><div data-summary></div>';
+   window.MoshLanguage ? window.MoshLanguage.setText($('#crumb'),'قسم النشر / عملاء القسم') : ($('#crumb').textContent='قسم النشر / عملاء القسم');
+   host.innerHTML='<section class="mk33-panel"><h2><span data-mosh-language-label="Publishing Customers"><span data-mosh-arabic-source>عملاء قسم النشر</span></span></h2><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل </span></span><select class="mk33-select" data-customer><option value="">'+(customers.length?'اختر العميل':'لا يوجد عملاء متاحون')+'</option>'+customers.map((c,i)=>'<option value="'+i+'">'+esc(c.name)+'</option>').join('')+'</select></label></section><div data-summary></div>';
    const select=host.querySelector('[data-customer]'), summary=host.querySelector('[data-summary]');
    select.onchange=()=>{
     const c=customers[select.value];

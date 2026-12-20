@@ -12,7 +12,7 @@
   const cmdLabels = {
     route: ['تحويل المهمة', 'Transfer Task'],
     send: ['تسجيل الإرسال للعميل', 'Log Sent to Client'],
-    approve: ['تسجيل موافقة العميل والتحويل لفراس', 'Log Client Approval and Send to Firas'],
+    approve: ['تسجيل موافقة العميل وطلب اعتماد المدير', 'Log client approval and request manager approval'],
   };
   const stages = {
     pending: ['بانتظار موافقة العميل', 'Awaiting Client Approval'],
@@ -28,7 +28,7 @@
       || task.sharedTeamContainer || String(task.assigneeId) !== String(account().employeeId)
       || !['new', 'in_progress'].includes(task.status))) return '';
     if (task?.socialFlow && (task.socialFlow.stage !== 'key_account' || task.socialFlow.keyAccountIds?.length !== 1)) return '';
-    const social = task?.department === 'السوشال ميديا' || task?.legacySocialStage === 'key_account';
+    const social = !!task?.socialFlow || !!task?.socialMediaTask || (task?.department === 'التسويق' && !!task.customerPackageId) || task?.legacySocialStage === 'key_account';
     if (social && (task.employeeState === 'submitted' || task.keyAccountFlow?.status === 'approved')) return '';
     const label = social ? ['موافقة العميل', 'Client Approval']
       : task ? ['تحويل وموافقة العميل', 'Transfer and Client Approval'] : title;
@@ -97,8 +97,7 @@
     const allowed = row.actions ?? [];
     const status = row.socialReview && row.flowStatus === 'approved'
       ? ['سُجّلت موافقة العميل', 'Client approval recorded'] : stages[row.flowStatus];
-    const commandLabel = command => command === 'approve' && row.socialReview
-      ? ['تسجيل موافقة العميل وطلب اعتماد المدير', 'Log client approval and request manager approval'] : cmdLabels[command];
+    const commandLabel = command => cmdLabels[command];
     const action = (command, primary = false) => allowed.includes(command)
       ? '<button type="button" class="r34-btn r35-ui-navigation' + (primary ? ' primary' : '') +
         '" data-key-account-command="' + command + '">' + markup(...commandLabel(command)) + '</button>' : '';
@@ -185,8 +184,7 @@
       current.items = current.items.map(item => item.id === updated.id ? updated : item);
       current.pendingCount = current.items.filter(item => item.flowStatus === 'pending').length;
       const saved = command === 'send' ? ['تم تسجيل الإرسال للعميل.', 'Sending to client logged.']
-        : command === 'approve' && updated.socialReview ? ['سُجّلت موافقة العميل وأُرسلت المهمة للمدير لاعتماد النشر.', 'Client approval recorded. Sent for manager approval.']
-        : command === 'approve' ? ['تم تسجيل الموافقة وتحويل المهمة لفراس.', 'Approval logged and task sent to Firas.']
+        : command === 'approve' ? ['سُجّلت موافقة العميل وأُرسلت المهمة للمدير لاعتماد النشر.', 'Client approval recorded. Sent for manager approval.']
           : ['تم تحويل المهمة.', 'Task transferred.'];
       current.dialog.querySelector('[data-key-account-feedback]').innerHTML = markup(...saved);
       current.dialog.querySelector('[data-r34-error]')?.remove();

@@ -255,7 +255,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <a href="?section=hr" title="قسم الموارد البشرية" onclick="goApp('hr',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 19a4.5 4.5 0 0 1 9 0M13.5 19a3.5 3.5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">قسم الموارد البشرية</span></a>
 <a href="?section=sales" title="قسم المبيعات" onclick="goApp('sales',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="6" width="14" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 9.5h8M9 14.5h2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">قسم المبيعات</span></a>
 <a href="?section=marketing" title="قسم التسويق" onclick="goApp('marketing',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13V8.5A1.5 1.5 0 0 1 5.5 7H8l7-3v13l-7-3H5.5A1.5 1.5 0 0 1 4 13Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8 14.5 9.5 19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">قسم التسويق</span></a>
-<a href="?section=social" onclick="goApp('social',this)" title="قسم السوشال ميديا"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg></span><span class="nav-label">قسم السوشال ميديا</span></a>
+<a href="?section=social" onclick="goApp('social',this)" title="قسم النشر"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg></span><span class="nav-label">قسم النشر</span></a>
 <a href="?section=design" title="قسم التصميم" onclick="goApp('design',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5A7.5 7.5 0 1 0 19.5 12a2.5 2.5 0 0 1-2.5 2.5H15.5a2 2 0 0 0 0 4h.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="11" r="1" fill="currentColor"/><circle cx="11" cy="8" r="1" fill="currentColor"/><circle cx="15" cy="9" r="1" fill="currentColor"/><circle cx="8.5" cy="15" r="1" fill="currentColor"/></svg></span><span class="nav-label">قسم التصميم</span></a>
 <a href="?section=photo" title="قسم التصوير" onclick="goApp('photo',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 7l1.2-2h3.6L15 7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/></svg></span><span class="nav-label">قسم التصوير</span></a>
 <a href="?section=editing" title="قسم المونتاج" onclick="goApp('editing',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 8 7 10v4l2 2M15 8l2 2v4l-2 2M10.5 8v8M13.5 8v8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="nav-label">قسم المونتاج</span></a>
@@ -465,7 +465,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <option value="التصوير">قسم التصوير</option>
 <option value="المونتاج">قسم المونتاج</option>
 <option value="التسويق">قسم التسويق</option>
-<option value="السوشال ميديا">قسم السوشال ميديا</option>
+<option value="النشر">قسم النشر</option>
 <option value="المشتريات">قسم المشتريات</option>
 <option value="الترويج">قسم الترويج</option>
 <option value="اللوجستيات">قسم اللوجستيات</option>
@@ -474,6 +474,10 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <option value="المحاسبة">قسم المحاسبة</option>
 <option value="الموارد البشرية">قسم الموارد البشرية</option>
 </select>
+<label id="standaloneSocialField" hidden>
+  <input type="checkbox" id="standaloneSocialTask" onchange="refreshStandaloneAssignmentUI()" style="width:auto;height:auto">
+  <span data-mosh-language-label="Social media task with publishing approval"><span data-mosh-arabic-source>مهمة سوشال ميديا باعتماد النشر</span></span>
+</label>
 </div>
 <div class="field" id="standaloneAssignmentModeField"><label for="standaloneTaskAssignmentMode">توزيع المهمة</label>
 <div class="sd32-modebar" id="createDistributionModes">
@@ -543,7 +547,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <div id="subTaskSocialAssignment" class="field" hidden>
   <label id="subTaskSocialAssignmentLabel"><span data-mosh-language-label="Assign to"><span data-mosh-arabic-source>إرسال المهمة إلى</span></span></label>
   <div class="social-assignment-options" role="group" aria-labelledby="subTaskSocialAssignmentLabel">
-    <button type="button" class="btn" data-social-assignment="manager" aria-pressed="true" onclick="selectSocialAssignment('manager')"><span data-mosh-language-label="Social media manager"><span data-mosh-arabic-source>مدير السوشال ميديا</span></span></button>
+    <button type="button" class="btn" data-social-assignment="manager" aria-pressed="true" onclick="selectSocialAssignment('manager')"><span data-mosh-language-label="Marketing manager"><span data-mosh-arabic-source>مدير التسويق</span></span></button>
     <button type="button" class="btn" data-social-assignment="direct" aria-pressed="false" onclick="selectSocialAssignment('direct')"><span data-mosh-language-label="Key Account directly"><span data-mosh-arabic-source>الكي أكاونت مباشرةً</span></span></button>
   </div>
   <small id="subTaskSocialManagerHint"><span data-mosh-language-label="The manager assigns this task to one or more Key Account team members."><span data-mosh-arabic-source>يختار المدير موظفاً أو أكثر من فريق الكي أكاونت لاستلام المهمة.</span></span></small>
@@ -560,7 +564,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <option value="التصوير">قسم التصوير</option>
 <option value="المونتاج">قسم المونتاج</option>
 <option value="التسويق">قسم التسويق</option>
-<option value="السوشال ميديا">قسم السوشال ميديا</option>
+<option value="النشر">قسم النشر</option>
 <option value="المشتريات">قسم المشتريات</option>
 <option value="الترويج">قسم الترويج</option>
 <option value="اللوجستيات">قسم اللوجستيات</option>
@@ -605,7 +609,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <option value="التصوير">قسم التصوير</option>
 <option value="المونتاج">قسم المونتاج</option>
 <option value="التسويق">قسم التسويق</option>
-<option value="السوشال ميديا">قسم السوشال ميديا</option>
+<option value="النشر">قسم النشر</option>
 <option value="المشتريات">قسم المشتريات</option>
 <option value="الترويج">قسم الترويج</option>
 <option value="اللوجستيات">قسم اللوجستيات</option>
@@ -967,7 +971,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 
 
 
-<script src="js/mosh-language.js?v=0b94726760de"></script>
+<script src="js/mosh-language.js?v=72309d8fcee4"></script>
 <script src="config.js"></script>
 <script src="js/api-client.js?v=143a5ab9b2e4"></script>
 <script src="js/ui-auto-update.js?v=8f1d7b0ea259"></script>
