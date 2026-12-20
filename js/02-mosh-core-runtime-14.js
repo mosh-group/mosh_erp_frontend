@@ -3911,8 +3911,13 @@ function isAssignedToDistributingManager(task,key){
  return task.assigneeId?String(task.assigneeId)===String(actor.employeeId)
   : !!task.assignee&&normalizeStaffName(task.assignee)===normalizeStaffName(manager.name);
 }
+function needsSocialDistribution(task){
+ const stage=task?.socialFlow?.stage||task?.legacySocialStage;
+ return stage==='distribution'||stage==='production_assignment'||
+   (stage==='production'&&!task.assigneeId&&!task.socialFlow.pendingProductionIds?.length);
+}
 function socialAssignmentLocked(task){
- return !!task?.socialFlow&&(task.socialFlow.stage!=='production'||!!task.socialFlow.pendingProductionIds?.length);
+ return !!(task?.socialFlow||task?.legacySocialStage);
 }
 function canDistributeDepartmentTask(task,key){
  if(socialAssignmentLocked(task))return false;
@@ -3978,8 +3983,8 @@ async function assignProductiveTaskFromBoard(key,taskId){
 }
 function renderProductiveDistributionBoard(key){const cfg=getProductiveConfig(key);if(!cfg)return;const box=document.getElementById(cfg.workspaceId);if(!box)return;setProductiveTopTab(key,'distribution');const all=(state.salesTasks||[]).filter(t=>t.department===cfg.department&&t.status==='in_progress');
 const needs=all.filter(t=>canDistributeDepartmentTask(t,key)||
- (t.socialFlow?.stage==='distribution'&&!t.deletedAt&&!t.archivedAt&&window.MoshSocialSubtask?.entry(t)));
-const assigned=all.filter(t=>t.socialFlow?.stage!=='distribution'&&normalizeStaffName(t.assignee));const working=assigned.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=assigned.filter(t=>productiveTaskStateKey(t)==='review').length;const pageKey=`prod_${key}_distribution`;const result=filterAndPageAppList(pageKey,needs,t=>[t.taskNo,t.number,t.title,t.customer,t.dueDate,t.origin
+ (needsSocialDistribution(t)&&!t.deletedAt&&!t.archivedAt&&window.MoshSocialSubtask?.entry(t)));
+const assigned=all.filter(t=>!needsSocialDistribution(t)&&normalizeStaffName(t.assignee));const working=assigned.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=assigned.filter(t=>productiveTaskStateKey(t)==='review').length;const pageKey=`prod_${key}_distribution`;const result=filterAndPageAppList(pageKey,needs,t=>[t.taskNo,t.number,t.title,t.customer,t.dueDate,t.origin
 ].join(' '));const manager=getDepartmentManager(cfg.department);box.innerHTML=`
   <div class="design-board-head">
    <div>
@@ -4011,7 +4016,7 @@ const assigned=all.filter(t=>t.socialFlow?.stage!=='distribution'&&normalizeStaf
       <td class="mt54-task-name">${esc(t.title||'-')}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
       <td>${esc(t.dueDate||'-')}</td>
-      ${t.socialFlow?.stage==='distribution'?`<td colspan="2">${window.MoshSocialSubtask.button(t,'btn primary')}</td>`:`
+      ${needsSocialDistribution(t)?`<td colspan="2">${window.MoshSocialSubtask.button(t,'btn primary')}</td>`:`
       <td>${isAssignedToDistributingManager(t,key)?'<div class="muted">'+taskViewMarkup("مسندة إليك","Assigned to you")+'</div>':''}<select id="${key}Assign_${t.id}">${productiveAssigneeOptions(key)}</select></td>
       <td><button type="button" class="btn primary" onclick="assignProductiveTaskFromBoard('${key}',${MoshTaskUI.arg(t.id)})">${taskViewMarkup("توزيع")}</button>
        ${departmentAssignmentButtons(key,t)}

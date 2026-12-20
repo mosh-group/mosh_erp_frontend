@@ -316,7 +316,7 @@ function renderPicker(force=false){
 function actionButtons(t){
  const social=window.MoshSocialSubtask;
  const transfer=social?.button(t,'wd50-task-btn primary')||'';
- if(transfer&&(social.handoffOnly(t)||!allowed(t)))return transfer;
+ if(social?.handoffOnly(t)||(transfer&&!allowed(t)))return transfer;
  if(t.keyAccountFlow?.status==='pending')return window.MoshKeyAccountFlow?.button(t,'wd50-task-btn')||'<p class="wd50-empty">'+labels('بانتظار موافقة العميل')+'</p>';
  if(!allowed(t))return '<p class="wd50-empty"><span data-mosh-language-label="View only. This account cannot perform the task."><span data-mosh-arabic-source>للاطلاع فقط. لا يملك هذا الحساب صلاحية تنفيذ المهمة.</span></span></p>';
  if(t.status!=='in_progress')return '<p class="wd50-empty"><span data-mosh-language-label="This task is currently unavailable."><span data-mosh-arabic-source>المهمة ليست متاحة للتنفيذ حالياً.</span></span></p>';
@@ -340,7 +340,8 @@ function renderTask(force=false){
   '<div class="wd51-row-info"><small class="wd53-task-client">'+(t.customer?esc(t.customer):labels('لم يُحدَّد عميل','No customer specified'))+'</small>'+
   '<span class="wd50-task-state">'+(step?labels(...step)+(t.employeeState==='new'?'':' · '+labels(R.label(t))):labels(R.label(t)))+'</span></div></div>'+
   '<button type="button" class="wd50-details" data-wd50-details="'+esc(t.id)+'">'+labels('التفاصيل ←','Details →')+'</button></div>'+
-  (t.returnedForRevision?'<div class="wd50-return"><b>'+labels('↩ مُعادة من المدير','↩ Returned by manager')+'</b><p>'+esc(R.reason(t)||'راجع ملاحظات المدير.')+'</p></div>':'')+
+  (t.socialFlow?.revisionNote?'<div class="wd50-return"><b>'+labels('التعديل المطلوب','Requested changes')+'</b><p dir="auto" data-mosh-record>'+esc(t.socialFlow.revisionNote)+'</p></div>':
+   t.returnedForRevision?'<div class="wd50-return"><b>'+labels('↩ مُعادة من المدير','↩ Returned by manager')+'</b><p>'+esc(R.reason(t)||'راجع ملاحظات المدير.')+'</p></div>':'')+
   '<div class="wd50-task-actions">'+actionButtons(t)+'</div>':'';
  window.MoshTaskInbox49?.renderHome?.();
 }

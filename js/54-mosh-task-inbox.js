@@ -57,7 +57,9 @@
   }
   function cyclePanel(t){
     const evs=model.events(t),cycle=model.currentCycle(t),reason=model.reason(t);
-    const returned=t.returnedForRevision?'<div class="mr49-return-note"><b><span data-mosh-language-label="↩ Returned by Manager"><span data-mosh-arabic-source>↩ مُعادة من المدير</span></span>'+(model.category(t)==='new'?' — يلزم استلامها مجدداً':'')+'</b><p>'+esc(reason||'تعديلات مطلوبة. راجع ملاحظات المدير في سجل المهمة.')+'</p></div>':'';
+    const revision=t.socialFlow?.revisionNote;
+    const returned=revision?'<div class="mr49-return-note"><b>'+mark('التعديل المطلوب','Requested changes')+'</b><p dir="auto" data-mosh-record>'+esc(revision)+'</p></div>':
+      t.returnedForRevision?'<div class="mr49-return-note"><b><span data-mosh-language-label="↩ Returned by Manager"><span data-mosh-arabic-source>↩ مُعادة من المدير</span></span>'+(model.category(t)==='new'?' — يلزم استلامها مجدداً':'')+'</b><p>'+esc(reason||'تعديلات مطلوبة. راجع ملاحظات المدير في سجل المهمة.')+'</p></div>':'';
     const labels={return:'إعادة من المدير',receive:'تم استلام المهمة',start:'بدء التنفيذ',pause:'إيقاف مؤقت',submit:t.socialFlow?.stage==='publishing'?'إنهاء النشر':'إرسال للمراجعة'};
     const rows=evs.map(e=>'<li><div><b>'+labels[e.kind]+'</b><span>'+esc(e.message.by||'')+'</span></div><time>'+esc(fmtDate(e.message.time))+'</time>'+(e.kind==='return'?'<p>'+esc(text(e.message.text).split('المطلوب تعديله:').slice(1).join('المطلوب تعديله:').trim())+'</p>':'')+'</li>').join('');
     return returned+'<div class="mr49-cycle-hint"><span data-mosh-language-label="Receiving cycle"><span data-mosh-arabic-source>دورة الاستلام</span></span> '+cycle.number+' <span data-mosh-language-label="· Acknowledging receipt does not start the work timer."><span data-mosh-arabic-source>· الاستلام لا يبدأ مؤقّت التنفيذ.</span></span></div>'+(evs.length?'<details class="mr49-history"><summary><span data-mosh-language-label="Receiving and alteration log"><span data-mosh-arabic-source>سجل الاستلام والتعديلات (</span></span>'+evs.length+')</summary><ol>'+rows+'</ol><small><span data-mosh-language-label="Times and names reflect the values saved by the server. The task&#39;s previous history is also retained."><span data-mosh-arabic-source>الأوقات والأسماء المعروضة هي القيم المحفوظة التي أعادها الخادم. السجل السابق للمهمة محفوظ أيضاً.</span></span></small></details>':'');
@@ -535,7 +537,7 @@
   // Keep the live queue visible across task filters, including acknowledged alerts.
   function distributionHtml(tasks,notices){
     const departments=new Map(),buttons=[];
-    let remaining=0,approvals=0;
+    let remaining=0,approvals=0,reviews=0;
     const button=(action,id,label)=>'<button type="button" class="mr49-all r35-ui-navigation" '+action+'="'+esc(id)+'">'+label+'</button>';
     for(const n of notices){
       if(n.type==='task'&&n.taskEvent==='distribution'){
@@ -555,14 +557,18 @@
     // Managed social tasks already receive a personal assignment notice.
     for(const t of tasks){
       const step=t.socialFlow?.stage;
-      if((step!=='distribution'&&step!=='approval')||!allowed(t,'view')||!allowed(t,'details')||!window.MoshSocialSubtask?.entry?.(t))continue;
-      if(step==='distribution')remaining++;else approvals++;
-      const label=step==='distribution'?mark('بانتظار التوزيع','Awaiting assignment'):mark('بانتظار اعتماد النشر','Awaiting publishing approval');
+      const assigning=step==='distribution'||step==='production_assignment';
+      const reviewing=['production_review','requester_review','production_approval'].includes(step);
+      if((!assigning&&!reviewing&&step!=='approval')||!allowed(t,'view')||!allowed(t,'details')||!window.MoshSocialSubtask?.entry?.(t))continue;
+      if(assigning)remaining++;else if(reviewing)reviews++;else approvals++;
+      const label=assigning?mark('بانتظار التوزيع','Awaiting assignment'):reviewing
+        ?mark(...window.MoshSocialSubtask.stage(t)):mark('بانتظار اعتماد النشر','Awaiting publishing approval');
       buttons.push(button('data-social-open',t.id,label+' · '+esc(t.title)));
     }
     if(buttons.length<2)return buttons.join('');
     const counts=[];
     if(remaining)counts.push(mark('مهام بانتظار التوزيع','Tasks awaiting assignment')+' ('+remaining+')');
+    if(reviews)counts.push(mark('بانتظار مراجعة التنفيذ','Awaiting production review')+' ('+reviews+')');
     if(approvals)counts.push(mark('بانتظار اعتماد النشر','Awaiting publishing approval')+' ('+approvals+')');
     return '<details><summary class="mr49-all">'+counts.join(' · ')+'</summary>'+buttons.join(' ')+'</details>';
   }

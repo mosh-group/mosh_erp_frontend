@@ -4,21 +4,34 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../js/02-mosh-core-runtime-14.js'),'utf8');
-const open=source.slice(source.indexOf('function openSubTaskDetails('),source.indexOf('function saveSubTaskChanges('));
-function render(taskId,parentId,argumentId,argumentParent){
+const open=source.slice(source.indexOf('function socialAssignmentLocked('),source.indexOf('function canDistributeDepartmentTask('))+
+ source.slice(source.indexOf('function canEditTaskAssignment('),source.indexOf('function openTaskDetails('))+
+ source.slice(source.indexOf('function openSubTaskDetails('),source.indexOf('function saveSubTaskChanges('));
+function render(taskId,parentId,argumentId,argumentParent,socialFlow){
  let workspace,hidden=false,refreshed=false;
  const box={innerHTML:'parent view',before(node){workspace=node;node.nextElementSibling=this;},classList:{add(){hidden=true;},remove(){hidden=false;}}};
- const child={id:taskId,parentTaskId:parentId,title:'فرعية',status:'in_progress',history:[]};
+ const child={id:taskId,parentTaskId:parentId,title:'فرعية',status:'in_progress',history:[],socialFlow};
  const parent={id:parentId,title:'رئيسية'};
- const context={state:{salesTasks:[parent,child]},activeTaskViewContext:{containerId:'review'},document:{
-  getElementById:id=>id==='review'?box:workspace,
+ const context={window:{Mosh34:{E:String},MoshAuth37:{departmentApp:()=> 'design'},MoshApi:{user:{employeeId:'manager'}}},
+  staffManagesDepartment:()=>true,state:{salesTasks:[parent,child]},activeTaskViewContext:{containerId:'review'},document:{
+  addEventListener(){}, getElementById:id=>id==='review'?box:id==='subTaskDetailsWorkspace'?workspace:null,
   createElement:tag=>({tag,innerHTML:'',setAttribute(){},remove(){workspace=null;}})
  },setDirtyState(){},refreshSaveButtons(){refreshed=true;},esc:v=>String(v??''),MoshTaskUI:{arg:JSON.stringify,title:t=>t.title,historyText:v=>v},customersCatalog:[],salesTaskDepartments:[]};
- vm.createContext(context);vm.runInContext(open,context);context.openSubTaskDetails(argumentId,argumentParent);
+ vm.createContext(context);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/social-subtasks.js'),'utf8'),context);
+ vm.runInContext(open,context);context.openSubTaskDetails(argumentId,argumentParent);
  const out={html:workspace?.innerHTML||'',refreshed,tag:workspace?.tag,parentHidden:hidden,parentHtml:box.innerHTML};
  context.closeSubTaskWorkspace();
  return {...out,parentRestored:!hidden&&!workspace};
 }
+test('social subtask editing cannot change the assignee, department or skip a review via generic completion',()=>{
+ for(const stage of ['production_assignment','production','production_review','requester_review','production_approval']){
+  const {html}=render('SUB/7','TASK/3','SUB/7','TASK/3',{stage});
+  assert.match(html,/id="taskEditDepartment_SUB\/7" disabled/);
+  assert.match(html,/id="taskEditAssignee_SUB\/7"[^>]*readonly/);
+  assert.doesNotMatch(html,/onclick="finishSubTask\(/);
+ }
+});
 test('subtask remains openable after server serializes numeric IDs as strings',()=>{
  const out=render('7','3',7,3);assert.match(out.html,/taskEditTitle_7/);assert.match(out.html,/رئيسية/);assert.equal(out.refreshed,true);
 });

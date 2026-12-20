@@ -14,62 +14,94 @@
   const canReceive = () => (user()?.canReceiveSocialTasks ?? user()?.canUseKeyAccountFlow) === true;
   const find = id => state.salesTasks?.find(t => String(t.id) === String(id));
   const step = t => t?.socialFlow?.stage || t?.legacySocialStage;
-  const pending = t => t?.status === 'in_progress' && t.keyAccountFlow?.status !== 'pending'
-    && ['distribution','key_account','production','approval'].includes(step(t));
-  const team = t => pending(t) && step(t) === 'production' && t.socialFlow.pendingProductionIds?.length > 0;
+  const pending = t => t?.status === 'in_progress' && !t.archivedAt && !t.deletedAt && t.keyAccountFlow?.status !== 'pending'
+    && ['distribution','key_account','production_assignment','production','production_review',
+      'requester_review','production_approval','approval'].includes(step(t));
+  const team = t => pending(t) && step(t) === 'production' && t.socialFlow?.pendingProductionIds?.length > 0;
+  // Tasks routed to a department before the dedicated assignment stage had no assignee.
+  const assignment = t => step(t) === 'production_assignment' || (step(t) === 'production' && !t.assigneeId && !team(t));
+  const managerStep = t => assignment(t) || ['production_review','production_approval'].includes(step(t));
+  const manager = t => !!user()?.employeeId && typeof effectiveDepartmentManagers === 'function'
+    && String(effectiveDepartmentManagers()[t.department] || '') === String(user().employeeId);
   const awaitingDecision = t => pending(t) && !t.parentTaskId && step(t) === 'approval'
     && canReceive() && !!user()?.employeeId
     && t.socialFlow?.keyAccountId === String(user().employeeId);
-  const shared = t => team(t) || awaitingDecision(t) || (pending(t) && step(t) === 'key_account' && t.employeeState === 'new'
+  const shared = t => team(t) || awaitingDecision(t) || (pending(t) && managerStep(t))
+    || (pending(t) && step(t) === 'key_account' && t.employeeState === 'new'
     && t.socialFlow?.keyAccountIds?.length > 1);
   const queued = t => team(t) ? t.socialFlow.pendingProductionIds.includes(String(user()?.employeeId))
+    : pending(t) && managerStep(t) ? manager(t)
     : awaitingDecision(t) || (shared(t) && canReceive() && t.socialFlow.keyAccountIds.includes(String(user().employeeId)));
-  const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval'].includes(step(t))
+  const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval','requester_review'].includes(step(t))
     || (t.legacySocialStage === 'key_account' && t.employeeState === 'submitted')));
   const stages = {
     distribution:['بانتظار توزيع مدير التسويق','Awaiting assignment by the marketing manager'],
-    key_account:['عند الكي أكاونت','With Key Account'],
+    key_account:['عند موظف التسويق','With Marketing'],
+    production_assignment:['بانتظار توزيع مدير القسم المنفّذ','Awaiting assignment by the production manager'],
     production:['قيد التجهيز','In production'],
+    production_review:['بانتظار مراجعة مدير القسم المنفّذ','Awaiting preliminary manager review'],
+    requester_review:['بانتظار مراجعة طالب التنفيذ من التسويق','Awaiting review by the Marketing requester'],
+    production_approval:['بانتظار الاعتماد النهائي من مدير القسم المنفّذ','Awaiting final approval by the production manager'],
     approval:['بانتظار اعتماد مدير التسويق','Awaiting marketing manager approval'],
     publishing:['معتمدة للنشر','Approved for publishing']
   };
   const labels = {
-    distribute:['توزيع على الكي أكاونت','Assign to Key Account'],
-    route:['تحويل للتنفيذ','Assign production'],
+    distribute:['توزيع على موظفي التسويق','Assign to Marketing staff'],
+    route:['تحويل إلى قسم للتنفيذ','Send to a department'],
+    assign:['إسناد إلى موظف القسم','Assign to a department employee'],
+    send_requester:['إرسال لطالب التنفيذ بالتسويق','Send to the Marketing requester'],
+    send_manager:['إرسال لمديري للمراجعة','Send to my manager for review'],
+    accept:['موافقة وإرسال للاعتماد النهائي','Accept and request final approval'],
+    revise:['إعادة للمنفّذ للتعديل','Return to the employee for revision'],
+    finalize:['اعتماد نهائي وتسليم للتسويق','Approve and deliver to Marketing'],
     deliver:['تسليم حصتي','Deliver my part'],
     review:['إرسال للاعتماد','Request approval'],
-    return:['إعادة للكي أكاونت','Return to Key Account'],
+    return:['إعادة لموظفي التسويق','Return to Marketing staff'],
     approve:['اعتماد وإرسال للنشر','Approve and assign publishing'],
     claim:['استلام المهمة','Claim task']
   };
   const messages = {
-    distribute:['أُرسلت المهمة إلى فريق الكي أكاونت المحدد.','Task sent to the selected Key Account staff.'],
-    route:['تم تحويل المهمة للتنفيذ.','Task assigned for production.'],
+    distribute:['أُرسلت المهمة إلى موظفي التسويق المحددين.','Task sent to the selected Marketing staff.'],
+    route:['أُرسلت المهمة إلى مدير القسم لتوزيعها.','Sent to the department manager for assignment.'],
+    assign:['أُسندت المهمة إلى الموظف المحدد.','Task assigned to the selected employee.'],
+    send_requester:['أُرسلت المهمة لطالب التنفيذ في التسويق للمراجعة.','Sent to the Marketing requester for review.'],
+    send_manager:['أُرسلت المهمة لمدير قسمك للمراجعة.','Sent to your department manager for review.'],
+    accept:['أُرسلت المهمة لمدير القسم المنفّذ للاعتماد النهائي.','Sent to the production manager for final approval.'],
+    revise:['أُعيدت المهمة إلى المنفّذ مع التعديلات المطلوبة.','Task returned to the employee with your revision request.'],
+    finalize:['اعتُمد العمل وسُلّمت المهمة لطالب التنفيذ في التسويق.','Work approved and returned to the Marketing requester.'],
     deliver:['تم تسليم حصتك. بانتظار بقية الفريق.','Your part is complete. Waiting for the rest of the team.'],
     review:['أُرسلت المهمة لمدير التسويق للاعتماد.','Sent to the marketing manager for approval.'],
-    return:['رجعت المهمة للكي أكاونت.','Task returned to Key Account.'],
+    return:['أُعيدت المهمة إلى التسويق.','Task returned to Marketing.'],
     approve:['تم الاعتماد وإسناد المهمة لموظف النشر.','Approved and assigned for publishing.'],
     claim:['تم استلام المهمة.','Task claimed.']
   };
   function stage(t) {
     if (t?.legacySocialStage && t.employeeState === 'submitted') return stages.approval;
+    if (pending(t) && assignment(t)) return stages.production_assignment;
+    if (step(t) === 'production' && t.socialFlow?.revisionNote && pending(t)) return ['مُعادة للتعديل','Returned for revision'];
     return t?.status === 'in_progress' && stages[step(t)];
   }
   function entry(t) {
     if (!pending(t) || !user()?.employeeId) return null;
     const owner = String(t.assigneeId) === String(user().employeeId);
-    const manager = typeof effectiveDepartmentManagers === 'function'
-      && String(effectiveDepartmentManagers()[t.department] || '') === String(user().employeeId);
-    if (step(t) === 'distribution') return manager ? labels.distribute : null;
+    if (step(t) === 'distribution') return manager(t) ? labels.distribute : null;
     if (step(t) === 'key_account') {
       if (shared(t) ? queued(t) : owner && canReceive())
         return ['تحويل أو طلب اعتماد','Transfer or request approval'];
-      return manager && t.employeeState === 'new' ? ['تعديل التوزيع','Change assignment'] : null;
+      return manager(t) && t.employeeState === 'new' ? ['تعديل التوزيع','Change assignment'] : null;
     }
-    if (step(t) === 'approval') return manager || t.legacySocialStage === 'approval'
+    if (step(t) === 'approval') return manager(t) || t.legacySocialStage === 'approval'
       ? ['مراجعة النشر','Review for publishing'] : awaitingDecision(t) ? labels.route : null;
-    if (team(t)) return queued(t) ? (t.socialFlow.pendingProductionIds.length > 1 ? labels.deliver : labels.return) : null;
-    return owner || manager ? labels.return : null;
+    if (assignment(t)) return manager(t) ? labels.assign : null;
+    if (step(t) === 'production_review') return manager(t) ? ['مراجعة عمل الموظف','Review employee work'] : null;
+    if (step(t) === 'production_approval') return manager(t) ? ['الاعتماد النهائي والتسليم','Final approval and delivery'] : null;
+    if (step(t) === 'requester_review') return t.department === 'التسويق' && owner && canReceive() && t.socialFlow.keyAccountId === String(user().employeeId)
+      ? ['مراجعة العمل أو طلب تعديل','Review work or request changes'] : null;
+    if (team(t)) {
+      if (!queued(t)) return null;
+      if (t.socialFlow.pendingProductionIds.length > 1) return labels.deliver;
+    } else if (!owner || (t.socialFlow.producerId && t.socialFlow.producerId !== String(user().employeeId))) return null;
+    return ['إرسال العمل للمراجعة','Send work for review'];
   }
 
   function button(t, className) {
@@ -84,28 +116,27 @@
   const hint = (ar,en) => '<p class="social-hint">'+label(ar,en)+'</p>';
   const selectedIds = form => Array.from(form.querySelectorAll('input[name=employeeIds]:checked'), el => el.value);
 
-  function productionChoices(container, dept, confirm) {
-    if (!dept) {
-      container.innerHTML = hint('تصل المهمة مباشرة إلى وليد في قسم التصميم.','The task goes directly to Walid in Design.');
-      confirm.disabled = false;
-      return;
-    }
-    container.innerHTML = '<fieldset class="social-team"><legend>'+
-      label('اختر موظفاً أو أكثر، أو مدير القسم للتوزيع','Choose one or more employees, or the manager for assignment')+'</legend>'+
-      '<label><input type="checkbox" name="manager">'+label('مدير القسم للتوزيع','Department manager for assignment')+'</label>'+
-      dept.employees.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'">'+
-        '<span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+'</fieldset>'+
-      hint('عند اختيار أكثر من موظف، يسلّم كل واحد حصته ثم يعيد آخر منفّذ المهمة للكي أكاونت.',
-        'Each selected employee delivers their part. The last person returns the task to Key Account.');
-    confirm.disabled = true;
-    container.onchange = event => {
-      const input = event.target;
-      if (input.checked) {
-        const other = input.name === 'manager' ? 'employeeIds' : 'manager';
-        container.querySelectorAll('input[name='+other+']').forEach(el => {el.checked = false;});
-      }
-      confirm.disabled = !container.querySelector('input:checked');
-    };
+  const hints = {
+    send_requester:['يراجع طالب التنفيذ من التسويق العمل، ثم يوافق عليه أو يعيده للمنفّذ للتعديل.',
+      'The Marketing requester can accept the work or send it back to the employee for revision.'],
+    send_manager:['يراجع مدير قسمك العمل أولاً، ثم يرسله لطالب التنفيذ في التسويق أو يعيده إليك للتعديل.',
+      'Your manager can send the work to the Marketing requester or return it to you for revision.'],
+    accept:['بعد موافقتك، يعتمد مدير القسم المنفّذ العمل نهائياً ويسلّمه لك قبل طلب اعتماد النشر.',
+      'The production manager must give final approval and deliver the work to you before you request publishing approval.'],
+    revise:['تعود المهمة إلى الموظف نفسه مع ملاحظاتك. بعد التعديل يرسلها للمراجعة من جديد.',
+      'The same employee receives your notes and submits the revised work for review again.'],
+    finalize:['وافق طالب التنفيذ على العمل. ستعود إليه المهمة في التسويق، ويبقى النشر بحاجة لاعتماد مدير التسويق.',
+      'The requester accepted the work. It will return to them in Marketing. Publishing still requires marketing manager approval.']
+  };
+  function productionDetails(data,t) {
+    const detail = (ar,en,value) => value ? '<div>'+label(ar,en)+' · <bdi data-mosh-record>'+E(value)+'</bdi></div>' : '';
+    const revision = data.revisionNote || t.socialFlow?.revisionNote;
+    const note = revision || data.handoffNote;
+    return detail('القسم المنفّذ','Production department',data.productionDepartment) +
+      detail('طالب التنفيذ في التسويق','Marketing requester',data.requesterName) +
+      detail('الموظف المنفّذ','Assigned employee',data.producerName) +
+      (note ? '<div class="social-hint"><strong>'+(revision ? label('التعديل المطلوب','Requested changes') : label('ملاحظة المرسل','Sender’s note'))+
+        '</strong><div data-mosh-record dir="auto">'+E(note)+'</div></div>' : '');
   }
 
   function recipients(form, data, command) {
@@ -116,29 +147,28 @@
     if (command === 'distribute' || command === 'return') {
       const choices = data.keyAccounts || [];
       fields.innerHTML = choices.length ? '<fieldset class="social-team"><legend>'+
-        label('اختر موظفاً أو أكثر من فريق الكي أكاونت بالتسويق','Choose one or more Marketing Key Account staff')+'</legend>'+
+        label('اختر موظفاً أو أكثر من قسم التسويق','Choose one or more Marketing staff')+'</legend>'+
         choices.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'"'+
           (data.keyAccountIds?.includes(p.id) ? ' checked' : '')+'><span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+
         '</fieldset>'+hint('تظهر نفس المهمة للمحددين. أول من يستلمها أو يحوّلها يتولّاها.',
           'Everyone selected sees the same task until one person claims or transfers it.')
-        : hint('لا يوجد موظفو كي أكاونت متاحون في قسم التسويق حالياً.','No eligible Marketing Key Account staff are currently available.');
+        : hint('لا يوجد موظفون متاحون في قسم التسويق حالياً.','No eligible Marketing staff are currently available.');
       const update = () => { confirm.disabled = !fields.querySelector('input:checked'); };
       fields.querySelector('fieldset')?.addEventListener('change',update);
       update();
     } else if (command === 'route') {
       const destinations = data.departments || [];
-      fields.innerHTML = (data.stage === 'approval' || find(data.id)?.employeeState === 'submitted'
+      confirm.disabled = !destinations.length;
+      fields.innerHTML = destinations.length ? ((data.stage === 'approval' || find(data.id)?.employeeState === 'submitted'
         ? hint('عند تأكيد التحويل يُسحب طلب المراجعة السابق.','Confirming this transfer withdraws the previous review request.') : '') +
-        field(['جهة التنفيذ','Destination'], select('department',
-        placeholder('اختر القسم أو وليد','Choose a department or Walid') +
-        destinations.map(d => option(d.name,d.name)).join('') +
-        (data.walid ? option('@walid',data.walid.name) : ''))) + '<div data-social-people></div>';
-      const dest = form.elements.department;
-      confirm.disabled = true;
-      dest.onchange = () => {
-        const dept = destinations.find(d => d.name === dest.value);
-        productionChoices(form.querySelector('[data-social-people]'),dept,confirm);
-      };
+        field(['القسم المنفّذ','Production department'], select('department',
+          placeholder('اختر القسم','Choose a department') + destinations.map(d => option(d.name,d.name)).join(''))) +
+        hint('تصل المهمة أولاً إلى مدير القسم ليختار الموظف المنفّذ.',
+          'The department manager receives this task first and assigns an employee.'))
+        : hint('لا يوجد قسم له مدير متاح حالياً. راجع تعيين مديري الأقسام مع الموارد البشرية.',
+          'No department has an available manager. Check department manager assignments with HR.');
+    } else if (hints[command]) {
+      fields.innerHTML = hint(...hints[command]);
     } else if (command === 'deliver') {
       fields.innerHTML = hint('سيُسجّل تسليم حصتك فقط. تبقى المهمة عند بقية المنفّذين حتى آخر تسليم.',
         'Only your part will be marked delivered. The task stays with the remaining team members.');
@@ -149,13 +179,23 @@
       fields.innerHTML = hint('بتأكيد الاستلام تصبح المهمة لك وتختفي من قائمة بقية المستلمين.',
         'Claiming assigns this task to you and removes it from the other recipients’ inboxes.');
     } else {
-      const choices = data.publishers;
+      const assigning = command === 'assign';
+      const choices = assigning ? data.employees : data.publishers;
       confirm.disabled = !choices?.length;
-      fields.innerHTML = choices?.length ? field(['مسؤول النشر','Publisher'],
+      fields.innerHTML = choices?.length ? field(assigning ? ['الموظف المنفّذ من قسمك','Employee in your department'] : ['مسؤول النشر','Publisher'],
         select('employeeId',placeholder('اختر الموظف','Select an employee') + people(choices)))
         : hint('لا يوجد موظف متاح حالياً لهذه الخطوة.','No eligible recipient is available for this step.');
     }
-    form.querySelector('[data-social-note]').hidden = command === 'claim';
+    const note = form.elements.note;
+    const noteField = form.querySelector('[data-social-note]');
+    noteField.hidden = command === 'claim';
+    note.required = command === 'revise';
+    noteField.querySelector('span').innerHTML = note.required
+      ? label('التعديل المطلوب (إلزامي)','Requested changes (required)')
+      : label('ملاحظة للمستلم (اختياري)','Note for the recipient (optional)');
+    note.oninput = () => note.setCustomValidity(note.required && !note.value.trim()
+      ? (window.MoshLanguage?.uiPlain(caption('اكتب التعديل المطلوب.','Describe the requested changes.')) ?? 'اكتب التعديل المطلوب.') : '');
+    note.oninput();
   }
 
   function payload(data, form, command) {
@@ -165,19 +205,8 @@
       if (command === 'return' && ids.length === 1) input.employeeId = ids[0];
       else input.employeeIds = ids;
     } else if (command === 'route') {
-      const dest = form.elements.department.value;
-      if (dest === '@walid') {
-        input.department = data.walid.department;
-        input.employeeId = data.walid.id;
-      } else {
-        input.department = dest;
-        if (!form.elements.manager?.checked) {
-          const ids = selectedIds(form);
-          if (ids.length === 1) input.employeeId = ids[0];
-          else input.employeeIds = ids;
-        }
-      }
-    } else if (command === 'approve') {
+      input.department = form.elements.department.value;
+    } else if (command === 'approve' || command === 'assign') {
       input.employeeId = form.elements.employeeId.value;
     }
     const note = form.elements.note.value.trim();
@@ -202,9 +231,13 @@
       else v.workspace?.querySelector('.mw08-chrome > button:last-child')?.click();
     }
     window.MoshWorkdesk50?.render?.(true);
+    window.MoshManagerApprovals28?.refresh?.();
     window.MoshTaskWorkspace08?.schedule();
-    if (command === 'distribute' && document.querySelector('#socialApp.active #socialTaskWorkspace .design-distribution-table')) {
-      window.renderProductiveDistributionBoard?.('social');
+    if ((command === 'distribute' || command === 'assign') && typeof PRODUCTIVE_DEPARTMENTS !== 'undefined') {
+      const cfg = Object.values(PRODUCTIVE_DEPARTMENTS).find(d => d.department === v.department);
+      if (cfg && document.querySelector('#'+cfg.appId+'.active #'+cfg.workspaceId+' .design-distribution-table')) {
+        window.renderProductiveDistributionBoard?.(cfg.app);
+      }
     }
     window.MoshUI19?.toast?.(...messages[command]);
     void window.MoshAlerts19?.refresh?.(true);
@@ -226,8 +259,12 @@
       finish(v, receipt, command);
     } catch (error) {
       if (active(v)) {
-        if ([404,409].includes(error.status)) stale(v);
-        else ui.error(v.dialog,error);
+        if (error.status === 404 || (error.status === 409 && find(v.id)?._version !== v.data.version)) stale(v);
+        else {
+          // An unavailable recipient can also produce a conflict. Preserve the note and the server's explanation.
+          ui.error(v.dialog,error);
+          if (error.status === 409) window.MoshTaskInbox49?.requestRefresh?.();
+        }
       }
     } finally {
       v.busy = false;
@@ -240,14 +277,15 @@
   }
   function render(v,t) {
     const data = v.data;
-    const commands = ['route','review','claim','approve','deliver','return','distribute'].filter(k => data.actions.includes(k));
+    const commands = ['route','review','claim','approve','deliver','return','distribute',
+      'assign','send_requester','send_manager','accept','finalize','revise'].filter(k => data.actions.includes(k));
     if (!commands.length) return stale(v);
     const choices = commands.length === 1 ? '' :
       '<div class="social-commands" role="group">'+commands.map(command =>
         '<button type="button" class="r35-ui-navigation" data-social-command="'+command+'">'+label(...labels[command])+'</button>'
       ).join('')+'</div>';
     v.body.innerHTML = '<header><small>'+label(...stage(t))+'</small><h3 dir="auto" data-mosh-record>'+E(t.title)+'</h3>'+
-      (t.customer ? '<span data-mosh-record>'+E(t.customer)+'</span>' : '')+'</header>' +
+      (t.customer ? '<span data-mosh-record>'+E(t.customer)+'</span>' : '')+productionDetails(data,t)+'</header>' +
       '<form>'+choices+'<div data-social-fields></div><div data-social-note>'+
       field(['ملاحظة للمستلم (اختياري)','Note for the recipient (optional)'],'<textarea name="note" rows="2" maxlength="1000"></textarea>')+
       '</div><footer><button type="submit" class="r34-btn r35-ui-navigation primary"></button>'+
@@ -275,7 +313,7 @@
     const title = caption('مسار مهمة السوشال ميديا','Social media workflow');
     const dialog = ui.dialog(dialogId,title,'<section data-social-handoff role="region"></section>');
     dialog.removeAttribute('aria-busy');
-    const v = {id:String(id),path:endpoint+encodeURIComponent(id),dialog,workspace,request:{},session:ui.snapshot(),
+    const v = {id:String(id),department:t.department,path:endpoint+encodeURIComponent(id),dialog,workspace,request:{},session:ui.snapshot(),
       body:dialog.querySelector('[data-social-handoff]')};
     view = v;
     v.body.innerHTML = hint('جاري تحميل خيارات المهمة…','Loading task actions…');
@@ -296,6 +334,7 @@
     const target = event.target.closest?.('[data-social-open]');
     if (!target || target.disabled) return;
     event.preventDefault();
+    if (target.closest('#mgr28Modal')) window.MoshManagerApprovals28?.close?.();
     void open(target.dataset.socialOpen,target.closest('.mw08-workspace'));
   });
   window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,stage,entry,open,button};

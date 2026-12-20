@@ -104,17 +104,54 @@ assert.equal(sandbox.MoshDepartmentDashboard.openDashboard('sales'), false);
 deniedAction = '';
 assert.equal(JSON.stringify(sandbox.state), originalData, 'Navigation must not modify business records');
 
-// A social manager opens the dedicated handoff, while legacy tasks keep their selector.
-sandbox.MoshSocialSubtask = {entry: () => true, button: t => '<button data-social-open="' + t.id + '">توزيع</button>'};
-sandbox.state.salesTasks.push({id:42, title:'Social', department:configs.social.department, status:'in_progress', assignee:'Manager', socialFlow:{stage:'distribution'}});
-await sandbox.openDepartmentTaskView('social','assign');
-const socialBoard = elements[configs.social.workspaceId].innerHTML;
-assert.match(socialBoard, /data-social-open="42"/);
-assert.doesNotMatch(socialBoard, /socialAssign_42/);
-assert.match(socialBoard, /socialAssign_social-unassigned/);
+// Current and legacy package tasks both use Marketing's dedicated handoff.
+sandbox.MoshApi = {user: {employeeId: 'manager'}};
+sandbox.Mosh34 = {E: String};
+sandbox.effectiveDepartmentManagers = () => ({[configs.marketing.department]: 'manager'});
+run(read('social-subtasks.js'));
+const socialTask = {department: configs.marketing.department, status:'in_progress', employeeState:'new'};
+const handoffs = [
+  {...socialTask, id:42, title:'Social', assignee:'Manager', assigneeId:'manager', socialFlow:{stage:'distribution'}},
+  {...socialTask, id:43, title:'Legacy package', customerPackageId:'P', legacySocialStage:'distribution'}
+];
+sandbox.state.salesTasks.push(...handoffs);
+await sandbox.openDepartmentTaskView('marketing','assign');
+const socialBoard = elements[configs.marketing.workspaceId].innerHTML;
+for (const task of handoffs) {
+  assert.ok(socialBoard.includes('data-social-open="' + task.id + '"'));
+  assert.ok(!socialBoard.includes('marketingAssign_' + task.id));
+  assert.equal(sandbox.canDistributeDepartmentTask(task, 'marketing'), false);
+  assert.equal(sandbox.canShareDepartmentTask(task, 'marketing'), false);
+}
+assert.match(socialBoard, /marketingAssign_marketing-unassigned/);
 assert.match(socialBoard, /Assigned active tasks.*?<div class="value">1<\/div>/);
-sandbox.state.salesTasks.pop();
+sandbox.MoshApi.user.employeeId = 'someone-else';
+sandbox.renderProductiveDistributionBoard('marketing');
+assert.doesNotMatch(elements[configs.marketing.workspaceId].innerHTML, /data-social-open|marketingAssign_4[23]/);
+sandbox.state.salesTasks.splice(-handoffs.length);
+// A production request stays on its own manager's board until assigned via the social command.
+sandbox.effectiveDepartmentManagers = () => ({[configs.design.department]: 'design-manager'});
+const production = [
+  {...socialTask, id:44, department:configs.design.department, title:'Design request', assigneeId:'design-manager', socialFlow:{stage:'production_assignment'}},
+  {...socialTask, id:45, department:configs.design.department, title:'Old request', assigneeId:'', socialFlow:{stage:'production'}},
+  {...socialTask, id:46, department:configs.design.department, title:'Final sign-off', assigneeId:'design-manager', socialFlow:{stage:'production_approval'}}
+];
+sandbox.state.salesTasks.push(...production);
+sandbox.MoshApi.user.employeeId = 'design-manager';
+await sandbox.openDepartmentTaskView('design','assign');
+const designBoard = elements[configs.design.workspaceId].innerHTML;
+assert.match(designBoard, /data-social-open="44"/);
+assert.match(designBoard, /data-social-open="45"/);
+assert.doesNotMatch(designBoard, /data-social-open="46"|designAssign_4[456]/);
+assert.match(designBoard, /designAssign_design-unassigned/);
+sandbox.MoshApi.user.employeeId = 'manager';
+sandbox.renderProductiveDistributionBoard('design');
+assert.doesNotMatch(elements[configs.design.workspaceId].innerHTML, /data-social-open|designAssign_4[456]/);
+sandbox.state.salesTasks.splice(-production.length);
 delete sandbox.MoshSocialSubtask;
+delete sandbox.effectiveDepartmentManagers;
+delete sandbox.Mosh34;
+delete sandbox.MoshApi;
 
 // Delayed IT data loads must redraw the selected assignment page, not running tasks.
 for (const id of ['it31Body', 'f21Page', 'f21TasksFold']) elements[id] = new Element(id);

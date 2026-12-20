@@ -104,3 +104,29 @@ for(const {key,label} of managerDepartments){
   f.setEmployeeId('M');f.task.department=label==='التسويق'?'التصميم':'التسويق';assert.equal(f.api.reviewTask(key,f.task.id,'approve'),false);assert.equal(f.count(),1);
  });
 }
+
+test('social approvals open the handoff only for the current manager, with no billing or generic return',()=>{
+ for(const [key,department,stage] of [
+  ['design','التصميم','production_review'],['design','التصميم','production_approval'],['marketing','التسويق','approval']
+ ]){
+  const f=setup(key,department);
+  Object.assign(f.task,{employeeState:'new',assigneeId:'M',socialFlow:{stage}});
+  f.context.window.Mosh34={E:String};
+  f.context.window.MoshApi={user:{employeeId:'M'}};
+  f.context.effectiveDepartmentManagers=()=>({[department]:'M'});
+  vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/social-subtasks.js'),'utf8'),f.context);
+  f.api.open(key);
+  const html=f.nodes.get('mgr28Modal').innerHTML;
+  assert.equal((html.match(/data-social-open=/g)||[]).length,1);
+  assert.match(html,/مراجعة تفاصيل المهمة/);
+  assert.doesNotMatch(html,/اعتماد وإنهاء للفوترة|إعادة للتعديل/);
+  assert.equal(f.api.reviewTask(key,f.task.id,'approve'),false);
+  assert.equal(f.api.reviewTask(key,f.task.id,'return'),false);
+  assert.equal(f.api.countFor(department),1);
+  f.context.window.MoshApi.user.employeeId='another';
+  assert.equal(f.api.countFor(department),0);
+  f.context.window.MoshApi.user.employeeId='M';
+  f.task.socialFlow.stage='production_assignment';
+  assert.equal(f.api.countFor(department),0);
+ }
+});

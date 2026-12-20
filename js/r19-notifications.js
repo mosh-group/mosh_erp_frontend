@@ -158,15 +158,36 @@
       && ['view','list','details','assign'].every(action => auth.canModule(app,action)) ? app : '';
   }
   const distributionLabel = () => viewLabel('فتح توزيع القسم ←','Open department assignments →');
+  const assignmentHeadings = [
+    ['مهمة بانتظار التوزيع:', 'Task awaiting assignment:'],
+    ['مهمة بانتظار اعتماد النشر:', 'Task awaiting publishing approval:'],
+    ['مهمة جديدة للتنفيذ:', 'New production task:'],
+    ['مطلوب تعديل:', 'Revision requested:'],
+    ['مهمة بانتظار مراجعة القسم:', 'Task awaiting department review:'],
+    ['مهمة بانتظار موافقتك:', 'Task awaiting your approval:'],
+    ['مهمة بانتظار التسليم النهائي:', 'Task awaiting final delivery:'],
+    ['تم التسليم للتسويق:', 'Delivered to Marketing:'],
+  ];
+  const assignmentMessages = new Map([
+    ['اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.', 'Choose the marketing Key Account staff for this task.'],
+    ['اختر موظفاً أو أكثر من قسم التسويق لاستلام المهمة.', 'Choose one or more Marketing employees for this task.'],
+    ['راجع المهمة واختر مسؤول النشر عند الاعتماد.', 'Review the task and choose a publisher when approving.'],
+    ['اختر موظفاً من قسمك لتنفيذ طلب التسويق.', 'Assign the Marketing request to a member of your department.'],
+    ['بعد التنفيذ أرسل العمل لموظف التسويق الذي طلبه أو لمدير قسمك للمراجعة.', 'When ready, send the work to the Marketing requester or your department manager for review.'],
+    ['راجع ملاحظات التعديل في المهمة ثم أعد العمل للمراجعة.', 'Check the revision notes in the task and resubmit the work for review.'],
+    ['راجع العمل وأرسله لموظف التسويق الذي طلبه أو أعده للمنفّذ للتعديل.', 'Review the work and send it to the Marketing requester or return it to the assignee for changes.'],
+    ['راجع العمل وأرسله لمدير القسم المنفّذ للاعتماد النهائي أو اطلب تعديلاً من المنفّذ.', 'Review the work and send it to the production manager for final approval or request changes from the assignee.'],
+    ['وافق موظف التسويق على العمل. اعتمده وسلّمه للتسويق أو أعده للمنفّذ للتعديل.', 'The requester approved the work. Approve and deliver it to Marketing or return it to the assignee for changes.'],
+    ['اعتمد مدير القسم المنفّذ العمل وسلّمه إليك. أكمل المهمة ثم أرسلها لمدير التسويق لاعتماد النشر.', 'The department manager approved and delivered the work. Complete the task and send it to the Marketing manager for publishing approval.'],
+  ]);
   function noticeTitle(notice, fallback = '', plain = false) {
     const title = str(notice.title);
     if (notice.type === 'key-account-client-approval') {
       const english = 'Tasks awaiting client approval';
       return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title, english)) ?? title : viewLabel(title, english);
     }
-    const [label, english] = isDistribution(notice) || (notice.taskEvent==='assignment' && title.startsWith('مهمة بانتظار التوزيع:'))
-      ? ['مهمة بانتظار التوزيع:', 'Task awaiting assignment:']
-      : notice.taskEvent==='assignment' ? ['مهمة بانتظار اعتماد النشر:', 'Task awaiting publishing approval:']
+    const [label, english] = isDistribution(notice) || notice.taskEvent === 'assignment'
+      ? assignmentHeadings.find(([prefix]) => title.startsWith(prefix)) ?? []
       : isPendingPackage(notice) ? ['باقة بانتظار التوزيع:', 'Package awaiting assignment:']
       : notice.taskEvent === 'deadline' ? ['تذكير بموعد التسليم:', 'Task deadline reminder:'] : [];
     if (label && title.startsWith(label)) {
@@ -184,8 +205,7 @@
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
     if (notice.taskEvent === 'assignment') {
-      const english = message === 'اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.' ? 'Choose the marketing Key Account staff for this task.'
-        : message === 'راجع المهمة واختر مسؤول النشر عند الاعتماد.' ? 'Review the task and choose a publisher when approving.' : '';
+      const english = assignmentMessages.get(message);
       if (english) return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message, english)) ?? message : viewLabel(message, english);
     }
     if (notice.type === 'key-account-client-approval' || isPendingPackage(notice)) {

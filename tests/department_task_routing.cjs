@@ -65,7 +65,7 @@ function ids(markup) {
 test('social handoffs and team production cannot be changed through ordinary assignment', async () => {
   const c=fixture();
   c.fields.managerAssignee_T={value:'d'};
-  for(const stage of ['distribution','key_account','approval','publishing','production']){
+  for(const stage of ['distribution','key_account','approval','publishing','production_assignment','production','production_review','requester_review','production_approval']){
     c.task.socialFlow={stage,pendingProductionIds:stage==='production'?['p','x']:[]};
     assert.equal(c.canDistributeDepartmentTask(c.task,'design'),false);
     assert.equal(await c.saveDepartmentTaskAssignment('design',c.task,'d'),false);
@@ -73,7 +73,7 @@ test('social handoffs and team production cannot be changed through ordinary ass
     assert.equal(c.writes.length,0);
   }
   c.task.socialFlow={stage:'production'};
-  assert.equal(c.canDistributeDepartmentTask(c.task,'design'),true);
+  assert.equal(c.canDistributeDepartmentTask(c.task,'design'),false);
   assert.equal(c.canShareDepartmentTask(c.task,'design'),false);
 });
 

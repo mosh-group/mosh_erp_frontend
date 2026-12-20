@@ -280,10 +280,16 @@ window.hrProUpdateEmployeeServiceStatus=function(){
 function hrManagerItems(dept){return arr(state.hrProRequests).filter(r=>{if(!r||r.status!=='pending')return false;const st=requestStage(r);if(!isManagerStage(st))return false;const m=expectedManager(r,st);return same(targetDeptForRequest(r),dept)||same(m?.department,dept);});}
 function viewerHrManagerItems(dept){const all=hrManagerItems(dept);if(systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept)))return all;return all.filter(canManagerAct);}
 function taskManagerItems(dept){
- const manager=systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept));
- return arr(state.salesTasks).filter(t=>t&&t.status==='in_progress'&&
-  (t.employeeState==='submitted'||t.managerApprovalStatus==='pending')&&same(t.department,dept)&&
-  (t.purchaseExecutiveReview?t.canReviewPurchaseTask===true:manager));
+ const assignedManager=isCurrentDepartmentManager(managerForDepartment(dept)),manager=systemOwner()||assignedManager;
+ const social=window.MoshSocialSubtask;
+ return arr(state.salesTasks).filter(t=>{
+  if(!t||t.status!=='in_progress')return false;
+  const waiting=t.employeeState==='submitted'||t.managerApprovalStatus==='pending';
+  const stage=t.socialFlow?.stage||t.legacySocialStage;
+  if((!waiting&&!stage)||!same(t.department,dept))return false;
+  if(stage&&social?.pending(t))return assignedManager&&['production_review','production_approval','approval'].includes(stage)&&!!social.entry(t);
+  return waiting&&(t.purchaseExecutiveReview?t.canReviewPurchaseTask===true:manager);
+ });
 }
 function canViewDeptQueue(dept){
  return systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept))||
@@ -315,6 +321,7 @@ function openTaskQueue(key){close();return openAppWith(key,()=>openProductiveRun
 function taskReviewContext(key,id,action='details'){
  const d=deptByKey(key),t=arr(state.salesTasks).find(row=>String(row.id)===String(id));
  if(!d||!t||!same(t.department,d.label)||!taskManagerItems(d.label).includes(t))return null;
+ if(action!=='details'&&window.MoshSocialSubtask?.pending(t))return null;
  if(t.purchaseExecutiveReview)return t.canReviewPurchaseTask===true&&
   (action!=='return'||t.assignmentMode!=='manager_self')?{d,t}:null;
  const manager=managerForDepartment(d.label),auth=window.MoshAuth37;
@@ -356,7 +363,9 @@ function taskReviewActions(key,t){
  const args=esc28(JSON.stringify(key))+','+esc28(JSON.stringify(String(t.id)));
  const call=action=>'MoshManagerApprovals28.reviewTask('+args+',&quot;'+action+'&quot;)';
  let html='<button type="button" class="btn r35-ui-navigation" onclick="'+call('details')+'">مراجعة تفاصيل المهمة</button>';
- if(taskReviewContext(key,t.id,'approve')){
+ if(window.MoshSocialSubtask?.pending(t)){
+  if(taskReviewContext(key,t.id,'details'))html=window.MoshSocialSubtask.button(t,'btn primary')+html;
+ }else if(taskReviewContext(key,t.id,'approve')){
   const packageParent=!t.parentTaskId&&!t.customerPackageId&&typeof getSubTasks==='function'&&getSubTasks(t.id).length>=2;
   const approvalLabel=window.MoshPersonalTask?.isPersonal(t)?'اعتماد وإنهاء المهمة':
     t.parentTaskId?(t.sharedDistributionChild?'اعتماد وإنهاء الدور':'اعتماد وإنهاء الخدمة الفرعية'):
