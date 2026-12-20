@@ -62,6 +62,195 @@ function ids(markup) {
   return [...markup.matchAll(/<option value="([^"]+)"/g)].map(match=>match[1]).sort();
 }
 
+function managerViews() {
+  const c=fixture();
+  c.MoshApi.user.name='المدير';
+  c.MoshAuth37.taskScope=()=>'department';
+  c.fields.designApp={dataset:{}};
+  const toggle={
+    addEventListener(event,handler){assert.equal(event,'click');this.click=handler;},
+    focus(){this.focused=true;}
+  };
+  c.fields.designTasks={querySelector:selector=>selector==='[data-subtasks-only]'?toggle:null};
+  c.toggle=toggle;
+  Object.assign(c,{
+    getProductiveConfig:key=>({department:{design,photo,editing}[key],label:design,appId:key+'App',workspaceId:key+'Tasks'}),
+    productiveRunningFilters:{},appListStates:{},appListSearchTimers:{},clearTimeout,
+    setProductiveTopTab(){},resetAppListPage(){},appListPagerHtml:()=>'',workflowStatusClass:()=>'working',
+    MoshTaskUI:{arg:JSON.stringify,title:t=>t.title},filterAndPageAppList:(page,items)=>{
+      c.page=page;
+      c.rows=Array.from(items,t=>t.id);
+      return {items,total:items.length,start:0};
+    }
+  });
+  c.PRODUCTIVE_DEPARTMENTS={design:c.getProductiveConfig('design')};
+  vm.runInNewContext([
+    between('function taskViewMarkup(', 'function getProductiveConfig('),
+    between('function getProductiveAssignablePeople(', 'function departmentAssigneeOptions('),
+    between('function productiveTeamReportHtml(', 'function setProductiveTopTab('),
+    between('function productiveTaskCustomer(', 'function openProductiveTaskDetails('),
+  ].join('\n'),c);
+  c.show=kind=>{
+    c.fields.designApp.dataset.departmentTaskKind=kind;
+    c.renderProductiveRunningTasks('design');
+    return c.fields.designTasks.innerHTML;
+  };
+  c.filter=(field,value)=>c.setProductiveRunningFilter('design',field,value);
+  return c;
+}
+
+test('assigning to myself puts the same task in my list and the department; reassignment removes it from mine', async ()=>{
+  const c=managerViews();
+  c.show('main');
+  assert.deepEqual(c.rows,[]);
+  assert.equal(await c.saveDepartmentTaskAssignment('design',c.task,'manager'),true);
+  assert.equal(c.task.assignmentMode,'manager_self');
+  assert.match(c.show('personal'),/المهام الموكلة إليك/);
+  assert.deepEqual(c.rows,['T']);
+  assert.equal(c.page,'prod_design_personal');
+  assert.match(c.show('main'),/مهام قسم التصميم/);
+  assert.deepEqual(c.rows,['T']);
+  assert.equal(c.page,'prod_design_running');
+  assert.equal(await c.saveDepartmentTaskAssignment('design',c.task,'d'),true);
+  c.show('personal');
+  assert.deepEqual(c.rows,[]);
+  assert.equal(c.state.salesTasks.length,1);
+  assert.equal(c.writes.length,2);
+});
+
+test('department and manager lists isolate filters, active assignments and departments without copying records',()=>{
+  const c=managerViews();
+  const staff=c.state.staffProfiles;
+  staff.push({id:'d2',name:'موظف',department:design});
+  const base={...c.task,assigneeId:'manager',assignee:'المدير',customer:'Client A'};
+  c.state.salesTasks=[
+    base,{...base,id:'my-subtask',parentTaskId:'T'},
+    {...base,id:'other',department:photo},{...base,id:'private',origin:'personal-task'},
+    {...base,id:'archived',archivedAt:'now'},{...base,id:'deleted',deletedAt:'now'},
+    {...base,id:'ended',status:'completed'},{...base,id:'container',sharedTeamContainer:true},
+    {...base,id:'root',sharedDistributionRoot:true},{...base,id:'empty',assigneeId:'',employeeId:'manager'},
+    {...base,id:'assigned',assigneeId:'d',customer:'Client B',employeeState:'working'},
+    {...base,id:'sub',assigneeId:'d2',customer:'Client C',parentTaskId:'assigned'},
+    {...base,id:'team',sharedDistributionChild:true,sharedNodeType:'member',parentTaskId:'container',assigneeId:'d'},
+  ];
+  const before=JSON.stringify(c.state);
+  const html=c.show('main');
+  assert.match(html,/productiveEmployeeFilter_design/);
+  assert.match(html,/data-subtasks-only aria-pressed="false"/);
+  assert.match(html,/موظف · d<\/option>/);
+  assert.match(html,/موظف · d2<\/option>/);
+  assert.deepEqual(c.rows,['T','my-subtask','assigned','sub','team']);
+  c.toggle.click();
+  assert.equal(c.toggle.focused,true);
+  assert.match(c.fields.designTasks.innerHTML,/data-subtasks-only aria-pressed="true"/);
+  assert.deepEqual(c.rows,['my-subtask','sub','team']);
+  c.toggle.click();
+  assert.deepEqual(c.rows,['T','my-subtask','assigned','sub','team']);
+  c.filter('employee','d');
+  assert.deepEqual(c.rows,['assigned','team']);
+  c.toggle.click();
+  assert.deepEqual(c.rows,['team']);
+  c.toggle.click();
+  assert.deepEqual(c.rows,['assigned','team']);
+  c.filter('customer','Client B');
+  assert.deepEqual(c.rows,['assigned']);
+  assert.doesNotMatch(c.show('personal'),/productiveEmployeeFilter|r38-task-insights|Client B|Client C|موظف/);
+  assert.deepEqual(c.rows,['T','my-subtask']);
+  c.toggle.click();
+  assert.deepEqual(c.rows,['my-subtask']);
+  c.show('main');
+  assert.deepEqual(c.rows,['assigned']);
+  c.filter('customer','');
+  c.filter('employee','d2');
+  c.toggle.click();
+  assert.deepEqual(c.rows,['sub']);
+  assert.equal(JSON.stringify(c.state),before);
+});
+
+test('employee refreshes always render the personal list, even after a manager used the same page',()=>{
+  const c=managerViews();
+  Object.assign(c.task,{assigneeId:'manager',assignee:'المدير'});
+  assert.match(c.show('main'),/productiveEmployeeFilter_design/);
+  c.MoshApi.user={id:'staff',employeeId:'d'};
+  c.MoshPermissions38={
+    ownTasksOnly:key=>key==='design',
+    renderMine:key=>{c.fields[key+'Tasks'].innerHTML='personal list';}
+  };
+  for(const kind of ['main','personal','subtask']){
+    assert.equal(c.show(kind),'personal list');
+  }
+});
+
+test('subtasks show the visible parent name below the title in the department, personal and customer views',()=>{
+  const c=managerViews();
+  const base={...c.task,assigneeId:'manager',assignee:'المدير',customer:'المقهى'};
+  c.state.salesTasks=[
+    {...base,title:'الحملة الصيفية'},
+    {...base,id:'child',title:'تصميم منشور',parentTaskId:'T',parentTaskTitle:'الاسم القديم',assigneeId:'d'},
+    {...base,id:'remote',title:'تصميم غلاف',parentTaskId:'elsewhere',parentTaskTitle:'باقة أول الشهر'},
+    {...base,id:'elsewhere',department:photo,title:'عنوان خارج القسم'},
+    {...base,id:'standalone',title:'تصميم مستقل',parentTaskTitle:'اسم بلا رابط'}
+  ];
+  const before=JSON.stringify(c.state.salesTasks);
+  const html=c.show('main');
+  assert.equal((html.match(/task-parent-line/g)||[]).length,2);
+  assert.match(html,/تصميم منشور<small class="task-parent-line">تابعة لـ <bdi data-mosh-record>الحملة الصيفية<\/bdi><\/small>/);
+  assert.doesNotMatch(html,/الاسم القديم|عنوان خارج القسم|اسم بلا رابط/);
+  c.filter('employee','d');
+  c.toggle.click();
+  assert.deepEqual(c.rows,['child']);
+  assert.match(c.fields.designTasks.innerHTML,/الحملة الصيفية/);
+  c.filter('customer','المقهى');
+  assert.match(c.fields.designTasks.innerHTML,/<summary>1\. تصميم منشور<small [^>]+>تابعة لـ .*الحملة الصيفية.*<\/small><\/summary>/);
+  assert.match(c.show('personal'),/تصميم غلاف<small [^>]+>تابعة لـ .*باقة أول الشهر/);
+  assert.equal(JSON.stringify(c.state.salesTasks),before);
+});
+
+test('manager work follows current recipients and excludes actions waiting for distribution or approval',()=>{
+  const c=managerViews();
+  const base={...c.task,assigneeId:'manager',assignee:'المدير'};
+  c.state.salesTasks=[
+    ...['distribution','production_assignment','production_review','production_approval','approval']
+      .map(stage=>({...base,id:stage,socialFlow:{stage}})),
+    {...base,id:'shared',assigneeId:'d',socialFlow:{stage:'production',pendingProductionIds:['manager','d']}},
+    {...base,id:'pending',socialFlow:{stage:'production',pendingProductionIds:['d']}},
+    {...base,id:'old',assigneeId:'d',employeeId:'manager'},
+    {...base,id:'finished',employeeState:'finished'},
+  ];
+  c.show('personal');
+  assert.deepEqual(c.rows,['shared']);
+  c.show('main');
+  c.filter('employee','d');
+  assert.deepEqual(c.rows,['shared','pending','old']);
+});
+
+test('manager tab follows effective department coverage and never overrides mine-only access',()=>{
+  const c=managerViews();
+  assert.equal(c.productiveTaskManager('design'),c.MoshApi.user);
+  c.MoshApi.departmentManagerCoverage={effective:{[design]:'d',[photo]:'manager'}};
+  assert.equal(c.productiveTaskManager('design'),null);
+  assert.equal(c.productiveTaskManager('photo'),c.MoshApi.user);
+  c.MoshAuth37.taskScope=()=>'mine';
+  assert.equal(c.productiveTaskManager('photo'),null);
+  c.MoshAuth37.taskScope=()=>'department';
+  c.MoshAuth37.canModule=(_,action)=>action!=='running';
+  assert.equal(c.productiveTaskManager('photo'),null);
+});
+
+test('a manager change drops previous employee, customer and search filters',()=>{
+  const c=managerViews();
+  c.show('main');
+  c.filter('employee','manager');
+  c.filter('customer','Old customer');
+  c.appListStates[c.page]={search:'Old search'};
+  c.MoshApi.user={id:'new-user',employeeId:'d'};
+  c.state.departmentManagers[design]='d';
+  Object.assign(c.task,{assigneeId:'d',assignee:'موظف'});
+  assert.doesNotMatch(c.show('main'),/Old customer/);
+  assert.equal(c.appListStates[c.page],undefined);
+  assert.deepEqual(c.rows,['T']);
+});
+
 test('social handoffs and team production cannot be changed through ordinary assignment', async () => {
   const c=fixture();
   c.fields.managerAssignee_T={value:'d'};

@@ -134,12 +134,13 @@ function hrPage(){
  const hr=$('#hrApp');
  if(hrVisible($('#hrAppContent'))){
   if(hr.dataset.taskView==='assign')return {key:'assignment',run:()=>openDepartmentTaskView('hr','assign')};
-  if(hr.dataset.departmentTaskKind==='subtask')return {key:'subtasks',run:()=>openDepartmentTaskView('hr','running','subtask')};
+  const kind=hr.dataset.departmentTaskKind;
+  if(['subtask','personal'].includes(kind))return {key:kind==='personal'?kind:'subtasks',run:()=>openDepartmentTaskView('hr','running',kind)};
  }
  const current=window.MoshHR13?.navigation();
  if(!current)return null;
  return {...current,run:()=>{
-  if(hr.dataset.departmentTaskKind==='subtask')hr.dataset.departmentTaskKind='main';
+  if(['subtask','personal'].includes(hr.dataset.departmentTaskKind))hr.dataset.departmentTaskKind='main';
   return current.run();
  }};
 }
@@ -233,7 +234,7 @@ function openDepartmentTaskView(app,action,kind='main'){
   const view=document.getElementById(app+'App');
   if(view&&view.dataset.departmentTaskKind!==kind){
    view.dataset.departmentTaskKind=kind;
-   resetAppListPage('prod_'+app+'_running');
+   resetAppListPage('prod_'+app+(kind==='personal'?'_personal':'_running'));
   }
  }
  if(app==='admin')return window.MoshAdministration24.openTasks(running?'running':'assign');
@@ -245,6 +246,9 @@ function openSidebarDepartment(app,link){
  const finish=result=>{
   const view=$('#'+app+'App');
   if(result===false||!view?.classList.contains('active'))return;
+  if(window.MoshPermissions38?.ownTasksOnly?.(app)&&auth()?.canModule(app,'running')){
+   return openDepartmentTaskView(app,'running');
+  }
   if(auth()?.canModule(app,'dashboard')){
    if(app==='hr')return openHRDepartmentDashboard();
    // goApp opens the native IT and admin screens and builds productive dashboards.
@@ -294,7 +298,13 @@ function departmentHeaderActions(){
   const canOpen=()=>auth()?.canModule(app,'view')&&allowed();
   let button=$('[data-department-action="'+key+'"]',bar);
   if(!canOpen()){button?.remove();return;}
-  if(button)return button;
+  if(button){
+   if(key==='subtasks'){
+    if(window.MoshLanguage)window.MoshLanguage.setText(button,label,english);
+    else if(button.textContent!==label)button.textContent=label;
+   }
+   return button;
+  }
   button=make('button',admin?'r24-tab r35-ui-navigation':'r35-ui-navigation',label);
   button.type='button';
   button.dataset.departmentAction=key;
@@ -304,12 +314,29 @@ function departmentHeaderActions(){
   return button;
  }
  const canRun=()=>auth()?.canModule(app,'running');
+ const own=()=>window.MoshPermissions38?.ownTasksOnly?.(app)===true;
+ const name=window.MoshPermissions38?.personalTabName?.(app);
+ const label=name==null?'المهام الفرعية':name?'المهام الخاصة بـ '+name:'مهامي';
+ const english=name==null?'Subtasks':name?'Tasks for '+name:'My tasks';
  if(admin)action('running','المهام الجارية','Running Tasks',canRun,()=>openDepartmentTaskView(app,'running'));
- const subtasks=action('subtasks','المهام الفرعية','Subtasks',canRun,()=>openDepartmentTaskView(app,'running','subtask'));
+ const title=admin?$('[data-department-action="running"]',bar):$('[data-department-running-label]',bar);
+ if(title){
+  // Reuse the native task tab (and its icon/permissions). Restore its label on account changes.
+  if(own()){
+   title.dataset.teamLabel??=title.textContent;
+   if(window.MoshLanguage)window.MoshLanguage.setText(title,label,english);
+   else if(title.textContent!==label)title.textContent=label;
+  }else if(title.dataset.teamLabel!=null){
+   if(window.MoshLanguage)window.MoshLanguage.setText(title,title.dataset.teamLabel);
+   else title.textContent=title.dataset.teamLabel;
+   delete title.dataset.teamLabel;
+  }
+ }
+ const subtasks=action('subtasks',label,english,()=>canRun()&&!own(),()=>openDepartmentTaskView(app,'running',window.productiveTaskManager?.(app)?'personal':'subtask'));
  if(subtasks&&!admin){
   subtasks.dataset.mode='subtasks';
   const running=$('[data-mode="running"].active',bar);
-  if(running&&view.dataset.departmentTaskKind==='subtask'){
+  if(running&&['subtask','personal'].includes(view.dataset.departmentTaskKind)){
    running.classList.remove('active');
    running.removeAttribute('aria-current');
    subtasks.classList.add('active');

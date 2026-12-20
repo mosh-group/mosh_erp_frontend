@@ -17,15 +17,75 @@ html.mosh-meta #appShell .topbar .ui09-page-heading{gap:2px 10px!important}.ui09
 #salesApp .mgr28-badge[hidden]{display:none!important}
 
 .m15-dept-tabs>[data-department-action]{order:2;min-width:max-content}
+.m15-dept-tabs>[data-department-action="subtasks"]{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+html[lang="en"] .m15-dept-tabs>[data-department-action="subtasks"]{direction:ltr}
+.auth38-task-only>.m15-dept-tabs>[data-mode="running"]{max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
+.auth38-task-only>.m15-dept-tabs>:is([data-mode="distribution"],[data-mode="assign"],[data-mode="subtasks"]),
+.auth38-task-only>.menu-strip .m15-legacy-task-link{display:none!important}
+@media(max-width:375px){
+ .m15-dept-tabs>[data-department-action="subtasks"]{min-width:min(120px,100%)!important}
+}
+.design-running-filter[data-manager-tasks]{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.design-running-filter[data-manager-tasks] :is(.filter-field,.mosh-dropdown-search-field,select){min-width:0;width:100%}
+html.mosh-meta #appShell .view table[data-manager-tasks] td.mt54-task-name,
+#appShell .view .customer-task-entry>summary{
+ font-size:17px!important;line-height:1.45!important;font-weight:700
+}
+#appShell .view .task-parent-line{
+ display:block;margin-block-start:2px;font-size:13px!important;line-height:1.55;
+ font-weight:500!important;color:var(--muted,#bdbeb5)!important;white-space:normal;overflow-wrap:anywhere
+}
+#appShell .view button[data-subtasks-only]{
+ display:inline-flex;align-items:center;justify-content:center;align-self:end;gap:8px;min-height:42px;
+ max-width:100%;padding:6px 12px!important;font-size:14px!important;font-weight:700;cursor:pointer
+}
+#appShell .view button[data-subtasks-only][aria-pressed="true"]{
+ background:linear-gradient(110deg,#f9db74,#eabd38)!important;color:#241b06!important;
+ border-color:#edc855!important
+}
+#appShell button[data-subtasks-only] .subtasks-check{
+ display:inline-grid;place-items:center;width:16px;height:16px;border:1px solid currentColor;
+ border-radius:4px;font-size:13px;line-height:1;font-weight:900
+}
+#appShell button[data-subtasks-only]:focus-visible{outline:2px solid var(--gold,#edc855);outline-offset:3px}
+@media(max-width:900px){
+ .design-running-filter[data-manager-tasks]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .design-running-filter[data-manager-tasks] button[data-subtasks-only]:nth-child(odd){grid-column:1/-1}
+ #appShell .view button[data-subtasks-only]{gap:6px;padding-inline:6px!important;font-size:13px!important}
+ #appShell .view button[data-subtasks-only] svg{display:none}
+ .design-running-filter[data-manager-tasks] select{padding-inline:6px!important;text-overflow:ellipsis}
+ /* Keep the task, client, assignee and timing together on a narrow screen. */
+ #appShell .view table.list-table[data-manager-tasks],.list-table[data-manager-tasks] tbody{display:block;width:100%!important;min-width:0!important}
+ .list-table[data-manager-tasks] thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ .list-table[data-manager-tasks] tr.data{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;padding:12px;border-bottom:1px solid var(--line,#38383d)}
+ #appShell .view table.list-table[data-manager-tasks] tr.data td{height:auto!important;min-height:0!important;min-width:0!important;white-space:normal!important;overflow-wrap:anywhere;padding:0!important;border:0!important;background:transparent!important}
+ .list-table[data-manager-tasks] tr.data td:first-child{display:none}
+ .list-table[data-manager-tasks] td.mt54-task-name{grid-column:1/-1}
+ .list-table[data-manager-tasks] td.mt54-client-name{grid-column:1}
+ .list-table[data-manager-tasks] td.productive-assignee{grid-column:2;text-align:end}
+ .list-table[data-manager-tasks] td.productive-assignee button{display:block;margin-inline-start:auto}
+ .list-table[data-manager-tasks] td:nth-last-child(2){grid-column:1}
+ .list-table[data-manager-tasks] td:last-child{grid-column:2;text-align:end;align-self:center}
+}
 .m15-dept-tabs>[data-department-action="social-menu"]{order:5}
 /* Manager tools and client menus can be mounted after the employee workspace. */
 #marketingApp[data-marketing-tasks-only] > .menu-strip,
-#marketingApp[data-marketing-tasks-only] > #m15Tabs_marketing > :not([data-mode="running"],[data-mode="subtasks"]){display:none!important}
-#marketingApp[data-marketing-tasks-only] > #m15Tabs_marketing > [data-mode="subtasks"]{flex:1 1 0!important}
+#marketingApp[data-marketing-tasks-only] > #m15Tabs_marketing > :not([data-mode="running"]){display:none!important}
 .auth38-my-intro{min-width:0;overflow-wrap:anywhere}
 html[lang="en"] .auth38-my-intro{direction:ltr;text-align:start}
-.auth38-my-kind{color:var(--gold,#d2b65f);font-size:12px;font-weight:700}
 .auth38-my-head .auth38-my-intro p{font-size:14px;line-height:1.6}
+@media(max-width:900px){
+ #appShell .view .auth38-my-tasks{padding:8px 0}
+ #appShell .auth38-my-toolbar input{min-width:0;width:100%;flex-basis:100%}
+ .auth38-my-toolbar label,.auth38-my-toolbar .mosh-dropdown-search-field{max-width:100%;min-width:0}
+ html.mosh-meta #appShell .view table.auth38-my-table,.auth38-my-table tbody{display:block;min-width:0!important;width:100%!important}
+ .auth38-my-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ .auth38-my-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;border-bottom:1px solid var(--line,#38383d)}
+ html.mosh-meta #appShell .view table.auth38-my-table tbody td{height:auto!important;min-height:0;white-space:normal!important;overflow-wrap:anywhere;padding:0!important;border:0!important;background:transparent!important}
+ .auth38-my-table tbody td:first-child{display:none}
+ .auth38-my-table tbody :is(td:nth-child(2),td:last-child){grid-column:1/-1}
+ .auth38-my-table tbody :is(td:nth-child(4),td:nth-child(6)){text-align:end}
+}
 #ui09SocialMenu{
  position:fixed;inset:auto;margin:0;width:min(280px,100vw - 16px);box-sizing:border-box;
  max-height:60vh;overflow:auto;padding:6px;border:1px solid var(--line,#40545b);

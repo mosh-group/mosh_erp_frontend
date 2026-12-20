@@ -798,7 +798,7 @@ function setAppListPageSize(key,size){const st=getAppListState(key),parsed=Numbe
 function queueAppListSearch(key,value){const st=getAppListState(key);st.search=String(value||'');st.page=1;clearTimeout(appListSearchTimers[key]);appListSearchTimers[key]=setTimeout(()=>refreshPagedAppView(key),220)}
 function clearAppListSearch(key){const st=getAppListState(key);st.search='';st.page=1;refreshPagedAppView(key)}
 function appListPagerHtml(key,result,{search=true,placeholder='بحث...'}={}){const st=getAppListState(key),first=result.total?result.start+1:0,last=result.end;const label=(source,english)=>window.MoshLanguage?.markup(source,english)??esc(source);const filtered=result.rawTotal!==result.total;const range=label(`عرض ${first}-${last} من ${result.total}${filtered?` (من أصل ${result.rawTotal})`:'' }`,`Showing ${first}–${last} of ${result.total}${filtered?` (out of ${result.rawTotal})`:'' }`);return `<div class="app-list-performance-bar"><div class="app-list-performance-left">${search?`<input class="app-list-search" value="${esc(st.search||'')}" placeholder="${esc(placeholder)}"${window.MoshLanguage?.translatedAttributes("placeholder",placeholder)??""} oninput="queueAppListSearch('${esc(key)}',this.value)">${st.search?`<button class="btn" onclick="clearAppListSearch('${esc(key)}')">${label("مسح البحث")}</button>`:''}`:''}<span class="app-page-info">${range}</span></div><div class="app-list-performance-right"><span class="performance-note"><span data-mosh-language-label="Records per page"><span data-mosh-arabic-source>عدد السجلات بالصفحة</span></span></span><select class="app-page-size" onchange="setAppListPageSize('${esc(key)}',this.value)">${APP_LIST_PAGE_SIZES.map(n=>`<option value="${n}" ${st.pageSize===n?'selected':''}>${n}</option>`).join('')}</select><div class="app-pager"><button class="btn" ${result.page<=1?'disabled':''} onclick="setAppListPage('${esc(key)}',1)"><span data-mosh-language-label="First"><span data-mosh-arabic-source>الأولى</span></span></button><button class="btn" ${result.page<=1?'disabled':''} onclick="setAppListPage('${esc(key)}',${Math.max(1,result.page-1)})"><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button><span class="app-pager-page">${label(`صفحة ${result.page} / ${result.totalPages}`,`Page ${result.page} of ${result.totalPages}`)}</span><button class="btn" ${result.page>=result.totalPages?'disabled':''} onclick="setAppListPage('${esc(key)}',${Math.min(result.totalPages,result.page+1)})"><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button><button class="btn" ${result.page>=result.totalPages?'disabled':''} onclick="setAppListPage('${esc(key)}',${result.totalPages})"><span data-mosh-language-label="Last"><span data-mosh-arabic-source>الأخيرة</span></span></button></div></div></div>`}
-function refreshPagedAppView(key){if(key==='marketing_follow_up')return document.dispatchEvent(new Event('mosh:page-follow-up'));if(key==='purchase_requests')return renderSupportRequestsPage('purchase');if(key==='logistics_requests')return renderSupportRequestsPage('logistics');if(key==='hr_staff')return renderStaffWorkflowConfig();if(key.startsWith('prod_')){const m=key.match(/^prod_([^_]+)_(distribution|running)$/);if(m){return m[2]==='running'?renderProductiveRunningTasks(m[1]):renderProductiveDistributionBoard(m[1])}}if(key==='quotes')return renderQuotationList(false);if(key==='orders')return renderOrdersList(false);if(key==='cancelledquotes')return renderCancelledQuotesList(false);if(key==='customers')return salesList('customergroup');if(key==='editcustomers')return renderEditCustomerList();if(key==='services')return renderServiceList();if(key==='editservices')return renderEditServiceList();if(key==='servicecontracts')return renderServiceContracts();if(key==='alltasks')return renderAllTasks();if(key==='billingtasks')return renderBillingTasks();if(key==='invoices')return renderInvoices();if(key==='archive_tasks')return renderArchivedTasks();if(key==='archive')return renderArchive();if(key==='report_general')return renderGeneralSalesReport(true);if(key==='report_specific')return renderSalesReport(salesReportState.reportType,true);if(key.startsWith('dept|')){const parts=key.split('|'),containerId=parts[1]||'',department=decodeURIComponent(parts.slice(2).join('|')||'');return renderDepartmentTasks(department,containerId)}}
+function refreshPagedAppView(key){if(key==='marketing_follow_up')return document.dispatchEvent(new Event('mosh:page-follow-up'));if(key==='purchase_requests')return renderSupportRequestsPage('purchase');if(key==='logistics_requests')return renderSupportRequestsPage('logistics');if(key==='hr_staff')return renderStaffWorkflowConfig();if(key.startsWith('prod_')){const m=key.match(/^prod_([^_]+)_(distribution|running|personal)$/);if(m){return m[2]==='distribution'?renderProductiveDistributionBoard(m[1]):renderProductiveRunningTasks(m[1])}}if(key==='quotes')return renderQuotationList(false);if(key==='orders')return renderOrdersList(false);if(key==='cancelledquotes')return renderCancelledQuotesList(false);if(key==='customers')return salesList('customergroup');if(key==='editcustomers')return renderEditCustomerList();if(key==='services')return renderServiceList();if(key==='editservices')return renderEditServiceList();if(key==='servicecontracts')return renderServiceContracts();if(key==='alltasks')return renderAllTasks();if(key==='billingtasks')return renderBillingTasks();if(key==='invoices')return renderInvoices();if(key==='archive_tasks')return renderArchivedTasks();if(key==='archive')return renderArchive();if(key==='report_general')return renderGeneralSalesReport(true);if(key==='report_specific')return renderSalesReport(salesReportState.reportType,true);if(key.startsWith('dept|')){const parts=key.split('|'),containerId=parts[1]||'',department=decodeURIComponent(parts.slice(2).join('|')||'');return renderDepartmentTasks(department,containerId)}}
 function salesList(type){if(['newcustomer','editcustomer'].includes(type)&&!hasPermission(type==='newcustomer'?'createCustomers':'editCustomers')){alert((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["حسابك لا يملك صلاحية "," العملاء."],"Your account doesn't have permission to [MOSH0] customers.",[(((type==='newcustomer')?(window.MoshLanguage.uiCaption('إضافة',"Add")):(window.MoshLanguage.uiCaption('تعديل',"Edit"))))])):('حسابك لا يملك صلاحية '+(type==='newcustomer'?'إضافة':'تعديل')+' العملاء.')));return;}document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));currentSalesMode=type;if(type==='quotes'){renderQuotationList();return}
 if(type==='orders'){renderOrdersList();return}
 if(type==='cancelledquotes'){renderCancelledQuotesList();return}
@@ -3890,7 +3890,7 @@ function productiveAssigneeOptions(key,selected=''){
 }
 function productiveTeamReportHtml(key,tasks,people=getProductiveTeamPeople(key)){const cfg=getProductiveConfig(key);if(!cfg)return '';if(!people.length){return `<div class="panel" style="margin-bottom:12px"><div class="empty"><span data-mosh-language-label="No team"><span data-mosh-arabic-source>لا يوجد فريق</span></span> ${taskViewDepartmentMarkup(cfg.label)} <span data-mosh-language-label="not set up yet. Add employees and a department manager in Human Resources."><span data-mosh-arabic-source>معرف بعد. أضف الموظفين ومدير القسم من الموارد البشرية.</span></span></div></div>`;}
 return `<div class="design-team-report">
-  ${people.map(p=>{const own=tasks.filter(t=>normalizeStaffName(t.assignee)===p.name);const working=own.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=own.filter(t=>productiveTaskStateKey(t)==='review').length;const fresh=own.filter(t=>productiveTaskStateKey(t)==='new').length;const inactive=p.profile&&!isStaffAssignable(p.profile);return `<div class="design-team-card">
+  ${people.map(p=>{const own=tasks.filter(t=>p.value?productiveEmployeeMatches(t,p.value):normalizeStaffName(t.assignee)===p.name);const working=own.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=own.filter(t=>productiveTaskStateKey(t)==='review').length;const fresh=own.filter(t=>productiveTaskStateKey(t)==='new').length;const inactive=p.profile&&!isStaffAssignable(p.profile);return `<div class="design-team-card">
     <div class="name">${esc(p.name)} ${p.isManager?'<span class="manager-tag"><span data-mosh-language-label="Department Manager"><span data-mosh-arabic-source>مدير القسم</span></span></span>':''}${inactive?'<span class="manager-tag" style="opacity:.55"><span data-mosh-language-label="Unavailable for assignment"><span data-mosh-arabic-source>غير متاح للتوزيع</span></span></span>':''}</div>
     <div class="load">
      <span><span data-mosh-language-label="Remaining"><span data-mosh-arabic-source>المتبقي</span></span> <b>${own.length}</b></span>
@@ -4084,7 +4084,7 @@ function productiveCustomerTaskCard(customer,tasks,taskAction,start=0){
     const description=String(task.caption??'').trim()||String(task.description??'').trim();
     const status=productiveTaskHasAssignment(task)?productiveTaskStateLabel(task):'بانتظار التوزيع';
     return `<details class="customer-task-entry"${task.teamMembers?` data-team-distribution="${esc(task.id)}"`:''}${index===0?' open':''}>
-     <summary>${start+index+1}. ${esc(MoshTaskUI.title(task))}</summary>
+     <summary>${start+index+1}. ${esc(MoshTaskUI.title(task))}${productiveParentLine(task)}</summary>
      ${sharedDepartmentLabel(task)}
      <p class="muted">${task.teamMembers?taskViewMarkup('تم التوزيع','Assigned to Team'):taskViewMarkup(status)}${task.dueDate?" · "+taskViewMarkup("التسليم")+" "+esc(task.dueDate):""}</p>
      ${description?`<p class="customer-task-description" dir="auto">${esc(description)}</p>`:''}
@@ -4094,9 +4094,46 @@ function productiveCustomerTaskCard(customer,tasks,taskAction,start=0){
   </div>
  </section>`;
 }
-function productiveRunningTaskKind(key){return document.getElementById(getProductiveConfig(key)?.appId)?.dataset?.departmentTaskKind==='subtask'?'subtask':'main';}
-function getProductiveRunningFilters(key,kind){const scope=kind==='subtask'?`${key}:subtask`:key;return productiveRunningFilters[scope]||(productiveRunningFilters[scope]={employee:'all',status:'all'});}
-function setProductiveRunningFilter(key,type,value){const f=getProductiveRunningFilters(key,productiveRunningTaskKind(key));if(type==='employee')f.employee=value||'all';if(type==='status')f.status=value||'all';if(type==='customer')f.customer=value;resetAppListPage(`prod_${key}_running`);renderProductiveRunningTasks(key);}
+function productiveTaskManager(key){
+ const cfg=getProductiveConfig(key),auth=window.MoshAuth37,user=window.MoshApi?.user;
+ if(!cfg||!user?.employeeId||user.active===false||user.mustChange||!auth?.canModule?.(key,'view')
+  ||!auth.canModule(key,'running')||!['department','all'].includes(auth.taskScope?.())
+  ||(key==='marketing'&&user.marketingTasksOnly))return null;
+ return String(getDepartmentManager(cfg.department)?.id||'')===String(user.employeeId)?user:null;
+}
+function productiveRunningTaskKind(key,manager=productiveTaskManager(key)){
+ const kind=document.getElementById(getProductiveConfig(key)?.appId)?.dataset?.departmentTaskKind;
+ if(manager)return kind==='personal'?'personal':'main';
+ return kind==='subtask'?'subtask':'main';
+}
+function productiveRunningPage(key,kind){return 'prod_'+key+(kind==='personal'?'_personal':'_running');}
+function getProductiveRunningFilters(key,kind){
+ const scope=kind==='personal'?key+':personal':key;
+ const user=window.MoshApi?.user,owner=JSON.stringify([user?.id,user?.employeeId]);
+ const filters=productiveRunningFilters[scope];
+ if(filters?.owner===owner)return filters;
+ if(filters?.owner){
+  const page=productiveRunningPage(key,kind);
+  clearTimeout(appListSearchTimers[page]);
+  delete appListStates[page];
+ }
+ return productiveRunningFilters[scope]={owner,employee:'all',status:'all'};
+}
+function setProductiveRunningFilter(key,type,value){
+ const kind=productiveRunningTaskKind(key),filters=getProductiveRunningFilters(key,kind);
+ if(type==='employee'||type==='status')filters[type]=value||'all';
+ if(type==='customer')filters.customer=value;
+ if(type==='subtasksOnly'){
+  if(productiveTaskManager(key))filters.subtasksOnly=value===true;
+  else{
+   const root=document.getElementById(getProductiveConfig(key).appId);
+   root.dataset.departmentTaskKind=value?'subtask':'main';
+   window.MoshUI15?.tabState?.(key,value?'subtasks':'running');
+  }
+ }
+ resetAppListPage(productiveRunningPage(key,kind));
+ renderProductiveRunningTasks(key);
+}
 function canViewUnassignedMarketingTasks(){
  const auth=window.MoshAuth37,u=window.MoshApi?.user;
  if(!u||!auth?.canModule?.('marketing','view'))return false;
@@ -4159,51 +4196,145 @@ function productiveTaskMatchesState(task, status) {
   && productiveTaskStateKey(member) === status);
 }
 
-function renderProductiveRunningTasks(key){const cfg=getProductiveConfig(key);if(!cfg)return;const box=document.getElementById(cfg.workspaceId);if(!box)return;setProductiveTopTab(key,'running');const kind=productiveRunningTaskKind(key),subtasks=kind==='subtask';
-const includeUnassigned=(key==='marketing'&&canViewUnassignedMarketingTasks())||canViewUnassignedProductionTasks(key,cfg.department);
-const departmentTasks=(state.salesTasks||[]).filter(t=>t.department===cfg.department);
-const teams=!subtasks&&window.MoshAuth37?.canModule(key,'assign')?productiveDepartmentTeams(departmentTasks):null;
-const all=departmentTasks.filter(t=>{
- if(t.status!=='in_progress'||(!productiveTaskHasAssignment(t)&&teams?.replacedIds.has(String(t.id))))return false;
+function productiveIsSubtask(task){
  // A department allocation has a parent for tracking, but is the department's main task.
- const departmentAllocation=t.sharedDistributionChild&&t.sharedNodeType==='department';
- const isSubtask=Boolean(t.parentTaskId)&&!departmentAllocation;
- return isSubtask===subtasks&&(productiveTaskHasAssignment(t)||includeUnassigned);
-}).concat(teams?.grouped || []);
-const filters=getProductiveRunningFilters(key,kind);const people=getProductiveTeamPeople(key);const employee=people.some(person=>person.name===filters.employee)?filters.employee:'all';const status=filters.status||'all';const customer=filters.customer||'';
+ return !!task.parentTaskId&&!(task.sharedDistributionChild&&task.sharedNodeType==='department');
+}
+function productiveWithParentTitles(tasks){
+ // Resolve names only from this list, before applying the user's filters. For
+ // cross-department work the child carries its own snapshot of the parent name.
+ const titles=new Map();
+ for(const task of tasks){
+  const title=String(task.title||task.name||'').trim();
+  if(task.id!=null&&title)titles.set(String(task.id),title);
+ }
+ return tasks.map(task=>{
+  if(!productiveIsSubtask(task)||task.teamMembers)return task;
+  const parentId=task.sharedDistributionChild&&task.sharedRootTaskId||task.parentTaskId;
+  const title=titles.get(String(parentId));
+  return title&&title!==task.parentTaskTitle?{...task,parentTaskTitle:title}:task;
+ });
+}
+function productiveParentLine(task){
+ if(!productiveIsSubtask(task)||task.teamMembers)return '';
+ const name=String(task.parentTaskTitle||'').trim();
+ return name?`<small class="task-parent-line">${taskViewMarkup('تابعة لـ','Subtask of')} <bdi data-mosh-record>${esc(name)}</bdi></small>`:'';
+}
+function productiveSubtaskToggle(active){
+ return `<button type="button" class="btn r35-ui-navigation" data-subtasks-only aria-pressed="${active?'true':'false'}">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+   <path d="M5 4v13a2 2 0 0 0 2 2h4M5 9h6M15 9h5M15 19h5"/>
+  </svg>${taskViewMarkup('المهام الفرعية فقط','Subtasks only')}
+  <span class="subtasks-check" aria-hidden="true">${active?'✓':''}</span>
+ </button>`;
+}
+function productiveAssigneeIds(task){
+ const flow=task.socialFlow;
+ if(flow?.stage==='production'&&Array.isArray(flow.pendingProductionIds)&&flow.pendingProductionIds.length)
+  return flow.pendingProductionIds.map(String);
+ if(flow?.stage==='key_account'&&task.employeeState==='new'&&Array.isArray(flow.keyAccountIds)&&flow.keyAccountIds.length>1)
+  return flow.keyAccountIds.map(String);
+ const id=Object.hasOwn(task,'assigneeId')?task.assigneeId:task.employeeId;
+ return id?[String(id)]:[];
+}
+function productiveManagerList(department,manager,personal){
+ const managerId=String(manager.employeeId),people=new Map();
+ // Only use department records already authorized by the server. A review or
+ // distribution request for the manager is not an assignment to do the work.
+ if(!personal)for(const profile of taskEditorAssignees(department)){
+  const value=String(profile.id);
+  people.set(value,{value,profile,name:normalizeStaffName(profile.name),isManager:value===managerId});
+ }
+ const tasks=[];
+ for(const task of state.salesTasks||[]){
+  if(task.department!==department||task.status!=='in_progress'||task.deletedAt||task.archivedAt
+    ||task.origin==='personal-task'||task.sharedDistributionRoot||task.sharedTeamContainer||task.sharedNodeType==='team')continue;
+  const ids=productiveAssigneeIds(task),stage=task.socialFlow?.stage||task.legacySocialStage;
+  if(['distribution','production_assignment'].includes(stage))continue;
+  if(personal){
+   if(!ids.includes(managerId)||task.employeeState==='finished'||['production_review','production_approval','approval'].includes(stage))continue;
+  }else if(!ids.length){
+   const name=normalizeStaffName(task.assignee);
+   if(!name||Object.hasOwn(task,'assigneeId'))continue;
+   // Legacy name-only assignments stay visible without guessing an employee identity.
+   const value='legacy:'+name;
+   people.set(value,{value,name});
+  }else for(const value of ids){
+   if(people.has(value))continue;
+   const profile=getStaffProfileById(value);
+   const name=normalizeStaffName(profile?.name||(ids.length===1&&task.assignee)||value);
+   people.set(value,{value,name,profile,isManager:value===managerId});
+  }
+  // Show shared recipients together while linking to the original task and conversation.
+  const names=personal?manager.name:ids.map(id=>people.get(id).name).join('، ');
+  tasks.push(names&&names!==task.assignee?{...task,assignee:names}:task);
+ }
+ // Distinguish staff with the same display name in the picker and workload report.
+ const counts=new Map();
+ for(const person of people.values())counts.set(person.name,(counts.get(person.name)||0)+1);
+ for(const person of people.values()){
+  if(counts.get(person.name)>1&&person.profile)person.name+=' · '+(person.profile.employeeNo||person.value);
+ }
+ return {tasks,people:Array.from(people.values())};
+}
+function productiveEmployeeMatches(task,value){
+ const ids=productiveAssigneeIds(task);
+ return ids.length?ids.includes(value):value==='legacy:'+normalizeStaffName(task.assignee);
+}
+function renderProductiveRunningTasks(key){
+if(window.MoshPermissions38?.ownTasksOnly?.(key))return window.MoshPermissions38.renderMine(key);
+const cfg=getProductiveConfig(key);if(!cfg)return;const box=document.getElementById(cfg.workspaceId);if(!box)return;setProductiveTopTab(key,'running');
+const manager=productiveTaskManager(key);
+const kind=productiveRunningTaskKind(key,manager),subtasks=kind==='subtask',personal=kind==='personal';
+const includeUnassigned=!manager&&((key==='marketing'&&canViewUnassignedMarketingTasks())||canViewUnassignedProductionTasks(key,cfg.department));
+const list=manager?productiveManagerList(cfg.department,manager,personal):null;
+const departmentTasks=list?[]:(state.salesTasks||[]).filter(t=>t.department===cfg.department);
+const teams=!list&&window.MoshAuth37?.canModule(key,'assign')?productiveDepartmentTeams(departmentTasks):null;
+const groupedIds=new Set(teams?.grouped.flatMap(team=>team.teamMembers.map(member=>String(member.id))));
+const all=productiveWithParentTitles(list?list.tasks:departmentTasks.filter(t=>{
+ if(t.status!=='in_progress'||t.deletedAt||t.archivedAt||groupedIds.has(String(t.id))||(!productiveTaskHasAssignment(t)&&teams?.replacedIds.has(String(t.id))))return false;
+ return productiveTaskHasAssignment(t)||includeUnassigned;
+}).concat(teams?.grouped || []));
+const filters=getProductiveRunningFilters(key,kind),people=list?list.people:getProductiveTeamPeople(key);
+const employee=people.some(person=>(person.value??person.name)===filters.employee)?filters.employee:'all';
+const status=filters.status||'all',customer=filters.customer||'',subtasksOnly=manager?!!filters.subtasksOnly:subtasks;
 const selected=all.filter(task=>(!customer||productiveTaskCustomer(task)===customer)
- && (employee==='all'||(task.teamMembers||[task]).some(member=>normalizeStaffName(member.assignee)===employee))
+ && (!subtasksOnly||productiveIsSubtask(task))
+ && (employee==='all'||(manager?productiveEmployeeMatches(task,employee):(task.teamMembers||[task]).some(member=>normalizeStaffName(member.assignee)===employee)))
  && productiveTaskMatchesState(task,status));
-const pageKey=`prod_${key}_running`;const result=filterAndPageAppList(pageKey,selected,t=>[t.taskNo,t.number,t.title,t.customer,t.assignee,t.dueDate,productiveTaskStateLabel(t),t.parentTaskTitle,
+const pageKey=productiveRunningPage(key,kind);const result=filterAndPageAppList(pageKey,selected,t=>[t.taskNo,t.number,t.title,t.customer,t.assignee,t.dueDate,productiveTaskStateLabel(t),t.parentTaskTitle,
  ...(t.teamMembers||[]).flatMap(member=>[member.assignee,productiveTaskStateLabel(member)])
 ].join(' '));const counts={all:all.length,new:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'new')).length,working:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'working')).length,revision:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'revision')).length,review:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'review')).length
 };box.innerHTML=`
   <div class="design-board-head">
    <div>
-    <h2>${taskViewMarkup((subtasks?"المهام الفرعية":"المهام الرئيسية")+" · "+cfg.label,(subtasks?"Subtasks":"Main Tasks")+" · "+taskViewDepartmentEnglish(cfg.label))}</h2>
-    <div class="muted">${taskViewMarkup(includeUnassigned?"تظهر المهام الموزعة وغير الموزعة للمخوّلين بالتوزيع، مع متابعة العمل حسب الحالة.":"تظهر المهام الموزعة حسب حالة المهمة وحمل كل موظف.")}</div>
+    <h2>${personal?taskViewMarkup('المهام الموكلة إليك','Your assigned tasks')
+      :taskViewMarkup('مهام قسم '+cfg.label,taskViewDepartmentEnglish(cfg.label)+' tasks')}</h2>
+    <div class="muted">${personal?taskViewMarkup('هنا مهامك الرئيسية والفرعية في هذا القسم.','Your main tasks and subtasks in this department.')
+      :manager?taskViewMarkup('تابع مهام الفريق أو اختر اسم موظف لعرض مهامه.','View all assigned tasks or filter by employee.')
+      :taskViewMarkup(includeUnassigned?"تظهر المهام الموزعة وغير الموزعة للمخوّلين بالتوزيع، مع متابعة العمل حسب الحالة.":"تظهر المهام الموزعة حسب حالة المهمة وحمل كل موظف.")}</div>
    </div>
-   ${key==='marketing'&&window.MoshTaskInbox49?.canTrackMarketing?.()?'<button type="button" class="btn r35-ui-navigation" data-mr49-list="tracking"><span data-mosh-language-label="Track marketing tasks"><span data-mosh-arabic-source>متابعة مهام التسويق</span></span></button>':''}
+   ${!personal&&key==='marketing'&&window.MoshTaskInbox49?.canTrackMarketing?.()?'<button type="button" class="btn r35-ui-navigation" data-mr49-list="tracking"><span data-mosh-language-label="Track marketing tasks"><span data-mosh-arabic-source>متابعة مهام التسويق</span></span></button>':''}
   </div>
 
-  <details class="r38-task-insights"><summary aria-label="فتح ملخص المهام وتوزيعها" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;فتح ملخص المهام وتوزيعها&quot;,&quot;Open task summary and assignment&quot;]}"><span data-mosh-language-label="Task summary and assignment"><span data-mosh-arabic-source>ملخص المهام وتوزيعها</span></span> <span class="r38-chevron" aria-hidden="true">⌄</span></summary><div class="r38-insights-body"><div class="design-report-grid">
+  ${personal?'':`<details class="r38-task-insights"><summary aria-label="فتح ملخص المهام وتوزيعها" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;فتح ملخص المهام وتوزيعها&quot;,&quot;Open task summary and assignment&quot;]}"><span data-mosh-language-label="Task summary and assignment"><span data-mosh-arabic-source>ملخص المهام وتوزيعها</span></span> <span class="r38-chevron" aria-hidden="true">⌄</span></summary><div class="r38-insights-body"><div class="design-report-grid">
    <div class="design-report-card"><div class="label">${taskViewMarkup(includeUnassigned?"إجمالي مهام القسم":"إجمالي المهام الموزعة")}</div><div class="value">${counts.all}</div></div>
    <div class="design-report-card"><div class="label"><span data-mosh-language-label="Awaiting Start"><span data-mosh-arabic-source>بانتظار البدء</span></span></div><div class="value">${counts.new}</div></div>
    <div class="design-report-card"><div class="label"><span data-mosh-language-label="In progress or being revised"><span data-mosh-arabic-source>قيد العمل / التعديل</span></span></div><div class="value">${counts.working+counts.revision}</div></div>
    <div class="design-report-card"><div class="label"><span data-mosh-language-label="Awaiting Manager Review"><span data-mosh-arabic-source>بانتظار مراجعة المدير</span></span></div><div class="value">${counts.review}</div></div>
   </div>
 
-  ${productiveTeamReportHtml(key,all.flatMap(task=>task.teamMembers?.filter(member=>member.status==='in_progress')||task),people)}</div></details>
+  ${productiveTeamReportHtml(key,all.flatMap(task=>task.teamMembers?.filter(member=>member.status==='in_progress')||task),people)}</div></details>`}
 
   <div class="panel">
-   <div class="design-running-filter">
-    <div class="filter-field">
-     <label><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></label>
-     <select onchange="setProductiveRunningFilter('${key}','employee',this.value)">
-      <option value="all"${window.MoshLanguage?.translatedAttributes("label","كل فريق "+cfg.label,null, "All "+taskViewDepartmentEnglish(cfg.label)+" staff")??""}>كل فريق ${esc(cfg.label)}</option>
-      ${people.map(p=>`<option value="${esc(p.name)}" ${employee===p.name?'selected':''}${taskViewAssigneeOptionAttributes(p)}>${esc(p.name)}${p.isManager?' — مدير القسم':''}</option>`).join('')}
+   <div class="design-running-filter" data-manager-tasks>
+    ${personal?'':`<div class="filter-field">
+     <label for="productiveEmployeeFilter_${key}"><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></label>
+     <select id="productiveEmployeeFilter_${key}" onchange="setProductiveRunningFilter('${key}','employee',this.value)">
+      <option value="all"${window.MoshLanguage?.translatedAttributes("label","كل الفريق",null,"All staff")??""}>كل الفريق</option>
+      ${people.map(p=>`<option value="${esc(p.value??p.name)}" ${employee===(p.value??p.name)?'selected':''}${taskViewAssigneeOptionAttributes(p)}>${esc(p.name)}${p.isManager?' — مدير القسم':''}</option>`).join('')}
      </select>
-    </div>
+    </div>`}
     <div class="filter-field">
      <label for="productiveCustomerFilter_${key}"><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label>
      <select id="productiveCustomerFilter_${key}" onchange="setProductiveRunningFilter('${key}','customer',this.value)">
@@ -4211,36 +4342,41 @@ const pageKey=`prod_${key}_running`;const result=filterAndPageAppList(pageKey,se
      </select>
     </div>
     <div class="filter-field">
-     <label><span data-mosh-language-label="Task status"><span data-mosh-arabic-source>حالة المهمة</span></span></label>
-     <select onchange="setProductiveRunningFilter('${key}','status',this.value)">
+     <label for="productiveStatusFilter_${key}"><span data-mosh-language-label="Task status"><span data-mosh-arabic-source>حالة المهمة</span></span></label>
+     <select id="productiveStatusFilter_${key}"${manager?' data-mosh-select-search="off"':''} onchange="setProductiveRunningFilter('${key}','status',this.value)">
       <option value="all"${window.MoshLanguage?.translatedAttributes("label","كل الحالات",null)??""} ${status==='all'?'selected':''}>كل الحالات</option>
       ${includeUnassigned?`<option value="unassigned"${window.MoshLanguage?.translatedAttributes("label","بانتظار التوزيع",null)??""} ${status==='unassigned'?'selected':''}>بانتظار التوزيع</option>`:''}
       <option value="new"${window.MoshLanguage?.translatedAttributes("label","بانتظار البدء",null)??""} ${status==='new'?'selected':''}>بانتظار البدء</option>
       <option value="working"${window.MoshLanguage?.translatedAttributes("label","قيد العمل",null)??""} ${status==='working'?'selected':''}>قيد العمل</option>
       <option value="revision"${window.MoshLanguage?.translatedAttributes("label","قيد التعديل",null)??""} ${status==='revision'?'selected':''}>قيد التعديل</option>
       <option value="review"${window.MoshLanguage?.translatedAttributes("label","بانتظار مراجعة المدير",null)??""} ${status==='review'?'selected':''}>بانتظار مراجعة المدير</option>
-      <option value="finished"${window.MoshLanguage?.translatedAttributes("label","منتهية",null)??""} ${status==='finished'?'selected':''}>منتهية</option>
+      ${personal?'':`<option value="finished"${window.MoshLanguage?.translatedAttributes("label","منتهية",null)??""} ${status==='finished'?'selected':''}>منتهية</option>`}
      </select>
     </div>
+    ${productiveSubtaskToggle(subtasksOnly)}
    </div>
 
    ${customer&&!result.total?taskCustomerHeading(customer):''}
-   ${customer&&result.total?productiveCustomerTaskCard(customer,result.items,task=>(task.teamMembers?productiveTeamMemberButtons(key,task):departmentAssignmentButtons(key,task))+(window.MoshAuth37?.canModule?.(key,'details')?`<button type="button" class="btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(task.id)},'running')">${taskViewMarkup("فتح التفاصيل")}</button>`:''),result.start):result.total?`<table class="list-table">
-    <thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Employee"><span data-mosh-arabic-source>الموظف</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th></tr></thead>
+   ${customer&&result.total?productiveCustomerTaskCard(customer,result.items,task=>(personal?'':task.teamMembers?productiveTeamMemberButtons(key,task):departmentAssignmentButtons(key,task))+(window.MoshAuth37?.canModule?.(key,'details')?`<button type="button" class="btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(task.id)},'running')">${taskViewMarkup("فتح التفاصيل")}</button>`:''),result.start):result.total?`<table class="list-table"${manager?' data-manager-tasks':''}>
+    <thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th>${personal?'':`<th>${taskViewMarkup("الموظف","Employee")}</th>`}<th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th></tr></thead>
     <tbody>
      ${result.items.map((t,index)=>`<tr class="data"${t.teamMembers?` data-team-distribution="${esc(t.id)}"`:''}${window.MoshAuth37?.canModule?.(key,'details')?` onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'running')"`:''}>
       <td>${result.start+index+1}</td><td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
-      <td class="mt54-task-name">${esc(t.title||'-')} ${t.teamMembers?'':sharedDepartmentLabel(t)||(t.parentTaskId?`<span class="muted">— ${esc(t.parentTaskTitle||'-')}</span>`:'')}</td>
+      <td class="mt54-task-name">${esc(t.title||'-')}${t.teamMembers?'':sharedDepartmentLabel(t)||productiveParentLine(t)}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
-      <td>${t.teamMembers?productiveTeamMemberButtons(key,t):(t.assignee?esc(t.assignee):productiveTaskHasAssignment(t)?'—':taskViewMarkup("غير موزعة"))} ${departmentAssignmentButtons(key,t)}</td>
+      ${personal?'':`<td class="productive-assignee">${t.teamMembers?productiveTeamMemberButtons(key,t):(t.assignee?esc(t.assignee):productiveTaskHasAssignment(t)?'—':taskViewMarkup("غير موزعة"))} ${departmentAssignmentButtons(key,t)}</td>`}
       <td>${t.teamMembers?`<span class="workflow-status working">${taskViewMarkup('تم التوزيع','Assigned to Team')}</span>`:`<span class="workflow-status ${workflowStatusClass(t)}"><span class="design-state-dot ${productiveTaskStateKey(t)}"></span>${taskViewMarkup(!productiveTaskHasAssignment(t)?"بانتظار التوزيع":productiveTaskStateLabel(t))}</span>`}</td>
       <td>${esc(t.dueDate||'-')}</td>
      </tr>`).join('')}
     </tbody>
-   </table>`:`<div class="empty"><span data-mosh-language-label="No tasks match these filters."><span data-mosh-arabic-source>لا يوجد مهام مطابقة لهذه الفلترة.</span></span></div>`}
+   </table>`:`<div class="empty">${personal&&!all.length?taskViewMarkup('لا توجد مهام موكلة إليك في هذا القسم حالياً.','You have no assigned tasks in this department right now.'):taskViewMarkup('لا توجد مهام مطابقة لهذه الفلاتر.','No tasks match these filters.')}</div>`}
 
-   ${appListPagerHtml(pageKey,result,{placeholder:'بحث بالمهمة أو العميل أو الموظف...'})}
+   ${appListPagerHtml(pageKey,result,{placeholder:personal?'بحث بالمهمة أو العميل...':'بحث بالمهمة أو العميل أو الموظف...'})}
   </div>`;
+ box.querySelector?.('[data-subtasks-only]')?.addEventListener('click',()=>{
+  setProductiveRunningFilter(key,'subtasksOnly',!subtasksOnly);
+  box.querySelector('[data-subtasks-only]')?.focus({preventScroll:true});
+ });
 }
 function openProductiveTaskDetails(key,id,mode){const cfg=getProductiveConfig(key);if(!cfg)return;productiveTaskViewModes[key]=mode==='running'?'running':'distribution';activeTaskViewContext={source:'department',containerId:cfg.workspaceId,department:cfg.department,productiveKey:key,productiveMode:productiveTaskViewModes[key]
 };openTaskDetails(id);}
