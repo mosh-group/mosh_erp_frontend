@@ -36,6 +36,34 @@ function fixture({tabs=false,sourceCode=source}={}){
  if(sourceCode.includes("document.addEventListener('mosh:refreshed',refreshPermissions);"))vm.runInContext("document.addEventListener('mosh:refreshed',refreshPermissions);",context);
  return {context,user,links,ids,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
 }
+test('assigned Marketing entry overrides legacy navigation only and never grants other module rights',()=>{
+ const f=fixture({tabs:true});
+ Object.assign(f.user,{department:'السوشال ميديا',employeeId:'E1',roleId:'role_employee',taskScope:'mine',
+  marketingTasksOnly:true,canReceiveSocialTasks:true,globalOverrides:{connectInstagram:true}});
+ f.user.moduleOverrides.marketing={view:false,running:false,dashboard:true,assign:true};
+ f.user.moduleOverrides.social={};
+ f.refresh();
+ assert.equal(f.links.marketing.classList.contains('mosh-auth-hidden'),false);
+ assert.equal(f.ids.get('#marketingApp').hasAttribute('data-marketing-tasks-only'),true);
+ for(const mode of ['running','distribution','assign']){
+  for(const tab of f.controls.get('#m15Tabs_marketing [data-mode="'+mode+'"]')){
+   assert.equal(tab.classList.contains('mosh-auth-hidden'),mode!=='running');
+  }
+ }
+ for(const action of ['view','running'])assert.equal(f.context.modulePerm('marketing',action),true);
+ for(const action of ['dashboard','list','details','status','create','assign','edit','approve','approvals','reports']){
+  assert.equal(f.context.modulePerm('marketing',action),false,action);
+ }
+ assert.equal(f.context.modulePerm('social','view'),false);
+ assert.equal(f.context.configuredModulePerm('marketing','view',f.user),false);
+ for(const change of [{active:false},{employeeId:''},{mustChange:true},{marketingTasksOnly:false}]){
+  assert.equal(f.context.modulePerm('marketing','view',{...f.user,...change}),false);
+ }
+ f.context.MoshApi.user={...f.user,department:'التسويق',marketingTasksOnly:false};
+ f.refresh();
+ assert.equal(f.links.marketing.classList.contains('mosh-auth-hidden'),true);
+ assert.equal(f.ids.get('#marketingApp').hasAttribute('data-marketing-tasks-only'),false);
+});
 test('active employees can read the handbook even with an old denial and without HR access',()=>{
  const f=fixture();
  delete f.user.moduleOverrides.instructions;

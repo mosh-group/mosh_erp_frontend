@@ -18,6 +18,10 @@ html.mosh-meta #appShell .topbar .ui09-page-heading{gap:2px 10px!important}.ui09
 
 .m15-dept-tabs>[data-department-action]{order:2;min-width:max-content}
 .m15-dept-tabs>[data-department-action="social-menu"]{order:5}
+/* Manager tools and client menus can be mounted after the employee workspace. */
+#marketingApp[data-marketing-tasks-only] > .menu-strip,
+#marketingApp[data-marketing-tasks-only] > #m15Tabs_marketing > :not([data-mode="running"],[data-mode="subtasks"]){display:none!important}
+#marketingApp[data-marketing-tasks-only] > #m15Tabs_marketing > [data-mode="subtasks"]{flex:1 1 0!important}
 #ui09SocialMenu{
  position:fixed;inset:auto;margin:0;width:min(280px,100vw - 16px);box-sizing:border-box;
  max-height:60vh;overflow:auto;padding:6px;border:1px solid var(--line,#40545b);

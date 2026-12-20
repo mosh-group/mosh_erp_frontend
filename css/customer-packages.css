@@ -48,6 +48,7 @@ html[lang=en] #standaloneTaskModal .cp-mode {direction:ltr}
 
 #customerPackagesDialog {
   --cp-done:#8ed8ac;
+  --cp-over:#ffa29a;
   --cp-gap:clamp(16px,3vw,28px);
   color-scheme:dark;
   box-sizing:border-box;
@@ -68,6 +69,7 @@ html[lang=en] #standaloneTaskModal .cp-mode {direction:ltr}
 html[data-mosh-theme="light"] #customerPackagesDialog {
   color-scheme:light;
   --cp-done:#116037;
+  --cp-over:#a22d27;
 }
 #customerPackagesDialog[data-page=compose] {
   --cp-gap:var(--dialog-padding);
@@ -170,6 +172,26 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
 #customerPackagesDialog .cp-overview h3 {font-size:21px}
 #customerPackagesDialog .cp-overview strong {font-size:19px}
 #customerPackagesDialog .cp-overview .cp-progress {grid-column:1/-1}
+#customerPackagesDialog .cp-current {grid-template-columns:1fr auto}
+#customerPackagesDialog .cp-balance {
+  grid-column:1/-1;
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  gap:4px 16px;
+  padding-block-start:10px;
+  border-top:1px solid var(--dialog-line);
+  color:var(--dialog-muted);
+  font-size:14px;
+  font-weight:400;
+  font-variant-numeric:tabular-nums;
+}
+#customerPackagesDialog .cp-row:has(.cp-balance) {row-gap:12px}
+#customerPackagesDialog .cp-balance > span:first-child {display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px}
+#customerPackagesDialog .cp-balance b {color:var(--dialog-gold);font-size:16px}
+#customerPackagesDialog .cp-balance.cp-over-budget b {color:var(--cp-over)}
+#customerPackagesDialog .cp-balance bdi {display:inline-block;max-width:100%}
+#customerPackagesDialog .cp-balance bdi span {font-size:12px;font-weight:500}
 #customerPackagesDialog .cp-notes {white-space:pre-line;color:var(--dialog-muted)}
 #customerPackagesDialog .cp-grid {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
 #customerPackagesDialog .cp-card {
@@ -209,8 +231,10 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
 @media (max-width:680px) {
   #customerPackagesDialog .cp-head {gap:8px;padding-block:12px}
   #customerPackagesDialog .cp-overview {grid-template-columns:1fr auto;gap:12px;padding:14px}
+  #customerPackagesDialog .cp-current .cp-badge {grid-column:1/-1;justify-self:start}
   #customerPackagesDialog .cp-identity {grid-column:1/-1}
   #customerPackagesDialog .cp-row {grid-template-columns:1fr auto 18px;gap:12px}
+  #customerPackagesDialog .cp-row:has(.cp-balance) {grid-template-columns:1fr 1fr 18px}
   #customerPackagesDialog .cp-task {grid-template-columns:1fr 18px;gap:8px}
   #customerPackagesDialog .cp-task .cp-badge {justify-self:start}
   #customerPackagesDialog section.cp-card {padding:12px}

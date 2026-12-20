@@ -162,8 +162,9 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     return scope === 'mine';
   };
   api.usesPersonalTasksBoard = () => api.user?.canTrackCompanyTasks !== true && api.personalTaskScope();
-  function bootstrapTaskMode(section, account, roles, coverage) {
+  function bootstrapTaskMode(section, account = api.user, roles, coverage) {
     if (section === 'dashboard') return 'mine';
+    if (section === 'marketing' && account?.marketingTasksOnly === true) return 'mine';
     if (section === 'tasks') return api.personalTaskScope(account, roles, coverage) ? 'mine' : 'omit';
     if (section === 'instructions') return 'omit';
     return 'all';
@@ -851,7 +852,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     return changes;
   };
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
-    const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides'];
+    const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
+      'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();
     const acting=assigned(coverage?.acting);
     return [fields.map(field => user?.[field]), roles.find(role => role.id === user?.roleId),

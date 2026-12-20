@@ -7,6 +7,7 @@ const arr=v=>Array.isArray(v)?v:[];
 const appDept={admin:'الإدارة',hr:'الموارد البشرية',sales:'المبيعات',marketing:'التسويق',social:'النشر',design:'التصميم',photo:'التصوير',editing:'المونتاج',promotion:'الترويج',logistics:'اللوجستيات',purchases:'المشتريات',accounting:'المحاسبة',warehouses:'المستودعات العامة',platform:'MOSH MEDIA'};
 let q='';let installing=false;const customerFilters=new Map(),rowActionsInFlight=new Set();
 function user(){try{return window.MoshAuth37?.current?.()||null}catch(e){return null}}
+function marketingOnly(app,u=user()){return app==='marketing'&&u?.marketingTasksOnly===true}
 function scope(){try{return window.MoshAuth37?.taskScope?.()||'all'}catch(e){return 'all'}}
 function deptApp(){try{return window.MoshAuth37?.departmentApp?.()||''}catch(e){return ''}}
 function profile(u=user()){try{const staff=arr(appState()?.staffProfiles);const ids=[u?.employeeId,(typeof currentUser!=='undefined'?currentUser?.employeeId:''),(typeof currentUser!=='undefined'?currentUser?.staffId:'')].filter(Boolean).map(String);for(const id of ids){const p=staff.find(x=>String(x?.id)===id||String(x?.employeeNo||'')===id);if(p)return p;}const names=[u?.name,u?.username,(typeof currentUser!=='undefined'?currentUser?.name:''),(typeof currentUser!=='undefined'?currentUser?.username:'')].filter(Boolean).map(norm);for(const n of names){const p=staff.find(x=>norm(x?.name)===n||norm(x?.username)===n||norm(x?.email)===n);if(p)return p;}return null}catch(e){return null}}
@@ -39,11 +40,11 @@ async function performRowAction(app,id,action){
  const navigation=window.MoshNavigation33;
  const navigationState=navigation?.snapshot?.();
  const inbox=window.MoshTaskInbox49;
- const t=mineRows().find(task=>String(task.id)===id);
+ const t=mineRows(app).find(task=>String(task.id)===id);
  const key=rowActionKey(owner,id);
  const stillHere=()=>window.MoshApi?.user?.id===owner&&section?.classList.contains('active')&&
   shouldMine(app)&&(!navigationState||navigation.isCurrent(navigationState));
- if(!owner||!stillHere()||!canOpenRow(t,app)||!inbox?.perform||
+ if(!owner||!t||!stillHere()||!canOpenRow(t,app)||!inbox?.perform||
     rowActionsInFlight.has(key)||inbox.isBusy?.(id)||inbox.nextReceiptAction?.(t)!==action)return;
  rowActionsInFlight.add(key);
  try{
@@ -65,18 +66,34 @@ async function performRowAction(app,id,action){
   if(stillHere())renderMine(app);
  }
 }
-function mineRows(){let base=null;try{if(scope()==='mine'&&window.MoshEmployeeTasks41?.mine)base=window.MoshEmployeeTasks41.mine()}catch(e){}const rows=Array.isArray(base)?base:allTasks().filter(t=>canTask(t)&&activeTask(t));return rows;}
+function mineRows(app){
+ // The personal feed can also include tasks in other departments or private work.
+ if(marketingOnly(app))return arr(window.MoshEmployeeTasks41?.mine?.())
+  .filter(t=>window.MoshSocialSubtask?.marketingAssignment?.(t));
+ let base=null;try{if(scope()==='mine'&&window.MoshEmployeeTasks41?.mine)base=window.MoshEmployeeTasks41.mine()}catch(e){}
+ return Array.isArray(base)?base:allTasks().filter(t=>canTask(t)&&activeTask(t));
+}
+function rowStatus(t,app){
+ const flow=window.MoshSocialSubtask;
+ const stage=app==='marketing'&&flow?.handoffOnly?.(t)&&flow.stage?.(t);
+ return stage?taskViewMarkup(...stage):taskViewMarkup(taskStatus(t));
+}
 function matchesTaskSearch(t){if(!q)return true;const text=[t.taskNo,t.number,t.id,t.title,t.customer,t.sharedDepartment,t.department,t.assignee,t.assigneeName,t.employeeName,t.description].map(norm).join(' ');return text.includes(norm(q))}
 function taskStatus(t){if(norm(t?.employeeState)==='paused')return 'متوقفة مؤقتاً';if(['submitted','pending'].includes(norm(t?.employeeState))||norm(t?.managerApprovalStatus)==='pending')return 'بانتظار المراجعة';if(['working','received','paused'].includes(norm(t?.employeeState)))return 'قيد التنفيذ';if(norm(t?.status)==='in_progress')return 'جارية';return t?.employeeState||t?.status||'مُعيّنة'}
-function openTask(id,app){const t=allTasks().find(x=>String(x.id)===String(id));if(!canTask(t)){try{toast('هذه المهمة ليست ضمن صلاحية هذا الحساب.',true)}catch(e){}return false}try{if(scope()==='mine'&&window.MoshEmployeeTasks41?.openTask)return window.MoshEmployeeTasks41.openTask(id);if(typeof window.openProductiveTaskDetails==='function')return window.openProductiveTaskDetails(app,id,'running');if(typeof window.openTaskDetails==='function')return window.openTaskDetails(id)}catch(e){console.error(e)}return false}
+function openTask(id,app){
+ if(marketingOnly(app))return mineRows(app).some(t=>String(t.id)===String(id))&&window.MoshEmployeeTaskOverlay47?.open?.(id);
+ const t=allTasks().find(x=>String(x.id)===String(id));if(!canTask(t)){try{toast('هذه المهمة ليست ضمن صلاحية هذا الحساب.',true)}catch(e){}return false}try{if(scope()==='mine'&&window.MoshEmployeeTasks41?.openTask)return window.MoshEmployeeTasks41.openTask(id);if(typeof window.openProductiveTaskDetails==='function')return window.openProductiveTaskDetails(app,id,'running');if(typeof window.openTaskDetails==='function')return window.openTaskDetails(id)}catch(e){console.error(e)}return false}
 function hostFor(app){const sec=document.getElementById(app+'App');if(!sec)return null;let h=sec.querySelector(':scope > [data-auth38-host="'+app+'"]');if(!h){h=document.createElement('div');h.id='auth38EmployeeTasksHost_'+app;h.dataset.auth38Host=app;sec.appendChild(h)}return h}
 function setTaskOnlyLayout(app,on){
  const sec=document.getElementById(app+'App');
  if(!sec)return;
  sec.classList.toggle('auth38-task-only',!!on);
  const host=hostFor(app);
+ const marketing=on&&marketingOnly(app);
+ if(marketing)window.MoshUI15?.tabState?.(app,sec.dataset.departmentTaskKind==='subtask'?'subtasks':'running');
  for(const child of sec.children){
   if(child===host||(app==='social'&&child.id==='moshPublishingCalendar'))continue;
+  if(marketing&&child.id==='m15Tabs_marketing'){child.style.display='';continue;}
   if(child.classList.contains('menu-strip')){
    child.style.display=on?'flex':'';
    for(const menu of child.querySelectorAll(':scope > .menu')){
@@ -88,7 +105,29 @@ function setTaskOnlyLayout(app,on){
  // The task workspace owns its visibility, even inside legacy department layouts.
  if(host)host.style.setProperty('display',on?'var(--auth38-task-host-display, block)':'none','important');
 }
-function renderMine(app){const sec=document.getElementById(app+'App');if(sec)delete sec.dataset.r36EmployeeTask;const u=user();if(!u)return false;const h=hostFor(app);if(!h)return false;setTaskOnlyLayout(app,true);const p=profile(u),subtasks=sec?.dataset.departmentTaskKind==='subtask',available=mineRows().filter(t=>app==='tasks'||!!t.parentTaskId===subtasks),filterKey=JSON.stringify([u.id,app,subtasks]),customer=customerFilters.get(filterKey)||'';const rows=available.filter(t=>(!customer||productiveTaskCustomer(t)===customer)&&matchesTaskSearch(t));const customerOptions=productiveCustomerOptions(available,customer);const rowButtons=rows.map(t=>rowActions(t,app));const customerCard=productiveCustomerTaskCard(customer,rows,t=>rowActions(t,app,'فتح التفاصيل'));const sig=[u.id,u.employeeId,app,subtasks,q,customer,customerOptions,customerCard,rowButtons.join('|'),rows.map(x=>[x.id,x.status,x.employeeState,x.managerApprovalStatus,x.dueDate,x.assignee].join(':')).join('|')].join('~');if(h.dataset.auth38Sig===sig&&h.innerHTML)return true;h.dataset.auth38Sig=sig;h.innerHTML='<div class="auth38-my-tasks"><div class="auth38-my-head"><div><span style="color:#d2b65f;font-size:11px"><span data-mosh-language-label="Employee Workspace · My Tasks Only"><span data-mosh-arabic-source>مساحة الموظف · مهماتي فقط</span></span></span><h2>'+(app==='tasks'?esc(p?.name||u.name||u.username):taskViewMarkup(subtasks?'المهام الفرعية':'المهام الرئيسية'))+'</h2><p><span data-mosh-language-label="Only tasks assigned to this account or its linked employee appear here."><span data-mosh-arabic-source>تظهر هنا فقط المهمات المسندة لهذا الحساب أو للموظف المرتبط به.</span></span></p></div><div class="auth38-my-count"><b>'+rows.length+'</b><span><span data-mosh-language-label="Open Task"><span data-mosh-arabic-source>مهمة مفتوحة</span></span></span></div></div>'+'<div class="auth38-my-toolbar"><input id="auth38MySearch" type="search" placeholder="بحث ضمن مهماتي..."'+(window.MoshLanguage?.translatedAttributes('placeholder','بحث ضمن مهماتي...')??'')+' value="'+esc(q)+'"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل </span></span><select id="auth38CustomerFilter">'+customerOptions+'</select></label><span class="auth38-my-tag">'+taskViewDepartmentMarkup(appDept[app]||u.department||'')+'</span></div>'+(customerCard|| (rows.length?'<div class="auth38-my-scroll"><table class="auth38-my-table"><thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th><th></th></tr></thead><tbody>'+rows.map((t,index)=>'<tr><td>'+(index+1)+'</td><td>'+MoshTaskUI.nameHtml(t)+'</td><td>'+MoshTaskUI.clientHtml(t)+'</td><td>'+taskViewDepartmentMarkup(t.department||'—')+'</td><td><span class="auth38-my-tag">'+taskViewMarkup(taskStatus(t))+'</span></td><td>'+esc(t.dueDate||'—')+'</td><td>'+rowButtons[index]+'</td></tr>').join('')+'</tbody></table></div>':taskCustomerHeading(customer)+'<div class="auth38-my-empty">'+taskViewMarkup(available.length?'لا توجد مهام مفتوحة ضمن الفلتر الحالي.':'لا يوجد مهام')+'</div>'))+'</div>';
+function renderMine(app){
+ const sec=document.getElementById(app+'App');
+ if(sec)delete sec.dataset.r36EmployeeTask;
+ const u=user();if(!u)return false;
+ const h=hostFor(app);if(!h)return false;
+ setTaskOnlyLayout(app,true);
+ const p=profile(u),subtasks=sec?.dataset.departmentTaskKind==='subtask';
+ const available=mineRows(app).filter(t=>app==='tasks'||!!t.parentTaskId===subtasks);
+ const filterKey=JSON.stringify([u.id,u.employeeId,app,subtasks,marketingOnly(app,u)]);
+ let customer=customerFilters.get(filterKey)||'';
+ if(customer&&marketingOnly(app,u)&&!available.some(t=>productiveTaskCustomer(t)===customer)){
+  customerFilters.delete(filterKey);
+  customer='';
+ }
+ const rows=available.filter(t=>(!customer||productiveTaskCustomer(t)===customer)&&matchesTaskSearch(t));
+ const customerOptions=productiveCustomerOptions(available,customer);
+ const rowButtons=rows.map(t=>rowActions(t,app));
+ const customerCard=productiveCustomerTaskCard(customer,rows,t=>rowActions(t,app,'فتح التفاصيل'));
+ const sig=[filterKey,q,customer,customerOptions,customerCard,rowButtons.join('|'),
+  rows.map(x=>[x.id,x._version,x.status,x.employeeState,x.socialFlow?.stage,x.managerApprovalStatus,x.dueDate,x.assignee].join(':')).join('|')].join('~');
+ if(h.dataset.auth38Sig===sig&&h.innerHTML)return true;
+ h.dataset.auth38Sig=sig;
+ h.innerHTML='<div class="auth38-my-tasks"><div class="auth38-my-head"><div><span style="color:#d2b65f;font-size:11px"><span data-mosh-language-label="Employee Workspace · My Tasks Only"><span data-mosh-arabic-source>مساحة الموظف · مهماتي فقط</span></span></span><h2>'+(app==='tasks'?esc(p?.name||u.name||u.username):taskViewMarkup(subtasks?'المهام الفرعية':'المهام الرئيسية'))+'</h2><p><span data-mosh-language-label="Only tasks assigned to this account or its linked employee appear here."><span data-mosh-arabic-source>تظهر هنا فقط المهمات المسندة لهذا الحساب أو للموظف المرتبط به.</span></span></p></div><div class="auth38-my-count"><b>'+rows.length+'</b><span><span data-mosh-language-label="Open Task"><span data-mosh-arabic-source>مهمة مفتوحة</span></span></span></div></div>'+'<div class="auth38-my-toolbar"><input id="auth38MySearch" type="search" placeholder="بحث ضمن مهماتي..."'+(window.MoshLanguage?.translatedAttributes('placeholder','بحث ضمن مهماتي...')??'')+' value="'+esc(q)+'"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل </span></span><select id="auth38CustomerFilter">'+customerOptions+'</select></label><span class="auth38-my-tag">'+taskViewDepartmentMarkup(appDept[app]||u.department||'')+'</span></div>'+(customerCard|| (rows.length?'<div class="auth38-my-scroll"><table class="auth38-my-table"><thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th><th></th></tr></thead><tbody>'+rows.map((t,index)=>'<tr><td>'+(index+1)+'</td><td>'+MoshTaskUI.nameHtml(t)+'</td><td>'+MoshTaskUI.clientHtml(t)+'</td><td>'+taskViewDepartmentMarkup(t.department||'—')+'</td><td><span class="auth38-my-tag">'+rowStatus(t,app)+'</span></td><td>'+esc(t.dueDate||'—')+'</td><td>'+rowButtons[index]+'</td></tr>').join('')+'</tbody></table></div>':taskCustomerHeading(customer)+'<div class="auth38-my-empty">'+taskViewMarkup(available.length?'لا توجد مهام مفتوحة ضمن الفلتر الحالي.':'لا يوجد مهام')+'</div>'))+'</div>';
  h.querySelector('#auth38MySearch')?.addEventListener('input',e=>{
   const input=e.target, focused=document.activeElement===input;
   const start=input.selectionStart,end=input.selectionEnd;
@@ -100,9 +139,9 @@ function renderMine(app){const sec=document.getElementById(app+'App');if(sec)del
    next.setSelectionRange(start,end);
   }
  });
- h.querySelector('#auth38CustomerFilter')?.addEventListener('change',e=>{customerFilters.set(filterKey,e.target.value);renderMine(app)});h.querySelectorAll('[data-auth38-action]').forEach(b=>b.onclick=()=>void performRowAction(app,b.dataset.auth38ActionTask,b.dataset.auth38Action));h.querySelectorAll('[data-auth38-open]').forEach(b=>b.onclick=()=>openTask(b.dataset.auth38Open,app));if(app==='marketing'&&window.MoshTaskInbox49?.canTrackMarketing?.()){h.querySelector('.auth38-my-head')?.insertAdjacentHTML('beforeend','<button type="button" class="btn r35-ui-navigation" data-mr49-list="tracking"><span data-mosh-language-label="Track marketing tasks"><span data-mosh-arabic-source>متابعة مهام التسويق</span></span></button>');}return true}
+ h.querySelector('#auth38CustomerFilter')?.addEventListener('change',e=>{customerFilters.set(filterKey,e.target.value);renderMine(app)});h.querySelectorAll('[data-auth38-action]').forEach(b=>b.onclick=()=>void performRowAction(app,b.dataset.auth38ActionTask,b.dataset.auth38Action));h.querySelectorAll('[data-auth38-open]').forEach(b=>b.onclick=()=>openTask(b.dataset.auth38Open,app));if(app==='marketing'&&!marketingOnly(app,u)&&window.MoshTaskInbox49?.canTrackMarketing?.()){h.querySelector('.auth38-my-head')?.insertAdjacentHTML('beforeend','<button type="button" class="btn r35-ui-navigation" data-mr49-list="tracking"><span data-mosh-language-label="Track marketing tasks"><span data-mosh-arabic-source>متابعة مهام التسويق</span></span></button>');}return true}
 function restore(app){setTaskOnlyLayout(app,false)}
-function shouldMine(app){const u=user();if(!u||scope()!=='mine')return false;return app==='tasks'?u.canTrackCompanyTasks!==true:app===deptApp()}
+function shouldMine(app){const u=user();if(marketingOnly(app,u))return true;if(!u||scope()!=='mine')return false;return app==='tasks'?u.canTrackCompanyTasks!==true:app===deptApp()}
 function enforce(app){
  const section=document.getElementById(app+'App');
  if(!user()||!section?.classList.contains('active')||window.MoshOps18?.isOperationPageOpen?.(app))return;
@@ -128,7 +167,18 @@ function install(){if(installing)return;installing=true;try{
  const oldDetails=window.openTaskDetails;if(typeof oldDetails==='function'&&!oldDetails.__auth38){const f=function(id){const t=allTasks().find(x=>String(x.id)===String(id));if(t&&!canTask(t)){try{toast('هذه المهمة ليست ضمن صلاحية هذا الحساب.',true)}catch(e){}return false}return oldDetails.apply(this,arguments)};f.__auth38=true;window.openTaskDetails=f}
  const oldPDetails=window.openProductiveTaskDetails;if(typeof oldPDetails==='function'&&!oldPDetails.__auth38){const f=function(app,id){const t=allTasks().find(x=>String(x.id)===String(id));if(t&&!canTask(t)){try{toast('هذه المهمة ليست ضمن صلاحية هذا الحساب.',true)}catch(e){}return false}return oldPDetails.apply(this,arguments)};f.__auth38=true;window.openProductiveTaskDetails=f}
  }finally{installing=false}}
-function lockMineNavigation(){const u=user();if(!u||scope()!=='mine')return;const da=deptApp();if(!da)return;const sec=document.getElementById(da+'App');if(sec){document.getElementById(da+'DistributionTab')?.style.setProperty('display','none','important');document.querySelectorAll('#m15Tabs_'+da+' [data-mode="distribution"]').forEach(x=>x.style.setProperty('display','none','important'))}const active=document.querySelector('.view.active');const app=active?.id?.replace(/App$/,'');if(app&&shouldMine(app)&&!active.dataset.r36EmployeeTask)enforce(app)}
+function lockMineNavigation(){
+ const u=user();if(!u)return;
+ const active=document.querySelector('.view.active');
+ const app=active?.id?.replace(/App$/,'');
+ if(marketingOnly(app,u)){
+  if(!active.dataset.r36EmployeeTask)enforce(app);
+  return;
+ }
+ if(scope()!=='mine')return;
+ const da=deptApp();if(!da)return;const sec=document.getElementById(da+'App');if(sec){document.getElementById(da+'DistributionTab')?.style.setProperty('display','none','important');document.querySelectorAll('#m15Tabs_'+da+' [data-mode="distribution"]').forEach(x=>x.style.setProperty('display','none','important'))}
+ if(app&&shouldMine(app)&&!active.dataset.r36EmployeeTask)enforce(app)
+}
 document.addEventListener('mosh:section-enter',e=>{const section=document.getElementById(e.detail?.app+'App');if(section)delete section.dataset.r36EmployeeTask;});
 for(const ev of ['mosh:tasks-refreshed','mosh:task-committed'])document.addEventListener(ev,()=>lockMineNavigation());
 function start(){install();lockMineNavigation();let timer=0;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{install();lockMineNavigation()},80)}).observe(document.body,{childList:true,subtree:true});setInterval(()=>{install();lockMineNavigation()},1500)}

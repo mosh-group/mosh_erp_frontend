@@ -207,6 +207,35 @@ test('dashboard, all tasks, and employee-only tasks request the expected bootstr
   ]);
 });
 
+test('Marketing employees request only their own tasks even with legacy non-personal scope', async () => {
+  const {api, reads} = workspace();
+  api.user.marketingTasksOnly = true;
+  await api.prepareDepartments(['marketing']);
+  assert.equal(reads.length, 0);
+  await api.ensureSection('marketing');
+  assert.deepEqual(reads.map(read => read.url), ['/bootstrap?section=marketing&tasks=mine']);
+  assert.equal(api.sectionPending('marketing'), false);
+  assert.equal(api.sectionPending('sales'), true);
+});
+
+test('a change to assigned-only Marketing invalidates the department snapshot and rereads the personal feed', async () => {
+  const {api, globals, reads} = workspace();
+  await api.prepareDepartments(['marketing']);
+  const restricted = {...api.user,marketingTasksOnly:true};
+  api.user = restricted;
+  await api.ensureSection('marketing');
+  assert.deepEqual(reads.map(read => read.url), ['/bootstrap?section=marketing','/bootstrap?section=marketing&tasks=mine']);
+  assert.equal(globals.state.salesTasks[0].id, 'live');
+  const requests = [];
+  api.request = async url => {
+    requests.push(url);
+    return {...bootstrap(api, [task(url.includes('tasks=mine') ? 'stale' : 'department')]),user:{...restricted,marketingTasksOnly:false}};
+  };
+  await api.refresh({section:'marketing'});
+  assert.deepEqual(requests, ['/bootstrap?section=marketing&tasks=mine','/bootstrap?section=marketing']);
+  assert.equal(globals.state.salesTasks[0].id, 'department');
+});
+
 test('leaving a department cancels only its navigation read and ignores late data', async () => {
   const {api, globals} = fixture([task('initial')]);
   const replies = [];

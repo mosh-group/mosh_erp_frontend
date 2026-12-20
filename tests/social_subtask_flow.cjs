@@ -171,6 +171,29 @@ test('Marketing access follows the current assignment and does not grant departm
   assert.equal(flow.marketingAssignment(legacy),false);
 });
 
+test('the tasks-only Marketing grant also opens ordinary assignments without exposing containers or unrelated work',()=>{
+  const {flow,window}=load();
+  const user=window.MoshApi.user={employeeId:'A',canReceiveSocialTasks:true,marketingTasksOnly:true};
+  const t={status:'new',department:social,assigneeId:'A'};
+  assert.equal(flow.marketingAssignment(t),true);
+  assert.equal(flow.marketingAssignment(t,'status'),false);
+  user.canExecuteMarketingAssignment=true;
+  t.status='in_progress';
+  assert.equal(flow.marketingAssignment(t,'status'),true);
+  for (const action of ['list','create','edit','approve','assign']) assert.equal(flow.marketingAssignment(t,action),false);
+  for (const change of [{department:'التصميم'},{assigneeId:'B'},{status:'completed'},{deletedAt:1},{archivedAt:1},
+    {sharedDistributionRoot:true},{sharedTeamContainer:true},{sharedNodeType:'team'},{origin:'personal-task'},
+    {socialMediaTask:true},{customerPackageId:'P'},{keyAccountFlow:{status:'pending'}},{socialFlow:{stage:'production'}}]) {
+    assert.equal(flow.marketingAssignment({...t,...change}),false);
+  }
+  const legacy={status:'in_progress',department:social,employeeId:'A'};
+  assert.equal(flow.marketingAssignment(legacy),true);
+  assert.equal(flow.marketingAssignment(legacy,'status'),false);
+  assert.equal(flow.marketingAssignment({...legacy,assigneeId:''}),false);
+  user.marketingTasksOnly=false;
+  assert.equal(flow.marketingAssignment(t),false);
+});
+
 test('assigned Marketing tasks open from the inbox and notifications with the section hidden',()=>{
   const {flow,task,window,ctx}=load();
   const user=window.MoshApi.user={employeeId:'two',canReceiveSocialTasks:true,canExecuteMarketingAssignment:false};
@@ -220,6 +243,14 @@ test('assigned Marketing tasks open from the inbox and notifications with the se
   assert.equal(checks.workdeskAllowed(t),true);
   assert.equal(checks.nextReceiptAction(t),'receive');
   assert.deepEqual(header(),['social','receive']);
+  t.socialFlow.stage='published';
+  t.socialFlow.publishedAt='2026-12-20T08:11:55Z';
+  access(true);
+  assert.deepEqual(header(),['social']);
+  assert.equal(checks.nextReceiptAction(t),'');
+  assert.equal(checks.workdeskAllowed(t),false);
+  assert.match(checks.actionHtml(t),/تم إنهاء والنشر/);
+  assert.doesNotMatch(checks.actionHtml(t),/data-emp48-action/);
   t.assigneeId='one';
   t.socialFlow.keyAccountId='one';
   t.socialFlow.keyAccountIds=['one'];
@@ -228,7 +259,7 @@ test('assigned Marketing tasks open from the inbox and notifications with the se
   assert.deepEqual(header(),[]);
 });
 
-test('only the assigned worker can send a production task for review and only the publisher gets a completion receipt',()=>{
+test('only the assigned worker can request review and existing publisher receipts still render',()=>{
   const {flow,task,actor} = load();
   const t = task('production','employee');
   t.department = 'التصوير';
@@ -246,7 +277,7 @@ test('only the assigned worker can send a production task for review and only th
   assert.equal(flow.entry(t),null);
   const publishing = task('publishing','publisher');
   actor('publisher');
-  assert.equal(flow.pending(publishing),false);
+  assert.equal(flow.pending(publishing),true);
   assert.equal(flow.entry(publishing),null);
   const submit = t => receipts.message('submit',t,'actor','',()=> 'uuid').text;
   assert.match(submit(publishing),/إنهاء مهمة النشر/);
@@ -254,6 +285,48 @@ test('only the assigned worker can send a production task for review and only th
   assert.match(submit({}),/مراجعة المدير/);
   publishing.status = 'completed';
   assert.ok(!flow.stage(publishing));
+});
+
+function publishingTask(t) {
+  t.department='النشر';
+  t.assigneeId='publisher';
+  t.socialFlow={stage:'publishing',publisherId:'publisher',keyAccountId:'requester',approvedBy:'manager',approvedAt:'2026-12-20T08:00:00Z'};
+  return t;
+}
+
+test('the approved publisher can report without a timer, then only the Marketing owner can confirm',()=>{
+  const {flow,task,actor,window}=load();
+  const t=publishingTask(task('publishing','publisher'));
+  actor('publisher');
+  assert.match(flow.entry(t)[0],/تأكيد النشر/);
+  for(const change of [{publisherId:'other'},{approvedBy:''},{approvedAt:''}])
+    assert.equal(flow.entry({...t,socialFlow:{...t.socialFlow,...change}}),null);
+  for(const change of [{department:social},{assigneeId:'someone'},{archivedAt:1},{deletedAt:1},{keyAccountFlow:{status:'pending'}}])
+    assert.equal(flow.entry({...t,...change}),null);
+  assert.equal(flow.pending({...t,origin:'personal-task',personalTaskKind:'publishing',socialFlow:null}),false);
+  actor('requester',true);
+  assert.equal(flow.entry(t),null);
+  t.department=social;
+  t.assigneeId='requester';
+  t.socialFlow.stage='published';
+  Object.assign(window.MoshApi.user,{canReceiveSocialTasks:true,canExecuteMarketingAssignment:true});
+  assert.equal(flow.entry(t),null);
+  Object.assign(t.socialFlow,{publishedAt:'2026-12-20T08:12:00Z',spentAmount:'0.00',currency:'USD'});
+  assert.equal(flow.marketingAssignment(t),true);
+  assert.equal(flow.marketingAssignment(t,'status'),false);
+  assert.equal(flow.handoffOnly(t),true);
+  assert.equal(flow.entry(t)[0],'تم إنهاء والنشر');
+  assert.match(flow.stage(t)[0],/0\.00 USD/);
+  for(const id of ['publisher','manager','someone']){
+    window.MoshApi.user={employeeId:id,canReceiveSocialTasks:true};
+    assert.equal(flow.entry(t),null);
+    assert.equal(flow.entry({...t,assigneeId:id}),null);
+  }
+  window.MoshApi.user={employeeId:'requester',canReceiveSocialTasks:true};
+  t.status='completed';
+  t.socialFlow.stage='completed';
+  assert.equal(flow.pending(t),false);
+  assert.equal(flow.entry(t),null);
 });
 
 test('only pending production employees can deliver and the last one returns the task',()=>{
@@ -324,7 +397,7 @@ test('a stale version, a session change or an unsaved edit cannot send a handoff
   assert.doesNotMatch(body.innerHTML,/<form>/);
 });
 
-function distributionDialog() {
+function handoffDialog() {
   const {ui,actor,task,flow,window}=load();
   window.MoshApi.acceptServerChanges=()=>{};
   actor('manager');
@@ -337,18 +410,24 @@ function distributionDialog() {
       if(!html.includes('<form>')) return;
       selected=false;
       retry={};
-      fields={querySelector(selector){
+      fields={projection:{},querySelector(selector){
+        if(selector==='[data-publishing-projection]' && this.innerHTML.includes('data-publishing-projection'))
+          return this.projection;
         if(selector==='fieldset' && this.innerHTML.includes('<fieldset'))
           return {addEventListener(event,callback){onChange=callback;}};
         if(selector==='input:checked' && selected) return {value:selected};
         return null;
       }};
       confirm={};
-      form={elements:{note:{value:'',setCustomValidity(){}}},reportValidity:()=>true,
+      const commands=Array.from(html.matchAll(/data-social-command="([^"]+)"/g),([,socialCommand])=>({dataset:{socialCommand},setAttribute(){}}));
+      const input=()=>({value:'',setCustomValidity(text){this.error=text;}});
+      const elements={note:input(),spentAmount:input(),currency:{value:'USD'}};
+      const noteField={querySelector:()=>({})};
+      form={elements,reportValidity:()=>!elements.note.error && (!fields.innerHTML.includes('name="spentAmount"') || !elements.spentAmount.error),
         querySelector:key=>({
-          '[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':{querySelector:()=>({})},
+          '[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':noteField,
           '[data-refresh-marketing]':fields.innerHTML?.includes('data-refresh-marketing') ? retry : null
-        })[key],querySelectorAll:selector=>selector.includes('checked') && selected ? [{value:selected}] : []};
+        })[key],querySelectorAll:selector=>selector==='[data-social-command]'?commands:selector.includes('checked') && selected ? [{value:selected}] : []};
     },
     querySelector:key=>key==='form' ? form : null
   };
@@ -357,13 +436,111 @@ function distributionDialog() {
     request:async(path,opts)=>{reads.push([path,opts.cache]);return {id:item.id,version:3,stage:'distribution',actions:['distribute'],...result};},
     commit:async(holder,path,input)=>{writes.push(input);return {id:item.id,task:null};},
     close(){dialog.open=false;},error(node,error){throw error;}});
-  return {item,reads,writes,flow,body,dialog,get fields(){return fields;},get confirm(){return confirm;},get form(){return form;},
+  return {item,reads,writes,flow,body,dialog,window,get fields(){return fields;},get confirm(){return confirm;},get form(){return form;},
     open(data){result=data;return flow.open(item.id);},retry(data){result=data;return retry.onclick();},
+    change(command){form.querySelectorAll('[data-social-command]').find(b=>b.dataset.socialCommand===command).onclick();},
+    async submit(){form.onsubmit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));},
     choose(id){selected=id;onChange();}};
 }
 
+async function publicationDialog(currency,packageBudget) {
+  const f=handoffDialog();
+  publishingTask(f.item);
+  f.window.MoshApi.user={employeeId:'publisher'};
+  await f.open({...f.item.socialFlow,currency,packageBudget,actions:['publish','publish_return']});
+  return f;
+}
+
+test('publishing validates spend as decimal text, locks package currency and allows an explicit zero',async()=>{
+  const f=await publicationDialog('SYP');
+  assert.match(f.fields.innerHTML,/name="spentAmount"/);
+  assert.match(f.fields.innerHTML,/SYP/);
+  assert.doesNotMatch(f.fields.innerHTML,/name="currency"/);
+  assert.match(f.body.html,/إرجاع للتعديل/);
+  assert.equal(f.confirm.innerHTML,'تم النشر');
+  for(const value of ['', '   ','-1','1.234','1000000000000','1e2','NaN','3,000']) {
+    f.form.elements.spentAmount.value=value;
+    await f.submit();
+    assert.equal(f.writes.length,0,value);
+    assert.ok(f.form.elements.spentAmount.error);
+  }
+  f.form.elements.spentAmount.value='0';
+  await f.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish',spentAmount:'0',currency:'SYP'}]);
+  assert.equal(f.dialog.open,false);
+});
+
+test('non-package publishing allows currency selection and accepts Arabic and Western decimal input',async()=>{
+  for (const [value,expected] of [['١٢٫٥٠','12.50'],['۰٫۲','0.2'],['999999999999.99','999999999999.99']]) {
+    const f=await publicationDialog(null);
+    assert.match(f.fields.innerHTML,/name="currency"[^>]*><option value="USD"/);
+    assert.doesNotMatch(f.fields.innerHTML,/data-publishing-projection|باقي/);
+    f.form.elements.currency.value='AED';
+    f.form.elements.spentAmount.value=value;
+    await f.submit();
+    assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish',spentAmount:expected,currency:'AED'}]);
+  }
+});
+
+test('the publisher sees the actual balance and a non-blocking projected overrun without posting derived values',async()=>{
+  const f=await publicationDialog('USD',{budget:'1000.00',spentAmount:'300.00',remainingAmount:'700.00',currency:'USD'});
+  assert.match(f.fields.innerHTML,/باقي.*700\.00 USD.*من أصل.*1000\.00 USD/);
+  const amount=f.form.elements.spentAmount;
+  const preview=value=>{amount.value=value;amount.oninput();return f.fields.projection.innerHTML;};
+  assert.match(preview('699.99'),/المتبقي بعد النشر.*0\.01 USD/);
+  assert.match(preview('700'),/المتبقي بعد النشر.*0\.00 USD/);
+  preview('-1');
+  assert.equal(f.fields.projection.hidden,true);
+  assert.match(preview('700.01'),/سيتجاوز.*0\.01 USD/);
+  assert.equal(f.fields.projection.hidden,false);
+  assert.equal(f.confirm.disabled,false);
+  await f.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish',spentAmount:'700.01',currency:'USD'}]);
+});
+
+test('a technical return needs a reason and sends no amount or currency',async()=>{
+  const f=await publicationDialog('USD');
+  f.form.elements.spentAmount.value='2.00';
+  f.change('publish_return');
+  assert.equal(f.confirm.innerHTML,'إرجاع للتعديل');
+  assert.doesNotMatch(f.fields.innerHTML,/spentAmount/);
+  const note=f.form.elements.note;
+  assert.equal(note.required,true);
+  note.value='  ';note.oninput();
+  await f.submit();
+  assert.equal(f.writes.length,0);
+  note.value='  الفيديو لا يفتح  ';note.oninput();
+  await f.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish_return',note:'الفيديو لا يفتح'}]);
+});
+
+test('only completion is submitted after review of returned publishing details on the same task',async()=>{
+  for(const spentAmount of [undefined,'0.00','12.50']){
+    const f=handoffDialog();
+    f.item.assigneeId='requester';
+    f.item.socialFlow={stage:'published',publishedAt:'2026-12-20T08:12:00Z',publisherName:'فراس',
+      publisherId:'publisher',keyAccountId:'requester',currency:'USD',spentAmount};
+    f.window.MoshApi.user={employeeId:'requester',canReceiveSocialTasks:true};
+    const packageBudget={budget:'10.00',remainingAmount:'-2.50',spentAmount:'12.50',currency:'USD'};
+    await f.open({...f.item.socialFlow,actions:['complete'],packageBudget:spentAmount==='12.50'?packageBudget:null});
+    assert.deepEqual(f.reads,[['/r34/social-subtasks/T1','no-store']]);
+    if(spentAmount===undefined){
+      assert.match(f.body.html,/تغيّرت المهمة/);
+      assert.doesNotMatch(f.body.html,/<form>/);
+      continue;
+    }
+    assert.match(f.body.html,/فراس/);
+    assert.ok(f.fields.innerHTML.includes(spentAmount+' USD'));
+    if(spentAmount==='12.50') assert.match(f.fields.innerHTML,/تجاوزت الباقة ميزانيتها.*2\.50 USD.*10\.00 USD/);
+    assert.doesNotMatch(f.fields.innerHTML,/<input/);
+    assert.equal(f.confirm.innerHTML,'تم إنهاء والنشر');
+    await f.submit();
+    assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'complete'}]);
+  }
+});
+
 test('a package reel reloads Marketing employees without losing the manager’s note or using stale recipients',async()=>{
-  const f=distributionDialog();
+  const f=handoffDialog();
   await f.open({marketingEmployees:[],marketingAvailability:'no_linked_account',keyAccounts:[{id:'wrong',name:'غير متاح'}]});
   assert.match(f.body.html,/بانتظار توزيع مدير التسويق/);
   assert.match(f.fields.innerHTML,/حسابات دخول/);
@@ -386,10 +563,10 @@ test('a package reel reloads Marketing employees without losing the manager’s 
 });
 
 test('an older server can populate the directory and refresh cannot silently accept a changed task',async()=>{
-  const f=distributionDialog();
+  const f=handoffDialog();
   await f.open({keyAccounts:[{id:'one',name:'ريم'}]});
   assert.match(f.fields.innerHTML,/ريم/);
-  const changed=distributionDialog();
+  const changed=handoffDialog();
   await changed.open({marketingEmployees:[],marketingAvailability:'no_staff'});
   assert.match(changed.fields.innerHTML,/الموارد البشرية/);
   changed.item._version=4;
@@ -539,12 +716,16 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
     {...common,busy:false,now:()=>42,R:receipts,A:{workdeskUncertain:()=>false},M:{taskTiming:()=>({valid:true})},resetOwner(){},running:()=>[]});
   const box=vm.runInNewContext(part(inbox,'function actionHtml(','function canReturn(')+'({actionHtml,nextReceiptAction,perform})',
     {...common,busy:new Set(),model:receipts});
-  for(const stage of ['production_assignment','production_review','production_approval','requester_review']){
-    const requester=stage==='requester_review';
+  for(const stage of ['production_assignment','production_review','production_approval','requester_review','published']){
+    const requester=stage==='requester_review'||stage==='published';
     const t=task(stage,requester?'one':'photo-manager');
     t.socialFlow.keyAccountId='one';
     t.department=requester?social:'التصوير';
     actor(t.assigneeId,requester);
+    if(stage==='published'){
+      t.socialFlow.publishedAt='2026-12-20T08:12:00Z';
+      window.MoshApi.user.canReceiveSocialTasks=true;
+    }
     for(const html of [desk.actionButtons(t),box.actionHtml(t)]){
       assert.match(html,/data-social-open="T1"/);
       assert.doesNotMatch(html,/data-wd50-action|data-emp48-action/);
@@ -567,5 +748,16 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
   }
   assert.equal(await desk.perform('finish',t.id),false);
   assert.equal(await box.perform('submit',t.id),false);
-  assert.deepEqual(opened,Array(10).fill(t.id));
+  const publishing=publishingTask(task('publishing','publisher'));
+  actor('publisher');
+  for(const state of ['new','working','paused']){
+    publishing.employeeState=state;
+    for(const html of [desk.actionButtons(publishing),box.actionHtml(publishing)]){
+      assert.match(html,/data-social-open="T1"/);
+      assert.doesNotMatch(html,/action="(submit|finish)"/);
+    }
+  }
+  assert.equal(await desk.perform('finish',publishing.id),false);
+  assert.equal(await box.perform('submit',publishing.id),false);
+  assert.deepEqual(opened,Array(14).fill(t.id));
 });

@@ -111,6 +111,25 @@ test('marketing handoffs localize the action and preserve the escaped task name'
  assert.match(f.popup.innerHTML,/final approval or request changes/);
 });
 
+test('publisher confirmation and revisions retain the same task link, exact spend and escaped employee text',async()=>{
+ for(const [heading,body,englishHeading,englishBody] of [
+  ['تم النشر:','مبلغ التمويل: 0.00 USD. أكّد الإنهاء لإغلاق المهمة.','Published:','Amount spent: 0.00 USD. Confirm completion to close the task.'],
+  ['إرجاع من النشر:','سبب الإرجاع: فيديو <غير صالح>','Returned by Publishing:','Reason for return: فيديو <غير صالح>']
+ ]){
+  const f=await fixture([],{language:'en',desktopPermission:'granted',focused:false});
+  const translated=(source,english)=>english||source;
+  f.context.window.MoshLanguage={markup:translated,uiCaption:translated,uiPlain:value=>value};
+  const refreshes=[];
+  f.context.window.MoshTaskInbox49={requestRefresh:ids=>refreshes.push(...ids)};
+  f.setItems([notice('workflow',{type:'task',taskEvent:'assignment',taskId:'T1',title:heading+' إعلان <صيف>',body})]);
+  await f.refresh();await f.soundTick();
+  assert.deepEqual(refreshes,['T1']);
+  assert.ok(f.popup.innerHTML.includes(englishHeading+' إعلان &lt;صيف&gt;'));
+  assert.ok(f.popup.innerHTML.includes(englishBody.replace('<','&lt;').replace('>','&gt;')));
+  assert.equal(f.native.items[0].settings.body,englishBody);
+ }
+});
+
 test('historical assignment notices use the current Marketing wording in app and desktop alerts',async()=>{
  const messages=['اختر موظفي السوشال ميديا لتوزيع المهمة عليهم.','اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.'];
  for(const body of messages)for(const language of ['ar','en']){

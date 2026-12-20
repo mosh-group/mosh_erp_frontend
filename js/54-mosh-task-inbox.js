@@ -22,7 +22,7 @@
   const canViewCompleted=()=>window.MoshPersonalTask?.completedAvailable?.()===true;
   function canTrackMarketing(){
     const account=user(),auth=window.MoshAuth37;
-    if(!account?.employeeId||!auth?.canModule?.('marketing','view'))return false;
+    if(!account?.employeeId||account.marketingTasksOnly===true||!auth?.canModule?.('marketing','view'))return false;
     const manager=typeof getDepartmentManager==='function'?getDepartmentManager('التسويق'):null;
     return auth.departmentApp?.(account.department)==='marketing'||String(manager?.id||'')===String(account.employeeId);
   }
