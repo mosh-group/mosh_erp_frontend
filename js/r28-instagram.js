@@ -61,7 +61,7 @@ const display=source=>{
     app.classList.add('ig28-open');
     let h = host(); if (!h) {h=document.createElement('div');h.id='marketingSocialHubContent';app.append(h);}
     const normal = $('#socialAppContent'); if (normal) normal.style.display='none';
-    h.style.display='block'; const crumb=$('#crumb');if(crumb)crumb.innerHTML='<b><span data-mosh-language-label="Social Media"><span data-mosh-arabic-source>قسم السوشال ميديا</span></span></b> / '+local('إدارة السوشال ميديا');return h;
+    h.style.display='block'; const crumb=$('#crumb');if(crumb)crumb.innerHTML='<b><span data-mosh-language-label="Publishing"><span data-mosh-arabic-source>قسم النشر</span></span></b> / '+local('إدارة السوشال ميديا');return h;
   }
   function leave() {
     ++generation;loading=false;
@@ -237,7 +237,7 @@ const display=source=>{
     const p=model?.posts?.find(x=>x.id===id);if(!p)return;
     dialog('ig28Details',(window.MoshLanguage?window.MoshLanguage.uiCaption('تفاصيل المحتوى',"Content details"):('تفاصيل المحتوى')),`${badge(p.status)}<p class="ig28-caption">${p.caption?E(p.caption):local('بدون نص')}</p><p>${p.attachmentName?E(p.attachmentName):local('بدون ملف')} ${p.attachmentKey?button((window.MoshLanguage?window.MoshLanguage.uiCaption('فتح المرفق',"Open Attachment"):('فتح المرفق')),'file',p.attachmentKey):''}</p>${p.mediaId?`<p class="ig28-muted"><span data-mosh-language-label="Instagram post ID:"><span data-mosh-arabic-source>معرّف منشور Instagram:</span></span> <bdi>${E(p.mediaId)}</bdi></p>`:''}${p.lastError?`<p class="ig28-inline-warning">${E(p.lastError)}</p>`:''}<h3><span data-mosh-language-label="Activity log"><span data-mosh-arabic-source>سجل الإجراءات</span></span></h3><div class="ig28-legacy-list">${(p.history||[]).map(x=>`<article><strong>${historyLabel(x.action)}</strong><span>${E(x.by||'')} · ${E(stamp(x.at))}</span>${x.note?`<p>${E(x.note)}</p>`:''}</article>`).join('')}</div>`);
   }
-  window.openMoshSocialHub=function(customerId='') {if(!window.MoshAuth37?.canModule('social','view'))return notice('لا تملك صلاحية دخول قسم السوشال ميديا.',true);if(window.MoshPages?.pending('social'))return openAppWith('social',()=>window.openSocialCustomers(customerId));if(!$('#socialApp')?.classList.contains('active'))window.goApp('social');shell();load(customerId||selected);};
+  window.openMoshSocialHub=function(customerId='') {if(!window.MoshAuth37?.canModule('social','view'))return notice('لا تملك صلاحية دخول قسم النشر.',true);if(window.MoshPages?.pending('social'))return openAppWith('social',()=>window.openSocialCustomers(customerId));if(!$('#socialApp')?.classList.contains('active'))window.goApp('social');shell();load(customerId||selected);};
   if(window.MoshR16FieldFixes)window.MoshR16FieldFixes.openSocialHub=window.openMoshSocialHub;
   document.addEventListener('change',e=>{if(e.target.id==='ig28Customer')load(e.target.value);});
   document.addEventListener('click',async e=>{

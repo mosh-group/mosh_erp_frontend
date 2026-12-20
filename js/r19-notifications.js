@@ -32,7 +32,7 @@
   const taskClient = t => presentation().client?.(t) || str(t?.customer || 'بدون عميل محدد');
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6M12 1v1"/></svg>';
   const typeLabels = {task:'المهام', hr:'إشعار إداري', announcement:'تعميم', 'administrative-circular':'تعميم إداري', 'r24-alert':'تنبيه إداري', 'r24-admin-reply':'رد على تنبيه', 'r24-decision':'قرار إداري', 'r24-purchase-approval':'اعتماد مشتريات'};
-  const deptMap = {'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات':'warehouses','المستودعات العامة':'warehouses','MOSH MEDIA':'platform'};
+  const deptMap = {'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','النشر':'social','قسم النشر':'social','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات':'warehouses','المستودعات العامة':'warehouses','MOSH MEDIA':'platform'};
   let lastIdentity = '', currentId = '', tab = 'unread', type = 'all', query = '', page = 1;
   let frame = 0, painting = false, scanning = false, acknowledging = false, dialogSignature = '';
   const soundInterval = 550, soundHistoryLimit = 1000;
@@ -184,7 +184,7 @@
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
     if (notice.taskEvent === 'assignment') {
-      const english = message === 'اختر موظفي السوشال ميديا لتوزيع المهمة عليهم.' ? 'Choose the social media employees to assign this task to.'
+      const english = message === 'اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.' ? 'Choose the marketing Key Account staff for this task.'
         : message === 'راجع المهمة واختر مسؤول النشر عند الاعتماد.' ? 'Review the task and choose a publisher when approving.' : '';
       if (english) return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message, english)) ?? message : viewLabel(message, english);
     }

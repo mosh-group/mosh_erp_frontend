@@ -58,9 +58,8 @@
 
     const department = field('standaloneTaskDepartment');
     const options = Array.from(department.options);
-    const target = ['السوشال ميديا', 'التسويق'].find(name => options.some(option => option.value === name));
-    if (target) {
-      department.value = target;
+    if (options.some(option => option.value === 'التسويق')) {
+      department.value = 'التسويق';
       refreshStandaloneAssignmentUI();
     }
     return true;

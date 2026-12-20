@@ -9,7 +9,7 @@ const source = fs.readFileSync(path.join(__dirname, '../js/02-mosh-core-runtime-
 const start = source.indexOf('let currentParentTaskId=');
 const end = source.indexOf('function getSubTasks(', start);
 assert.ok(start >= 0 && end > start);
-const social = 'السوشال ميديا';
+const social = 'التسويق';
 const team = [{id:'K1', name:'ريم'}, {id:'K2', name:'عمر'}];
 
 function fixture({canCreate = true, request = async () => ({keyAccounts:team}), commit} = {}) {
@@ -62,7 +62,7 @@ function fixture({canCreate = true, request = async () => ({keyAccounts:team}), 
     }},
     MoshValidation09:{clear() {}, report:rows => errors.push(rows[0][1])},
     taskCreationDepartmentAllowed:() => true, validateTaskCreationDepartment:() => true,
-    staffProfileDepartments:() => [social,'التصميم','التصوير','المونتاج','التسويق'],
+    staffProfileDepartments:() => ['التصميم','التصوير','المونتاج','التسويق'],
     setTaskCreationDepartmentChoices:(id,value) => {field(id).value = value;},
     taskIdentity:id => ({id,taskNo:'T02'}), canChooseTaskAssignees:() => false,
     normalizeStaffName:name => name, getDirectManagerName:() => '', activityTimestamp:() => 100,
@@ -140,7 +140,7 @@ test('default social intake only updates parent history and creates a single chi
 
 for (const count of [1,2]) test('direct assignment to ' + count + ' Key Account staff keeps one shared subtask', async () => {
   const {ctx, field, choose, tasks, errors, requests, writes} = fixture();
-  assert.equal(field('subTaskDepartment').socialRemoved,true);
+  assert.ok(field('subTaskOtherDepartments').children.some(option => option.value === 'التسويق'));
   ctx.selectSocialAssignment('direct');
   await nextTurn();
   await ctx.saveSubTask();

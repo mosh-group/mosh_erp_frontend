@@ -4,7 +4,7 @@
 (function(){'use strict';
 if(window.MoshGrouped35)return;
 const $=(s,p=document)=>p?.querySelector(s),$$=(s,p=document)=>Array.from(p?.querySelectorAll(s)||[]);
-const names={hr:'الموارد البشرية',sales:'المبيعات',marketing:'التسويق',social:'السوشال ميديا',it:'تكنولوجيا المعلومات',accounting:'المحاسبة',purchases:'المشتريات',logistics:'الخدمات الإدارية'};
+const names={hr:'الموارد البشرية',sales:'المبيعات',marketing:'التسويق',social:'النشر',it:'تكنولوجيا المعلومات',accounting:'المحاسبة',purchases:'المشتريات',logistics:'الخدمات الإدارية'};
 const roots={hr:'#hrProNav',sales:'#m15SalesRail',marketing:'.mk33-rail',it:'#it31Tabs',accounting:'#f21Rail',purchases:'#o18Rail_purchases',logistics:'#o18Rail_logistics'};
 const specs={
  hr:[['الموظفون والملفات','♙',/الموظفون$|ملفات الموظفين|التوظيف|شروط عقود|مؤثرين ومستقلين/],['الدوام','◷',/الدوام|الحضور|ساعات|الميداني|Attendance Calendar/],['الإجازات','▦',/سجل الإجازات|Leave Records/],['التقييم والسياسات','▤',/تقييم|سياسات|الحكمة|إدارة تعليمات العمل/],['الطلبات والتقارير','▥',/.*/]],

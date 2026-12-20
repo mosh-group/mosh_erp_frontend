@@ -207,7 +207,7 @@
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 20000);
         try {
-          const response = await fetch('js/mosh-language-dictionary.txt?v=46ad96bf6a78', {
+          const response = await fetch('js/mosh-language-dictionary.txt?v=61be0be7fb52', {
             cache: 'force-cache', signal: controller.signal
           });
           if (!response.ok) throw new Error('Dictionary response failed');

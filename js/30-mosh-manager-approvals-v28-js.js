@@ -8,7 +8,7 @@ const DEPTS=[
  {key:'hr',label:'الموارد البشرية',running:'hrRunningTab'},
  {key:'sales',label:'المبيعات',running:'salesRunningTab'},
  {key:'marketing',label:'التسويق',running:'marketingRunningTab'},
- {key:'social',label:'السوشال ميديا',running:'socialRunningTab'},
+ {key:'social',label:'النشر',running:'socialRunningTab'},
  {key:'design',label:'التصميم',running:'designRunningTab'},
  {key:'photo',label:'التصوير',running:'photoRunningTab'},
  {key:'editing',label:'المونتاج',running:'editingRunningTab'},

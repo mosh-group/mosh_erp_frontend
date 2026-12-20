@@ -21,7 +21,7 @@ Object.assign(icons,{
 const labels=(source,translated)=>window.MoshLanguage?.markup(source,translated)??esc(source);
 const attr=(node,name,source,translated)=>window.MoshLanguage ? window.MoshLanguage.setAttribute(node,name,source,translated) : node.setAttribute(name,source);
 const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+icons[k]+'</svg>';
-const depMap={'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات العامة':'warehouses','المستودعات':'warehouses','MOSH MEDIA':'platform'};
+const depMap={'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','النشر':'social','قسم النشر':'social','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات العامة':'warehouses','المستودعات':'warehouses','MOSH MEDIA':'platform'};
 let daySnapshot=null,dayVerifiedAt=0,infoUntil=0;
 let selected='',ownerKey='',busy=false,lastError='',info='',mounted=false,renderQueued=false,taskSig='',pickSig='',reportRequest=0,reportData=null,reportLoaded=false,reportBusy=false,reportError='',revision=0,reportTimer=0,lastReportAt=0,observed=[],lastPresence=null,reportDate='',pickerOpen=false,lastReportSig='';
 const user=()=>window.MoshAuth37?.current?.()||null;

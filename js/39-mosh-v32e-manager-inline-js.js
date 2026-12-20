@@ -10,7 +10,7 @@
   {key:'photo',label:'التصوير'},
   {key:'editing',label:'المونتاج'},
   {key:'marketing',label:'التسويق'},
- {key:'social',label:'السوشال ميديا'},
+ {key:'social',label:'النشر'},
   {key:'purchases',label:'المشتريات'},
   {key:'promotion',label:'الترويج'},
   {key:'logistics',label:'اللوجستيات'},

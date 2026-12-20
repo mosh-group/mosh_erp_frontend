@@ -10,25 +10,27 @@
   const caption = (ar,en) => window.MoshLanguage?.uiCaption(ar,en) ?? ar;
   const plain = (ar,en) => E(window.MoshLanguage?.uiPlain(caption(ar,en)) ?? ar);
   const user = () => window.MoshApi?.user;
+  // Older sessions only have the legacy client-approval flag.
+  const canReceive = () => (user()?.canReceiveSocialTasks ?? user()?.canUseKeyAccountFlow) === true;
   const find = id => state.salesTasks?.find(t => String(t.id) === String(id));
   const step = t => t?.socialFlow?.stage || t?.legacySocialStage;
   const pending = t => t?.status === 'in_progress' && t.keyAccountFlow?.status !== 'pending'
     && ['distribution','key_account','production','approval'].includes(step(t));
   const team = t => pending(t) && step(t) === 'production' && t.socialFlow.pendingProductionIds?.length > 0;
   const awaitingDecision = t => pending(t) && !t.parentTaskId && step(t) === 'approval'
-    && user()?.canUseKeyAccountFlow === true && !!user()?.employeeId
+    && canReceive() && !!user()?.employeeId
     && t.socialFlow?.keyAccountId === String(user().employeeId);
   const shared = t => team(t) || awaitingDecision(t) || (pending(t) && step(t) === 'key_account' && t.employeeState === 'new'
     && t.socialFlow?.keyAccountIds?.length > 1);
   const queued = t => team(t) ? t.socialFlow.pendingProductionIds.includes(String(user()?.employeeId))
-    : awaitingDecision(t) || (shared(t) && user()?.canUseKeyAccountFlow === true && t.socialFlow.keyAccountIds.includes(String(user().employeeId)));
+    : awaitingDecision(t) || (shared(t) && canReceive() && t.socialFlow.keyAccountIds.includes(String(user().employeeId)));
   const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval'].includes(step(t))
     || (t.legacySocialStage === 'key_account' && t.employeeState === 'submitted')));
   const stages = {
-    distribution:['بانتظار توزيع مدير السوشال ميديا','Awaiting assignment by the social media manager'],
+    distribution:['بانتظار توزيع مدير التسويق','Awaiting assignment by the marketing manager'],
     key_account:['عند الكي أكاونت','With Key Account'],
     production:['قيد التجهيز','In production'],
-    approval:['بانتظار اعتماد مدير السوشال ميديا','Awaiting social media manager approval'],
+    approval:['بانتظار اعتماد مدير التسويق','Awaiting marketing manager approval'],
     publishing:['معتمدة للنشر','Approved for publishing']
   };
   const labels = {
@@ -44,7 +46,7 @@
     distribute:['أُرسلت المهمة إلى فريق الكي أكاونت المحدد.','Task sent to the selected Key Account staff.'],
     route:['تم تحويل المهمة للتنفيذ.','Task assigned for production.'],
     deliver:['تم تسليم حصتك. بانتظار بقية الفريق.','Your part is complete. Waiting for the rest of the team.'],
-    review:['أُرسلت المهمة لمدير السوشال ميديا للاعتماد.','Sent to the social media manager for approval.'],
+    review:['أُرسلت المهمة لمدير التسويق للاعتماد.','Sent to the marketing manager for approval.'],
     return:['رجعت المهمة للكي أكاونت.','Task returned to Key Account.'],
     approve:['تم الاعتماد وإسناد المهمة لموظف النشر.','Approved and assigned for publishing.'],
     claim:['تم استلام المهمة.','Task claimed.']
@@ -60,7 +62,7 @@
       && String(effectiveDepartmentManagers()[t.department] || '') === String(user().employeeId);
     if (step(t) === 'distribution') return manager ? labels.distribute : null;
     if (step(t) === 'key_account') {
-      if (shared(t) ? queued(t) : owner && user().canUseKeyAccountFlow)
+      if (shared(t) ? queued(t) : owner && canReceive())
         return ['تحويل أو طلب اعتماد','Transfer or request approval'];
       return manager && t.employeeState === 'new' ? ['تعديل التوزيع','Change assignment'] : null;
     }
@@ -114,12 +116,12 @@
     if (command === 'distribute' || command === 'return') {
       const choices = data.keyAccounts || [];
       fields.innerHTML = choices.length ? '<fieldset class="social-team"><legend>'+
-        label('اختر موظف كي أكاونت واحداً أو أكثر','Choose one or more Key Account employees')+'</legend>'+
+        label('اختر موظفاً أو أكثر من فريق الكي أكاونت بالتسويق','Choose one or more Marketing Key Account staff')+'</legend>'+
         choices.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'"'+
           (data.keyAccountIds?.includes(p.id) ? ' checked' : '')+'><span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+
         '</fieldset>'+hint('تظهر نفس المهمة للمحددين. أول من يستلمها أو يحوّلها يتولّاها.',
           'Everyone selected sees the same task until one person claims or transfers it.')
-        : hint('لا يوجد موظفو كي أكاونت متاحون حالياً.','No Key Account staff are currently available.');
+        : hint('لا يوجد موظفو كي أكاونت متاحون في قسم التسويق حالياً.','No eligible Marketing Key Account staff are currently available.');
       const update = () => { confirm.disabled = !fields.querySelector('input:checked'); };
       fields.querySelector('fieldset')?.addEventListener('change',update);
       update();
@@ -141,8 +143,8 @@
       fields.innerHTML = hint('سيُسجّل تسليم حصتك فقط. تبقى المهمة عند بقية المنفّذين حتى آخر تسليم.',
         'Only your part will be marked delivered. The task stays with the remaining team members.');
     } else if (command === 'review') {
-      fields.innerHTML = hint('تصل المهمة إلى مدير السوشال ميديا. بعد الاعتماد يختار فراس أو شريف للنشر.',
-        'The social media manager reviews the task and chooses Firas or Sharif to publish.');
+      fields.innerHTML = hint('تصل المهمة إلى مدير التسويق. بعد الاعتماد يختار فراس أو شريف للنشر.',
+        'The marketing manager reviews the task and chooses Firas or Sharif to publish.');
     } else if (command === 'claim') {
       fields.innerHTML = hint('بتأكيد الاستلام تصبح المهمة لك وتختفي من قائمة بقية المستلمين.',
         'Claiming assigns this task to you and removes it from the other recipients’ inboxes.');

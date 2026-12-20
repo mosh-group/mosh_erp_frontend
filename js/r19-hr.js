@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const DEPARTMENTS = {design:'التصميم',photo:'التصوير',editing:'المونتاج',marketing:'التسويق',social:'السوشال ميديا',sales:'المبيعات',purchases:'المشتريات',promotion:'الترويج',logistics:'اللوجستيات',accounting:'المحاسبة',hr:'الموارد البشرية',admin:'الإدارة',warehouses:'المستودعات العامة',platform:'MOSH MEDIA'};
+  const DEPARTMENTS = {design:'التصميم',photo:'التصوير',editing:'المونتاج',marketing:'التسويق',social:'النشر',sales:'المبيعات',purchases:'المشتريات',promotion:'الترويج',logistics:'اللوجستيات',accounting:'المحاسبة',hr:'الموارد البشرية',admin:'الإدارة',warehouses:'المستودعات العامة',platform:'MOSH MEDIA'};
   const STATUS = {pending_admin:'بانتظار موافقة الإدارة',pending_hr:'بانتظار اعتماد الموارد البشرية',approved:'معتمد نهائياً',rejected:'مرفوض'};
   const TYPE = {deduction:'خصم',penalty:'عقوبة'};
   const ROLE = {manager:'مدير القسم',admin:'الإدارة',hr:'الموارد البشرية',employee:'الموظف'};

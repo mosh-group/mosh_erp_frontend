@@ -302,10 +302,10 @@ async function main() {
     assert.equal(await page.locator('#standaloneTaskCustomer').inputValue(), customer.name);
     const title = await page.locator('#standaloneTaskTitle').inputValue();
     assert.match(title, /ريل/);
-    assert.equal(await page.locator('#standaloneTaskDepartment').inputValue(), 'السوشال ميديا');
+    assert.equal(await page.locator('#standaloneTaskDepartment').inputValue(), 'التسويق');
     assert.equal(await page.locator('#createDistributionModes').isVisible(), false);
     assert.equal(await page.locator('#standaloneAssigneeField').isVisible(), false);
-    assert.match(await page.locator('#createDistributionChoices').innerText(), /مدير السوشال ميديا/);
+    assert.match(await page.locator('#createDistributionChoices').innerText(), /مدير التسويق/);
     await page.locator('#standaloneTaskCreateBtn').click();
     await dialog.getByText(title, {exact: false}).first().waitFor();
     assert.equal(await dialog.locator('.cp-progress [role=progressbar]').getAttribute('aria-valuenow'), '0',
