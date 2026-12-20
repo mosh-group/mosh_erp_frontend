@@ -116,7 +116,8 @@
  async function loadApplication(){
   if(modulesStarted)return;modulesStarted=true;window.MoshBoot9?.loading?.();if(retry)retry.hidden=true;say('تم التحقق بنجاح. جارٍ تجهيز واجهة العمل لك…');performance.mark('mosh36-startup-attempt');
   const manifestAbort=new AbortController(),manifestTimeout=setTimeout(()=>manifestAbort.abort(),20000);let manifest;
-  try{const response=await fetch('api-map.json?v=r40-language',{cache:'no-cache',signal:manifestAbort.signal});if(!response.ok)throw new Error('تعذر تحميل قائمة ملفات التطبيق.');manifest=await response.json();}
+  // Always start from the current release manifest, including after a deferred UI update.
+  try{const response=await fetch('api-map.json?mosh_boot='+Date.now(),{cache:'no-store',signal:manifestAbort.signal});if(!response.ok)throw new Error('تعذر تحميل قائمة ملفات التطبيق.');manifest=await response.json();}
   catch(error){throw new Error(error.name==='AbortError'?'تأخر تحميل قائمة ملفات التطبيق. أعد المحاولة.':error.message);}
   finally{clearTimeout(manifestTimeout);}
   if(!manifest.resources||!manifest.settings||!Array.isArray(manifest.scripts)||!manifest.scripts.length)throw new Error('قائمة ملفات التطبيق غير مكتملة.');

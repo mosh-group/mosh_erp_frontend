@@ -104,7 +104,8 @@ async function page(options = {}) {
     setTimeout: (fn, ms) => ms === 2000 ? null : setTimeout(fn, ms), clearTimeout, queueMicrotask,
     requestAnimationFrame: fn => queueMicrotask(fn), CustomEvent: FakeEvent, Event: FakeEvent,
     location: {reload() { counts.reloads++; }},
-    fetch: async () => {
+    fetch: async (url, request) => {
+      options.onManifest?.(url,request);
       counts.manifest++;
       return {ok: true, json: async () => ({resources: {}, settings: {}, scripts: ['fixture-module.js']})};
     },
@@ -131,7 +132,11 @@ async function page(options = {}) {
 }
 
 test('a valid saved server session opens the workspace and skips the login POST', async () => {
-  const p = await page();
+  const manifests = [];
+  const p = await page({onManifest:(url,request)=>manifests.push([url,request.cache])});
+  assert.equal(manifests.length,1);
+  assert.match(manifests[0][0],/^api-map\.json\?mosh_boot=\d+$/);
+  assert.equal(manifests[0][1],'no-store');
   assert.equal(p.api.user.id, 'previous-account');
   assert.equal(p.entry.isConnected, false);
   assert.equal(p.counts.bootstrap, 1);

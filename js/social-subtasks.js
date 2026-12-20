@@ -116,6 +116,22 @@
   const hint = (ar,en) => '<p class="social-hint">'+label(ar,en)+'</p>';
   const selectedIds = form => Array.from(form.querySelectorAll('input[name=employeeIds]:checked'), el => el.value);
 
+  // Used both when creating a subtask and when distributing an existing package item.
+  function rosterHint(data) {
+    switch (data?.marketingAvailability) {
+      case 'no_staff': return ['لا يوجد موظفون نشطون للتوزيع في قسم التسويق. راجع القسم وحالة الموظفين في الموارد البشرية.',
+        'No active Marketing staff are available for assignment. Check the department and employment status in HR.'];
+      case 'no_linked_account': return ['موظفو التسويق غير مرتبطين بحسابات دخول. اربط حساب كل موظف بملفه في الموارد البشرية.',
+        'Marketing staff have no linked sign-in accounts. Link each account to its HR profile.'];
+      case 'account_unavailable': return ['حسابات موظفي التسويق غير جاهزة لاستلام المهام. راجع تفعيل الحسابات وإتمام تسجيل الدخول.',
+        'Marketing accounts cannot receive tasks yet. Check account activation and sign-in requirements.'];
+      case 'access_denied': return ['راجع صلاحية عرض تفاصيل مهام التسويق للحسابات النشطة.',
+        'Check whether active accounts can view Marketing task details.'];
+      default: return ['تعذّر عرض قائمة موظفي التسويق. حدّث القائمة وحاول مجدداً.',
+        'Could not display Marketing staff. Refresh the list and try again.'];
+    }
+  }
+
   const hints = {
     send_requester:['يراجع طالب التنفيذ من التسويق العمل، ثم يوافق عليه أو يعيده للمنفّذ للتعديل.',
       'The Marketing requester can accept the work or send it back to the employee for revision.'],
@@ -145,14 +161,16 @@
     confirm.disabled = false;
     confirm.innerHTML = label(...labels[command]);
     if (command === 'distribute' || command === 'return') {
-      const choices = data.keyAccounts || [];
+      const directory = data.marketingEmployees ?? data.keyAccounts;
+      const choices = Array.isArray(directory) ? directory.filter(p => p?.id && p.name) : [];
       fields.innerHTML = choices.length ? '<fieldset class="social-team"><legend>'+
         label('اختر موظفاً أو أكثر من قسم التسويق','Choose one or more Marketing staff')+'</legend>'+
         choices.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'"'+
           (data.keyAccountIds?.includes(p.id) ? ' checked' : '')+'><span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+
         '</fieldset>'+hint('تظهر نفس المهمة للمحددين. أول من يستلمها أو يحوّلها يتولّاها.',
           'Everyone selected sees the same task until one person claims or transfers it.')
-        : hint('لا يوجد موظفون متاحون في قسم التسويق حالياً.','No eligible Marketing staff are currently available.');
+        : hint(...rosterHint(data))+'<button type="button" class="r34-btn r35-ui-navigation" data-refresh-marketing>'+
+          label('تحديث قائمة الموظفين','Refresh staff list')+'</button>';
       const update = () => { confirm.disabled = !fields.querySelector('input:checked'); };
       fields.querySelector('fieldset')?.addEventListener('change',update);
       update();
@@ -275,11 +293,11 @@
     v.body.innerHTML = hint('تغيّرت المهمة. حدّث قائمة المهام وافتحها مجدداً.','This task has changed. Refresh your tasks and reopen it.');
     window.MoshTaskInbox49?.requestRefresh?.();
   }
-  function render(v,t) {
+  function render(v,t,previous) {
     const data = v.data;
     const commands = ['route','review','claim','approve','deliver','return','distribute',
       'assign','send_requester','send_manager','accept','finalize','revise'].filter(k => data.actions.includes(k));
-    if (!commands.length) return stale(v);
+    if (!commands.length || (previous && !commands.includes(previous.command))) return stale(v);
     const choices = commands.length === 1 ? '' :
       '<div class="social-commands" role="group">'+commands.map(command =>
         '<button type="button" class="r35-ui-navigation" data-social-command="'+command+'">'+label(...labels[command])+'</button>'
@@ -291,17 +309,20 @@
       '</div><footer><button type="submit" class="r34-btn r35-ui-navigation primary"></button>'+
       '<button class="r34-btn r35-ui-navigation" type="button" data-r34="close" data-id="'+dialogId+'">'+label('إلغاء','Cancel')+'</button></footer></form>';
     const form = v.body.querySelector('form');
+    if (previous) form.elements.note.value = previous.note;
     let command;
     const change = action => {
       if (command === action || v.busy || !commands.includes(action)) return;
       command = action;
       form.querySelectorAll('[data-social-command]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.socialCommand === action)));
       recipients(form,data,action);
+      const retry = form.querySelector('[data-refresh-marketing]');
+      if (retry) retry.onclick = () => load(v,{command,note:form.elements.note.value});
       v.dialog.querySelector('[data-r34-error]')?.remove();
     };
     form.querySelectorAll('[data-social-command]').forEach(b => b.onclick = () => change(b.dataset.socialCommand));
     form.onsubmit = event => { event.preventDefault(); void submit(v,form,command); };
-    change(commands[0]);
+    change(previous?.command ?? commands[0]);
   }
   async function open(id,workspace) {
     const t = find(id);
@@ -317,17 +338,29 @@
       body:dialog.querySelector('[data-social-handoff]')};
     view = v;
     v.body.innerHTML = hint('جاري تحميل خيارات المهمة…','Loading task actions…');
+    return load(v);
+  }
+  async function load(v,previous) {
+    if (v.busy || !active(v)) return;
+    v.busy = true;
+    if (previous) ui.busy(v.dialog,true);
     try {
       const data = await ui.request(v.path,{cache:'no-store'},v.session);
       if (!active(v)) return;
-      if (String(data.id) !== v.id || data.version !== find(id)?._version || data.stage !== step(t)) return stale(v);
+      const current = find(v.id);
+      if (!current || String(data.id) !== v.id || data.version !== current._version || data.stage !== step(current)
+          || (previous && data.version !== v.data.version)) return stale(v);
       v.data = data;
-      render(v,t);
+      v.busy = false;
+      render(v,current,previous);
     } catch (error) {
       if (!active(v)) return;
       if (error.status === 404) return stale(v);
-      v.body.replaceChildren();
-      ui.error(dialog,error);
+      if (!previous) v.body.replaceChildren();
+      ui.error(v.dialog,error);
+    } finally {
+      v.busy = false;
+      if (previous && active(v)) ui.busy(v.dialog,false);
     }
   }
   document.addEventListener('click', event => {
@@ -337,5 +370,5 @@
     if (target.closest('#mgr28Modal')) window.MoshManagerApprovals28?.close?.();
     void open(target.dataset.socialOpen,target.closest('.mw08-workspace'));
   });
-  window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,stage,entry,open,button};
+  window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,stage,entry,open,button,rosterHint};
 })();
