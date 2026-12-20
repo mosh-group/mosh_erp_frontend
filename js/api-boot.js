@@ -25,10 +25,19 @@
  let running=false,modulesStarted=false,sessionReady=false,accountChosen=false;
  let chosenAccountId='';
  let loginRetryAt=0,loginRetryTimer=0;
- const styles=[...document.querySelectorAll('link[data-r36-deferred-style]')];
+ const styles=[...document.querySelectorAll('link[data-r36-deferred-style],template[data-r36-deferred-style]')]
+  .map(node=>node.content?node.content.querySelector('link[data-r36-deferred-style]'):node);
  const stylesheetState=new WeakMap();
  for(const link of styles){stylesheetState.set(link,link.sheet?'ready':'loading');link.addEventListener('load',()=>stylesheetState.set(link,'ready'),{once:true});link.addEventListener('error',()=>stylesheetState.set(link,'error'),{once:true});}
- async function loadStyles(){await Promise.all(styles.map(link=>new Promise((resolve,reject)=>{link.media='all';if(link.sheet||stylesheetState.get(link)==='ready')return resolve();if(stylesheetState.get(link)==='error')return reject(new Error('تعذر تحميل تنسيق الواجهة.'));const timer=setTimeout(()=>reject(new Error('تأخر تحميل تنسيق الواجهة.')),20000);link.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});link.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('تعذر تحميل تنسيق الواجهة.'));},{once:true});})));}
+ // Prepare public workspace assets while credentials are entered.
+ form?.addEventListener('focusin',()=>{
+  window.MoshEntryStyles36?.activate();
+  window.MoshLanguage?.loadWorkspaceTranslations?.().catch(()=>{});
+ },{once:true});
+ async function loadStyles(){
+  window.MoshEntryStyles36?.activate();
+  await Promise.all(styles.map(link=>new Promise((resolve,reject)=>{link.media='all';if(link.sheet||stylesheetState.get(link)==='ready')return resolve();if(stylesheetState.get(link)==='error')return reject(new Error('تعذر تحميل تنسيق الواجهة.'));const timer=setTimeout(()=>reject(new Error('تأخر تحميل تنسيق الواجهة.')),20000);link.addEventListener('load',()=>{clearTimeout(timer);resolve();},{once:true});link.addEventListener('error',()=>{clearTimeout(timer);reject(new Error('تعذر تحميل تنسيق الواجهة.'));},{once:true});})));
+ }
 
  function showEntryPhase(phase){
   if(entry?.getAttribute('data-phase')==='boot-failed')return;
@@ -115,7 +124,7 @@
    finally{clearTimeout(timeout);clearTimeout(slow);}
   }
   const scripts=manifest.scripts;
-  const initial=Promise.all([loadStyles(), loadData(), window.MoshPages.load('dashboard')]);
+  const initial=Promise.all([loadStyles(), loadData(), window.MoshPages.load('dashboard'), window.MoshLanguage?.loadWorkspaceTranslations?.()]);
   // Start the first scripts while data loads. Execute in manifest order only after setup.
   const hints=[];
   if(document.head){
@@ -141,9 +150,9 @@
   document.addEventListener('mosh:session-expired',endSession,{once:true});
   const linkedSection=window.MoshPages.linkedSection();
   const owner=api.user?.id;
-  // Overlap preparation with dashboard rendering. Never wait for every page,
-  // or make a slow optional read a requirement for opening the workspace.
-  const prepare=owner&&(!linkedSection||linkedSection==='dashboard')
+  // On mobile, leave department pages and their data to the existing on-demand loader.
+  // Keep the desktop preparation path unchanged.
+  const prepare=owner&&!window.matchMedia?.('(max-width:767px)')?.matches&&(!linkedSection||linkedSection==='dashboard')
     ? window.MoshPages.prepareDepartments?.(window.MoshSidebar09?.departments)
         .catch(error=>console.warn('MOSH department preparation skipped:',error.name))
     : null;
