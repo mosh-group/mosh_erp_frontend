@@ -7,7 +7,7 @@ function setup(staff,name='Marketing Manager'){
  const state={staffProfiles:staff,departmentManagers:{'التسويق':'EMP-MANAGER'}};
  const context=vm.createContext({state,window:{MoshApi:{}},clean:v=>String(v||'').trim(),actor:()=>name,hasPermission:()=>false});
  vm.runInContext(fragment(core,'function getStaffProfileById(','function staffStatusLabel('),context);
- vm.runInContext(fragment(core,'function getDepartmentManager(','function getManagedDepartmentsForStaff('),context);
+ vm.runInContext(fragment(core,'function effectiveDepartmentManagers(','function getManagedDepartmentsForStaff('),context);
  vm.runInContext(fragment(marketing,'function canApprove(','function profile('),context);
  return {context,state};
 }

@@ -240,7 +240,8 @@
   const taskNumber=t.taskNo||t.number||t.id;
   const viewer=window.MoshApi?.user;
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
-  const taskSignature=signature+(t.socialFlow?.stage||'');
+  const revision=t.socialFlow?.revisionNote;
+  const taskSignature=signature+JSON.stringify([t.socialFlow?.stage,revision]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
   $('.customer-package-link',r.readHead)?.remove();
   const packageLink=window.MoshCustomerPackageTasks?.taskLink(t);
@@ -260,6 +261,16 @@
   if(step)setUi(r.status,...step);
   else setUi(r.status,waitingForClient?'بانتظار موافقة العميل':typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status,waitingForClient?'Awaiting Client Approval':undefined);
   set(r.brief,t.description||'');r.brief.hidden=!t.description;
+  // The employee overlay already includes this note in its receipt panel.
+  if(revision&&!r.card.closest('#emp47TaskStage')){
+   if(!r.revision){
+    r.revision=make('div','mr49-return-note');
+    const heading=make('b'),body=make('p');body.dir='auto';body.dataset.moshRecord='';
+    setUi(heading,'التعديل المطلوب','Requested changes');
+    r.revision.append(heading,body);r.info.insertBefore(r.revision,r.brief);
+   }
+   set($('p',r.revision),revision);
+  }else if(r.revision){r.revision.remove();r.revision=null;}
   const facts=[['العميل',t.customer,false],['القسم',department,true],['المسؤول',t.assignee||'بانتظار التوزيع',!t.assignee],['التسليم',t.dueDate||'غير محدد',!t.dueDate]];
   r.facts.replaceChildren();for(const [key,value,systemLabel] of facts){const item=make('div');item.append(nodeUi('dt','',key),systemLabel?nodeUi('dd','',value||'—'):make('dd','',value||'—'));r.facts.append(item);}
   let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}set($('p',note),t.notes||'');note.hidden=!t.notes;

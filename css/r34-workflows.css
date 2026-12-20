@@ -24,7 +24,8 @@ html body #moshSocialHandoff.r34-dialog {
 #moshSocialHandoff header span[data-mosh-record] {color:var(--muted,#c0bdb4)}
 #moshSocialHandoff form, #moshSocialHandoff [data-social-fields] {display:grid;min-width:0;gap:14px;grid-template-columns:minmax(0,1fr)}
 #moshSocialHandoff label {display:grid;gap:6px;min-width:0;margin:0}
-#moshSocialHandoff [data-social-people]:empty {display:none}
+#moshSocialHandoff header .social-hint {margin-block-start:10px}
+#moshSocialHandoff header .social-hint [data-mosh-record] {white-space:pre-wrap}
 #moshSocialHandoff select,#moshSocialHandoff textarea {min-width:0;width:100%;margin:0}
 #moshSocialHandoff textarea {resize:vertical;min-height:74px}
 #moshSocialHandoff .social-commands {

@@ -18,7 +18,7 @@ class Element{
 function fixture(employeeState='new'){
  const t={id:'TASK/1',department:'التسويق',status:'in_progress',employeeState,assignee:'أحمد'};
  const permissions={view:true,details:true,status:true,approve:true};let mine=true,busy=false,groupOverride='',clicks=[];
- const r={id:t.id,root:new Element(),card:new Element(),execution:new Element(),workflowActions:new Element()};r.card.sources=[];r.execution.sources=[];
+ const r={id:t.id,root:new Element(),card:new Element(),execution:new Element(),workflowActions:new Element(),workflowFeedback:new Element()};r.card.sources=[];r.execution.sources=[];
  const context={state:{salesTasks:[t]},PRODUCTIVE_DEPARTMENTS:{marketing:{department:'التسويق'}},document:{body:{},createElement:()=>new Element(),querySelectorAll:()=>[],addEventListener(){}},MutationObserver:class{observe(){}},requestAnimationFrame:()=>1};
  context.window={MoshAuth37:{current:()=>({id:'USR/1'}),canModule:(app,k)=>app==='marketing'&&permissions[k]},MoshEmployeeTasks41:{isMine:()=>mine},MoshTaskInbox49:{isBusy:()=>busy},MoshReceiptModel49:{category:()=>groupOverride||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState],label:()=>''}};
  vm.createContext(context);vm.runInContext(source.replace('window.MoshTaskWorkspace08={','window.testWorkflow={workflowActions,syncWorkflowActions};window.MoshTaskWorkspace08={'),context);
@@ -26,6 +26,22 @@ function fixture(employeeState='new'){
  function native(handler,kind,id=t.id,overlay=false){const b=new Element();b.workspace=r.root;b.textContent=handler;b.listeners.click=()=>clicks.push(handler);if(overlay){b.dataset.emp48Action=kind;b.workflow={dataset:{taskId:id}};r.execution.sources.push(b);}else{b.attrs.onclick=handler+'('+JSON.stringify(id)+',"content","التسويق")';r.card.sources.push(b);}return b;}
  return {t,r,permissions,context,api,native,clicks,kinds:()=>Array.from(api.workflowActions(r),x=>x.kind),setMine:v=>mine=v,setBusy:v=>busy=v,setGroup:v=>groupOverride=v};
 }
+test('the requester header only opens the current social review and rejects a stale click after delivery',()=>{
+ const f=fixture();
+ f.t.assigneeId='requester';
+ f.t.socialFlow={stage:'requester_review',keyAccountId:'requester'};
+ f.context.window.MoshApi={user:{employeeId:'requester',canReceiveSocialTasks:true}};
+ f.context.window.Mosh34={E:String};
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/social-subtasks.js'),'utf8'),f.context);
+ f.context.window.MoshSocialSubtask.open=id=>f.clicks.push(id);
+ f.native('employeeReceiveTask');f.native('employeeSubmitTask');f.native('managerFinishAndInvoice');
+ assert.deepEqual(f.kinds(),['social']);
+ f.api.syncWorkflowActions(f.r);
+ const button=f.r.workflowButtons.get('social');
+ button.click();assert.deepEqual(f.clicks,['TASK/1']);
+ f.t.socialFlow.stage='production_approval';f.t.assigneeId='manager';f.setMine(false);
+ button.click();assert.deepEqual(f.clicks,['TASK/1']);assert.equal(f.r.workflowButtons.size,0);
+});
 test('shows receive, then start, then finish/pause according to the current task state',()=>{
  const f=fixture();f.native('employeeReceiveTask');f.native('employeeStartTask');f.native('employeeSubmitTask');f.native('employeePauseTask');
  assert.deepEqual(f.kinds(),['receive']);f.t.employeeState='received';assert.deepEqual(f.kinds(),['start']);f.t.employeeState='working';assert.deepEqual(f.kinds(),['finish','pause']);f.t.employeeState='paused';assert.deepEqual(f.kinds(),['start','finish']);

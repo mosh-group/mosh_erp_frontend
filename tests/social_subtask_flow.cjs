@@ -132,14 +132,20 @@ test('both selected employees see one queued task, then only the claimant can ro
   assert.equal(flow.queued(t),false);
 });
 
-test('production returns to Key Account and only the publisher gets a completion receipt without a second review',()=>{
+test('only the assigned worker can send a production task for review and only the publisher gets a completion receipt',()=>{
   const {flow,task,actor} = load();
   const t = task('production','employee');
   t.department = 'التصوير';
   actor('employee');
-  assert.match(flow.entry(t)[0],/إعادة/);
+  assert.match(flow.entry(t)[0],/للمراجعة/);
+  assert.equal(flow.handoffOnly(t),false);
+  t.socialFlow.producerId='employee';
+  assert.match(flow.entry(t)[0],/للمراجعة/);
+  t.socialFlow.revisionNote='تغيير لون الشعار';
+  assert.match(flow.stage(t)[0],/للتعديل/);
   actor('photo-manager');
-  assert.match(flow.entry(t)[0],/إعادة/);
+  assert.equal(flow.entry(t),null);
+  assert.equal(flow.entry({...t,assigneeId:'photo-manager'}),null);
   actor('manager');
   assert.equal(flow.entry(t),null);
   const publishing = task('publishing','publisher');
@@ -172,7 +178,7 @@ test('only pending production employees can deliver and the last one returns the
   assert.equal(flow.queued(t),false);
   assert.equal(flow.entry(t),null);
   actor('A');
-  assert.equal(flow.entry(t)[0],'إعادة للكي أكاونت');
+  assert.match(flow.entry(t)[0],/للمراجعة/);
 });
 
 test('social handoff feedback passes both languages as text to the toast',async()=>{
@@ -192,7 +198,7 @@ test('social handoff feedback passes both languages as text to the toast',async(
   assert.match(notices[0][1],/Finish saving/);
   ctx.appIsDirty=false;
   flow.finish({id:t.id,session:{}},{task:null},'route');
-  assert.deepEqual(notices[1],['تم تحويل المهمة للتنفيذ.','Task assigned for production.']);
+  assert.deepEqual(notices[1],['أُرسلت المهمة إلى مدير القسم لتوزيعها.','Sent to the department manager for assignment.']);
 });
 
 test('a stale version, a session change or an unsaved edit cannot send a handoff',async()=>{
@@ -234,17 +240,156 @@ test('command bodies preserve the task version and use employee IDs for distribu
   assert.deepEqual(body('distribute'),{version:7,command:'distribute',employeeIds:['one','two'],note:'note'});
   assert.deepEqual(body('return'),{version:7,command:'return',employeeIds:['one','two'],note:'note'});
   assert.deepEqual(body('claim'),{version:7,command:'claim'});
-  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',employeeIds:['one','two'],note:'note'});
+  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',note:'note'});
   assert.deepEqual(body('deliver'),{version:7,command:'deliver',note:'note'});
   form.querySelectorAll=()=>[{value:'E'}];
-  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',employeeId:'E',note:'note'});
-  form.elements.manager.checked=true;
-  assert.equal(body('route').employeeId,undefined);
-  form.elements.department.value='@walid';
-  assert.deepEqual(body('route'),{version:7,command:'route',department:'التصميم',employeeId:'W',note:'note'});
+  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',note:'note'});
+  assert.deepEqual(body('assign'),{version:7,command:'assign',employeeId:'E',note:'note'});
+  for (const command of ['send_requester','send_manager','accept','revise','finalize']) {
+    assert.deepEqual(body(command),{version:7,command,note:'note'});
+  }
   form.querySelectorAll=()=>[{value:'one'}];
   assert.equal(body('return').employeeId,'one');
   assert.deepEqual(body('review'),{version:7,command:'review',note:'note'});
   form.elements.employeeId.value='publisher';
   assert.deepEqual(body('approve'),{version:7,command:'approve',employeeId:'publisher',note:'note'});
+});
+
+test('production manager steps follow current HR coverage, including old unassigned tasks',()=>{
+  const {flow,task,actor,managers} = load();
+  for (const [step,label] of [
+    ['production_assignment',/إسناد/],['production',/إسناد/],
+    ['production_review',/مراجعة/],['production_approval',/الاعتماد النهائي/]
+  ]) {
+    const t=task(step,step==='production'?'':'photo-manager');
+    t.department='التصوير';
+    managers[t.department]='photo-manager';
+    assert.equal(flow.pending(t),true);
+    assert.equal(flow.handoffOnly(t),true);
+    for (const id of ['manager','worker','requester']) {
+      actor(id,true);
+      assert.equal(flow.entry(t),null);
+      assert.equal(flow.queued(t),false);
+    }
+    actor('photo-manager');
+    assert.match(flow.entry(t)[0],label);
+    assert.equal(flow.queued(t),true);
+    managers[t.department]='replacement';
+    assert.equal(flow.entry(t),null);
+    assert.equal(flow.queued(t),false);
+    actor('replacement');
+    assert.match(flow.entry(t)[0],label);
+    assert.equal(flow.entry({...t,archivedAt:1}),null);
+  }
+});
+
+test('only the original Marketing employee sees acceptance and revision, never a publishing action',()=>{
+  const {flow,task,actor} = load();
+  const t=task('requester_review','one',['one']);
+  t.socialFlow.keyAccountId='one';
+  t.socialFlow.producerId='worker';
+  t.socialFlow.productionDepartment='التصوير';
+  assert.equal(flow.handoffOnly(t),true);
+  actor('one',true);
+  assert.match(flow.entry(t)[0],/مراجعة العمل/);
+  assert.doesNotMatch(flow.button(t,'btn'),/النشر|التوزيع/);
+  for (const id of ['manager','photo-manager','two','worker']) {
+    actor(id,true);
+    assert.equal(flow.entry(t),null);
+    assert.equal(flow.entry({...t,assigneeId:id}),null);
+  }
+  actor('one',false);
+  assert.equal(flow.entry(t),null);
+});
+
+test('department transfer ignores legacy direct destinations, assignment selects one employee and revisions require a reason',()=>{
+  const {ctx}=load();
+  vm.runInNewContext(src.replace('= {pending,shared,queued,','= {recipients,productionDetails,pending,shared,queued,'),ctx);
+  const {recipients,productionDetails}=ctx.window.MoshSocialSubtask;
+  const fields={},confirm={},noteTitle={},note={value:'   ',setCustomValidity(text){this.error=text;}};
+  const noteField={querySelector:()=>noteTitle};
+  const form={elements:{note},querySelector:key=>({'[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':noteField})[key]};
+  const data={id:'A',departments:[{name:'التصميم',employees:[{id:'E',name:'مصمم'}]}],
+    employees:[{id:'E',name:'مصمم'}],walid:{id:'W',name:'وليد'},publishers:[{id:'P',name:'فراس'}],
+    productionDepartment:'التصميم',producerName:'المنفذ',requesterName:'الطالب'};
+  recipients(form,data,'route');
+  assert.match(fields.innerHTML,/name="department"/);
+  assert.match(fields.innerHTML,/مدير القسم/);
+  assert.doesNotMatch(fields.innerHTML,/name="employee|وليد|مصمم|فراس|@walid|checkbox/);
+  recipients(form,{...data,departments:[]},'route');
+  assert.equal(confirm.disabled,true);
+  assert.match(fields.innerHTML,/مدير متاح/);
+  recipients(form,data,'assign');
+  assert.equal(confirm.disabled,false);
+  assert.match(fields.innerHTML,/name="employeeId"/);
+  assert.match(fields.innerHTML,/مصمم/);
+  assert.doesNotMatch(fields.innerHTML,/checkbox|multiple|فراس|وليد/);
+  recipients(form,{employees:[]},'assign');
+  assert.equal(confirm.disabled,true);
+  recipients(form,data,'revise');
+  assert.equal(note.required,true);
+  assert.ok(note.error);
+  assert.match(noteTitle.innerHTML,/إلزامي/);
+  note.value='عدّل التصميم';
+  note.oninput();
+  assert.equal(note.error,'');
+  data.handoffNote='ملاحظات إضافية';
+  assert.ok(productionDetails(data,{socialFlow:{}}).includes(data.handoffNote));
+  const details=productionDetails(data,{socialFlow:{revisionNote:note.value}});
+  assert.ok(!details.includes(data.handoffNote));
+  for (const value of [data.productionDepartment,data.producerName,data.requesterName,note.value]) assert.ok(details.includes(value));
+  note.value='';
+  for(const command of ['send_requester','send_manager','accept','finalize']) {
+    recipients(form,data,command);
+    assert.equal(note.required,false);
+    assert.equal(note.error,'');
+    assert.equal(confirm.disabled,false);
+    assert.doesNotMatch(fields.innerHTML,/select|input|checkbox/);
+  }
+});
+
+test('workdesk and inbox render the handoff instead of ordinary submission, including stale clicks',async()=>{
+  const {flow,task,actor,window,ctx}=load();
+  const read=name=>fs.readFileSync(path.join(__dirname,'../js/'+name),'utf8');
+  const workdesk=read('56-mosh-workdesk.js'),inbox=read('54-mosh-task-inbox.js');
+  const part=(src,a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+  const opened=[];
+  flow.open=id=>opened.push(id);
+  const find=()=>ctx.state.salesTasks[0];
+  const common={window,find,task:find,user:()=>window.MoshApi.user,employee:()=>window.MoshApi.user,
+    allowed:()=>true,esc:String,labels:String,text:String,icon:String,mine:()=>true,errors:new Map()};
+  const desk=vm.runInNewContext(part(workdesk,'function actionButtons(','function renderTask(')+
+    part(workdesk,'async function perform(','async function refresh(')+'({actionButtons,perform})',
+    {...common,busy:false,now:()=>42,R:receipts,A:{workdeskUncertain:()=>false},M:{taskTiming:()=>({valid:true})},resetOwner(){},running:()=>[]});
+  const box=vm.runInNewContext(part(inbox,'function actionHtml(','function canReturn(')+'({actionHtml,nextReceiptAction,perform})',
+    {...common,busy:new Set(),model:receipts});
+  for(const stage of ['production_assignment','production_review','production_approval','requester_review']){
+    const requester=stage==='requester_review';
+    const t=task(stage,requester?'one':'photo-manager');
+    t.socialFlow.keyAccountId='one';
+    t.department=requester?social:'التصوير';
+    actor(t.assigneeId,requester);
+    for(const html of [desk.actionButtons(t),box.actionHtml(t)]){
+      assert.match(html,/data-social-open="T1"/);
+      assert.doesNotMatch(html,/data-wd50-action|data-emp48-action/);
+    }
+    assert.equal(box.nextReceiptAction(t),'');
+    assert.equal(await desk.perform('start',t.id),false);
+    assert.equal(await box.perform('receive',t.id),false);
+    actor('unauthorized');
+    assert.equal(desk.actionButtons(t),'');
+    assert.equal(box.actionHtml(t),'');
+  }
+  const t=task('production','worker');
+  actor('worker');
+  t.department='التصوير';
+  t.employeeState='working';
+  for(const html of [desk.actionButtons(t),box.actionHtml(t)]){
+    assert.match(html,/data-social-open="T1"/);
+    assert.match(html,/action="pause"/);
+    assert.doesNotMatch(html,/action="(finish|submit)"/);
+  }
+  assert.equal(await desk.perform('finish',t.id),false);
+  assert.equal(await box.perform('submit',t.id),false);
+  assert.deepEqual(opened,Array(10).fill(t.id));
 });

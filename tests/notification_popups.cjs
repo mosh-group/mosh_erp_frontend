@@ -99,6 +99,18 @@ test('a queued duplicate claimed by another tab is skipped before presentation',
 test('a modal popover fallback remains usable in browsers without the popover method',async()=>{const f=await fixture();const create=f.document.createElement;f.document.createElement=tag=>{const el=create(tag);delete el.showPopover;delete el.hidePopover;return el;};f.setItems([notice('one')]);assert.equal(await f.refresh(),true);assert.ok(f.popup);f.advance(5000);assert.equal(f.popup,null);});
 test('notices wait until the login boot screen has finished before starting five seconds',async()=>{const opts={booting:true},f=await fixture([notice('one')],opts);assert.equal(f.popup,null);opts.booting=false;f.alerts.mount();assert.ok(f.popup);f.advance(4999);assert.ok(f.popup);f.advance(1);assert.equal(f.popup,null);});
 
+test('marketing handoffs localize the action and preserve the escaped task name',async()=>{
+ const f=await fixture([],{language:'en'});
+ const translated=(source,english)=>english||source;
+ f.context.window.MoshLanguage={markup:translated,uiCaption:translated,uiPlain:value=>value};
+ f.setItems([notice('review',{type:'task',taskEvent:'assignment',taskId:'T1',
+  title:'مهمة بانتظار موافقتك: إعلان <صيف>',
+  body:'راجع العمل وأرسله لمدير القسم المنفّذ للاعتماد النهائي أو اطلب تعديلاً من المنفّذ.'})]);
+ assert.equal(await f.refresh(),true);
+ assert.match(f.popup.innerHTML,/Task awaiting your approval: إعلان &lt;صيف&gt;/);
+ assert.match(f.popup.innerHTML,/final approval or request changes/);
+});
+
 test('new assignment notices trigger one dashboard refresh only for the current recipient',async()=>{
  const f=await fixture(),batches=[];
  f.context.window.MoshTaskInbox49={requestRefresh:ids=>batches.push(Array.from(ids).sort())};
@@ -183,7 +195,7 @@ test('dashboard keeps acknowledged queues and packages actionable until removal 
 
 test('manager queue counts task ids once, remaining package items and separate social approvals',()=>{
  const inbox=fs.readFileSync(path.join(__dirname,'../js/54-mosh-task-inbox.js'),'utf8');
- const context=vm.createContext({window:{MoshSocialSubtask:{entry:t=>t.manager}},allowed:t=>!t.hidden});
+ const context=vm.createContext({window:{MoshSocialSubtask:{entry:t=>t.manager,stage:t=>[t.socialFlow.stage]}},allowed:t=>!t.hidden});
  const render=vm.runInContext(inbox.slice(inbox.indexOf('const list='),inbox.indexOf('const $='))+
    inbox.slice(inbox.indexOf('const mark='),inbox.indexOf(';',inbox.indexOf('const mark='))+1)+
    inbox.slice(inbox.indexOf('function distributionHtml('),inbox.indexOf('function revealTask('))+'distributionHtml',context);
@@ -198,6 +210,12 @@ test('manager queue counts task ids once, remaining package items and separate s
  assert.equal((html.match(/data-social-open=/g)||[]).length,2);
  assert.doesNotMatch(html,/<test>|<title>/);
  assert.equal(render([{...task,manager:false},{...task,hidden:true},{...task,socialFlow:{stage:'production'}}],[]),'');
+ const pending=render(['production_assignment','production_review','requester_review','production_approval'].map(
+   stage=>({...task,id:stage,socialFlow:{stage}})),[]);
+ assert.match(pending,/مهام بانتظار التوزيع \(1\)/);
+ assert.match(pending,/بانتظار مراجعة التنفيذ \(3\)/);
+ assert.doesNotMatch(pending,/اعتماد النشر/);
+ assert.equal((pending.match(/data-social-open=/g)||[]).length,4);
 });
 
 test('distribution routing respects assignment permission, account changes and unsaved work',async()=>{
