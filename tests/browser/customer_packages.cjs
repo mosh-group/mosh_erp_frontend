@@ -106,6 +106,7 @@ async function fixtures(page) {
   });
   return {
     writes,
+    funding(budget, spentAmount, remainingAmount) { Object.assign(pkg, {budget, spentAmount, remainingAmount}); },
     restrictToCreation() { createOnly = true; },
     allowArchive() { pkg.archivePreview = {roots:1, branches:2, review:1, key:'f'.repeat(64)}; },
     finishReel() {
@@ -207,7 +208,7 @@ async function main() {
       }
       return expected.accept ? alert.accept() : alert.dismiss();
     });
-    const {writes, finishReel, restrictToCreation, allowArchive} = await fixtures(page);
+    const {writes, funding, finishReel, restrictToCreation, allowArchive} = await fixtures(page);
     await page.goto(origin);
     await page.waitForFunction(() => document.querySelector('#appShell') && !document.getElementById('moshEntry36'));
     page.setDefaultTimeout(6000);
@@ -276,13 +277,45 @@ async function main() {
     assert.equal(payload.targets.story, 0);
     assert.ok(payload.requestId, 'Submission includes a retry identifier');
     assert.ok((await dialog.innerText()).includes(customer.name));
+    const balance = dialog.locator('.cp-balance');
+    assert.match(await balance.textContent(), /صافي ميزانية التمويل/);
+    assert.deepEqual(await balance.locator('bdi').allTextContents(), ['٢٥٠٫٥ USD'], 'Old response shows only the total');
     await page.keyboard.press('Escape');
     await dialog.waitFor({state: 'hidden'});
+    funding('1000.00', '300.00', '700.00');
     await nav.click();
     const detail = dialog.locator('[data-cp="detail"][data-id="' + packageId + '"]');
     await detail.waitFor();
     assert.ok((await dialog.innerText()).includes(packageName));
+    assert.match(await balance.textContent(), /باقي ٧٠٠ USD من أصل ١٬٠٠٠ USD/);
+    assert.match(await balance.textContent(), /مصروف التمويل ٣٠٠ USD/);
     await checkLayout(page, 'package-list');
+    await detail.click();
+    await reel.waitFor();
+    assert.deepEqual(await balance.locator('bdi').allTextContents(), ['٧٠٠ USD', '١٬٠٠٠ USD', '٣٠٠ USD']);
+    await checkLayout(page, 'package-balance');
+    funding('1000.00', '1000.01', '-0.01');
+    await dialog.locator('[data-cp=refresh]').click();
+    await dialog.locator('.cp-over-budget').waitFor();
+    assert.match(await balance.textContent(), /تجاوز الميزانية بـ ٠٫٠١ USD/);
+    assert.match(await balance.textContent(), /مصروف التمويل ١٬٠٠٠٫٠١ USD/);
+    await page.keyboard.press('Escape');
+    await page.locator('#moshLanguageSwitch').click();
+    await page.evaluate(() => window.MoshTheme21.apply('light'));
+    await nav.click();
+    await detail.waitFor();
+    assert.match(await balance.textContent(), /Over budget by 0\.01 USD/);
+    await checkLayout(page, 'package-over-budget');
+    funding('250.50', '250.50', '0.00');
+    await detail.click();
+    await reel.waitFor();
+    assert.match(await balance.textContent(), /Remaining 0 USD of 250\.5 USD/);
+    assert.equal(await dialog.locator('.cp-over-budget').count(), 0);
+    await page.keyboard.press('Escape');
+    await page.locator('#moshLanguageSwitch').click();
+    await page.evaluate(() => window.MoshTheme21.apply('dark'));
+    await nav.click();
+    await detail.waitFor();
     await dialog.locator('[data-cp=compose]').click();
     await form.waitFor();
     assert.equal(await form.locator('.cp-mode').count(), 0, 'Sidebar creation has no task draft to return to');

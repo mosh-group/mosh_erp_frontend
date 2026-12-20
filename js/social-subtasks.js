@@ -16,7 +16,7 @@
   const step = t => t?.socialFlow?.stage || t?.legacySocialStage;
   const pending = t => t?.status === 'in_progress' && !t.archivedAt && !t.deletedAt && t.keyAccountFlow?.status !== 'pending'
     && ['distribution','key_account','production_assignment','production','production_review',
-      'requester_review','production_approval','approval'].includes(step(t));
+      'requester_review','production_approval','approval','publishing','published'].includes(step(t));
   const team = t => pending(t) && step(t) === 'production' && t.socialFlow?.pendingProductionIds?.length > 0;
   // Tasks routed to a department before the dedicated assignment stage had no assignee.
   const assignment = t => step(t) === 'production_assignment' || (step(t) === 'production' && !t.assigneeId && !team(t));
@@ -32,23 +32,31 @@
   const queued = t => team(t) ? t.socialFlow.pendingProductionIds.includes(String(user()?.employeeId))
     : pending(t) && managerStep(t) ? manager(t)
     : awaitingDecision(t) || (shared(t) && canReceive() && t.socialFlow.keyAccountIds.includes(String(user().employeeId)));
-  const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval','requester_review'].includes(step(t))
+  const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval','requester_review','published'].includes(step(t))
     || (t.legacySocialStage === 'key_account' && t.employeeState === 'submitted')));
   // A recipient can open this specific assignment without access to the department.
   // Older client-approval flags never grant additional task permissions.
   function marketingAssignment(t, action = 'details') {
     const actor = user();
     if (actor?.canReceiveSocialTasks !== true || !actor.employeeId || actor.active === false || actor.mustChange ||
-        t?.department !== 'التسويق' || t.status !== 'in_progress' || t.deletedAt || t.archivedAt) return false;
+        t?.department !== 'التسويق' || t.deletedAt || t.archivedAt) return false;
     const read = action === 'view' || action === 'details';
     if (!read && (action !== 'status' || actor.canExecuteMarketingAssignment !== true || handoffOnly(t))) return false;
     const flow = t.socialFlow, employeeId = String(actor.employeeId);
+    if (!flow && !t.legacySocialStage) {
+      const assigned = read && !Object.hasOwn(t,'assigneeId') ? t.employeeId : t.assigneeId;
+      return actor.marketingTasksOnly === true && String(assigned) === employeeId
+        && ['new','in_progress'].includes(t.status) && !t.socialMediaTask && !t.customerPackageId
+        && !t.keyAccountFlow && t.origin !== 'personal-task' && !t.sharedDistributionRoot
+        && !t.sharedTeamContainer && t.sharedNodeType !== 'team';
+    }
+    if (t.status !== 'in_progress') return false;
     if (step(t) === 'approval') return read && awaitingDecision(t);
     if (flow?.stage === 'key_account' && flow.keyAccountIds?.length > 1)
       return read && Array.isArray(flow.keyAccountIds) && queued(t);
     if (String(t.assigneeId) !== employeeId) return false;
     if (!flow) return t.legacySocialStage === 'key_account';
-    return flow.keyAccountId === employeeId && (flow.stage === 'key_account' || (read && flow.stage === 'requester_review'));
+    return flow.keyAccountId === employeeId && (flow.stage === 'key_account' || (read && ['requester_review','published'].includes(flow.stage)));
   }
   const stages = {
     distribution:['بانتظار توزيع مدير التسويق','Awaiting assignment by the marketing manager'],
@@ -59,7 +67,8 @@
     requester_review:['بانتظار مراجعة طالب التنفيذ من التسويق','Awaiting review by the Marketing requester'],
     production_approval:['بانتظار الاعتماد النهائي من مدير القسم المنفّذ','Awaiting final approval by the production manager'],
     approval:['بانتظار اعتماد مدير التسويق','Awaiting marketing manager approval'],
-    publishing:['معتمدة للنشر','Approved for publishing']
+    publishing:['معتمدة للنشر','Approved for publishing'],
+    published:['تم النشر · بانتظار تأكيد الإنهاء','Published · Awaiting confirmation']
   };
   const labels = {
     distribute:['توزيع على موظفي التسويق','Assign to Marketing staff'],
@@ -74,6 +83,9 @@
     review:['إرسال للاعتماد','Request approval'],
     return:['إعادة لموظفي التسويق','Return to Marketing staff'],
     approve:['اعتماد وإرسال للنشر','Approve and assign publishing'],
+    publish:['تم النشر','Published'],
+    publish_return:['إرجاع للتعديل','Return for revision'],
+    complete:['تم إنهاء والنشر','Confirm completion and publishing'],
     claim:['استلام المهمة','Claim task']
   };
   const messages = {
@@ -89,17 +101,31 @@
     review:['أُرسلت المهمة لمدير التسويق للاعتماد.','Sent to the marketing manager for approval.'],
     return:['أُعيدت المهمة إلى التسويق.','Task returned to Marketing.'],
     approve:['تم الاعتماد وإسناد المهمة لموظف النشر.','Approved and assigned for publishing.'],
+    publish:['سُجّل النشر ومبلغ التمويل. عادت المهمة إلى موظف التسويق لتأكيد الإنهاء.','Publishing and spend recorded. The task is back with Marketing for confirmation.'],
+    publish_return:['أُعيدت المهمة إلى موظف التسويق مع سبب الإرجاع.','Task returned to Marketing with the reason for revision.'],
+    complete:['تم تأكيد النشر وإغلاق المهمة.','Publishing confirmed. Task closed.'],
     claim:['تم استلام المهمة.','Task claimed.']
   };
   function stage(t) {
     if (t?.legacySocialStage && t.employeeState === 'submitted') return stages.approval;
     if (pending(t) && assignment(t)) return stages.production_assignment;
     if (step(t) === 'production' && t.socialFlow?.revisionNote && pending(t)) return ['مُعادة للتعديل','Returned for revision'];
+    if (pending(t) && step(t) === 'published' && validSpend(t.socialFlow?.spentAmount) && currencies.includes(t.socialFlow.currency)) {
+      const spend = decimal(t.socialFlow.spentAmount)+' '+t.socialFlow.currency;
+      return ['تم النشر · مبلغ التمويل '+spend+' · بانتظار تأكيد الإنهاء','Published · Spent '+spend+' · Awaiting confirmation'];
+    }
     return t?.status === 'in_progress' && stages[step(t)];
   }
   function entry(t) {
     if (!pending(t) || !user()?.employeeId) return null;
     const owner = String(t.assigneeId) === String(user().employeeId);
+    if (step(t) === 'publishing') {
+      const flow = t.socialFlow;
+      return owner && t.department === 'النشر' && flow?.publisherId === String(user().employeeId)
+        && flow.approvedBy && flow.approvedAt ? ['تأكيد النشر أو الإرجاع','Confirm publishing or return'] : null;
+    }
+    if (step(t) === 'published') return t.employeeState === 'new' && t.socialFlow?.publishedAt && marketingAssignment(t)
+      ? labels.complete : null;
     if (step(t) === 'distribution') return manager(t) ? labels.distribute : null;
     if (step(t) === 'key_account') {
       if (shared(t) ? queued(t) : owner && canReceive())
@@ -131,6 +157,29 @@
   const select = (name,html) => '<select required name="'+name+'" data-mosh-select-search="off">'+html+'</select>';
   const hint = (ar,en) => '<p class="social-hint">'+label(ar,en)+'</p>';
   const selectedIds = form => Array.from(form.querySelectorAll('input[name=employeeIds]:checked'), el => el.value);
+  const currencies = ['USD','SYP','EUR','AED','SAR','LBP','JOD','TRY','EGP'];
+  // Keep money as decimal text, including an explicit zero. Support Arabic keyboards.
+  const decimal = value => String(value ?? '').trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15)).replace(/٫/g,'.');
+  const validSpend = value => /^\d{1,12}(?:\.\d{1,2})?$/.test(decimal(value));
+  // The server owns the balance. Use integer cents only for the live preview.
+  function cents(value) {
+    const [whole,fraction=''] = decimal(value).split('.');
+    return BigInt(whole+fraction.padEnd(2,'0'));
+  }
+  function money(value,currency) {
+    const amount = value < 0n ? -value : value;
+    return '<bdi dir="ltr" data-mosh-record>'+amount/100n+'.'+String(amount%100n).padStart(2,'0')+' '+E(currency)+'</bdi>';
+  }
+  function packageBalance(data) {
+    const pkg = data.packageBudget;
+    if (!pkg || pkg.currency !== data.currency || !validSpend(pkg.budget) ||
+        !/^-?\d+(?:\.\d{1,2})?$/.test(pkg.remainingAmount)) return null;
+    const remaining = cents(pkg.remainingAmount);
+    const summary = remaining < 0n
+      ? '<strong>'+label('تجاوزت الباقة ميزانيتها بمقدار','Package over budget by')+' '+money(remaining,pkg.currency)+'</strong> · '+label('الميزانية','Budget')
+      : label('باقي','Remaining')+' '+money(remaining,pkg.currency)+' '+label('من أصل','out of');
+    return {remaining,html:'<div class="social-hint">'+summary+' '+money(cents(pkg.budget),pkg.currency)+'</div>'};
+  }
 
   // Used both when creating a subtask and when distributing an existing package item.
   function rosterHint(data) {
@@ -165,10 +214,11 @@
   function productionDetails(data,t) {
     const detail = (ar,en,value) => value ? '<div>'+label(ar,en)+' · <bdi data-mosh-record>'+E(value)+'</bdi></div>' : '';
     const revision = data.revisionNote || t.socialFlow?.revisionNote;
-    const note = revision || data.handoffNote;
+    const note = revision || data.handoffNote || t.socialFlow?.handoffNote;
     return detail('القسم المنفّذ','Production department',data.productionDepartment) +
       detail('طالب التنفيذ في التسويق','Marketing requester',data.requesterName) +
       detail('الموظف المنفّذ','Assigned employee',data.producerName) +
+      detail('مسؤول النشر','Published by',data.publisherName) +
       (note ? '<div class="social-hint"><strong>'+(revision ? label('التعديل المطلوب','Requested changes') : label('ملاحظة المرسل','Sender’s note'))+
         '</strong><div data-mosh-record dir="auto">'+E(note)+'</div></div>' : '');
   }
@@ -203,6 +253,39 @@
           'The department manager receives this task first and assigns an employee.'))
         : hint('لا يوجد قسم له مدير متاح حالياً. راجع تعيين مديري الأقسام مع الموارد البشرية.',
           'No department has an available manager. Check department manager assignments with HR.');
+    } else if (command === 'publish') {
+      const currency = data.currency;
+      const balance = packageBalance(data);
+      fields.innerHTML = (balance?.html || '') + field(currency ? ['مبلغ التمويل المصروف ('+currency+')','Amount spent ('+currency+')']
+        : ['مبلغ التمويل المصروف','Amount spent'],
+        '<input name="spentAmount" type="text" dir="ltr" inputmode="decimal" required autocomplete="off" placeholder="0.00">') +
+        (currency ? '' : field(['العملة','Currency'],select('currency',currencies.map(code => option(code,code)).join('')))) +
+        (balance ? '<div class="social-hint" role="status" data-publishing-projection hidden></div>' : '') +
+        hint('أدخل 0 إذا لم يُصرف أي مبلغ. بعد تأكيد النشر تعود المهمة إلى موظف التسويق لإغلاقها.',
+          'Enter 0 if nothing was spent. After publishing, the task returns to Marketing for final confirmation.');
+      const amount = form.elements.spentAmount;
+      const projection = fields.querySelector('[data-publishing-projection]');
+      const message = caption('أدخل مبلغاً من 0 حتى 999999999999.99 بخانتين عشريتين كحد أقصى.',
+        'Enter an amount from 0 to 999999999999.99 with up to two decimal places.');
+      amount.oninput = () => {
+        const valid = validSpend(amount.value);
+        amount.setCustomValidity(valid ? '' : window.MoshLanguage?.uiPlain(message) ?? message);
+        if (!balance || !projection) return;
+        projection.hidden = !valid;
+        if (!valid) return;
+        const after = balance.remaining - cents(amount.value);
+        projection.innerHTML = after < 0n
+          ? '<strong>'+label('تنبيه، سيتجاوز الصرف ميزانية الباقة بمقدار','Warning, the package will be over budget by')+' '+money(after,currency)+'</strong>'
+          : label('المتبقي بعد النشر','Remaining after publishing')+' '+money(after,currency);
+      };
+    } else if (command === 'publish_return') {
+      fields.innerHTML = hint('وضّح ما يمنع النشر ليتمكن موظف التسويق من تعديله وإرساله للاعتماد مجدداً.',
+        'Explain what prevents publishing so Marketing can revise the task and resubmit it for approval.');
+    } else if (command === 'complete') {
+      fields.innerHTML = '<div class="social-hint">'+label('مبلغ التمويل المصروف','Amount spent')+
+        ' · <strong><bdi dir="ltr" data-mosh-record>'+E(data.spentAmount)+' '+E(data.currency)+'</bdi></strong></div>'+
+        (packageBalance(data)?.html || '')+
+        hint('أكّد النشر لإغلاق هذه المهمة.','Confirm publication to close this task.');
     } else if (hints[command]) {
       fields.innerHTML = hint(...hints[command]);
     } else if (command === 'deliver') {
@@ -224,13 +307,16 @@
     }
     const note = form.elements.note;
     const noteField = form.querySelector('[data-social-note]');
-    noteField.hidden = command === 'claim';
-    note.required = command === 'revise';
+    noteField.hidden = ['claim','publish','complete'].includes(command);
+    note.required = command === 'revise' || command === 'publish_return';
     noteField.querySelector('span').innerHTML = note.required
-      ? label('التعديل المطلوب (إلزامي)','Requested changes (required)')
+      ? command === 'publish_return' ? label('سبب الإرجاع (إلزامي)','Reason for return (required)')
+        : label('التعديل المطلوب (إلزامي)','Requested changes (required)')
       : label('ملاحظة للمستلم (اختياري)','Note for the recipient (optional)');
+    const reason = command === 'publish_return' ? caption('اكتب سبب الإرجاع.','Enter a reason for the return.')
+      : caption('اكتب التعديل المطلوب.','Describe the requested changes.');
     note.oninput = () => note.setCustomValidity(note.required && !note.value.trim()
-      ? (window.MoshLanguage?.uiPlain(caption('اكتب التعديل المطلوب.','Describe the requested changes.')) ?? 'اكتب التعديل المطلوب.') : '');
+      ? (window.MoshLanguage?.uiPlain(reason) ?? reason) : '');
     note.oninput();
   }
 
@@ -244,9 +330,12 @@
       input.department = form.elements.department.value;
     } else if (command === 'approve' || command === 'assign') {
       input.employeeId = form.elements.employeeId.value;
+    } else if (command === 'publish') {
+      input.spentAmount = decimal(form.elements.spentAmount.value);
+      input.currency = data.currency || form.elements.currency.value;
     }
     const note = form.elements.note.value.trim();
-    if (note && command !== 'claim') input.note = note;
+    if (note && !['claim','publish','complete'].includes(command)) input.note = note;
     return input;
   }
 
@@ -279,7 +368,9 @@
     void window.MoshAlerts19?.refresh?.(true);
   }
   async function submit(v, form, command) {
-    if (!active(v) || v.busy || !form.reportValidity() || !v.data.actions.includes(command)) return;
+    if (!active(v) || v.busy || !v.data.actions.includes(command)) return;
+    if (command === 'publish') form.elements.spentAmount.oninput();
+    if (!form.reportValidity()) return;
     if (find(v.id)?._version !== v.data.version) return stale(v);
     const input = payload(v.data,form,command);
     if (input.employeeIds?.length === 0) return;
@@ -313,14 +404,19 @@
   }
   function render(v,t,previous) {
     const data = v.data;
-    const commands = ['route','review','claim','approve','deliver','return','distribute',
-      'assign','send_requester','send_manager','accept','finalize','revise'].filter(k => data.actions.includes(k));
+    const available = data.stage === 'publishing' ? ['publish','publish_return'] : data.stage === 'published' ? ['complete']
+      : ['route','review','claim','approve','deliver','return','distribute',
+        'assign','send_requester','send_manager','accept','finalize','revise'];
+    const commands = available.filter(k => data.actions.includes(k));
+    if ((data.stage === 'publishing' && data.currency && !currencies.includes(data.currency)) ||
+        (data.stage === 'published' && (!validSpend(data.spentAmount) || !currencies.includes(data.currency)))) return stale(v);
     if (!commands.length || (previous && !commands.includes(previous.command))) return stale(v);
     const choices = commands.length === 1 ? '' :
       '<div class="social-commands" role="group">'+commands.map(command =>
         '<button type="button" class="r35-ui-navigation" data-social-command="'+command+'">'+label(...labels[command])+'</button>'
       ).join('')+'</div>';
-    v.body.innerHTML = '<header><small>'+label(...stage(t))+'</small><h3 dir="auto" data-mosh-record>'+E(t.title)+'</h3>'+
+    const heading = data.stage === 'published' ? stages.published : stage(t);
+    v.body.innerHTML = '<header><small>'+label(...heading)+'</small><h3 dir="auto" data-mosh-record>'+E(t.title)+'</h3>'+
       (t.customer ? '<span data-mosh-record>'+E(t.customer)+'</span>' : '')+productionDetails(data,t)+'</header>' +
       '<form>'+choices+'<div data-social-fields></div><div data-social-note>'+
       field(['ملاحظة للمستلم (اختياري)','Note for the recipient (optional)'],'<textarea name="note" rows="2" maxlength="1000"></textarea>')+

@@ -89,10 +89,17 @@ function globalPerm(key,u=activeUser){
  if(override===true||override===false)return override;
  if(Object.hasOwn(u.zktecoReadPermissions??{},key))return u.zktecoReadPermissions[key]===true;
  if(key==='editCustomers')return r?.globals?.editCustomers===true;
- if(key==='createCustomers')return r?.globals?.createCustomers===true||modulePerm('sales','create',u)||modulePerm('marketing','create',u);
+ if(key==='createCustomers')return r?.globals?.createCustomers===true||modulePerm('sales','create',u)||configuredModulePerm('marketing','create',u);
  return !!r?.globals?.[key];
 }
 function modulePerm(app,action,u=activeUser){
+ // The assigned-work entry is a route, never a saved department permission.
+ if(app==='marketing'&&u?.marketingTasksOnly===true&&!isRoot(u)){
+  return u.active!==false&&!u.mustChange&&!!u.employeeId&&(action==='view'||action==='running');
+ }
+ return configuredModulePerm(app,action,u);
+}
+function configuredModulePerm(app,action,u){
  if(!u||u.active===false)return false;
  // v40: the main employee dashboard is the universal home for every active account.
  // Department permissions still decide which department shortcuts/pages are available from it.
@@ -109,7 +116,7 @@ function modulePerm(app,action,u=activeUser){
  const profile=u?.employeeId&&typeof state!=='undefined'?(state.staffProfiles||[]).find(p=>String(p.id)===String(u.employeeId)):null;
  const managed=!!profile&&typeof isStaffAssignable==='function'&&isStaffAssignable(profile)&&Object.entries(effectiveDepartmentManagers()).some(([d,id])=>String(id)===String(u.employeeId)&&deptApp(d)===app);
  if((r?.scope==='department'||r?.scope==='department_limited')&&(app===da||managed))base=!!r?.scopeActions?.[action];
- if(app==='social'&&action==='view'&&modulePerm('marketing','view',u)&&['connectInstagram','publishInstagramDirect','scheduleInstagramDirect','approveInstagramPosts','viewInstagramInsights','connectFacebook','publishFacebookDirect','scheduleFacebookDirect','approveFacebookPosts','viewFacebookInsights'].some(k=>globalPerm(k,u)))base=true;
+ if(app==='social'&&action==='view'&&configuredModulePerm('marketing','view',u)&&['connectInstagram','publishInstagramDirect','scheduleInstagramDirect','approveInstagramPosts','viewInstagramInsights','connectFacebook','publishFacebookDirect','scheduleFacebookDirect','approveFacebookPosts','viewFacebookInsights'].some(k=>globalPerm(k,u)))base=true;
 const coverage=window.MoshApi?.departmentManagerCoverage;
  if(coverage?.actions?.[action]&&Object.entries(coverage.acting||{}).some(([department,id])=>String(id)===String(u.employeeId)&&deptApp(department)===app))base=true;
  const ov=u.moduleOverrides?.[app]?.[action]; return tri(ov,base);
@@ -476,7 +483,7 @@ function auth39Toggle(label,app,action,on,desc=''){
 }
 function auth39SetToggle(btn,on){if(!btn)return;btn.dataset.state=on?'1':'0';btn.setAttribute('aria-pressed',on?'true':'false');btn.classList.toggle('allow',!!on);btn.classList.toggle('deny',!on);const i=btn.querySelector('.auth39-icon'),w=btn.querySelector('.auth39-word');if(i)i.textContent=on?'✓':'✕';if(w)(window.MoshLanguage?window.MoshLanguage.writeUiText(w,((on)?(window.MoshLanguage.uiCaption('مسموح',"Allowed")):(window.MoshLanguage.uiCaption('ممنوع',"Denied"))),"textContent"):(w.textContent=on?'مسموح':'ممنوع'))}
 function auth39State(btn){return !!btn&&btn.dataset.state==='1'}
-function auth39ModuleEffective(u,app,action){return modulePerm(app,action,u)}
+function auth39ModuleEffective(u,app,action){return configuredModulePerm(app,action,u)}
 function auth39GlobalEffective(u,key){
  return key==='completedPackageTasksOnly'?u.globalOverrides?.[key]===true:globalPerm(key,u);
 }
@@ -581,6 +588,9 @@ function applyRunningLanding(){
 }
 function applyPermissions(){
  if(!activeUser){runningLanding='';return}registerCoreRole(activeUser);
+ const marketing=$('#marketingApp');
+ if(activeUser.marketingTasksOnly===true)marketing?.setAttribute('data-marketing-tasks-only','');
+ else marketing?.removeAttribute('data-marketing-tasks-only');
  for(const [app] of APPS){const allow=modulePerm(app,'view');$$('[onclick*="goApp(\''+app+'\'"] , [onclick*="goApp(&quot;'+app+'&quot;"] ').forEach(el=>applyElement(el,!allow));const sec=$('#'+app+'App');if(sec){$$('#'+app+'App button, #'+app+'App a, #'+app+'App [role="button"]').forEach(el=>{if(el.classList.contains('r35-ui-navigation'))return;if(el.closest('#moshAuthAdmin,#moshAccountModal,#moshAuthEditor,#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;const ac=controlAction(el),hide=ac&&!modulePerm(app,ac);if(hide)applyElement(el,true);else if(el.classList.contains('mosh-auth-hidden'))applyElement(el,false);});}
   const d1=$('#'+app+'DistributionTab');if(d1)applyElement(d1,!modulePerm(app,'dashboard'));const r1=$('#'+app+'RunningTab');if(r1)applyElement(r1,!modulePerm(app,'running'));$$('#m15Tabs_'+app+' [data-mode="distribution"]').forEach(x=>applyElement(x,!modulePerm(app,'dashboard')));$$('#m15Tabs_'+app+' [data-mode="running"]').forEach(x=>applyElement(x,!modulePerm(app,'running')));$$('#m15Tabs_'+app+' [data-mode="assign"]').forEach(x=>applyElement(x,!modulePerm(app,'assign')));const mg=$('#mgr28Tab_'+app);if(mg)applyElement(mg,!modulePerm(app,'approvals'));
  }

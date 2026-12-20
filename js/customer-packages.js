@@ -39,6 +39,30 @@
     return Number.isNaN(+d) ? '' : d.toLocaleDateString(t('ar-SY','en-GB'), {dateStyle:'medium'});
   };
   const money = pkg => `<bdi dir="ltr">${Number(pkg.budget).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${E(pkg.currency)}</bdi>`;
+  const amounts = {
+    ar: new Intl.NumberFormat('ar-SY-u-nu-arab', {maximumFractionDigits:2}),
+    en: new Intl.NumberFormat('en-US', {maximumFractionDigits:2})
+  };
+
+  function balance({budget, currency, spentAmount, remainingAmount}) {
+    const valid = amount => typeof amount === 'string' && /^\d+(?:\.\d{1,2})?$/.test(amount);
+    if (!valid(budget) || !currency) return '';
+    const format = amounts[english() ? 'en' : 'ar'];
+    const amount = input => `<bdi dir="${t('rtl','ltr')}">${format.format(input)} <span>${E(currency)}</span></bdi>`;
+    const total = amount(budget);
+    // Older servers return only the agreed budget. Unknown spending is not zero.
+    const remaining = typeof remainingAmount === 'string' && remainingAmount.replace(/^-/, '');
+    if (!valid(spentAmount) || !valid(remaining)) {
+      return `<span class="cp-balance"><span>${t('صافي ميزانية التمويل','Net ad budget')} ${total}</span></span>`;
+    }
+    const over = Number(remainingAmount) < 0;
+    const headline = over ? t('تجاوز الميزانية بـ','Over budget by') : t('باقي','Remaining');
+    const basis = over ? t('الميزانية','Budget') : t('من أصل','of');
+    return `<span class="cp-balance${over ? ' cp-over-budget' : ''}">
+      <span><b>${headline} ${amount(remaining)}</b> <span>${basis} ${total}</span></span>
+      <span>${t('مصروف التمويل','Ad spend')} ${amount(spentAmount)}</span>
+    </span>`;
+  }
   const button = (action, text, attrs = '', style = '') =>
     `<button type="button" class="r35-ui-navigation cp-btn ${style}" data-cp="${action}" ${attrs}>${text}</button>`;
   const tool = (action, title) => button(action, icon(action), `aria-label="${title}" title="${title}"`, 'cp-tool');
@@ -134,7 +158,7 @@
         return button('detail', `<span class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
           <strong>${value(pkg.name)}</strong></span>${view.archived
             ? `<span>${date(pkg.archive.at)}</span><span class="cp-badge">${t('مؤرشفة','Archived')}</span>`
-            : progress(stats)+badge(stats)}${icon('back')}`,
+            : progress(stats)+badge(stats)}${icon('back')}${view.archived ? '' : balance(pkg)}`,
           `data-id="${E(pkg.id)}"`, 'cp-row');
       }).join('') || `<p class="cp-empty" role="status">${view.data.items.length
         ? t('ما في باقات مطابقة للبحث.','No matching packages.')
@@ -261,14 +285,13 @@
     const pkg = view.data, stats = summary(pkg);
     layout(view, t('تفاصيل الباقة','Package details'), `
       ${notice ? `<p role="status" class="cp-success">${notice}</p>` : ''}
-      <section class="cp-overview">
+      <section class="cp-overview cp-current">
         <div class="cp-identity">
           <small>${value(pkg.number)} · ${value(pkg.customer)}</small>
           <h3>${value(pkg.name)}</h3>
           <small>${value(pkg.createdBy)} · ${date(pkg.createdAt)}</small>
         </div>
-        <div class="cp-budget"><small>${t('صافي ميزانية التمويل','Net ad budget')}</small><strong>${money(pkg)}</strong></div>
-        ${badge(stats)}${progress(stats)}
+        ${badge(stats)}${progress(stats)}${balance(pkg)}
       </section>
       ${pkg.notes ? `<p class="cp-notes" data-mosh-record>${E(pkg.notes)}</p>` : ''}
       <h3>${t('محتوى الباقة','Deliverables')}</h3>

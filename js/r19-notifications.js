@@ -167,6 +167,8 @@
     ['مهمة بانتظار موافقتك:', 'Task awaiting your approval:'],
     ['مهمة بانتظار التسليم النهائي:', 'Task awaiting final delivery:'],
     ['تم التسليم للتسويق:', 'Delivered to Marketing:'],
+    ['تم النشر:', 'Published:'],
+    ['إرجاع من النشر:', 'Returned by Publishing:'],
   ];
   const marketingAssignment = 'اختر موظفاً أو أكثر من قسم التسويق لاستلام المهمة.';
   const previousMarketingAssignments = new Set([
@@ -209,6 +211,18 @@
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
     if (notice.taskEvent === 'assignment') {
+      const published = message.match(/^مبلغ التمويل: (\d{1,12}(?:\.\d{1,2})? [A-Z]{3})\. أكّد الإنهاء لإغلاق المهمة\.$/);
+      if (published) {
+        const english = 'Amount spent: '+published[1]+'. Confirm completion to close the task.';
+        return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message,english)) ?? message : viewLabel(message,english);
+      }
+      const prefix = 'سبب الإرجاع:';
+      if (message.startsWith(prefix)) {
+        const reason = message.slice(prefix.length);
+        const english = 'Reason for return:';
+        return plain ? (window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(prefix,english)) ?? prefix) + reason
+          : viewLabel(prefix,english) + E(reason);
+      }
       const action = previousMarketingAssignments.has(message) ? marketingAssignment : message;
       const english = assignmentMessages.get(action);
       if (english) return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(action, english)) ?? action : viewLabel(action, english);
@@ -917,7 +931,7 @@
       const decisionAction = n.type === 'r24-decision' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-decision="' + E(n.sourceId) + '"><span data-mosh-language-label="Read Decision and Details ←"><span data-mosh-arabic-source>قراءة القرار وتفاصيله ←</span></span></button><div id="r24DecisionNoticeDetails"></div></div>' : '';
       const purchaseAction = n.type === 'r24-purchase-approval' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-purchase="' + E(n.sourceId) + '">' + viewLabel('مراجعة طلب الشراء ←','Review Purchase Request →') + '</button></div>' : '';
 
-      body.innerHTML = '<article class="r19-alert-detail" dir="rtl"><button type="button" class="r19-alert-back" data-r19-alert-action="back"><span data-mosh-language-label="→ All Notifications"><span data-mosh-arabic-source>→ كل الإشعارات</span></span></button><div class="r19-alert-detail-meta">' + badge(n) + '<time>' + E(formatDate(n.createdAt)) + '</time></div><h3 data-mosh-record>' + noticeTitle(n) + '</h3><p class="r19-alert-source"><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '  + sourceLabel(n.source) + '</p><div class="r19-alert-message">' + noticeBody(n,'لا يوجد نص إضافي.') + '</div>' + (details ? '<p class="r19-alert-detail-note">' + E(details) + '</p>' : '') + taskAction + reviewAction + procedureAction + alertReplyAction + adminReplyAction + decisionAction + purchaseAction + '<div class="r19-alert-receipt ' + (read ? 'is-read' : '') + '">' + (read ? viewLabel('✓ تم تسجيل الاطلاع','✓ Acknowledged') + (readAt ? ' · ' + E(formatDate(readAt)) : '') : viewLabel('يبقى الإشعار غير مقروء حتى تضغط «تم الاطلاع».','Select Acknowledge to mark the notification as read.')) + (n.type === 'task' && n.taskEvent!=='approval' && !isDistribution(n) ? '<small><span data-mosh-language-label="Use the task&#39;s dedicated buttons to acknowledge and start it."><span data-mosh-arabic-source>استلام المهمة وبدء تنفيذها يتمان من أزرار المهمة المخصصة.</span></span></small>' : '') + '</div><footer>' + (read ? '<span class="r19-alert-read"><span data-mosh-language-label="✓ Saved to Archive"><span data-mosh-arabic-source>✓ محفوظ في الأرشيف</span></span></span>' : '<button type="button" class="r19-alert-primary" data-r19-alert-ack="' + E(n.id) + '" ' + (acknowledging ? 'disabled' : '') + '>' + viewLabel(acknowledging ? 'جارٍ تسجيل الاطلاع…' : '✓ تم الاطلاع') + '</button>') + '<button type="button" data-r19-alert-action="back"><span data-mosh-language-label="Back to List"><span data-mosh-arabic-source>العودة إلى القائمة</span></span></button></footer></article>';
+      body.innerHTML = '<article class="r19-alert-detail" dir="rtl"><button type="button" class="r19-alert-back" data-r19-alert-action="back"><span data-mosh-language-label="→ All Notifications"><span data-mosh-arabic-source>→ كل الإشعارات</span></span></button><div class="r19-alert-detail-meta">' + badge(n) + '<time>' + E(formatDate(n.createdAt)) + '</time></div><h3 data-mosh-record>' + noticeTitle(n) + '</h3><p class="r19-alert-source"><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '  + sourceLabel(n.source) + '</p><div class="r19-alert-message">' + noticeBody(n,'لا يوجد نص إضافي.') + '</div>' + (details ? '<p class="r19-alert-detail-note">' + E(details) + '</p>' : '') + taskAction + reviewAction + procedureAction + alertReplyAction + adminReplyAction + decisionAction + purchaseAction + '<div class="r19-alert-receipt ' + (read ? 'is-read' : '') + '">' + (read ? viewLabel('✓ تم تسجيل الاطلاع','✓ Acknowledged') + (readAt ? ' · ' + E(formatDate(readAt)) : '') : viewLabel('يبقى الإشعار غير مقروء حتى تضغط «تم الاطلاع».','Select Acknowledge to mark the notification as read.')) + (n.type === 'task' && n.taskEvent!=='approval' && !isDistribution(n) && !(n.taskEvent==='assignment' && str(n.title).startsWith('تم النشر:')) ? '<small><span data-mosh-language-label="Use the task&#39;s dedicated buttons to acknowledge and start it."><span data-mosh-arabic-source>استلام المهمة وبدء تنفيذها يتمان من أزرار المهمة المخصصة.</span></span></small>' : '') + '</div><footer>' + (read ? '<span class="r19-alert-read"><span data-mosh-language-label="✓ Saved to Archive"><span data-mosh-arabic-source>✓ محفوظ في الأرشيف</span></span></span>' : '<button type="button" class="r19-alert-primary" data-r19-alert-ack="' + E(n.id) + '" ' + (acknowledging ? 'disabled' : '') + '>' + viewLabel(acknowledging ? 'جارٍ تسجيل الاطلاع…' : '✓ تم الاطلاع') + '</button>') + '<button type="button" data-r19-alert-action="back"><span data-mosh-language-label="Back to List"><span data-mosh-arabic-source>العودة إلى القائمة</span></span></button></footer></article>';
       return;
     }
     if (!body.querySelector('.r19-alerts-center')) { body.innerHTML = centerFrame(); $('r19AlertType').value = type; }
