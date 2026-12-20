@@ -41,7 +41,7 @@ async function fixtures(page) {
   const boot = bootstrap();
   const writes = [];
   let createOnly = false;
-  let pkg;
+  let pkg, archived;
   await page.context().route('**/*', async route => {
     const request = route.request();
     const {hostname, pathname} = new URL(request.url());
@@ -60,8 +60,20 @@ async function fixtures(page) {
           counts: {post: {created: 0, done: 0}, story: {created: 0, done: 0}, reel: {created: 0, done: 0}}
         };
         data = createOnly ? {id: packageId} : pkg;
-      } else if (pathname === pkgPath) data = {items: pkg ? [{...pkg, tasks: undefined}] : []};
-      else if (pathname === pkgPath + '/' + packageId) data = pkg;
+      } else if (pathname === pkgPath + '/' + packageId + '/archive' && method === 'POST') {
+        archived = {...pkg, archive:{...pkg.archivePreview, at:'2026-12-17T10:00:00Z', by:user.name, reason:body.reason}};
+        delete archived.archivePreview;
+        pkg = undefined;
+        data = {id:packageId, archived:true};
+      } else if (pathname === pkgPath) {
+        const row = new URL(request.url()).searchParams.has('archived') ? archived : pkg;
+        data = {items: row ? [{...row, tasks: undefined}] : []};
+      } else if (pathname === pkgPath + '/' + packageId) data = pkg || archived;
+      else if (pathname === '/api/r34/cancelled-tasks') data = {canRestore:true,items:[
+        {id:'201',title:'Archived reel', canRestore:false, cancellation:{packageId,reason:'Test reason'},
+          history:[{text:'Archived work'}],workChat:[{id:'m1',text:'Saved chat'}],attachments:[{name:'file.txt',key:'test/file'}]},
+        {id:'202',title:'Unrelated task',cancellation:{reason:'Other'}}
+      ]};
       else if (pathname === '/api/task-views/reserve') {
         const nextId = 201 + boot.state.salesTasks.length;
         data = {first: nextId, last: nextId};
@@ -95,6 +107,7 @@ async function fixtures(page) {
   return {
     writes,
     restrictToCreation() { createOnly = true; },
+    allowArchive() { pkg.archivePreview = {roots:1, branches:2, review:1, key:'f'.repeat(64)}; },
     finishReel() {
       Object.assign(pkg.tasks[0], {status: 'completed', done: true, employeeState: 'finished'});
       pkg.counts.reel.done = 1;
@@ -194,7 +207,7 @@ async function main() {
       }
       return expected.accept ? alert.accept() : alert.dismiss();
     });
-    const {writes, finishReel, restrictToCreation} = await fixtures(page);
+    const {writes, finishReel, restrictToCreation, allowArchive} = await fixtures(page);
     await page.goto(origin);
     await page.waitForFunction(() => document.querySelector('#appShell') && !document.getElementById('moshEntry36'));
     page.setDefaultTimeout(6000);
@@ -361,6 +374,51 @@ async function main() {
     assert.equal(ordinary.body.customerId, customer.id);
     assert.equal(ordinary.body.customerPackageId, undefined);
     assert.equal(ordinary.body.packageItemType, undefined);
+    await page.evaluate(permissions => {
+      MoshApi.user.customerPackagePermissions = permissions;
+      document.dispatchEvent(new CustomEvent('mosh:permissions-applied'));
+    }, user.customerPackagePermissions);
+    await nav.click();
+    await dialog.locator('#cpStage').selectOption('');
+    await detail.click();
+    await dialog.locator('.cp-overview').waitFor();
+    assert.equal(await dialog.locator('[data-cp=archive]').count(),0, 'No archive action for other users');
+    allowArchive();
+    await dialog.locator('[data-cp=refresh]').click();
+    const beforeArchive = writes.length;
+    const remove = dialog.locator('[data-cp=archive]');
+    await remove.click();
+    assert.deepEqual(await dialog.locator('.cp-card dd').allTextContents(),['1','2','1']);
+    await checkLayout(page, 'package-archive-confirmation');
+    await dialog.locator('[data-cp=keep]').click();
+    assert.equal(writes.length,beforeArchive);
+    await remove.click();
+    await dialog.locator('#cpArchiveReason').fill('Test reason');
+    await dialog.locator('[data-cp=confirm-archive]').click();
+    await dialog.locator('.cp-success').waitFor();
+    assert.equal(writes.length, beforeArchive + 1);
+    assert.equal(writes.at(-1).pathname,pkgPath+'/'+packageId+'/archive');
+    assert.equal(writes.at(-1).body.previewKey,'f'.repeat(64));
+    assert.equal(writes.at(-1).body.reason,'Test reason');
+    assert.equal(await detail.count(),0);
+    await dialog.locator('[data-cp=archives]').click();
+    await detail.click();
+    await dialog.locator('[data-cp=records]').waitFor();
+    assert.equal(await dialog.locator('[data-cp=start], [data-cp=archive]').count(),0);
+    await checkLayout(page,'package-archived');
+    await dialog.locator('[data-cp=records]').click();
+    const cancelled = page.locator('#r34Cancelled');
+    await cancelled.getByText('Archived reel').waitFor();
+    assert.equal(await cancelled.getByText('Unrelated task').count(),0);
+    assert.equal(await cancelled.locator('[data-r34=cancelled-restore]').count(),0);
+    await cancelled.locator('[data-r34=cancelled-details]').click();
+    const savedDetail = page.locator('#r34CancelledDetail');
+    await savedDetail.getByText('Saved chat').waitFor();
+    assert.match(await savedDetail.innerText(), /file\.txt/);
+    assert.match(await savedDetail.innerText(), /Archived work/);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await cancelled.waitFor({state:'hidden'});
     // Permission to create from New Task must not grant access to existing packages.
     restrictToCreation();
     await page.evaluate(() => {

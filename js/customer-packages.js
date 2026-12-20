@@ -107,15 +107,21 @@
 
   const badge = stats => `<span class="cp-badge cp-${stats.status}">${t(...labels[stats.status])}</span>`;
 
-  function list(view) {
-    layout(view, t('باقات العملاء','Customer packages'), `<div class="cp-filters">
+  function list(view, notice) {
+    layout(view, t('باقات العملاء','Customer packages'), `
+      ${notice ? `<p class="cp-success" role="status">${E(notice)}</p>` : ''}
+      <div class="cp-mode">
+        ${button('current',t('الباقات الحالية','Current packages'),`aria-pressed="${!view.archived}"`)}
+        ${button('archives',t('أرشيف الباقات','Archived packages'),`aria-pressed="${view.archived}"`)}
+      </div>
+      <div class="cp-filters">
       <input id="cpSearch" type="search" aria-label="${t('بحث في الباقات','Search packages')}"
         placeholder="${t('اسم العميل أو الباقة أو رقمها','Customer, package or number')}" value="${E(filter.query || '')}">
-      <select id="cpStage" data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
+      <select id="cpStage" ${view.archived ? 'hidden' : ''} data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
         <option value="">${t('كل الحالات','All statuses')}</option>
         ${Object.entries(labels).map(([key,title]) => `<option value="${key}" ${key === filter.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
       </select>
-      ${allowed('create') ? button('compose', t('+ باقة جديدة','+ New package'), '', 'cp-gold') : ''}
+      ${!view.archived && allowed('create') ? button('compose', t('+ باقة جديدة','+ New package'), '', 'cp-gold') : ''}
       </div><div id="cpRows"></div>`);
     const render = () => {
       filter = {query:byId('cpSearch').value, status:byId('cpStage').value};
@@ -126,10 +132,13 @@
       byId('cpRows').innerHTML = matches.map(pkg => {
         const stats = summary(pkg);
         return button('detail', `<span class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
-          <strong>${value(pkg.name)}</strong></span>${progress(stats)}${badge(stats)}${icon('back')}`,
+          <strong>${value(pkg.name)}</strong></span>${view.archived
+            ? `<span>${date(pkg.archive.at)}</span><span class="cp-badge">${t('مؤرشفة','Archived')}</span>`
+            : progress(stats)+badge(stats)}${icon('back')}`,
           `data-id="${E(pkg.id)}"`, 'cp-row');
       }).join('') || `<p class="cp-empty" role="status">${view.data.items.length
         ? t('ما في باقات مطابقة للبحث.','No matching packages.')
+        : view.archived ? t('لا توجد باقات مؤرشفة.','No archived packages.')
         : t('لا توجد باقات بعد. ستظهر الباقات هنا فور إنشائها.','New packages will appear here as soon as they are created.')}</p>`;
     };
     byId('cpSearch').oninput = byId('cpStage').onchange = render;
@@ -165,6 +174,89 @@
       `<div class="cp-task">${body}</div>`;
   }
 
+  function archiveCounts(info) {
+    return `<dl>
+      <div><dt>${t('المهام الرئيسية','Main tasks')}</dt><dd>${info.roots}</dd></div>
+      <div><dt>${t('المهام الفرعية','Subtasks')}</dt><dd>${info.branches}</dd></div>
+      <div><dt>${t('منها بانتظار المراجعة','Awaiting review')}</dt><dd>${info.review}</dd></div>
+    </dl>`;
+  }
+
+  function archiveDetail(view) {
+    const pkg = view.data, info = pkg.archive;
+    layout(view, t('باقة مؤرشفة','Archived package'), `
+      <section class="cp-overview">
+        <div class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
+          <h3>${value(pkg.name)}</h3><small>${value(pkg.createdBy)} · ${date(pkg.createdAt)}</small></div>
+        <div class="cp-budget"><small>${t('صافي ميزانية التمويل','Net ad budget')}</small><strong>${money(pkg)}</strong></div>
+        <span class="cp-badge">${t('للقراءة فقط','Read only')}</span>
+      </section>
+      <p>${Object.entries(kinds).map(([key,title]) => t(...title)+' '+pkg.targets[key]).join(' · ')}</p>
+      ${pkg.notes ? `<p class="cp-notes">${value(pkg.notes)}</p>` : ''}
+      <section class="cp-card">
+        <h4>${t('نقلها للأرشيف','Archived by')} ${value(info.by)} · ${date(info.at)}</h4>
+        ${info.reason ? `<p class="cp-notes">${value(info.reason)}</p>` : ''}
+        ${archiveCounts(info)}
+        ${info.roots + info.branches ? button('records',t('المهام والمحادثات والمرفقات','Tasks, conversations and attachments')) : ''}
+      </section>`);
+  }
+
+  function confirmArchive(view) {
+    const pkg = view.data, info = pkg.archivePreview;
+    if (!info || view.archived || view.type !== 'detail') return;
+    layout(view, t('نقل الباقة للأرشيف','Archive entire package'), `
+      <section class="cp-card">
+        <small>${value(pkg.number)} · ${value(pkg.customer)}</small>
+        <h3>${value(pkg.name)}</h3>
+        ${archiveCounts(info)}
+        <p>${t('ستختفي الباقة من القائمة الحالية وتُلغى كل مهامها وفروعها، بما فيها المهام بانتظار المراجعة. سيبقى السجل والمحادثات والمرفقات بالأرشيف. لا يمكن استعادة مهمة منها بشكل منفرد.',
+          'The package will leave the current list. All its tasks and subtasks, including those awaiting review, will be canceled. History, conversations and attachments will remain in the archive. Tasks cannot be restored individually.')}</p>
+      </section>
+      <label class="cp-field">${t('سبب الأرشفة (اختياري)','Reason (optional)')}
+        <input id="cpArchiveReason" maxlength="500" autocomplete="off"></label>
+      <p role="alert" hidden></p>
+      <div class="cp-grid">
+        ${button('keep',t('رجوع بدون أرشفة','Go back'))}
+        ${button('confirm-archive',t('تأكيد النقل للأرشيف','Confirm archive'),'', 'cp-gold')}
+      </div>`);
+    byId('cpArchiveReason').focus();
+  }
+
+  async function archive(view) {
+    const field = byId('cpArchiveReason');
+    if (!field || !view.data?.archivePreview || view.archived || view.type !== 'detail') return;
+    const error = dialog.querySelector('[role=alert]');
+    view.saving = true;
+    ui.busy(dialog,true);
+    try {
+      const result = await ui.commit(view, endpoint+'/'+encodeURIComponent(view.id)+'/archive',
+        {previewKey:view.data.archivePreview.key, reason:field.value.trim()}, 'POST', view.session);
+      if (!current(view)) return;
+      if (!result?.archived || result.id !== view.id) throw new Error(t('حدّث الباقات للتحقق من النتيجة.','Refresh packages to check the result.'));
+    } catch (e) {
+      if (current(view)) {
+        error.textContent = e.message;
+        error.hidden = false;
+        error.scrollIntoView({block:'nearest'});
+      }
+      return;
+    } finally {
+      view.saving = false;
+      if (current(view)) ui.busy(dialog,false);
+    }
+    filter = {};
+    void load(null,t('انتقلت الباقة ومهامها إلى الأرشيف.','Package and tasks moved to the archive.'));
+    if (!window.MoshApi.hasRetainedDraft?.() && !window.MoshApi.isSaving?.()) {
+      try {
+        await window.MoshApi.refresh();
+        ui.guard(view.session);
+        if (document.querySelector('#tasksApp.active')) void window.renderAllTasks?.();
+      } catch {
+        if (ui.owner() === view.session.owner) window.MoshUI19?.toast('تمت الأرشفة. حدّث قائمة المهام.','Archived. Refresh your tasks.');
+      }
+    }
+  }
+
   function detail(view, notice) {
     const pkg = view.data, stats = summary(pkg);
     layout(view, t('تفاصيل الباقة','Package details'), `
@@ -182,17 +274,22 @@
       <h3>${t('محتوى الباقة','Deliverables')}</h3>
       <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
       <h3>${t('المهام المرتبطة','Linked tasks')} <small>(${stats.created})</small></h3>
-      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير السوشال ميديا لإنشاء أول مهمة.','Waiting for the social media manager to create the first task.')}</p>`}</div>`);
+      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير السوشال ميديا لإنشاء أول مهمة.','Waiting for the social media manager to create the first task.')}</p>`}</div>
+      ${pkg.archivePreview ? button('archive',t('حذف الباقة ونقلها للأرشيف','Remove and archive package')) : ''}`);
   }
 
-  async function load(id, notice = '') {
+  async function load(id, notice = '', archived = false) {
     if (!available() || page?.saving) return;
-    const view = page = {type:id ? 'detail' : 'list', id, session:ui.snapshot()};
+    const view = page = {type:id ? 'detail' : 'list', id, archived, session:ui.snapshot()};
     const title = t('باقات العملاء','Customer packages');
     layout(view, title, `<p class="cp-empty" role="status">${t('جارٍ التحميل…','Loading…')}</p>`);
     try {
-      view.data = await ui.request(id ? endpoint + '/' + encodeURIComponent(id) : endpoint, {}, view.session);
-      if (current(view)) id ? detail(view, notice) : list(view);
+      const path = id ? endpoint + '/' + encodeURIComponent(id) : endpoint;
+      view.data = await ui.request(path + (archived ? '?archived=1' : ''), {cache:'no-store'}, view.session);
+      if (!current(view)) return;
+      if (!id) list(view, notice);
+      else if (archived) archiveDetail(view);
+      else detail(view, notice);
     } catch (error) {
       if (current(view)) layout(view, title, `<p role="alert">${E(error.message)}</p>${button('refresh',t('إعادة المحاولة','Retry'))}`);
     }
@@ -317,7 +414,7 @@
     if (page.dirty && !window.confirm(fromTask
       ? t('ترجع للمهمة وتتجاهل بيانات الباقة غير المحفوظة؟','Return to the task and discard unsaved package details?')
       : t('تجاهل بيانات الباقة غير المحفوظة؟','Discard unsaved package details?'))) return;
-    if (toList) return void load();
+    if (toList) return void load(null, '', page.archived);
     close();
     if (fromTask) mode.querySelector('[data-cp=service]').focus();
   }
@@ -332,9 +429,22 @@
     const {cp, id, kind} = action.dataset;
     if (cp === 'close' || (cp === 'service' && page.fromTask)) return exitForm();
     if (cp === 'back') return exitForm(true);
-    if (cp === 'refresh') void load(page.id);
+    if (cp === 'refresh') return void load(page.id, '', page.archived);
+    if (cp === 'current' || cp === 'archives') {
+      if (page.archived === (cp === 'archives')) return;
+      filter = {};
+      return void load(null, '', cp === 'archives');
+    }
+    if (cp === 'archive') return confirmArchive(page);
+    if (cp === 'keep') return detail(page);
+    if (cp === 'confirm-archive') return void archive(page);
+    if (cp === 'records' && page.archived) {
+      const packageId = page.id;
+      close();
+      return void window.MoshGovernance34.cancelled(packageId);
+    }
     if (cp === 'compose' && page.type === 'list') compose(false);
-    if (cp === 'detail') void load(id);
+    if (cp === 'detail') return void load(id, '', page.archived);
     if (cp === 'start' && allowed('link') && Object.hasOwn(kinds, kind) && count(page.data,kind).remaining > 0) {
       if (window.MoshCustomerPackageTasks?.start(page.data, kind)) {
         close();
@@ -395,6 +505,7 @@
   }
   window.MoshCustomerPackages = {
     available, refreshMode, open:() => load(), show:id => load(id),
+    openArchive:() => {filter = {}; return load(null, '', true);},
     taskSaved:id => load(id, t('تم ربط المهمة بالباقة.','Task linked to package.'))
   };
   translate();
