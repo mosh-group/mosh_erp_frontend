@@ -176,7 +176,37 @@ test('social subtask grant allows the parent shortcut and social save only',()=>
 });
 test('permission pass completes with missing task tab groups and hides every denied department',()=>{
  const f=fixture();assert.doesNotThrow(()=>f.context.applyPermissions());
- for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','tasks','marketing','social','instructions'].includes(app),app);assert.equal(link.hasAttribute('aria-expanded'),false);}
+ for(const [app,link]of Object.entries(f.links)){assert.equal(link.classList.contains('mosh-auth-hidden'),!['dashboard','marketing','social','instructions'].includes(app),app);assert.equal(link.hasAttribute('aria-expanded'),false);}
+});
+test('task actions and a legacy company flag cannot grant the general task section',()=>{
+ const f=fixture(),link=f.links.tasks;
+ f.user.canTrackCompanyTasks=true;
+ link.classList.add('r35-ui-navigation');
+ f.refresh();
+ assert.equal(f.context.modulePerm('tasks','view'),true);
+ assert.equal(f.context.modulePerm('tasks','assign'),true);
+ assert.equal(link.classList.contains('mosh-auth-hidden'),true);
+ let blocked=false;
+ f.context.blockUnauthorizedClick({target:link,preventDefault(){blocked=true;},stopImmediatePropagation(){}});
+ assert.equal(blocked,true);
+ f.user.canOpenTasksSection=true;
+ f.refresh();
+ assert.equal(link.classList.contains('mosh-auth-hidden'),false);
+ f.user.canOpenTasksSection=false;
+ f.refresh();
+ assert.equal(link.classList.contains('mosh-auth-hidden'),true);
+ assert.equal(link.style.getPropertyValue('display'),'none');
+ assert.equal(f.context.modulePerm('marketing','assign'),true);
+});
+test('the account editor distinguishes a hidden general section from linked task permissions',()=>{
+ const {context,user}=fixture();
+ Object.assign(context,{esc:String,authCaption:String});
+ vm.runInContext(between('const APP_HELP=', 'const ROLE_NAMES=') + between('function auth39Toggle(', 'function auth39SetApp('),context);
+ const html=context.auth39AppCard(user,'tasks','المهمات');
+ assert.match(html,/مخفي عن الموظف/);
+ assert.match(html,/فتح المهام المرتبطة/);
+ assert.match(html,/data-mod="tasks" data-act="view" data-state="1"/);
+ assert.match(context.auth39AppCard(user,'marketing','التسويق'),/ظاهر للموظف/);
 });
 test('all task tabs, including multiple matching nodes, obey saved action permissions',()=>{
  const f=fixture({tabs:true});f.context.applyPermissions();
@@ -192,7 +222,7 @@ test('navigation target is checked independently of its text and quote style',()
  f.context.blockUnauthorizedClick({target:link,preventDefault(){blocked++;},stopImmediatePropagation(){blocked++;}});assert.equal(blocked,2);assert.equal(f.toasts.length,1);
 });
 test('root account retains access and a subsequently denied account cannot reuse its visible links',()=>{
- const f=fixture();const root={id:f.user.id,roleId:'app_programmer',isRoot:true,active:true};f.context.activeUser=root;f.context.MoshApi.user=root;f.context.applyPermissions();for(const link of Object.values(f.links))assert.equal(link.classList.contains('mosh-auth-hidden'),false);
+ const f=fixture();const root={id:f.user.id,roleId:'app_programmer',isRoot:true,active:true,canOpenTasksSection:true};f.context.activeUser=root;f.context.MoshApi.user=root;f.context.applyPermissions();for(const link of Object.values(f.links))assert.equal(link.classList.contains('mosh-auth-hidden'),false);
  f.context.MoshApi.user=f.user;f.refresh();assert.equal(f.links.marketing.classList.contains('mosh-auth-hidden'),false);assert.equal(f.links.social.classList.contains('mosh-auth-hidden'),false);assert.equal(f.links.sales.classList.contains('mosh-auth-hidden'),true);
 });
 test('permission refresh cannot adopt another account identity',()=>{

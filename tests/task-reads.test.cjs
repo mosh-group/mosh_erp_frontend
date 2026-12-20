@@ -382,8 +382,26 @@ test('task number allocation uses one server request and validates the complete 
   await assert.rejects(api.reserveTaskIds(3), /تعذّر تخصيص/);
 });
 
+test('the general task page requires current authorization before and after loading', async () => {
+  const {api} = fixture();
+  api.user.canTrackCompanyTasks = true;
+  let requests = 0;
+  api.request = async () => {
+    requests++;
+    api.user.canOpenTasksSection = false;
+    return {data:[task('private')]};
+  };
+  await assert.rejects(api.taskPage({company:true}), /لا تملك صلاحية/);
+  api.user.canOpenTasksSection = true;
+  await assert.rejects(api.taskPage({company:false}), /لا تملك صلاحية/);
+  assert.equal(requests, 0);
+  await assert.rejects(api.taskPage({company:true}), /تغيّرت/);
+  assert.equal(requests, 1);
+});
+
 test('a page request forwards search and page size without storing its rows as editable tasks', async () => {
   const {api, globals} = fixture();
+  api.user.canOpenTasksSection = true;
   api.request = async (url, options) => {
     const query = new URL(url, 'http://localhost').searchParams;
     assert.equal(query.get('view'), 'main');
@@ -400,9 +418,11 @@ test('a page request forwards search and page size without storing its rows as e
 
 test('ordinary and company task pages send an exact customer separately from free text and reset cleanly', async () => {
   const {api} = fixture();
+  api.user.canOpenTasksSection = true;
   const customer = 'رضا & شركاه + فرع ٢';
   api.request = async url => new URL(url, 'http://localhost');
   for (const company of [false, true]) {
+    api.user.canTrackCompanyTasks = company;
     const params = {company, page:1, perPage:10};
     const first = await api.taskPage({...params, customer, includeCustomers:true});
     assert.equal(first.pathname, company ? '/task-views/company' : '/tasks');

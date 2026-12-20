@@ -706,13 +706,19 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     });
     return request.promise;
   };
-  api.taskPage = function ({page, perPage, q, signal, company = false, customer, includeCustomers = false}) {
+  api.taskPage = async function ({page, perPage, q, signal, company = false, customer, includeCustomers = false}) {
+    const owner = api.user?.id;
+    const allowed = () => owner && owner === api.user?.id && api.user.canOpenTasksSection === true
+      && company === (api.user.canTrackCompanyTasks === true);
+    if (!allowed()) throw new Error('لا تملك صلاحية عرض قائمة المهمات العامة.');
     const query = new URLSearchParams(company ? {page, perPage} : {view:'main', page, perPage});
     if (q) query.set('q', q);
     if (customer) query.set('customer', customer);
     if (includeCustomers) query.set('includeCustomers', '1');
     const path = company ? '/task-views/company' : '/tasks';
-    return api.request(path + '?' + query, {envelope:true, cache:'no-store', signal, showLoading:true});
+    const pageData = await api.request(path + '?' + query, {envelope:true, cache:'no-store', signal, showLoading:true});
+    if (!allowed()) throw new Error('تغيّرت صلاحيات قائمة المهمات.');
+    return pageData;
   };
   api.reserveTaskIds = async function (count = 1) {
     const owner = String(api.user?.id || '');
@@ -853,7 +859,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
-      'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment'];
+      'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment',
+      'canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();
     const acting=assigned(coverage?.acting);
     return [fields.map(field => user?.[field]), roles.find(role => role.id === user?.roleId),
