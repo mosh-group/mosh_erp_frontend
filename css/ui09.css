@@ -22,6 +22,10 @@ html.mosh-meta #appShell .topbar .ui09-page-heading{gap:2px 10px!important}.ui09
 #marketingApp[data-marketing-tasks-only] > .menu-strip,
 #marketingApp[data-marketing-tasks-only] > #m15Tabs_marketing > :not([data-mode="running"],[data-mode="subtasks"]){display:none!important}
 #marketingApp[data-marketing-tasks-only] > #m15Tabs_marketing > [data-mode="subtasks"]{flex:1 1 0!important}
+.auth38-my-intro{min-width:0;overflow-wrap:anywhere}
+html[lang="en"] .auth38-my-intro{direction:ltr;text-align:start}
+.auth38-my-kind{color:var(--gold,#d2b65f);font-size:12px;font-weight:700}
+.auth38-my-head .auth38-my-intro p{font-size:14px;line-height:1.6}
 #ui09SocialMenu{
  position:fixed;inset:auto;margin:0;width:min(280px,100vw - 16px);box-sizing:border-box;
  max-height:60vh;overflow:auto;padding:6px;border:1px solid var(--line,#40545b);

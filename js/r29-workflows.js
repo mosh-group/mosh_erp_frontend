@@ -418,7 +418,7 @@ async function handle(action,id,b){
  if(action==='task-original'){
   if(!taskView?.admin)return;guard(taskView.who);
   const t=taskView.tasks.find(t=>String(t.id)===String(id));if(!t)return;
-  if(!window.MoshAuth37?.canModule?.('tasks','view')){ui().toast('فتح إدارة المهمة يحتاج صلاحية صفحة المهمات. يبقى الاطلاع متاحاً من تفاصيل المهمة.');return;}
+  if(!window.MoshAuth37?.canModule?.('tasks','view')&&window.MoshAuth37?.canOpenTasksSection?.()!==true){ui().toast('فتح إدارة المهمة يحتاج صلاحية صفحة المهمات. يبقى الاطلاع متاحاً من تفاصيل المهمة.');return;}
   // Do not close the source dialog on a denied route or a missing task record.
   if(!(state.salesTasks||[]).some(x=>String(x.id)===String(id))){
    const who=owner(),ticket=taskListGeneration;const record=await api().request('/tasks/'+enc(id));guard(who);
@@ -426,7 +426,7 @@ async function handle(action,id,b){
    if(!record||String(record.id)!==String(id))throw new Error('تعذر قراءة المهمة من الخادم.');
    api().acceptServerChanges([{resource:'tasks',id:String(record.id),data:record}],who);
   }
-  if(await window.goApp('tasks')===false||!$('#tasksApp')?.classList.contains('active'))return;
+  if(await window.MoshPages.openTaskDetail()===false||!$('#tasksApp')?.classList.contains('active'))return;
   ui().close('r29TaskList',true);
   await openTaskDetailsFromAll(id,{returnTo:'adminTasks'});
  }

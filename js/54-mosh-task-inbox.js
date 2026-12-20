@@ -980,7 +980,7 @@
     async function showDepartmentFollowUp(){
       const request=++requestNumber,actor=user();
       const manager=typeof getDepartmentManager==='function'&&getDepartmentManager('التسويق');
-      const visible=tasksView.classList.contains('active')&&canTrackMarketing()&&String(manager?.id)===String(actor?.employeeId);
+      const visible=tasksView.classList.contains('active')&&window.MoshAuth37?.canOpenTasksSection?.()===true&&canTrackMarketing()&&String(manager?.id)===String(actor?.employeeId);
       followUpPanel.hidden=!visible;
       if(!visible)toggle.setAttribute('aria-expanded','false');
       panel.hidden=!visible||toggle.getAttribute('aria-expanded')!=='true';

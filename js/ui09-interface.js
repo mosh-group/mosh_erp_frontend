@@ -163,7 +163,7 @@ if(typeof nativeGo==='function')window.goApp=function(app,link,...rest){
  const result=nativeGo.call(this,app,link,...rest);
  if(result!==false&&$('#'+app+'App')?.classList.contains('active')){
   if(app==='hr')schedule();
-  else remember(()=>window.goApp(app,null,false),'app:'+app);
+  else if(app!=='tasks'||auth()?.canOpenTasksSection?.()===true)remember(()=>window.goApp(app,null,false),'app:'+app);
  }
  return result;
 };
@@ -263,7 +263,7 @@ function openSidebarDepartment(app,link){
 window.MoshSidebar09={
  departments:Object.freeze([...departmentIds]),
  openLinkedSection(app){
-  if(!auth()?.canModule(app,'view'))return false;
+  if(app==='tasks'?auth()?.canOpenTasksSection?.()!==true:!auth()?.canModule(app,'view'))return false;
   if(app==='warehouses')return window.MoshOps18.open(app,'home');
   const link=all('#appSidebar .nav a').find(anchor=>anchor.getAttribute('href')==='?section='+app);
   return departmentIds.has(app)?openSidebarDepartment(app,link):window.goApp(app,link);

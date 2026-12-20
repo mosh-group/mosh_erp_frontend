@@ -42,6 +42,28 @@ function workspace(scope) {
   return {view, host, tabs, section, refresh, filter};
 }
 
+test('the personal heading follows account changes and keeps the selected task type visible',()=>{
+  const {view,host,section,refresh} = workspace('mine');
+  const user = view.MoshApi.user;
+  user.name='  أحمد   الشويكي ';
+  refresh();
+  assert.match(host.innerHTML,/المهام الرئيسية/);
+  assert.match(host.innerHTML,/المهام الخاصة بـ <bdi>أحمد الشويكي<\/bdi>/);
+  assert.match(host.innerHTML,/يا <bdi>أحمد<\/bdi>، هذه المهام الموكلة إليك/);
+  section.dataset.departmentTaskKind='subtask';
+  refresh();
+  assert.match(host.innerHTML,/المهام الفرعية/);
+  user.name='نور <اسم> & علي';
+  refresh();
+  assert.match(host.innerHTML,/نور &lt;اسم&gt; &amp; علي/);
+  assert.doesNotMatch(host.innerHTML,/أحمد|<اسم>/);
+  user.name='';
+  view.state.staffProfiles=[{id:'E2',name:'آخر'},{id:'E1',name:'سامي'}];
+  refresh();
+  assert.match(host.innerHTML,/المهام الخاصة بـ <bdi>سامي<\/bdi>/);
+  assert.doesNotMatch(host.innerHTML,/آخر/);
+});
+
 for(const scope of ['mine','department']){
   test('Marketing employee tabs follow the actual assignment with legacy department and '+scope+' scope',()=>{
     const {view,host,tabs,section,refresh,filter} = workspace(scope);

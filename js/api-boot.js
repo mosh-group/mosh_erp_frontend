@@ -190,8 +190,8 @@
    if(!view)return;
    const app=view.id.replace(/App$/,'');
    if(app==='tasks'){
-     if(api.usesPersonalTasksBoard()) {
-      document.getElementById('allTasksContainer')?.replaceChildren();
+    if(window.MoshAuth37?.canOpenTasksSection?.()===true&&api.usesPersonalTasksBoard()) {
+     document.getElementById('allTasksContainer')?.replaceChildren();
      window.MoshPermissions38?.renderMine('tasks');
      return;
     }
@@ -233,6 +233,7 @@
   function refreshVisiblePage(){return refreshPage(false).then(ok=>{if(ok)repaintActivePage();});}
   let queuedSectionRefresh=false;
   document.addEventListener('mosh:section-enter',async event=>{
+   if(event.detail.app==='tasks'&&window.MoshAuth37?.canOpenTasksSection?.()!==true)return;
    if(window.MoshPages.hasFreshEntry(event.detail.app))return;
    if(refreshing){
     if(queuedSectionRefresh)return;

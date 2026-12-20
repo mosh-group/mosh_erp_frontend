@@ -261,12 +261,16 @@
     cancel();
   }
 
-  function open(app, action, onError, trigger) {
+  function open(app, action, onError, trigger, taskDetail = false) {
     cancel(app);
-    const fetchData = needsData(app);
-    if (!pending(app) && !fetchData) return action();
     const auth = window.MoshAuth37;
-    if (!auth?.canModule(app, 'view')) return false;
+    const allowed = () => app === 'tasks' && !taskDetail
+      ? auth?.canOpenTasksSection?.() === true : auth?.canModule?.(app, 'view');
+    if (app === 'tasks' && !allowed()) return false;
+    // A linked task needs the detail shell only. Its family is read separately.
+    const fetchData = !taskDetail && needsData(app);
+    if (!pending(app) && !fetchData) return action();
+    if (!allowed()) return false;
     const ticket = navigation;
     const owner = window.MoshApi?.user?.id;
     const stopLoading = beginLoading();
@@ -281,7 +285,7 @@
       load(app), fetchData ? window.MoshApi.ensureSection(app) : null
     ])).then(result => {
       if (ticket !== navigation || owner !== window.MoshApi?.user?.id) return false;
-      if (!auth.canModule(app, 'view')) return false;
+      if (!allowed()) return false;
       if (fetchData && !result[1]?.revalidate) freshEntry = app;
       try { return action(); } finally { if (fetchData) freshEntry = null; }
     }, error => {
@@ -299,7 +303,10 @@
 
   function installNavigation() {
     const navigate = window.goApp;
+    window.MoshPages.openTaskDetail = () => window.MoshAuth37?.canOpenTasksSection?.() === true
+      ? window.goApp('tasks') : open('tasks', () => navigate.call(window, 'tasks'), null, null, true);
     window.goApp = function (app, ...args) {
+      if (app === 'tasks') return open(app, () => navigate.call(this, app, ...args), null, args[0]);
       if ((!pending(app) && !needsData(app)) || !window.MoshAuth37?.canModule(app, 'view')) {
         cancel();
         return navigate.call(this, app, ...args);
