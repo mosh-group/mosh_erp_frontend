@@ -437,7 +437,7 @@ function handoffDialog() {
     commit:async(holder,path,input)=>{writes.push(input);return {id:item.id,task:null};},
     close(){dialog.open=false;},error(node,error){throw error;}});
   return {item,reads,writes,flow,body,dialog,window,get fields(){return fields;},get confirm(){return confirm;},get form(){return form;},
-    open(data){result=data;return flow.open(item.id);},retry(data){result=data;return retry.onclick();},
+    open(data,initialCommand){result=data;return flow.open(item.id,undefined,initialCommand);},retry(data){result=data;return retry.onclick();},
     change(command){form.querySelectorAll('[data-social-command]').find(b=>b.dataset.socialCommand===command).onclick();},
     async submit(){form.onsubmit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));},
     choose(id){selected=id;onChange();}};
@@ -745,6 +745,27 @@ test('Marketing selects only a department and only the receiving manager selects
   assert.match(fields.innerHTML,/مع محادثتها ومرفقاتها/);
 });
 
+test('the manager return opens its own confirmation and cannot fall back to another action',async()=>{
+  for(const allowed of [true,false]) {
+    const f=handoffDialog();
+    f.window.MoshApi.user.employeeId='worker';
+    Object.assign(f.item,{department:'التصميم',assigneeId:'worker',socialFlow:{stage:'production',directProduction:true,producerId:'worker'}});
+    const data={...f.item.socialFlow,actions:allowed?['send_requester','send_manager']:['send_requester']};
+    await f.open(data,'send_manager');
+    assert.equal(f.writes.length,0);
+    if(allowed) {
+      assert.match(f.confirm.innerHTML,/إرسال لمدير القسم/);
+      assert.match(f.fields.innerHTML,/مدير قسمك/);
+      f.form.elements.note.value='جاهزة للمراجعة';
+      await f.submit();
+      assert.equal(f.writes.length,1);
+      assert.equal(f.writes[0].command,'send_manager');
+      assert.equal(f.writes[0].note,'جاهزة للمراجعة');
+      assert.equal(f.writes[0].version,3);
+    } else assert.doesNotMatch(f.body.html,/<form>/);
+  }
+});
+
 test('direct production keeps delivery available for every remaining recipient, including the last one',()=>{
   const {flow,task,actor}=load();
   const t=task('production','first');
@@ -755,15 +776,20 @@ test('direct production keeps delivery available for every remaining recipient, 
     assert.equal(flow.handoffOnly(t),true);
     assert.equal(flow.queued(t),true);
     assert.match(flow.entry(t)[0],/تسليم حصتي/);
+    assert.doesNotMatch(flow.button(t,'test'),/data-social-initial-command/);
   }
   t.socialFlow.pendingProductionIds=['last']; t.assigneeId='last';
   actor('first'); assert.equal(flow.entry(t),null); assert.equal(flow.queued(t),false);
   actor('last'); assert.match(flow.entry(t)[0],/تسليم حصتي/);
+  assert.match(flow.button(t,'test'),/data-social-initial-command="send_manager"/);
   actor('outsider'); assert.equal(flow.entry(t),null);
   delete t.socialFlow.pendingProductionIds;
   t.socialFlow.producerId='last';
   actor('last'); assert.match(flow.entry(t)[0],/إعادة إلى موظف التسويق/);
+  assert.match(flow.button(t,'test'),/إرسال لمدير القسم/);
+  assert.equal((flow.button(t,'test').match(/data-social-open="T1"/g)||[]).length,2);
   actor('first'); assert.equal(flow.entry(t),null);
+  assert.equal(flow.button(t,'test'),'');
 });
 
 test('workdesk and inbox render the handoff instead of ordinary submission, including stale clicks',async()=>{
@@ -806,8 +832,12 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
   actor('worker');
   t.department='التصوير';
   t.employeeState='working';
+  Object.assign(t.socialFlow,{directProduction:true,producerId:'worker'});
   for(const html of [desk.actionButtons(t),box.actionHtml(t)]){
     assert.match(html,/data-social-open="T1"/);
+    assert.match(html,/إعادة إلى موظف التسويق/);
+    assert.match(html,/data-social-initial-command="send_manager"/);
+    assert.match(html,/إرسال لمدير القسم/);
     assert.match(html,/action="pause"/);
     assert.doesNotMatch(html,/action="(finish|submit)"/);
   }
