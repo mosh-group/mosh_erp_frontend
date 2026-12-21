@@ -75,7 +75,7 @@
     route:['تحويل إلى قسم للتنفيذ','Send to a department'],
     assign:['إسناد إلى موظفي القسم','Assign to department staff'],
     send_requester:['إرسال لطالب التنفيذ بالتسويق','Send to the Marketing requester'],
-    send_manager:['إرسال لمديري للمراجعة','Send to my manager for review'],
+    send_manager:['إرسال لمدير القسم','Send to the department manager'],
     accept:['موافقة وإرسال للاعتماد النهائي','Accept and request final approval'],
     revise:['إعادة للمنفّذ للتعديل','Return to the employee for revision'],
     finalize:['اعتماد نهائي وتسليم للتسويق','Approve and deliver to Marketing'],
@@ -149,7 +149,12 @@
 
   function button(t, className) {
     const title = entry(t);
-    return title ? '<button type="button" class="r35-ui-navigation '+E(className)+'" data-social-open="'+E(t.id)+'">'+label(...title)+'</button>' : '';
+    if (!title) return '';
+    const make = (text,command='') => '<button type="button" class="r35-ui-navigation '+E(className)+'" data-social-open="'+E(t.id)+'"'+
+      (command ? ' data-social-initial-command="'+command+'"' : '')+'>'+label(...text)+'</button>';
+    const managerReturn = step(t) === 'production' && !manager(t)
+      && (!team(t) || t.socialFlow.pendingProductionIds.length === 1);
+    return make(title)+(managerReturn ? make(labels.send_manager,'send_manager') : '');
   }
   const option = (value,name) => '<option value="'+E(value)+'" data-mosh-record>'+E(name)+'</option>';
   const people = rows => (rows || []).map(person => option(person.id,person.name)).join('');
@@ -274,8 +279,8 @@
         label('اختر موظفاً أو أكثر من قسمك','Choose one or more employees from your department')+'</legend>'+
         employees.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'">'+
           '<span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+'</fieldset>'+
-        hint('تصل نفس المهمة لكل المحددين. بعد تسليم الجميع ترجع إلى موظف التسويق الذي طلب التنفيذ.',
-          'Everyone selected receives the same task. After everyone delivers, it returns to the Marketing requester.')
+        hint('تصل نفس المهمة لكل المحددين. عند آخر تسليم يمكن إعادتها إلى موظف التسويق أو إرسالها لمدير القسم.',
+          'Everyone selected receives the same task. At the final delivery it can return to Marketing or go to the department manager.')
         : hint('لا يوجد موظفون متاحون للتنفيذ في قسمك حالياً. راجع حالة الموظفين وحساباتهم.',
           'No eligible employees are available in your department. Check employee and account status.');
       const update = () => {
@@ -449,7 +454,8 @@
     const commands = available.filter(k => data.actions.includes(k));
     if ((data.stage === 'publishing' && data.currency && !currencies.includes(data.currency)) ||
         (data.stage === 'published' && (!validSpend(data.spentAmount) || !currencies.includes(data.currency)))) return stale(v);
-    if (!commands.length || (previous && !commands.includes(previous.command))) return stale(v);
+    if (!commands.length || (previous && !commands.includes(previous.command))
+        || (v.initialCommand && !commands.includes(v.initialCommand))) return stale(v);
     const choices = commands.length === 1 ? '' :
       '<div class="social-commands" role="group">'+commands.map(command =>
         '<button type="button" class="r35-ui-navigation" data-social-command="'+command+'">'+label(...labels[command])+'</button>'
@@ -475,9 +481,9 @@
     };
     form.querySelectorAll('[data-social-command]').forEach(b => b.onclick = () => change(b.dataset.socialCommand));
     form.onsubmit = event => { event.preventDefault(); void submit(v,form,command); };
-    change(previous?.command ?? commands[0]);
+    change(previous?.command ?? v.initialCommand ?? commands[0]);
   }
-  async function open(id,workspace) {
+  async function open(id,workspace,initialCommand) {
     const t = find(id);
     if (!entry(t) || view?.dialog.open) return;
     if ((typeof appIsDirty !== 'undefined' && appIsDirty) || window.MoshApi?.isSaving?.()) {
@@ -487,7 +493,7 @@
     const title = caption('مسار مهمة السوشال ميديا','Social media workflow');
     const dialog = ui.dialog(dialogId,title,'<section data-social-handoff role="region"></section>');
     dialog.removeAttribute('aria-busy');
-    const v = {id:String(id),department:t.department,path:endpoint+encodeURIComponent(id),dialog,workspace,request:{},session:ui.snapshot(),
+    const v = {id:String(id),department:t.department,path:endpoint+encodeURIComponent(id),dialog,workspace,initialCommand,request:{},session:ui.snapshot(),
       body:dialog.querySelector('[data-social-handoff]')};
     view = v;
     v.body.innerHTML = hint('جاري تحميل خيارات المهمة…','Loading task actions…');
@@ -521,7 +527,7 @@
     if (!target || target.disabled) return;
     event.preventDefault();
     if (target.closest('#mgr28Modal')) window.MoshManagerApprovals28?.close?.();
-    void open(target.dataset.socialOpen,target.closest('.mw08-workspace'));
+    void open(target.dataset.socialOpen,target.closest('.mw08-workspace'),target.dataset.socialInitialCommand);
   });
   window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,marketingAssignment,stage,entry,open,button,rosterHint};
 })();
