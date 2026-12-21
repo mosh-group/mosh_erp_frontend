@@ -73,7 +73,7 @@
   const labels = {
     distribute:['توزيع على موظفي التسويق','Assign to Marketing staff'],
     route:['تحويل إلى قسم للتنفيذ','Send to a department'],
-    assign:['إسناد إلى موظف القسم','Assign to a department employee'],
+    assign:['إسناد إلى موظفي القسم','Assign to department staff'],
     send_requester:['إرسال لطالب التنفيذ بالتسويق','Send to the Marketing requester'],
     send_manager:['إرسال لمديري للمراجعة','Send to my manager for review'],
     accept:['موافقة وإرسال للاعتماد النهائي','Accept and request final approval'],
@@ -90,8 +90,8 @@
   };
   const messages = {
     distribute:['أُرسلت المهمة إلى موظفي التسويق المحددين.','Task sent to the selected Marketing staff.'],
-    route:['أُرسلت المهمة إلى الموظفين المحددين للتنفيذ.','Task sent to the selected employees.'],
-    assign:['أُسندت المهمة إلى الموظف المحدد.','Task assigned to the selected employee.'],
+    route:['أُرسلت المهمة إلى مدير القسم لتوزيعها.','Task sent to the department manager for assignment.'],
+    assign:['أُسندت المهمة إلى الموظفين المحددين للتنفيذ.','Task assigned to the selected employees.'],
     send_requester:['أُرسلت المهمة لطالب التنفيذ في التسويق للمراجعة.','Sent to the Marketing requester for review.'],
     send_manager:['أُرسلت المهمة لمدير قسمك للمراجعة.','Sent to your department manager for review.'],
     accept:['أُرسلت المهمة لمدير القسم المنفّذ للاعتماد النهائي.','Sent to the production manager for final approval.'],
@@ -250,31 +250,40 @@
         ? hint('عند تأكيد التحويل يُسحب طلب المراجعة السابق.','Confirming this transfer withdraws the previous review request.') : '') +
         field(['القسم المنفّذ','Production department'], select('department',
           placeholder('اختر القسم','Choose a department') + destinations.map(d => option(d.name,d.name)).join(''))) +
-        '<fieldset class="social-team" data-social-production-team></fieldset>' +
-        hint('تصل نفس المهمة مباشرة إلى الموظفين المحددين. بعد إنجاز الجميع ترجع إليك، ويبقى النشر بحاجة لاعتماد المدير.',
-          'The same task goes directly to the selected employees and returns to you after everyone delivers. Publishing still requires manager approval.'))
+        '<div data-social-department-manager role="status"></div>' +
+        hint('تصل المهمة إلى مدير القسم، وهو يختار موظفاً أو أكثر للتنفيذ. بعد إنجاز الجميع ترجع إليك، ويبقى النشر بحاجة لاعتماد المدير.',
+          'The department manager receives the task and selects one or more employees. After everyone delivers it returns to you. Publishing still requires manager approval.'))
         : hint('لا توجد أقسام متاحة للتنفيذ حالياً.','No execution departments are available.');
       if (destinations.length) {
         const department = form.elements.department;
-        const teamFields = fields.querySelector('[data-social-production-team]');
-        const update = () => {
-          const employees = destinations.find(d => d.name === department.value)?.employees || [];
-          const ids = selectedIds(form);
-          confirm.disabled = !ids.length || ids.some(id => !employees.some(p => p.id === id));
-        };
+        const managerInfo = fields.querySelector('[data-social-department-manager]');
         department.onchange = () => {
-          const employees = destinations.find(d => d.name === department.value)?.employees || [];
-          teamFields.innerHTML = '<legend>'+label('اختر موظفاً أو أكثر','Choose one or more employees')+'</legend>' +
-            (employees.length ? employees.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'">'+
-              '<span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')
-              : department.value ? hint('لا يوجد موظفون متاحون للاستلام في هذا القسم حالياً. راجع حالة الموظفين وحساباتهم مع المسؤول.',
-                'No employees can receive tasks in this department. Check their employee and account status with the administrator.')
-                : hint('اختر القسم لعرض موظفيه.','Choose a department to see its employees.'));
-          update();
+          const destination = destinations.find(d => d.name === department.value);
+          confirm.disabled = !destination || destination.manager === null;
+          managerInfo.innerHTML = !destination ? '' : destination.manager === null
+            ? hint('لا يوجد مدير متاح لاستلام المهمة في هذا القسم. راجع تعيين مدير القسم وحالة حسابه.',
+              'No manager is available to receive this task. Check the department manager assignment and account status.')
+            : destination.manager?.name ? '<div class="social-hint">'+label('مدير القسم المستلم','Receiving department manager')+
+              ' · <bdi data-mosh-record>'+E(destination.manager.name)+'</bdi></div>' : '';
         };
-        teamFields.onchange = update;
         department.onchange();
       }
+    } else if (command === 'assign' && data.canAssignTeam === true) {
+      const employees = data.employees || [];
+      fields.innerHTML = employees.length ? '<fieldset class="social-team"><legend>'+
+        label('اختر موظفاً أو أكثر من قسمك','Choose one or more employees from your department')+'</legend>'+
+        employees.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'">'+
+          '<span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+'</fieldset>'+
+        hint('تصل نفس المهمة لكل المحددين. بعد تسليم الجميع ترجع إلى موظف التسويق الذي طلب التنفيذ.',
+          'Everyone selected receives the same task. After everyone delivers, it returns to the Marketing requester.')
+        : hint('لا يوجد موظفون متاحون للتنفيذ في قسمك حالياً. راجع حالة الموظفين وحساباتهم.',
+          'No eligible employees are available in your department. Check employee and account status.');
+      const update = () => {
+        const ids = selectedIds(form);
+        confirm.disabled = !ids.length || ids.some(id => !employees.some(p => p.id === id));
+      };
+      fields.querySelector('fieldset')?.addEventListener('change', update);
+      update();
     } else if (command === 'publish') {
       const currency = data.currency;
       const balance = packageBalance(data);
@@ -356,6 +365,7 @@
       else input.employeeIds = ids;
     } else if (command === 'route') {
       input.department = form.elements.department.value;
+    } else if (command === 'assign' && data.canAssignTeam === true) {
       input.employeeIds = selectedIds(form);
     } else if (command === 'approve' || command === 'assign') {
       input.employeeId = form.elements.employeeId.value;
