@@ -427,7 +427,8 @@ function handoffDialog() {
         querySelector:key=>({
           '[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':noteField,
           '[data-refresh-marketing]':fields.innerHTML?.includes('data-refresh-marketing') ? retry : null
-        })[key],querySelectorAll:selector=>selector==='[data-social-command]'?commands:selector.includes('checked') && selected ? [{value:selected}] : []};
+        })[key],querySelectorAll:selector=>selector==='[data-social-command]'?commands:selector.includes('checked') && selected
+          ? (Array.isArray(selected)?selected:[selected]).map(value=>({value})) : []};
     },
     querySelector:key=>key==='form' ? form : null
   };
@@ -743,6 +744,33 @@ test('Marketing selects only a department and only the receiving manager selects
   assert.match(fields.innerHTML,/تلقائياً/);
   recipients(form,{...data,directProduction:true},'send_requester');
   assert.match(fields.innerHTML,/مع محادثتها ومرفقاتها/);
+});
+
+test('a reviewing manager explicitly chooses a new employee or team instead of returning to the former worker',async()=>{
+  for(const selection of [['worker'],['new-worker'],['new-worker','second-worker']]) {
+    const f=handoffDialog();
+    f.window.MoshApi.user.employeeId='photo-manager';
+    Object.assign(f.item,{department:'التصوير',assigneeId:'photo-manager',
+      socialFlow:{stage:'production_review',directProduction:true,producerId:'worker',keyAccountId:'requester'}});
+    await f.open({...f.item.socialFlow,canAssignTeam:true,actions:['send_requester','assign'],
+      employees:[{id:'worker',name:'المنفّذ السابق'},{id:'new-worker',name:'موظف جديد'},{id:'second-worker',name:'موظف ثان'}]});
+    assert.match(f.body.html,/اختيار الموظفين من جديد/);
+    assert.doesNotMatch(f.body.html,/data-social-command="revise"/);
+    assert.match(f.body.html,/data-social-command="send_requester"/);
+    f.change('assign');
+    assert.match(f.confirm.innerHTML,/اختيار الموظفين من جديد/);
+    assert.match(f.fields.innerHTML,/موظف جديد/);
+    assert.doesNotMatch(f.fields.innerHTML,/\schecked(?:[\s>]|=)/);
+    assert.equal(f.confirm.disabled,true);
+    await f.submit();
+    assert.equal(f.writes.length,0);
+    f.choose(selection);
+    assert.equal(f.confirm.disabled,false);
+    f.form.elements.note.value='أكملوا تنفيذ التصميم';
+    await f.submit();
+    assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[
+      {version:3,command:'assign',employeeIds:selection,note:'أكملوا تنفيذ التصميم'}]);
+  }
 });
 
 test('the manager return opens its own confirmation and cannot fall back to another action',async()=>{
