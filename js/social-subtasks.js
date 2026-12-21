@@ -90,14 +90,14 @@
   };
   const messages = {
     distribute:['أُرسلت المهمة إلى موظفي التسويق المحددين.','Task sent to the selected Marketing staff.'],
-    route:['أُرسلت المهمة إلى مدير القسم لتوزيعها.','Sent to the department manager for assignment.'],
+    route:['أُرسلت المهمة إلى الموظفين المحددين للتنفيذ.','Task sent to the selected employees.'],
     assign:['أُسندت المهمة إلى الموظف المحدد.','Task assigned to the selected employee.'],
     send_requester:['أُرسلت المهمة لطالب التنفيذ في التسويق للمراجعة.','Sent to the Marketing requester for review.'],
     send_manager:['أُرسلت المهمة لمدير قسمك للمراجعة.','Sent to your department manager for review.'],
     accept:['أُرسلت المهمة لمدير القسم المنفّذ للاعتماد النهائي.','Sent to the production manager for final approval.'],
     revise:['أُعيدت المهمة إلى المنفّذ مع التعديلات المطلوبة.','Task returned to the employee with your revision request.'],
     finalize:['اعتُمد العمل وسُلّمت المهمة لطالب التنفيذ في التسويق.','Work approved and returned to the Marketing requester.'],
-    deliver:['تم تسليم حصتك. بانتظار بقية الفريق.','Your part is complete. Waiting for the rest of the team.'],
+    deliver:['تم تسليم حصتك بنجاح.','Your part was delivered successfully.'],
     review:['أُرسلت المهمة لمدير التسويق للاعتماد.','Sent to the marketing manager for approval.'],
     return:['أُعيدت المهمة إلى التسويق.','Task returned to Marketing.'],
     approve:['تم الاعتماد وإسناد المهمة لموظف النشر.','Approved and assigned for publishing.'],
@@ -141,9 +141,10 @@
       ? ['مراجعة العمل أو طلب تعديل','Review work or request changes'] : null;
     if (team(t)) {
       if (!queued(t)) return null;
-      if (t.socialFlow.pendingProductionIds.length > 1) return labels.deliver;
+      if (t.socialFlow.directProduction || t.socialFlow.pendingProductionIds.length > 1) return labels.deliver;
     } else if (!owner || (t.socialFlow.producerId && t.socialFlow.producerId !== String(user().employeeId))) return null;
-    return ['إرسال العمل للمراجعة','Send work for review'];
+    return t.socialFlow?.directProduction ? ['إعادة إلى موظف التسويق','Return to the Marketing requester']
+      : ['إرسال العمل للمراجعة','Send work for review'];
   }
 
   function button(t, className) {
@@ -244,15 +245,36 @@
       update();
     } else if (command === 'route') {
       const destinations = data.departments || [];
-      confirm.disabled = !destinations.length;
+      confirm.disabled = true;
       fields.innerHTML = destinations.length ? ((data.stage === 'approval' || find(data.id)?.employeeState === 'submitted'
         ? hint('عند تأكيد التحويل يُسحب طلب المراجعة السابق.','Confirming this transfer withdraws the previous review request.') : '') +
         field(['القسم المنفّذ','Production department'], select('department',
           placeholder('اختر القسم','Choose a department') + destinations.map(d => option(d.name,d.name)).join(''))) +
-        hint('تصل المهمة أولاً إلى مدير القسم ليختار الموظف المنفّذ.',
-          'The department manager receives this task first and assigns an employee.'))
-        : hint('لا يوجد قسم له مدير متاح حالياً. راجع تعيين مديري الأقسام مع الموارد البشرية.',
-          'No department has an available manager. Check department manager assignments with HR.');
+        '<fieldset class="social-team" data-social-production-team></fieldset>' +
+        hint('تصل نفس المهمة مباشرة إلى الموظفين المحددين. بعد إنجاز الجميع ترجع إليك، ويبقى النشر بحاجة لاعتماد المدير.',
+          'The same task goes directly to the selected employees and returns to you after everyone delivers. Publishing still requires manager approval.'))
+        : hint('لا توجد أقسام متاحة للتنفيذ حالياً.','No execution departments are available.');
+      if (destinations.length) {
+        const department = form.elements.department;
+        const teamFields = fields.querySelector('[data-social-production-team]');
+        const update = () => {
+          const employees = destinations.find(d => d.name === department.value)?.employees || [];
+          const ids = selectedIds(form);
+          confirm.disabled = !ids.length || ids.some(id => !employees.some(p => p.id === id));
+        };
+        department.onchange = () => {
+          const employees = destinations.find(d => d.name === department.value)?.employees || [];
+          teamFields.innerHTML = '<legend>'+label('اختر موظفاً أو أكثر','Choose one or more employees')+'</legend>' +
+            (employees.length ? employees.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'">'+
+              '<span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')
+              : department.value ? hint('لا يوجد موظفون متاحون للاستلام في هذا القسم حالياً. راجع حالة الموظفين وحساباتهم مع المسؤول.',
+                'No employees can receive tasks in this department. Check their employee and account status with the administrator.')
+                : hint('اختر القسم لعرض موظفيه.','Choose a department to see its employees.'));
+          update();
+        };
+        teamFields.onchange = update;
+        department.onchange();
+      }
     } else if (command === 'publish') {
       const currency = data.currency;
       const balance = packageBalance(data);
@@ -286,11 +308,17 @@
         ' · <strong><bdi dir="ltr" data-mosh-record>'+E(data.spentAmount)+' '+E(data.currency)+'</bdi></strong></div>'+
         (packageBalance(data)?.html || '')+
         hint('أكّد النشر لإغلاق هذه المهمة.','Confirm publication to close this task.');
+    } else if (command === 'send_requester' && data.directProduction) {
+      fields.innerHTML = hint('ترجع نفس المهمة إلى موظف التسويق الذي أرسلها إليك، مع محادثتها ومرفقاتها.',
+        'Return the same task, conversation and attachments to the Marketing requester.');
     } else if (hints[command]) {
       fields.innerHTML = hint(...hints[command]);
     } else if (command === 'deliver') {
-      fields.innerHTML = hint('سيُسجّل تسليم حصتك فقط. تبقى المهمة عند بقية المنفّذين حتى آخر تسليم.',
-        'Only your part will be marked delivered. The task stays with the remaining team members.');
+      fields.innerHTML = data.directProduction
+        ? hint('سيُسجّل تسليم حصتك. بعد تسليم جميع المنفّذين ترجع نفس المهمة تلقائياً إلى موظف التسويق الذي أرسلها.',
+          'Your part will be marked delivered. After everyone delivers, the same task automatically returns to the Marketing requester.')
+        : hint('سيُسجّل تسليم حصتك فقط. تبقى المهمة عند بقية المنفّذين حتى آخر تسليم.',
+          'Only your part will be marked delivered. The task stays with the remaining team members.');
     } else if (command === 'review') {
       fields.innerHTML = hint('تصل المهمة إلى مدير التسويق. بعد الاعتماد يختار فراس أو شريف للنشر.',
         'The marketing manager reviews the task and chooses Firas or Sharif to publish.');
@@ -328,6 +356,7 @@
       else input.employeeIds = ids;
     } else if (command === 'route') {
       input.department = form.elements.department.value;
+      input.employeeIds = selectedIds(form);
     } else if (command === 'approve' || command === 'assign') {
       input.employeeId = form.elements.employeeId.value;
     } else if (command === 'publish') {

@@ -367,7 +367,7 @@ test('social handoff feedback passes both languages as text to the toast',async(
   assert.match(notices[0][1],/Finish saving/);
   ctx.appIsDirty=false;
   flow.finish({id:t.id,session:{}},{task:null},'route');
-  assert.deepEqual(notices[1],['أُرسلت المهمة إلى مدير القسم لتوزيعها.','Sent to the department manager for assignment.']);
+  assert.deepEqual(notices[1],['أُرسلت المهمة إلى الموظفين المحددين للتنفيذ.','Task sent to the selected employees.']);
 });
 
 test('a stale version, a session change or an unsaved edit cannot send a handoff',async()=>{
@@ -593,10 +593,10 @@ test('command bodies preserve the task version and use employee IDs for distribu
   assert.deepEqual(body('distribute'),{version:7,command:'distribute',employeeIds:['one','two'],note:'note'});
   assert.deepEqual(body('return'),{version:7,command:'return',employeeIds:['one','two'],note:'note'});
   assert.deepEqual(body('claim'),{version:7,command:'claim'});
-  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',note:'note'});
+  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',employeeIds:['one','two'],note:'note'});
   assert.deepEqual(body('deliver'),{version:7,command:'deliver',note:'note'});
   form.querySelectorAll=()=>[{value:'E'}];
-  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',note:'note'});
+  assert.deepEqual(body('route'),{version:7,command:'route',department:'المونتاج',employeeIds:['E'],note:'note'});
   assert.deepEqual(body('assign'),{version:7,command:'assign',employeeId:'E',note:'note'});
   for (const command of ['send_requester','send_manager','accept','revise','finalize']) {
     assert.deepEqual(body(command),{version:7,command,note:'note'});
@@ -655,23 +655,49 @@ test('only the original Marketing employee sees acceptance and revision, never a
   assert.equal(flow.entry(t),null);
 });
 
-test('department transfer ignores legacy direct destinations, assignment selects one employee and revisions require a reason',()=>{
+test('department transfer selects recipients from only the chosen department and preserves legacy manager review',()=>{
   const {ctx}=load();
   vm.runInNewContext(src.replace('= {pending,shared,queued,','= {recipients,productionDetails,pending,shared,queued,'),ctx);
   const {recipients,productionDetails}=ctx.window.MoshSocialSubtask;
-  const fields={},confirm={},noteTitle={},note={value:'   ',setCustomValidity(text){this.error=text;}};
+  let selected=[];
+  const teamFields={set innerHTML(html){this.html=html;selected=[];},get innerHTML(){return this.html;}};
+  const fields={querySelector:()=>teamFields},confirm={},noteTitle={},note={value:'   ',setCustomValidity(text){this.error=text;}};
   const noteField={querySelector:()=>noteTitle};
-  const form={elements:{note},querySelector:key=>({'[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':noteField})[key]};
-  const data={id:'A',departments:[{name:'التصميم',employees:[{id:'E',name:'مصمم'}]}],
+  const department={value:''};
+  const form={elements:{note,department},querySelectorAll:()=>selected.map(value=>({value})),
+    querySelector:key=>({'[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':noteField})[key]};
+  const data={id:'A',departments:[{name:'التصميم',employees:[{id:'E',name:'مصمم'},{id:'E2',name:'مصمم ثان'}]},
+    {name:'المونتاج',employees:[{id:'ED',name:'مونتير'}]},{name:'التصوير',employees:[]}],
     employees:[{id:'E',name:'مصمم'}],walid:{id:'W',name:'وليد'},publishers:[{id:'P',name:'فراس'}],
     productionDepartment:'التصميم',producerName:'المنفذ',requesterName:'الطالب'};
   recipients(form,data,'route');
   assert.match(fields.innerHTML,/name="department"/);
-  assert.match(fields.innerHTML,/مدير القسم/);
-  assert.doesNotMatch(fields.innerHTML,/name="employee|وليد|مصمم|فراس|@walid|checkbox/);
+  for(const name of ['التصميم','المونتاج','التصوير']) assert.ok(fields.innerHTML.includes(name));
+  assert.match(fields.innerHTML,/مباشرة/);
+  assert.equal(confirm.disabled,true);
+  assert.match(teamFields.innerHTML,/اختر القسم/);
+  department.value='التصميم'; department.onchange();
+  assert.match(teamFields.innerHTML,/name="employeeIds"/);
+  assert.match(teamFields.innerHTML,/مصمم ثان/);
+  assert.doesNotMatch(teamFields.innerHTML,/مونتير|وليد|فراس/);
+  assert.equal(confirm.disabled,true);
+  for(const ids of [['E'],['E','E2']]) {
+    selected=ids; teamFields.onchange();
+    assert.equal(confirm.disabled,false);
+  }
+  department.value='المونتاج'; department.onchange();
+  assert.deepEqual(selected,[]);
+  assert.equal(confirm.disabled,true);
+  assert.match(teamFields.innerHTML,/مونتير/);
+  assert.doesNotMatch(teamFields.innerHTML,/مصمم/);
+  selected=['E']; teamFields.onchange(); assert.equal(confirm.disabled,true);
+  selected=['ED']; teamFields.onchange(); assert.equal(confirm.disabled,false);
+  department.value='التصوير'; department.onchange();
+  assert.equal(confirm.disabled,true);
+  assert.match(teamFields.innerHTML,/لا يوجد موظفون متاحون/);
   recipients(form,{...data,departments:[]},'route');
   assert.equal(confirm.disabled,true);
-  assert.match(fields.innerHTML,/مدير متاح/);
+  assert.match(fields.innerHTML,/لا توجد أقسام/);
   recipients(form,data,'assign');
   assert.equal(confirm.disabled,false);
   assert.match(fields.innerHTML,/name="employeeId"/);
@@ -699,6 +725,31 @@ test('department transfer ignores legacy direct destinations, assignment selects
     assert.equal(confirm.disabled,false);
     assert.doesNotMatch(fields.innerHTML,/select|input|checkbox/);
   }
+  recipients(form,{...data,directProduction:true},'deliver');
+  assert.match(fields.innerHTML,/تلقائياً/);
+  recipients(form,{...data,directProduction:true},'send_requester');
+  assert.match(fields.innerHTML,/مع محادثتها ومرفقاتها/);
+});
+
+test('direct production keeps delivery available for every remaining recipient, including the last one',()=>{
+  const {flow,task,actor}=load();
+  const t=task('production','first');
+  t.department='التصميم';
+  Object.assign(t.socialFlow,{directProduction:true,productionIds:['first','last'],pendingProductionIds:['first','last']});
+  for(const id of ['first','last']) {
+    actor(id);
+    assert.equal(flow.handoffOnly(t),true);
+    assert.equal(flow.queued(t),true);
+    assert.match(flow.entry(t)[0],/تسليم حصتي/);
+  }
+  t.socialFlow.pendingProductionIds=['last']; t.assigneeId='last';
+  actor('first'); assert.equal(flow.entry(t),null); assert.equal(flow.queued(t),false);
+  actor('last'); assert.match(flow.entry(t)[0],/تسليم حصتي/);
+  actor('outsider'); assert.equal(flow.entry(t),null);
+  delete t.socialFlow.pendingProductionIds;
+  t.socialFlow.producerId='last';
+  actor('last'); assert.match(flow.entry(t)[0],/إعادة إلى موظف التسويق/);
+  actor('first'); assert.equal(flow.entry(t),null);
 });
 
 test('workdesk and inbox render the handoff instead of ordinary submission, including stale clicks',async()=>{
