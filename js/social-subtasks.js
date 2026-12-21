@@ -84,6 +84,7 @@
     return:['إعادة لموظفي التسويق','Return to Marketing staff'],
     approve:['اعتماد وإرسال للنشر','Approve and assign publishing'],
     publish:['تم النشر','Published'],
+    publish_transfer:['تحويل لموظف نشر','Transfer to another publisher'],
     publish_return:['إرجاع للتعديل','Return for revision'],
     complete:['تم إنهاء والنشر','Confirm completion and publishing'],
     claim:['استلام المهمة','Claim task']
@@ -102,6 +103,7 @@
     return:['أُعيدت المهمة إلى التسويق.','Task returned to Marketing.'],
     approve:['تم الاعتماد وإسناد المهمة لموظف النشر.','Approved and assigned for publishing.'],
     publish:['سُجّل النشر ومبلغ التمويل. عادت المهمة إلى موظف التسويق لتأكيد الإنهاء.','Publishing and spend recorded. The task is back with Marketing for confirmation.'],
+    publish_transfer:['حُوّلت نفس المهمة إلى موظف النشر المحدد مع اعتمادها ومرفقاتها.','The same approved task and its attachments were transferred to the selected publisher.'],
     publish_return:['أُعيدت المهمة إلى موظف التسويق مع سبب الإرجاع.','Task returned to Marketing with the reason for revision.'],
     complete:['تم تأكيد النشر وإغلاق المهمة.','Publishing confirmed. Task closed.'],
     claim:['تم استلام المهمة.','Task claimed.']
@@ -122,7 +124,7 @@
     if (step(t) === 'publishing') {
       const flow = t.socialFlow;
       return owner && t.department === 'النشر' && flow?.publisherId === String(user().employeeId)
-        && flow.approvedBy && flow.approvedAt ? ['تأكيد النشر أو الإرجاع','Confirm publishing or return'] : null;
+        && flow.approvedBy && flow.approvedAt ? ['إجراءات النشر','Publishing actions'] : null;
     }
     if (step(t) === 'published') return t.employeeState === 'new' && t.socialFlow?.publishedAt && marketingAssignment(t)
       ? labels.complete : null;
@@ -316,6 +318,14 @@
           ? '<strong>'+label('تنبيه، سيتجاوز الصرف ميزانية الباقة بمقدار','Warning, the package will be over budget by')+' '+money(after,currency)+'</strong>'
           : label('المتبقي بعد النشر','Remaining after publishing')+' '+money(after,currency);
       };
+    } else if (command === 'publish_transfer') {
+      const choices = (data.publishers || []).filter(p => p?.id && p.name && p.id !== String(user()?.employeeId));
+      confirm.disabled = !choices.length;
+      fields.innerHTML = choices.length ? field(['موظف النشر المستلم','Receiving publisher'],
+        select('employeeId',placeholder('اختر موظف النشر','Select a publisher') + people(choices))) +
+        hint('تنتقل نفس المهمة باعتمادها ومرفقاتها إلى الموظف المحدد. يمكنه نشرها أو تحويلها لموظف آخر من قسم النشر.',
+          'The same approved task and attachments go to the selected employee, who can publish it or transfer it to another publisher.')
+        : hint('لا يوجد موظف نشر آخر متاح حالياً.','No other publisher is currently available.');
     } else if (command === 'publish_return') {
       fields.innerHTML = hint('وضّح ما يمنع النشر ليتمكن موظف التسويق من تعديله وإرساله للاعتماد مجدداً.',
         'Explain what prevents publishing so Marketing can revise the task and resubmit it for approval.');
@@ -377,7 +387,7 @@
       input.department = form.elements.department.value;
     } else if (command === 'assign' && data.canAssignTeam === true) {
       input.employeeIds = selectedIds(form);
-    } else if (command === 'approve' || command === 'assign') {
+    } else if (command === 'approve' || command === 'assign' || command === 'publish_transfer') {
       input.employeeId = form.elements.employeeId.value;
     } else if (command === 'publish') {
       input.spentAmount = decimal(form.elements.spentAmount.value);
@@ -453,7 +463,7 @@
   }
   function render(v,t,previous) {
     const data = v.data;
-    const available = data.stage === 'publishing' ? ['publish','publish_return'] : data.stage === 'published' ? ['complete']
+    const available = data.stage === 'publishing' ? ['publish','publish_transfer','publish_return'] : data.stage === 'published' ? ['complete']
       : ['route','review','claim','approve','deliver','return','distribute',
         'assign','send_requester','send_manager','accept','finalize','revise'];
     const commands = available.filter(k => data.actions.includes(k));

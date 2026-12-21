@@ -298,7 +298,7 @@ test('the approved publisher can report without a timer, then only the Marketing
   const {flow,task,actor,window}=load();
   const t=publishingTask(task('publishing','publisher'));
   actor('publisher');
-  assert.match(flow.entry(t)[0],/تأكيد النشر/);
+  assert.equal(flow.entry(t)[0],'إجراءات النشر');
   for(const change of [{publisherId:'other'},{approvedBy:''},{approvedAt:''}])
     assert.equal(flow.entry({...t,socialFlow:{...t.socialFlow,...change}}),null);
   for(const change of [{department:social},{assigneeId:'someone'},{archivedAt:1},{deletedAt:1},{keyAccountFlow:{status:'pending'}}])
@@ -421,9 +421,10 @@ function handoffDialog() {
       confirm={};
       const commands=Array.from(html.matchAll(/data-social-command="([^"]+)"/g),([,socialCommand])=>({dataset:{socialCommand},setAttribute(){}}));
       const input=()=>({value:'',setCustomValidity(text){this.error=text;}});
-      const elements={note:input(),spentAmount:input(),currency:{value:'USD'}};
+      const elements={note:input(),employeeId:input(),spentAmount:input(),currency:{value:'USD'}};
       const noteField={querySelector:()=>({})};
-      form={elements,reportValidity:()=>!elements.note.error && (!fields.innerHTML.includes('name="spentAmount"') || !elements.spentAmount.error),
+      form={elements,reportValidity:()=>!elements.note.error && (!fields.innerHTML.includes('name="spentAmount"') || !elements.spentAmount.error)
+        && (!fields.innerHTML.includes('name="employeeId"') || !!elements.employeeId.value),
         querySelector:key=>({
           '[data-social-fields]':fields,'[type=submit]':confirm,'[data-social-note]':noteField,
           '[data-refresh-marketing]':fields.innerHTML?.includes('data-refresh-marketing') ? retry : null
@@ -469,6 +470,49 @@ test('publishing validates spend as decimal text, locks package currency and all
   await f.submit();
   assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish',spentAmount:'0',currency:'SYP'}]);
   assert.equal(f.dialog.open,false);
+});
+
+test('a publisher can hand off to one other publisher without recording publication or spending',async()=>{
+  const f=handoffDialog();
+  publishingTask(f.item);
+  f.window.MoshApi.user={employeeId:'publisher'};
+  await f.open({...f.item.socialFlow,actions:['publish','publish_transfer','publish_return'],
+    publishers:[{id:'publisher',name:'Current publisher'},{id:'other',name:'Other publisher'}]});
+  assert.match(f.body.html,/تحويل لموظف نشر/);
+  f.change('publish_transfer');
+  assert.match(f.fields.innerHTML,/<select required name="employeeId"/);
+  assert.doesNotMatch(f.fields.innerHTML,/value="publisher"|type="checkbox"|spentAmount|name="currency"/);
+  assert.match(f.fields.innerHTML,/value="other"/);
+  assert.match(f.fields.innerHTML,/اعتمادها ومرفقاتها/);
+  await f.submit();
+  assert.equal(f.writes.length,0);
+  f.form.elements.employeeId.value='other';
+  f.form.elements.note.value='  يرجى النشر  ';
+  f.form.elements.spentAmount.value='25';
+  await f.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish_transfer',employeeId:'other',note:'يرجى النشر'}]);
+  assert.equal(f.dialog.open,false);
+});
+
+test('an empty publishing roster disables transfer while keeping publication available',async()=>{
+  const f=handoffDialog();
+  publishingTask(f.item);
+  f.window.MoshApi.user={employeeId:'publisher'};
+  await f.open({...f.item.socialFlow,actions:['publish','publish_transfer','publish_return'],publishers:[]});
+  f.change('publish_transfer');
+  assert.equal(f.confirm.disabled,true);
+  assert.match(f.fields.innerHTML,/لا يوجد موظف نشر آخر/);
+  f.change('publish');
+  assert.equal(f.confirm.disabled,false);
+  f.form.elements.spentAmount.value='0';
+  await f.submit();
+  assert.equal(f.writes[0].command,'publish');
+});
+
+test('an older server does not expose a publishing transfer that it has not authorized',async()=>{
+  const f=await publicationDialog('USD');
+  assert.doesNotMatch(f.body.html,/data-social-command="publish_transfer"/);
+  assert.match(f.body.html,/data-social-command="publish_return"/);
 });
 
 test('non-package publishing allows currency selection and accepts Arabic and Western decimal input',async()=>{
