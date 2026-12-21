@@ -75,7 +75,9 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const abort=()=>controller.abort();
     if(external?.aborted)abort();else external?.addEventListener('abort',abort,{once:true});
     const deadline=setTimeout(abort,timeout),write=method!=='GET'&&method!=='HEAD';
-    if(write){
+    // Chat acknowledgements update their own ledger and never invalidate prepared task data.
+    const affectsTasks = write && path !== '/r34/chat/receipts' && path !== '/r34/chat/deliveries';
+    if(affectsTasks){
       discardPreparedDepartments();
       requestWrites++;
     }
@@ -132,7 +134,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     } finally {
       clearTimeout(deadline);
       external?.removeEventListener('abort',abort);
-      if(write)requestWrites--;
+      if(affectsTasks)requestWrites--;
       finishLoading?.();
     }
   };
