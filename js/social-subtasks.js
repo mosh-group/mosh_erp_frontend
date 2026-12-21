@@ -217,6 +217,8 @@
     finalize:['وافق طالب التنفيذ على العمل. ستعود إليه المهمة في التسويق، ويبقى النشر بحاجة لاعتماد مدير التسويق.',
       'The requester accepted the work. It will return to them in Marketing. Publishing still requires marketing manager approval.']
   };
+  const commandLabel = (data,command) => command === 'assign' && data.stage === 'production_review'
+    ? ['اختيار الموظفين من جديد','Choose employees again'] : labels[command];
   function productionDetails(data,t) {
     const detail = (ar,en,value) => value ? '<div>'+label(ar,en)+' · <bdi data-mosh-record>'+E(value)+'</bdi></div>' : '';
     const revision = data.revisionNote || t.socialFlow?.revisionNote;
@@ -233,7 +235,7 @@
     const fields = form.querySelector('[data-social-fields]');
     const confirm = form.querySelector('[type=submit]');
     confirm.disabled = false;
-    confirm.innerHTML = label(...labels[command]);
+    confirm.innerHTML = label(...commandLabel(data,command));
     if (command === 'distribute' || command === 'return') {
       const directory = data.marketingEmployees ?? data.keyAccounts;
       const choices = Array.isArray(directory) ? directory.filter(p => p?.id && p.name) : [];
@@ -322,6 +324,9 @@
         ' · <strong><bdi dir="ltr" data-mosh-record>'+E(data.spentAmount)+' '+E(data.currency)+'</bdi></strong></div>'+
         (packageBalance(data)?.html || '')+
         hint('أكّد النشر لإغلاق هذه المهمة.','Confirm publication to close this task.');
+    } else if (command === 'send_manager' && data.directProduction) {
+      fields.innerHTML = hint('تصل نفس المهمة إلى مدير قسمك. يمكنه تحويلها مجدداً لموظف أو أكثر من القسم أو إرسالها إلى موظف التسويق.',
+        'The same task goes to your department manager, who can reassign it to department staff or send it to the Marketing requester.');
     } else if (command === 'send_requester' && data.directProduction) {
       fields.innerHTML = hint('ترجع نفس المهمة إلى موظف التسويق الذي أرسلها إليك، مع محادثتها ومرفقاتها.',
         'Return the same task, conversation and attachments to the Marketing requester.');
@@ -458,7 +463,7 @@
         || (v.initialCommand && !commands.includes(v.initialCommand))) return stale(v);
     const choices = commands.length === 1 ? '' :
       '<div class="social-commands" role="group">'+commands.map(command =>
-        '<button type="button" class="r35-ui-navigation" data-social-command="'+command+'">'+label(...labels[command])+'</button>'
+        '<button type="button" class="r35-ui-navigation" data-social-command="'+command+'">'+label(...commandLabel(data,command))+'</button>'
       ).join('')+'</div>';
     const heading = data.stage === 'published' ? stages.published : stage(t);
     v.body.innerHTML = '<header><small>'+label(...heading)+'</small><h3 dir="auto" data-mosh-record>'+E(t.title)+'</h3>'+
