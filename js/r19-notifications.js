@@ -1344,21 +1344,8 @@
   function mount() {
     if (painting) return;
     painting = true;
-    try { syncOwner(); mountDesktopActivation(); mountCircularButton(); scan(); showCircular(); showPopups(); mountStrip(); mountTaskFlags(); renderDialog(); flushSound(); }
+    try { syncOwner(); mountCircularButton(); scan(); showCircular(); showPopups(); mountStrip(); mountTaskFlags(); renderDialog(); flushSound(); }
     finally { painting = false; }
-  }
-  function mountDesktopActivation() {
-    const existing = $('r19EnableDesktop');
-    const offer = !desktopBridge && user() && !user().mustChange && options().desktop && window.isSecureContext !== false
-      && window.Notification?.permission === 'default';
-    if (!offer) { existing?.remove(); return; }
-    const top = document.querySelector?.('.top-actions');
-    if (existing || !top) return;
-    const button = document.createElement('button');
-    button.id = 'r19EnableDesktop'; button.type = 'button'; button.className = 'btn r35-ui-navigation';
-    button.dataset.r19AlertAction = 'desktop';
-    setLabel(button,'تفعيل إشعارات سطح المكتب','Enable desktop notifications');
-    top.appendChild(button);
   }
   function schedule() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; mount(); }); }
 
@@ -1425,7 +1412,7 @@
   ['mosh:session-expired','mosh:logout-complete'].forEach(event => document.addEventListener(event,() => {
     endedDesktopUser = user(); syncDesktopAccount('');
     clearPopups(); clearCirculars(); cancelPendingSound(); clearDesktopNotices(); desktopPermissionRequest = null;
-    $('r19CircularNavigation')?.remove(); $('r19EnableDesktop')?.remove();
+    $('r19CircularNavigation')?.remove();
     inboxEpoch++; lastIdentity = ''; inbox = {items:[],_version:0}; loaded = false; loadPending = null; P.close('r19Alerts');
   }));
   function refreshVisibleInbox() {

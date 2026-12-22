@@ -94,7 +94,7 @@ html[data-mosh-theme="light"].mosh-booting #moshBootScreen9 strong,html[data-mos
 <template data-r36-deferred-style><link rel="stylesheet" href="css/activity-reminder.css?v=5b1b62d7f326" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/home-notices.css?v=c161170395f9" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/task-labels-r5.css?v=69083f148b2f" media="print" data-r36-deferred-style></template>
-<template data-r36-deferred-style><link rel="stylesheet" href="css/task-labels-r6.css?v=e76d8e7df8dd" media="print" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/task-labels-r6.css?v=a84876255f4d" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r14-system-polish.css?v=6a563d4f9767" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r17-permissions.css?v=ff5d6ed95614" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r16-field-fixes.css?v=8c40847fd03b" media="print" data-r36-deferred-style></template>
@@ -185,10 +185,10 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <template data-r36-deferred-style><link rel="stylesheet" href="css/task-dialog-04.css?v=ce57fa10c1ce" data-mosh-review="r19-review-task04" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/dropdown-search.css?v=637057c39fb8" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/unsaved-dialog-05.css?v=d3f15b7cadf7" data-mosh-review="r19-review-exit05" media="print" data-r36-deferred-style></template>
-<template data-r36-deferred-style><link rel="stylesheet" href="css/workday-tasks-06.css?v=ab8502013440" data-mosh-review="r19-review-panels06" media="print" data-r36-deferred-style></template>
-<template data-r36-deferred-style><link rel="stylesheet" href="css/merged-workspace-07.css?v=4bfcdbe6c977" data-mosh-review="r19-review-merged07" media="print" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/workday-tasks-06.css?v=8ebecf0c1eed" data-mosh-review="r19-review-panels06" media="print" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/merged-workspace-07.css?v=668c681e76a3" data-mosh-review="r19-review-merged07" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/task-workspace-08.css?v=d1fe7bc6b073" media="print" data-r36-deferred-style></template>
-<template data-r36-deferred-style><link rel="stylesheet" href="css/ui09.css?v=c2f25566e49c" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/ui09.css?v=ffe94cdf0884" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/ui09-communication.css?v=320b8ab2846d" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/publishing-calendar.css?v=35dd8a1826e6" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/package-promotion-cards.css?v=235230eac061" data-r36-deferred-style></template>
@@ -196,7 +196,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <link rel="stylesheet" href="css/mosh-language.css?v=1acd40d493fa">
 <link rel="stylesheet" href="css/mosh-interactions.css?v=54056feddc26">
 <link rel="stylesheet" href="css/mosh-group.css?v=4a6697c5b6b6">
-<template data-r36-deferred-style><link rel="stylesheet" href="css/brand-header.css?v=b44f28dc0598" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/brand-header.css?v=0954f7bd782e" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/communication-rail.css?v=9ca1ac983426" data-r36-deferred-style></template>
 <link rel="stylesheet" href="css/customer-packages.css?v=572a04c6f385">
 <link rel="stylesheet" href="css/form-dialogs.css?v=d13b3118b488">
@@ -312,23 +312,29 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 </div>
 <input id="homeTopSearch" class="search" placeholder="بحث، فلترة، تجميع..." hidden>
 <div class="top-actions">
-<div role="group" class="top-action-group" aria-label="أدوات الصفحة" data-mosh-language-attributes='{"aria-label":["أدوات الصفحة","Page controls"]}'>
-<button type="button" class="btn ghost" id="moshLanguageSwitch" aria-label="Switch interface to English" lang="en">English</button>
-<button type="button" class="btn ghost mosh-page-close" id="moshClosePage" title="إغلاق الصفحة" aria-label="إغلاق الصفحة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق الصفحة&quot;,&quot;Close Page&quot;],&quot;title&quot;:[&quot;إغلاق الصفحة&quot;,&quot;Close Page&quot;]}" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-<button class="btn ghost" id="moshRefreshPage" type="button" title="تحديث بيانات الصفحة" aria-label="تحديث بيانات الصفحة" data-mosh-language-attributes='{"title":["تحديث بيانات الصفحة","Refresh page data"],"aria-label":["تحديث بيانات الصفحة","Refresh page data"]}'><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M3.3 9a9 9 0 0 1 15-3.4L21 10M3 14l2.7 4.4a9 9 0 0 0 15-3.4"/></svg></button>
-<button class="btn ghost" onmousedown="event.preventDefault()" onclick="undoLastEdit()" title="تراجع عن آخر خطوة">↶</button>
-</div>
 <div role="group" class="top-action-group" aria-label="المهام والطلبات" data-mosh-language-attributes='{"aria-label":["المهام والطلبات","Tasks and requests"]}'>
-<button class="btn primary new-task" onclick="openStandaloneTaskModal()">+ إنشاء مهمة جديدة</button>
+<button class="btn primary new-task mosh-auth-hidden" onclick="openStandaloneTaskModal()">+ إنشاء مهمة جديدة</button>
 </div>
-<div role="group" class="top-action-group" id="topActivity" aria-label="الإعدادات والتنبيهات" data-mosh-language-attributes='{"aria-label":["الإعدادات والتنبيهات","Settings and notifications"]}'>
-<button class="btn ghost" id="systemSettingsBtn" style="display:none" onclick="openSystemSettings()" title="إعدادات النظام">⚙️</button>
+<div role="group" class="top-action-group" id="topActivity" aria-label="أدواتي" data-mosh-language-attributes='{"aria-label":["أدواتي","My tools"]}'>
 <button type="button" class="btn ghost r35-ui-navigation" id="personalRemindersBtn" hidden aria-haspopup="dialog" aria-controls="personalRemindersDialog" title="مفكرتي الشخصية" aria-label="مفكرتي الشخصية" data-mosh-language-attributes='{"title":["مفكرتي الشخصية","Personal planner"],"aria-label":["مفكرتي الشخصية","Personal planner"]}'>
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18M9 15.5l2 2 4-4"/></svg>
+<span data-mosh-language-label="Planner"><span data-mosh-arabic-source>مفكّرتي</span></span></button>
+<button class="btn ghost" type="button" onclick="openEmployeeAnnouncements()" title="التعاميم والتنبيهات" aria-label="التعاميم والتنبيهات"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 3 6 3 8H3c0-2 3-2 3-8Zm4 11a2.25 2.25 0 0 0 4 0M12 2v1"/></svg><span data-mosh-language-label="Alerts"><span data-mosh-arabic-source>الإشعارات</span></span></button>
+<button type="button" class="btn ghost r35-ui-navigation" id="topMoreBtn" popovertarget="topAccount" aria-controls="topAccount">
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="4.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19.5" cy="12" r="2"/></svg>
+  <span data-mosh-language-label="More"><span data-mosh-arabic-source>المزيد</span></span>
 </button>
-<button class="btn ghost" type="button" onclick="openEmployeeAnnouncements()" title="التعاميم والتنبيهات" aria-label="التعاميم والتنبيهات"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 3 6 3 8H3c0-2 3-2 3-8Zm4 11a2.25 2.25 0 0 0 4 0M12 2v1"/></svg></button>
 </div>
-<div role="group" class="top-action-group" id="topAccount" aria-label="التواصل والحساب" data-mosh-language-attributes='{"aria-label":["التواصل والحساب","Communication and account"]}'></div>
+<div popover="auto" id="topAccount" role="group" aria-labelledby="topMoreBtn">
+<div class="top-page-tools">
+<button class="btn ghost" id="moshRefreshPage" type="button" title="تحديث بيانات الصفحة" aria-label="تحديث بيانات الصفحة" data-mosh-language-attributes='{"title":["تحديث بيانات الصفحة","Refresh page data"],"aria-label":["تحديث بيانات الصفحة","Refresh page data"]}'><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4v6h-6M3 20v-6h6M3.3 9a9 9 0 0 1 15-3.4L21 10M3 14l2.7 4.4a9 9 0 0 0 15-3.4"/></svg><span data-mosh-language-label="Refresh page data"><span data-mosh-arabic-source>تحديث بيانات الصفحة</span></span></button>
+<button class="btn ghost" hidden onmousedown="event.preventDefault()" onclick="undoLastEdit()" title="تراجع عن آخر خطوة">↶</button>
+</div>
+<div id="topPreferences">
+<button class="btn ghost" id="systemSettingsBtn" style="display:none" onclick="openSystemSettings()" title="إعدادات النظام">⚙️</button>
+<button type="button" class="btn ghost" id="moshLanguageSwitch" aria-label="Switch interface to English" lang="en">English</button>
+</div>
+</div>
 <div class="avatar" id="topUserAvatar"></div>
 </div>
 </div>
@@ -993,7 +999,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 
 <script src="js/mosh-language.js?v=bb10af1458a2"></script>
 <script src="config.js"></script>
-<script src="js/api-client.js?v=d3e9c051415a"></script>
+<script src="js/api-client.js?v=0283d0b574b7"></script>
 <script src="js/ui-auto-update.js?v=4cf584e137f1"></script>
 <script src="js/page-loader.js?v=f1ae48e67fea"></script>
 <script src="js/api-boot.js?v=5af60d58ae70"></script>

@@ -1,5 +1,6 @@
 import asyncio,copy,json,datetime,pathlib,traceback
-from browser_test import Server,launch,iso
+from browser_test import launch,iso
+from regression_r8 import DailyServer as Server
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 OUT=ROOT/'tests/results';OUT.mkdir(exist_ok=True)
 checks=[]
@@ -19,7 +20,7 @@ async def main():
  s=Server();s.now=int(datetime.datetime(2026,9,27,9,0,1,tzinfo=datetime.timezone.utc).timestamp()*1000)
  h=await launch(s);p=h[3]
  check('Full R3 application boot has no runtime errors',not h[4],h[4])
- check('Compact home has four correctly placed blocks',await p.locator('.wd51-grid>*').count()==4)
+ check('Compact home keeps attendance, work and summary, with inbox below the current task',await p.locator('.wd51-grid > :is(.wd51-attendance,#workProofBar,#wd51TimeSummary)').count()==3 and await p.locator('#wdRunningTask ~ .es11-task #mr49Inbox').count()==1)
  check('Four day buttons exist once outside old header',await p.locator('[data-wd50-day]').count()==4 and await p.locator('.es11-header-tools .es11-work-actions').count()==0)
  check('No reminder shortly after fingerprint-in',not await p.evaluate('MoshActivityReminder51.isOpen()'))
  await jump(s,p,9,4,59);check('No reminder at 4m59s',not await p.evaluate('MoshActivityReminder51.isOpen()'))
@@ -83,10 +84,12 @@ async def main():
  await jump(s,p,10,50);check('Outside fingerprint attendance no reminder',not await p.evaluate('MoshActivityReminder51.isOpen()'))
  check('Main lifecycle has no runtime errors',not h[4],h[4])
  # UI geometry and quick inbox access.
+ await p.locator('#wd51FilterToggle').click()
  await p.locator('[data-wd51-home-tab="active"]').click();await p.locator('#wd51HomeSearch').press_sequentially('كيس',delay=40);await p.wait_for_timeout(1500)
- check('Compact inbox search keeps focus and filters list',await p.locator('#wd51HomeSearch').evaluate('(e)=>e===document.activeElement') and await p.locator('.wd51-home-task').count()==0)
- await p.locator('[data-wd51-home-tab="new"]').click();check('New tab still shows unreceived task',await p.locator('.wd51-home-task').count()==1)
- await p.locator('.wd51-task-title').click();await p.wait_for_timeout(500)
+ rows=p.locator('#wd51HomeRows .wd51-home-task')
+ check('Compact inbox search keeps focus and filters list',await p.locator('#wd51HomeSearch').evaluate('(e)=>e===document.activeElement') and await rows.count()==0)
+ await p.locator('[data-wd51-home-tab="new"]').click();check('New tab still shows unreceived task',await rows.count()==1 and await rows.get_attribute('data-task-id')=='T1')
+ await rows.locator('.wd51-task-title').click();await p.wait_for_timeout(500)
  check('Task title opens existing native details',await p.locator('#emp47TaskOverlay').evaluate('(e)=>e.classList.contains("show")'))
  await close(h)
  (OUT/'r3-browser-results.json').write_text(json.dumps({'passed':len(checks),'checks':checks,'scope':'Full real frontend with mocked API; no production backend accessed.'},ensure_ascii=False,indent=2))

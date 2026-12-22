@@ -26,82 +26,27 @@ test('personal task details show the saved creator and leave the origin out of t
   assert.match(ordinary, /value="أحمد" readonly/);
 });
 
-test('a linked account creates and opens only a task owned by that account', async () => {
-  const user = {id: 'ACCOUNT', employeeId: 'EMPLOYEE', active: true, personalTaskCreate: true};
+test('legacy grants cannot create work but original owners retain access to old tasks', () => {
+  const user = {id: 'ACCOUNT', employeeId: 'EMPLOYEE', active: true, personalTaskCreate: true,
+    canPublishPersonalTask: true, personalTaskCompleted: false};
   const row = {id: '101', assigneeId: user.employeeId, creatorId: user.id, origin: 'personal-task'};
-  const calls = [];
-  let submit, after;
-  const window = {
-    MoshApi: {user},
-    MoshTaskInbox49: {openTask: id => calls.push(['open', id])},
-    Mosh34: {
-      field: () => '', area: () => '',
-      form: (_id, _title, _html, save, done) => {submit = save; after = done;},
-      commit: async (_pending, route, payload, method) => {
-        calls.push([route, payload.title, payload.description, method, Object.keys(payload).length]);
-        return {...row};
-      },
-      accept: (resource, saved) => calls.push(['accept', resource, saved.id]),
-    },
-  };
-  vm.runInNewContext(read('mosh-personal-task.js'), {window, document: {getElementById: () => null}});
+  const window = {MoshApi: {user}, MoshAuth37: {can: () => true}};
+  vm.runInNewContext(read('mosh-personal-task.js'), {window});
   const personal = window.MoshPersonalTask;
-  assert.equal(personal.open(), true);
+  assert.equal(personal.open, undefined);
+  assert.equal(personal.available, undefined);
+  assert.equal(personal.owns(row), true);
   assert.equal(personal.owns({...row, creatorId: 'OTHER'}), false);
   assert.equal(personal.owns({...row, assigneeId: 'OTHER'}), false);
   assert.equal(personal.owns({...row, origin: 'ordinary'}), false);
-  await assert.rejects(submit(new Map([['title', '  ']])), /عنوان/);
-  const saved = await submit(new Map([['title', ' Follow up '], ['description', ' Notes ']]));
-  after(saved);
-  assert.deepEqual(calls, [
-    ['/task-views/mine', 'Follow up', 'Notes', 'POST', 2],
-    ['accept', 'tasks', row.id], ['open', row.id],
-  ]);
-  user.personalTaskCreate = false;
-  assert.equal(personal.open(), false);
-  assert.equal(personal.owns(row), true);
-  await assert.rejects(submit(new Map([['title', 'Follow up']])), /صلاحية/);
-  user.employeeId = '';
-  assert.equal(personal.open(), false);
-});
-
-test('only an eligible account can explicitly create a personal publishing task', async () => {
-  const user = {id: 'ACCOUNT', employeeId: 'EMPLOYEE', personalTaskCreate: true, personalTaskCompleted: false};
-  let submit, selectionCount = 0;
-  const accepted = [];
-  const window = {
-    MoshApi: {user},
-    Mosh34: {
-      field: () => '', area: () => '',
-      select: (_caption, name, options) => {
-        assert.equal(name, 'personalTaskKind');
-        assert.deepEqual(Array.from(options, ([value]) => value), ['', 'publishing']);
-        selectionCount++;
-        return '';
-      },
-      form: (_id, _title, _html, save) => {submit = save;},
-      commit: async (_pending, _route, fields) => {
-        assert.equal(fields.personalTaskKind, 'publishing');
-        return {id: '12', assigneeId: user.employeeId, creatorId: user.id, origin: 'personal-task', ...fields};
-      },
-      accept: (_resource, saved) => accepted.push(saved),
-    },
-  };
-  vm.runInNewContext(read('mosh-personal-task.js'), {window, document: {getElementById: () => null}});
-  const personal = window.MoshPersonalTask;
+  assert.equal(personal.isPublishing(row), false);
+  assert.equal(personal.isPublishing({...row, personalTaskKind: 'publishing'}), true);
   assert.equal(personal.completedAvailable(), false);
-  assert.equal(personal.open(), true);
-  assert.equal(selectionCount, 0);
-  const fields = new Map([['title', 'اختبار'], ['personalTaskKind', 'publishing']]);
-  await assert.rejects(submit(fields), /خيار مهمة النشر/);
-  user.canPublishPersonalTask = true;
   user.personalTaskCompleted = true;
   assert.equal(personal.completedAvailable(), true);
-  assert.equal(personal.open(), true);
-  assert.equal(selectionCount, 1);
-  await submit(fields);
-  assert.equal(accepted.length, 1);
-  assert.equal(personal.isPublishing(accepted[0]), true);
+  user.employeeId = '';
+  assert.equal(personal.owns(row), false);
+  assert.equal(personal.completedAvailable(), false);
 });
 
 test('manager approval completes personal work and preserves the ordinary billing command', async () => {

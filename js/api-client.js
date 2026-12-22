@@ -897,7 +897,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
       'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment',
-      'canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
+      'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
       'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();
     const acting=assigned(coverage?.acting);
@@ -1092,7 +1092,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         const prior = old.get(row.id);old.delete(row.id);
         if (equal(prior, row)) continue;
         const omitted = new Set(['_version','createdAt','createdBy','updatedAt','updatedBy','isRoot','protected']);
-        if (kind === 'users') ['globalOverrides','moduleOverrides','password'].forEach(key => omitted.add(key));
+        if (kind === 'users') ['globalOverrides','moduleOverrides','password','canCreateGeneralTask','generalTaskDefault'].forEach(key => omitted.add(key));
         let saved;
         if (!prior) {
           const payload = Object.fromEntries(Object.entries(row).filter(([key]) => !omitted.has(key)));

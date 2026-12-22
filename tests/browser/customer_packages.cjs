@@ -400,7 +400,8 @@ async function main() {
     assert.match(await balance.textContent(), /تجاوز الميزانية بـ ٠٫٠١ USD/);
     assert.match(await balance.textContent(), /مصروف التمويل ١٬٠٠٠٫٠١ USD/);
     await page.keyboard.press('Escape');
-    await page.locator('#moshLanguageSwitch').click();
+    await page.locator('#topMoreBtn').click();
+    await page.locator('#topAccount #moshLanguageSwitch').click();
     await page.evaluate(() => window.MoshTheme21.apply('light'));
     await nav.click();
     await detail.waitFor();
@@ -412,7 +413,8 @@ async function main() {
     assert.match(await balance.textContent(), /Remaining 0 USD of 250\.5 USD/);
     assert.equal(await dialog.locator('.cp-over-budget').count(), 0);
     await page.keyboard.press('Escape');
-    await page.locator('#moshLanguageSwitch').click();
+    await page.locator('#topMoreBtn').click();
+    await page.locator('#topAccount #moshLanguageSwitch').click();
     await page.evaluate(() => window.MoshTheme21.apply('dark'));
     await nav.click();
     await detail.waitFor();

@@ -335,3 +335,104 @@ html.mosh-meta.mosh-compact01 #appShell #appSidebar {
 @media (prefers-reduced-motion: reduce) {
   #appShell, #appShell #appSidebar { transition: none !important; }
 }
+
+/* Daily tools stay in one place. Less frequent actions have full names in the More panel. */
+html.mosh-meta.mosh-compact01 #appShell .topbar #topActivity {
+  --tool-width: clamp(72px, 5.85vw, 98px);
+  padding: 3px;
+  border-radius: 14px;
+  border-color: color-mix(in srgb, var(--compact-text) 14%, transparent);
+  background: color-mix(in srgb, var(--compact-text) 3%, var(--compact-bg));
+}
+html.mosh-meta.mosh-compact01 #appShell .topbar #topActivity > button:not([hidden],.mosh-auth-hidden) {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  width: var(--tool-width) !important;
+  height: 52px !important;
+  padding: 3px 1px !important;
+  border-radius: 10px !important;
+  font-size: clamp(12px, .87vw, 14px) !important;
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  background: none !important;
+}
+#appShell .topbar #topActivity > button svg, #appShell #topActivity .ui09-approval-icon::before {
+  width: 19px; height: 19px;
+  color: color-mix(in srgb, var(--compact-gold) 72%, var(--compact-text));
+}
+html.mosh-meta.mosh-compact01 #appShell .topbar #topActivity > button:not([hidden]):is(:hover,:focus-visible),
+html.mosh-meta.mosh-compact01 #appShell .topbar #topActivity > #topMoreBtn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--compact-gold) 11%, transparent) !important;
+  color: var(--compact-gold) !important;
+}
+#appShell #topMoreBtn::before {
+  content: ""; position: absolute; inset-block: 18%; inset-inline-start: 0;
+  border-inline-start: 1px solid var(--rule);
+}
+#appShell #topActivity #c09Shortcut [data-c09-count],
+#appShell #topActivity .r19-bell-count,
+#appShell #topActivity .ui09-approval-icon::after {
+  inset-block-start: 0; inset-inline-start: calc(50% + 5px);
+  background: var(--compact-gold); color: var(--compact-bg);
+  min-width: 17px; height: 17px; padding: 0 3px; border-radius: 10px;
+  border: 1px solid var(--compact-bg); font: 700 10px/15px Arial,sans-serif;
+}
+#appShell #topActivity #personalRemindersBtn.pr-pending::after { inset-inline-end: calc(50% - 14px); }
+#appShell #topAccount {
+  position: fixed; inset: auto; margin: 0; box-sizing: border-box;
+  pointer-events: auto; overflow: auto; overscroll-behavior: contain;
+  color: var(--compact-text); text-align: start;
+  --tools-rule: color-mix(in srgb, currentColor 14%, transparent);
+  background: color-mix(in srgb, var(--compact-text) 5%, var(--compact-bg));
+  border: 1px solid var(--tools-rule); border-radius: 16px;
+  padding: 8px; box-shadow: 0 16px 42px #0005;
+}
+#appShell #topAccount:not(:popover-open) { display: none !important; }
+#appShell #topAccount #auth37UserBar { display: contents !important; }
+#appShell #topAccount :is(.top-page-tools,#topPreferences) {
+  padding-bottom: 5px; margin-bottom: 5px; border-bottom: 1px solid var(--tools-rule);
+}
+html.mosh-meta.mosh-compact01 #appShell .topbar #topAccount button {
+  display: flex; justify-content: flex-start !important; align-items: center;
+  width: 100% !important; min-height: 42px !important; height: auto !important;
+  margin: 0 !important; padding: 9px 12px !important; gap: 12px;
+  background: transparent !important; color: var(--compact-text) !important;
+  border: 0 !important; border-radius: 9px !important; box-shadow: none !important;
+  font-size: 14px !important; font-weight: 600 !important; text-align: start;
+}
+#appShell #topAccount :is(button[hidden],.mosh-auth-hidden) { display: none !important; }
+#appShell #topAccount svg {
+  flex: none; width: 19px; height: 19px;
+  color: color-mix(in srgb, var(--compact-gold) 70%, var(--compact-text));
+  stroke-linecap: round; stroke-linejoin: round;
+}
+#appShell #topAccount #moshLanguageSwitch::before {
+  content: ""; width: 19px; height: 19px; background: var(--compact-gold);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cellipse cx='12' cy='12' rx='4' ry='10'/%3E%3Cpath d='M2 12h20'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+html.mosh-meta.mosh-compact01 #appShell .topbar #topAccount #auth37LogoutBtn,
+#appShell #topAccount #auth37LogoutBtn svg { color: var(--dialog-danger, #ffa69c) !important; }
+html.mosh-meta.mosh-compact01[data-mosh-theme="light"] #appShell .topbar #topAccount #auth37LogoutBtn {
+  --dialog-danger: #9c2a22;
+}
+html.mosh-meta.mosh-compact01 #appShell .topbar #topAccount button:is(:hover,:focus-visible) {
+  background: color-mix(in srgb, currentColor 9%, transparent) !important;
+}
+#appShell #topAccount button:focus-visible { outline: 2px solid var(--compact-gold); outline-offset: -2px; }
+@media (min-width:697px) and (max-width:1279px) {
+  html.mosh-meta.mosh-compact01 #appShell { --bar-height: 148px; }
+  html.mosh-meta.mosh-compact01 #appShell .topbar > .top-actions { height: 60px; }
+  html.mosh-meta.mosh-compact01 #appShell .topbar #topActivity { --tool-width: clamp(63px, 8.6vw, 90px); }
+}
+@media (max-width:696px) {
+  html.mosh-meta.mosh-compact01 #appShell { --bar-height: 194px; }
+  html.mosh-meta.mosh-compact01 #appShell .topbar > .top-actions { height: 110px; gap: 6px !important; }
+  html.mosh-meta.mosh-compact01 #appShell .main > .topbar > .top-actions > .top-action-group:is(#topActivity,:has(.new-task)) {
+    flex: 1 1 100% !important;
+  }
+  html.mosh-meta.mosh-compact01 #appShell .topbar #topActivity > button:not([hidden],.mosh-auth-hidden) {
+    flex: 1 1 0; font-size: clamp(11px, 3vw, 13px) !important;
+  }
+}

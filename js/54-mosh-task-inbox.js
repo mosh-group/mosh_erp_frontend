@@ -10,7 +10,7 @@
   const $=id=>document.getElementById(id);
   const depMap={'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','النشر':'social','قسم النشر':'social','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات العامة':'warehouses','المستودعات':'warehouses','MOSH MEDIA':'platform'};
   const busy=new Set(), errors=new Map();
-  let homeTab='',homeOwner='',homeQuery='',manualTab=false;
+  let homeTab='all',homeOwner='',homeQuery='',manualTab=false;
   let homeCustomer='',listCustomer='';
   let knownNew=null,arrivals=[];
   let cardSignature='',listSignature='',listTab='all',listQuery='',listPage=1,previousFocus=null,refreshError='';
@@ -596,11 +596,6 @@
       '<button type="button" class="wd51-task-pick" '+action+'>'+mark('مراجعة الطلب ←','Review request →')+'</button></article>';
   }
 
-  function personalTaskButton(className=''){
-    const caption=window.MoshLanguage?.markup('مهمة لنفسي','Task for Myself')??'مهمة لنفسي';
-    return '<button type="button" class="'+className+'" data-mr49-create-personal>'+caption+'</button>';
-  }
-
   const matchesHome=(t,q)=>!q||[t.title,t.customer,t.taskNo,t.number,window.MoshTaskUI?.numberText?.(t)].some(v=>text(v).toLocaleLowerCase('ar').includes(q));
   const customerPicker=id=>'<div class="task-client-picker" hidden><select id="'+id+'" aria-label="تصفية حسب العميل" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;تصفية حسب العميل&quot;,&quot;Filter by customer&quot;]}"></select></div>';
   function showCustomerFilter(id,tasks,selected){
@@ -683,7 +678,8 @@
     if(!mine(t))return;
     const tab=inboxTab(t);
     if(!['new','active','returned','review'].includes(tab))return;
-    homeTab=tab;manualTab=false;
+    if(homeTab!=='all')homeTab=tab;
+    manualTab=false;
     if(homeCustomer!==text(t.customer))homeCustomer='';
     if(!matchesHome(t,text(homeQuery).toLocaleLowerCase('ar'))){
       homeQuery='';
@@ -691,6 +687,79 @@
     }
     renderHome();
   }
+  const homeIcons={
+    all:'<path d="M5 6h14M5 12h14M5 18h14"/>',
+    new:'<path d="m3 13 3-9h12l3 9v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 13h5l2 3h4l2-3h5"/>',
+    returned:'<path d="m10 5-7 6 7 6M3 11h10q8 0 8 9"/>',
+    active:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    review:'<path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/>',
+    filter:'<path d="M4 7h3m4 0h9M4 17h9m4 0h3"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
+    down:'<path d="m6 9 6 6 6-6"/>',
+    search:'<circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/>'
+  };
+  const homeIcon=key=>'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+homeIcons[key]+'</svg>';
+  function mountInbox(card){
+    cardSignature='';
+    card.classList.add('mr49-home-card','wd51-inbox');
+    card.innerHTML='<div id="mr49Inbox" dir="rtl">'+
+      '<div class="wd51-toolbar"><div class="wd51-heading"><h3 id="wd51HomeHeading"></h3><span id="wd07TaskCount"></span></div>'+
+      '<label class="wd51-home-search">'+homeIcon('search')+'<span class="wd51-sr-only">'+mark('البحث في مهامي','Search my tasks')+'</span>'+
+      '<input id="wd51HomeSearch" type="search" autocomplete="off"></label>'+
+      '<button type="button" class="wd51-tool" id="wd51FilterToggle" aria-expanded="false" aria-controls="wd51Filters">'+homeIcon('filter')+'<span></span></button>'+
+      '<details id="wd51ListMenu"><summary class="wd51-tool">'+mark('جميع مهامي','All my tasks')+homeIcon('down')+'</summary>'+
+      '<div class="wd51-options"><button type="button" id="wd51HomeAll" class="wd51-tool" data-mr49-list="all">'+mark('جميع مهامي','All my tasks')+'</button>'+
+      '<button type="button" class="wd51-tool" data-mr49-list="completed">'+mark('مهامي المنجزة','My completed tasks')+'</button></div></details></div>'+
+      '<div id="wd51Filters" hidden><div id="wd51HomeTabs" class="wd51-home-tabs" role="group"></div>'+customerPicker('wd51HomeCustomer')+'</div>'+
+      '<div id="wd51Arrival" role="status" aria-live="polite" hidden></div>'+
+      '<div id="wd51Distribution" role="status" aria-live="polite" hidden></div>'+
+      '<div id="wd51HomeCustomerHeading" hidden></div>'+
+      '<div id="wd51HomeRows" class="wd51-home-rows"></div>'+
+      '<p id="wd51HomeError" class="mr49-error" role="status" hidden></p></div>';
+    const search=$('wd51HomeSearch'),toggle=$('wd51FilterToggle');
+    search.value=homeQuery;
+    search.addEventListener('input',()=>{homeQuery=search.value;renderHome();});
+    $('wd51HomeCustomer').addEventListener('change',e=>{homeCustomer=e.target.value;renderHome();});
+    toggle.addEventListener('click',()=>{
+      const filters=$('wd51Filters');
+      filters.hidden=!filters.hidden;
+      toggle.setAttribute('aria-expanded',String(!filters.hidden));
+    });
+    const tabs=$('wd51HomeTabs');
+    if(window.MoshLanguage)window.MoshLanguage.setAttribute(tabs,'aria-label','تصنيف مهامي','Filter my tasks');
+    else tabs.setAttribute('aria-label','تصنيف مهامي');
+    tabs.innerHTML=[['all','wd51AllCount'],['new','mr49NewCount'],['active','mr49ActiveCount'],['returned','wd51ReturnedCount'],['review','wd51ReviewCount']].map(([key,id])=>
+      '<button type="button" data-wd51-home-tab="'+key+'"><span></span><b id="'+id+'"></b></button>').join('');
+  }
+  function homeTaskRow(t){
+    const kind=inboxTab(t),id=esc(t.id),disabled=!allowed(t,'view')||!allowed(t,'details');
+    const follow=window.MoshTaskFollowUp,decision=!disabled&&follow?.decision?.(t);
+    const commands=decision&&follow.buttons?.(t);
+    const review=kind==='review',note=followUpInfo(t);
+    const viewNote=kind==='returned'&&note&&!commands&&!disabled&&!t.followUpWaiting;
+    const receive=!disabled&&kind==='new'&&window.MoshWorkdesk50?.canReceive?.(t);
+    const control=receive?'data-wd50-action="receive" data-task-id="'+id+'"':(review?'data-mr49-open':'data-wd50-select')+'="'+id+'"';
+    const caption=receive?mark('استلام المهمة','Receive task'):review?mark('التفاصيل ←','Details →'):
+      viewNote?mark('عرض الملاحظة','View note'):mark('اختيار المهمة','Select task');
+    const blocked=disabled||receive&&(window.MoshWorkdesk50.isBusy()||window.MoshApi?.workdeskUncertain?.());
+    const controls=t.followUpWaiting?'':commands||'<button type="button" class="wd51-task-pick" '+control+(blocked?' disabled':'')+'>'+caption+'</button>';
+    const title=taskTitleHtml(t);
+    const status=t.followUpWaiting||decision||t.socialFlow||kind==='active'?taskLabel(t):
+      kind==='new'?mark('جديدة','New'):kind==='returned'?mark('معادة للمتابعة','Returned for follow-up'):mark('قيد الموافقة','Awaiting approval');
+    return '<article class="wd51-home-task" data-task-id="'+id+'" data-kind="'+kind+'"><div class="wd51-description">'+
+      (t.followUpWaiting?'<b class="wd51-task-title">'+title+'</b>':'<button type="button" class="wd51-task-title" data-mr49-open="'+id+'" '+(disabled?'disabled':'')+'>'+title+'</button>')+
+      (viewNote?'':note)+'</div><div class="wd53-task-client">'+(t.customer?esc(t.customer):mark('لم يُحدَّد عميل','No customer specified'))+'</div>'+
+      '<div class="wd51-status">'+homeIcon(kind)+'<span>'+status+'</span></div><div class="wd51-review-actions">'+controls+'</div></article>';
+  }
+  window.addEventListener('click',e=>{
+    const menu=$('wd51ListMenu');
+    if(menu?.open&&!e.target.closest?.('#wd51ListMenu summary'))menu.open=false;
+  },true);
+  window.addEventListener('keydown',e=>{
+    const menu=$('wd51ListMenu');
+    if(e.key==='Escape'&&menu?.open){
+      e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector('summary').focus();
+    }
+  },true);
   function renderHome(){
     const account=user();
     if(!account){receiptNoticeOwner='';return;}
@@ -708,31 +777,13 @@
     }
     const card=document.querySelector('.es11-card.es11-task');if(!card)return;
     if(homeOwner!==uid){
-      homeOwner=uid;homeTab='';manualTab=false;homeQuery='';homeCustomer=listCustomer='';cardSignature=listSignature='';knownNew=null;arrivals=[];
+      homeOwner=uid;homeTab='all';manualTab=false;homeQuery='';homeCustomer=listCustomer='';cardSignature=listSignature='';knownNew=null;arrivals=[];
       if($('wd51HomeSearch'))$('wd51HomeSearch').value='';
+      if($('wd51ListMenu'))$('wd51ListMenu').open=false;
+      if($('wd51Filters'))$('wd51Filters').hidden=true;
+      $('wd51FilterToggle')?.setAttribute('aria-expanded','false');
     }
-    if(!card.querySelector('#mr49Inbox')){
-      cardSignature='';
-      card.classList.add('mr49-home-card','wd51-inbox');
-      card.innerHTML='<div id="mr49Inbox" dir="rtl"><div class="wd51-filters">'+
-        '<div class="es11-card-head"><h3 id="wd51HomeHeading"></h3><span id="wd07TaskCount" class="wd51-sr-only"></span></div>'+
-        '<div id="wd51HomeTabs" class="wd51-home-tabs" role="group" aria-label="تصنيف مهامي" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;تصنيف مهامي&quot;,&quot;Filter My Tasks&quot;]}"></div>'+
-        customerPicker('wd51HomeCustomer')+
-        '<label class="wd51-home-search"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><span class="wd51-sr-only"><span data-mosh-language-label="Search My Tasks"><span data-mosh-arabic-source>البحث في مهامي</span></span></span>'+
-        '<input id="wd51HomeSearch" type="search" autocomplete="off" placeholder="ابحث باسم المهمة أو العميل…" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;ابحث باسم المهمة أو العميل…&quot;,&quot;Search by task name or customer…&quot;]}"></label></div>'+
-        '<div id="wd51Arrival" role="status" aria-live="polite" hidden></div>'+
-        '<div id="wd51Distribution" role="status" aria-live="polite" hidden></div>'+
-        '<div id="wd51HomeCustomerHeading" hidden></div>'+
-        '<div id="wd51HomeRows" class="wd51-home-rows"></div>'+
-        '<div class="mr49-home-footer"><button type="button" id="wd51HomeAll" class="mr49-all" data-mr49-list="all"><span data-mosh-language-label="View All My Tasks ←"><span data-mosh-arabic-source>عرض جميع مهامي ←</span></span></button>'+
-        '<button type="button" class="mr49-all" data-mr49-list="completed"><span data-mosh-language-label="My Completed Tasks"><span data-mosh-arabic-source>مهامي المنجزة</span></span></button><span id="mr49CreatePersonalSlot"></span></div>'+
-        '<p id="wd51HomeError" class="mr49-error" role="status" hidden></p></div>';
-      $('wd51HomeSearch').value=homeQuery;
-      $('wd51HomeCustomer').addEventListener('change',e=>{
-        homeCustomer=e.target.value;homeTab='';manualTab=false;renderHome();
-      });
-      $('wd51HomeSearch').addEventListener('input',e=>{homeQuery=e.target.value;renderHome();});
-    }
+    if(!card.querySelector('#mr49Inbox'))mountInbox(card);
     const g=byCustomer(unfiltered,homeCustomer);
     const approvals=(homeCustomer?[]:window.MoshGovernance34?.pendingHrApprovals?.()||[]).map(row=>({
       ...row,title:row.title||(row.resource==='hr-requests'?window.hrProTypeLabel?.(row.type):'')||'طلب موظف'
@@ -742,103 +793,89 @@
     const taskPanel=$('wd50Task'),current=taskPanel?.closest('.wd06-current');
     const selectedId=taskPanel?.dataset.taskId||'';
     const picked=all.find(t=>String(t.id)===selectedId&&(!homeCustomer||text(t.customer)===homeCustomer));
-    // Data can arrive after the initial render. Follow it only until the user filters.
-    if(!homeTab||(!manualTab&&!homeQuery)){
-      if(picked)homeTab=inboxTab(picked);
-      else if(g.new.length)homeTab='new';
-      else if(g.returned.length)homeTab='returned';
-      else if(g.active.length)homeTab='active';
-      else homeTab=g.review.length||approvals.length?'review':'new';
-    }
+    if(homeTab!=='all'&&!manualTab&&!homeQuery&&picked)homeTab=inboxTab(picked);
+    const runningId=$('wdRunningTask')?.dataset.taskId||'';
+    const locked=window.MoshWorkdesk50?.isBusy()||window.MoshApi?.workdeskUncertain?.();
     if(current&&current.parentElement!==$('mr49Inbox')){
       $('wd51HomeRows').before(current);
       cardSignature='';
     }
-    const allowPersonalTask=!!window.MoshPersonalTask?.available?.();
     const allowCompleted=canViewCompleted();
     const clientFlow=window.MoshKeyAccountFlow?.button(null,'mr49-all')||'';
-    const sig=JSON.stringify([uid,homeTab,homeQuery,homeCustomer,selectedId,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.number,t.employeeState,t.returnedForRevision,model.reason(t),t.followUpWaiting,t.followUp,t.followUpActions,allowed(t,'view'),allowed(t,'details')]),approvals,refreshError,allowPersonalTask,allowCompleted,clientFlow,distribution]);
+    const sig=JSON.stringify([uid,homeTab,homeQuery,homeCustomer,selectedId,runningId,locked,!!window.MoshWorkdesk50,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.number,t.employeeState,t.returnedForRevision,model.reason(t),t.followUpWaiting,t.followUp,t.followUpActions,allowed(t,'view'),allowed(t,'details'),allowed(t,'status')]),approvals,refreshError,allowCompleted,clientFlow,distribution]);
     if(sig===cardSignature)return;cardSignature=sig;
     const slot=$('wd51Distribution'),expanded=slot.querySelector('details')?.open;
     slot.hidden=!distribution;
     slot.innerHTML=distribution;
     if(expanded&&slot.querySelector('details'))slot.querySelector('details').open=true;
     showCustomerFilter('wd51HomeCustomer',all,homeCustomer);
-    const footer=card.querySelector('.mr49-home-footer');
-    footer?.querySelector('[data-key-account-open]')?.remove();
-    if(clientFlow)footer?.insertAdjacentHTML('beforeend',clientFlow);
-    const completedButton=card.querySelector('[data-mr49-list="completed"]');
-    if(completedButton)completedButton.hidden=!allowCompleted;
-    const createSlot=$('mr49CreatePersonalSlot');
-    if(createSlot){
-      createSlot.hidden=!allowPersonalTask;
-      if(allowPersonalTask&&!createSlot.firstElementChild)createSlot.innerHTML=personalTaskButton('mr49-all');
-    }
+    const toolbar=$('wd51ListMenu'),options=toolbar.querySelector('.wd51-options'),allButton=$('wd51HomeAll');
+    options.querySelector('[data-key-account-open]')?.remove();
+    if(clientFlow)options.insertAdjacentHTML('beforeend',clientFlow);
+    options.querySelector('[data-mr49-list="completed"]').hidden=!allowCompleted;
+    toolbar.hidden=!allowCompleted&&!clientFlow;
+    if(toolbar.hidden){
+      toolbar.open=false;
+      if(allButton.parentElement===options)toolbar.before(allButton);
+    }else if(allButton.parentElement!==options)options.prepend(allButton);
+
     const L=window.MoshLanguage;
-    const tabs=$('wd51HomeTabs');
-    if(!tabs.firstElementChild){
-      tabs.innerHTML=[['new','mr49NewCount'],['active','mr49ActiveCount'],['returned','wd51ReturnedCount'],['review','wd51ReviewCount']].map(([key,id])=>
-        '<button type="button" data-wd51-home-tab="'+key+'"><span></span><b id="'+id+'"></b></button>').join('');
-    }
-    const filters={new:['جديدة','New',g.new.length],active:['جارية','In progress',g.active.length],
+    const set=(node,ar,en)=>{if(L)L.setText(node,ar,en);else node.textContent=ar;};
+    const filters={all:['الكل','All',allRows(g).length+approvals.length],
+      new:['جديدة','New',g.new.length],active:['جارية','In progress',g.active.length],
       returned:['معادة للمتابعة','Returned for follow-up',g.returned.length],
       review:['قيد الموافقة','Awaiting approval',g.review.length+approvals.length]};
-    for(const button of tabs.children){
+    for(const button of $('wd51HomeTabs').children){
       const key=button.dataset.wd51HomeTab,[ar,en,count]=filters[key];
       button.classList.toggle('active',homeTab===key);
       button.setAttribute('aria-pressed',String(homeTab===key));
-      if(L)L.setText(button.firstElementChild,ar,en);else button.firstElementChild.textContent=ar;
+      set(button.firstElementChild,ar,en);
       button.lastElementChild.textContent=count;
     }
     const q=text(homeQuery).toLocaleLowerCase('ar');
-    const rows=g[homeTab].filter(t=>matchesHome(t,q));
-    const showSelected=homeTab!=='review'&&!!picked&&rows.includes(picked);
+    // Keep the live task above every filter. Other tasks appear once, regardless of tab.
+    const pool=homeTab==='all'?[...g.returned,...g.new,...g.active,...g.review]:g[homeTab];
+    const rows=pool.filter(t=>String(t.id)!==runningId&&matchesHome(t,q));
+    const showSelected=!!picked&&inboxTab(picked)!=='review'&&rows.includes(picked);
     if(current){
       taskPanel.classList.toggle('wd51-home-task',showSelected);
       current.dataset.listed=String(showSelected);
       current.dataset.switchable=String(g.new.length+g.active.length+g.returned.length>1);
     }
-    // The live workdesk actions replace the selected row. Count it once in the preview.
     const limit=4,others=showSelected?rows.filter(t=>t!==picked):rows;
     const preview=others.slice(0,limit-Number(showSelected));
     const visible=new Set(preview.map(t=>String(t.id)));
     if(showSelected)visible.add(selectedId);
+    if(runningId)visible.add(runningId);
     renderArrival([...unfiltered.new,...unfiltered.returned].filter(t=>allowed(t,'view')&&allowed(t,'details')),visible);
-    const taskPreview=preview.map(t=>{
-      const disabled=!allowed(t,'view')||!allowed(t,'details'),returned=homeTab==='returned';
-      const review=homeTab==='review',id=esc(t.id);
-      const title=taskTitleHtml(t);
-      const followUp=window.MoshTaskFollowUp;
-      const decision=!disabled&&followUp?.decision?.(t);
-      const action=decision&&followUp.buttons?.(t);
-      const controls=action?'<div class="wd51-review-actions">'+action+'</div>':
-        '<button type="button" class="wd51-task-pick" '+(review?'data-mr49-open':'data-wd50-select')+'="'+id+'" '+(disabled?'disabled':'')+'>'+
-        (review?mark('التفاصيل ←','Details →'):mark('اختيار المهمة ←','Select task →'))+'</button>';
-      return '<article class="wd51-home-task" data-task-id="'+id+'"><div>'+
-        (t.followUpWaiting?'<b class="wd51-task-title">'+title+'</b>':'<button type="button" class="wd51-task-title" data-mr49-open="'+id+'" '+(disabled?'disabled':'')+'>'+title+'</button>')+
-        '<div class="wd51-row-info"><small class="wd53-task-client">'+(t.customer?esc(t.customer):mark('لم يُحدَّد عميل','No customer specified'))+'</small>'+
-        '<span class="wd51-task-tag '+(returned?'returned':'')+'">'+taskLabel(t)+'</span></div>'+followUpInfo(t)+'</div>'+
-        (t.followUpWaiting?'':controls)+'</article>';
-    }).join('');
-    const reviewRows=homeTab==='review'?approvals.filter(row=>!q||[row.title,row.employeeName,row.department].some(value=>text(value).toLocaleLowerCase('ar').includes(q))):[];
+    const reviewRows=['all','review'].includes(homeTab)?approvals.filter(row=>!q||[row.title,row.employeeName,row.department].some(value=>text(value).toLocaleLowerCase('ar').includes(q))):[];
     const approvalsPreview=reviewRows.slice(0,3).map(approvalRow).join('');
-    const empty=!all.length&&!approvals.length&&!homeCustomer&&!distribution;
-    $('wd51HomeSearch').closest('label').hidden=empty&&!q&&document.activeElement!==$('wd51HomeSearch');
-    const noRows=q?'لا توجد نتائج مطابقة للبحث.':empty?'لا توجد مهام أو طلبات حالياً.':homeTab==='new'?'لا توجد مهام جديدة بانتظار الاستلام.':homeTab==='active'?'لا توجد مهام جارية حالياً.':homeTab==='returned'?'لا توجد مهام معادة للمتابعة.':'لا توجد عناصر بانتظار المراجعة.';
-    const moreApprovals=reviewRows.length>3?'<button type="button" class="mr49-more" data-r34="inbox-hr"><span data-mosh-language-label="Presentation of requests for accreditation"><span data-mosh-arabic-source>عرض طلبات الاعتماد (</span></span>'+reviewRows.length+') ←</button>':'';
-    const more=rows.length>limit?'<button type="button" class="mr49-more" data-mr49-list="'+homeTab+'">'+mark('عرض بقية المهام ('+(rows.length-limit)+') ←','Show remaining tasks ('+(rows.length-limit)+') →')+'</button>':'';
-    const content=approvalsPreview+taskPreview+moreApprovals+more;
-    const emptyEn=empty&&!q?'No tasks or requests right now.':homeTab==='returned'&&!q?'No tasks returned for follow-up.':undefined;
-    $('wd51HomeRows').innerHTML=content||(showSelected?'':'<div class="wd51-home-empty">'+mark(noRows,emptyEn)+'</div>');
+    const count=rows.length+reviewRows.length;
+    const hasOthers=all.some(t=>String(t.id)!==runningId)||approvals.length;
+    const filtered=homeTab!=='all'||!!homeCustomer;
+    const toggle=$('wd51FilterToggle');
+    toggle.hidden=!hasOthers&&!filtered&&!q;
+    if(toggle.hidden){$('wd51Filters').hidden=true;toggle.setAttribute('aria-expanded','false');}
+    toggle.classList.toggle('active',filtered);
+    if(homeTab==='all')set(toggle.querySelector('span'),'تصفية','Filter');
+    else set(toggle.querySelector('span'),filters[homeTab][0],filters[homeTab][1]);
+    $('wd51HomeSearch').closest('label').hidden=(!hasOthers||all.length+approvals.length===1)&&!q&&document.activeElement!==$('wd51HomeSearch');
+    const emptyText=q||homeCustomer?mark('لا توجد نتائج مطابقة للبحث.','No matching results.'):
+      filtered?mark('لا توجد مهام أخرى بهذه الحالة.','No other tasks with this status.'):
+      runningId?mark('لا توجد مهام أخرى حالياً.','No other tasks right now.'):
+      mark('لا توجد مهام حالياً. ستظهر مهامك الجديدة هنا.','No tasks yet. New tasks will appear here.');
+    const moreApprovals=reviewRows.length>3?'<button type="button" class="mr49-more" data-r34="inbox-hr">'+mark('عرض طلبات الاعتماد','View approval requests')+' ('+reviewRows.length+')</button>':'';
+    const more=rows.length>limit?'<button type="button" class="mr49-more" data-mr49-list="'+homeTab+'">'+mark('عرض بقية المهام','View remaining tasks')+' ('+(rows.length-limit)+')</button>':'';
+    const header=preview.length>1?'<div class="wd51-columns" aria-hidden="true"><span>'+mark('المهمة','Task')+'</span><span>'+mark('العميل','Customer')+'</span><span>'+mark('الحالة','Status')+'</span><span>'+mark('الإجراء','Action')+'</span></div>':'';
+    const content=approvalsPreview+moreApprovals+header+preview.map(homeTaskRow).join('')+more;
+    $('wd51HomeRows').innerHTML=content||(showSelected?'':'<div class="wd51-home-empty">'+homeIcon('new')+emptyText+'</div>');
     $('wd51HomeRows').hidden=showSelected&&!content;
-    const show=(id,source,translated)=>{const node=$(id);if(L)L.setText(node,source,translated);else node.textContent=source;};
-    show('wd51HomeHeading',approvals.length?'مهامي والطلبات':'مهامي',approvals.length?'Tasks and requests':'My tasks');
-    show('wd51HomeAll','جميع مهامي ←','All my tasks →');
-    const count=g.new.length+g.active.length+g.returned.length+g.review.length;
-    show('wd07TaskCount',approvals.length?count+' مهمة · '+approvals.length+' طلب اعتماد':count===1?'مهمة واحدة':'المجموع: '+count,
-      approvals.length?count+' '+(count===1?'task':'tasks')+' · '+approvals.length+' '+(approvals.length===1?'approval request':'approval requests'):count===1?'One Task':'Total: '+count);
-    const placeholder=homeTab==='review'?'ابحث بالمهمة أو العميل أو الموظف…':'ابحث باسم المهمة أو العميل…';
-    if(L)L.setAttribute($('wd51HomeSearch'),'placeholder',placeholder);else (window.MoshLanguage?window.MoshLanguage.writeUiAttribute($('wd51HomeSearch'),"placeholder",window.MoshLanguage.uiCaption(placeholder)):($('wd51HomeSearch').placeholder=placeholder));
+    set($('wd51HomeHeading'),...(approvals.length?['مهامي والطلبات','Tasks and requests']:runningId?['باقي مهامي','Other tasks']:['مهامي','My tasks']));
+    $('wd07TaskCount').hidden=!count;
+    $('wd07TaskCount').textContent=count;
+    const placeholder=approvals.length?'ابحث بالمهمة أو العميل أو الموظف…':'ابحث باسم المهمة أو رقمها أو العميل';
+    if(L)L.setAttribute($('wd51HomeSearch'),'placeholder',placeholder,approvals.length?'Search tasks, clients or employees':'Search task, number or client');
+    else $('wd51HomeSearch').placeholder=placeholder;
     $('wd51HomeError').hidden=!refreshError;$('wd51HomeError').textContent=refreshError;
   }
   window.addEventListener('click',e=>{
@@ -887,7 +924,7 @@
     const feedback=tracking.loading?'جارٍ تحديث متابعة المهام…':tracking.error;
     const cards=rows.map((t,index)=>{
       const label=labels[t.status]||(t.employeeState==='finished'?'منتهية في القسم الحالي':model.label(t));
-      const number=window.MoshTaskUI?.numberText?.(t)?'':(numberFrom+index).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{numberingSystem:window.MoshLanguage?.locale('ar-SY')==='en-GB'?'latn':'arab'})+'. ';
+      const number=window.MoshTaskUI?.numberText?.(t)?'':(numberFrom+index)+'. ';
       return '<article class="mr49-list-item"><div class="mr49-task-copy"><b>'+number+taskTitleHtml(t)+'</b><small><span data-mosh-language-label="Current department:"><span data-mosh-arabic-source>القسم الحالي:</span></span> '+esc(t.department||'غير محدد')+' · '+esc(label)+'</small></div></article>';
     }).join('');
     return (feedback?'<p role="status">'+esc(feedback)+'</p>':'')+(cards||(!feedback?'<p class="mr49-list-empty"><span data-mosh-language-label="No marketing tasks match the filters."><span data-mosh-arabic-source>لا توجد مهام تسويق مطابقة.</span></span></p>':''));
@@ -954,7 +991,6 @@
     const d=$('mr49ListDialog');if(!d||(!d.open&&!force))return;
     const unfiltered=groups(),g=byCustomer(unfiltered,listCustomer),all=allRows(g);
     const allowTracking=canTrackMarketing();
-    const allowPersonalTask=!!window.MoshPersonalTask?.available?.();
     const allowCompleted=canViewCompleted();
     if(listTab==='tracking'&&!allowTracking)listTab='all';
     if(!allowCompleted){
@@ -970,7 +1006,7 @@
     if(q)rows=rows.filter(t=>[t.title,t.customer,t.taskNo,t.number,window.MoshTaskUI?.numberText?.(t),trackingTab||completedTab?t.department:'',completedTab?t.employeeName:''].some(v=>text(v).toLocaleLowerCase('ar').includes(q)));
     const pages=Math.max(1,Math.ceil(rows.length/20));listPage=Math.min(pages,Math.max(1,listPage));
     const clientFlow=window.MoshKeyAccountFlow?.button()||'';
-    const signature=JSON.stringify([listTab,listQuery,listCustomer,listPage,allowTracking,allowPersonalTask,allowCompleted,clientFlow,completedView?.owner,completedView?.loaded?completedView.rows.length:null,
+    const signature=JSON.stringify([listTab,listQuery,listCustomer,listPage,allowTracking,allowCompleted,clientFlow,completedView?.owner,completedView?.loaded?completedView.rows.length:null,
       completedTab?[!!completedView?.controller,completedView?.error,choices]:trackingTab?[tracking.owner,tracking.loading,tracking.error,trackingRows]:choices.map(t=>[t.id,t._version,t.customer,t.employeeState,t.returnedForRevision,t.taskNo,t.number,t.title,t.workChat?.at(-1)?.id,t.followUpWaiting,t.followUp])]);
     if(!force&&signature===listSignature)return;listSignature=signature;
     showCustomerFilter('mr49Customer',choices,listCustomer);
@@ -979,7 +1015,6 @@
     if(allowCompleted)tabs.push(['completed','مهام منجزة',completedView?.loaded?completedView.rows.filter(t=>!listCustomer||text(t.customer)===listCustomer).length:null,'Completed Tasks']);
     if(allowTracking)tabs.push(['tracking','متابعة مهام التسويق',null]);
     $('mr49ListTabs').innerHTML=tabs.map(([k,label,n,english])=>'<button type="button" data-mr49-tab="'+k+'" aria-pressed="'+String(listTab===k)+'" class="'+(listTab===k?'active':'')+'">'+(window.MoshLanguage?.markup(label,english) ?? esc(label))+(n===null?'':' <b>'+n+'</b>')+'</button>').join('')
-      +(allowPersonalTask?personalTaskButton():'')
       +clientFlow
       +(trackingTab?'<button type="button" data-mr49-track-refresh '+(tracking.loading?'disabled':'')+'>'+(window.MoshLanguage?.markup('تحديث المتابعة','Refresh tracking') ?? 'تحديث المتابعة')+'</button>':'')
       +(completedTab?'<button type="button" data-mr49-completed-refresh '+(completedView?.controller?'disabled':'')+'>'+(window.MoshLanguage?.markup('تحديث السجل','Refresh History')??'تحديث السجل')+'</button>':'');
@@ -1032,7 +1067,7 @@
     }
   }
   window.addEventListener('click',e=>{
-    const b=e.target.closest?.('[data-mr49-open],[data-mr49-list],[data-mr49-refresh],[data-mr49-track-refresh],[data-mr49-completed-refresh],[data-mr49-list-close],[data-mr49-tab],[data-mr49-page],[data-mr49-return-close],[data-mr49-create-personal]');
+    const b=e.target.closest?.('[data-mr49-open],[data-mr49-list],[data-mr49-refresh],[data-mr49-track-refresh],[data-mr49-completed-refresh],[data-mr49-list-close],[data-mr49-tab],[data-mr49-page],[data-mr49-return-close]');
     if(!b||b.disabled)return;e.preventDefault();e.stopImmediatePropagation();
     if(b.hasAttribute('data-mr49-open'))openTask(b.dataset.mr49Open);
     else if(b.hasAttribute('data-mr49-list'))showList(b.dataset.mr49List,1,b.closest('#wd51HomeRows')?homeQuery:'',b.closest('#mr49Inbox')?homeCustomer:'');
@@ -1041,7 +1076,6 @@
     else if(b.hasAttribute('data-mr49-return-close'))closeReturn();
     else if(b.hasAttribute('data-mr49-track-refresh'))loadTracking();
     else if(b.hasAttribute('data-mr49-completed-refresh'))void loadCompleted();
-    else if(b.hasAttribute('data-mr49-create-personal')&&window.MoshPersonalTask?.available?.())window.MoshPersonalTask?.open?.();
     else if(b.hasAttribute('data-mr49-tab')){listTab=b.dataset.mr49Tab;listPage=1;listSignature='';if(listTab==='tracking')loadTracking();else if(listTab==='completed'){renderList();void loadCompleted();}else renderList();}
     else if(b.hasAttribute('data-mr49-page')){listPage+=Number(b.dataset.mr49Page);renderList();}
   },true);
@@ -1084,9 +1118,9 @@
       const statuses={awaiting_invoice:'بانتظار الفوترة',invoiced:'تمت الفوترة',completed:'منتهية',archived_invoiced:'مؤرشفة بعد الفوترة',archived_no_invoice:'مؤرشفة دون فوترة',cancelled:'ملغاة'};
       const lines=page.items.map((t,i)=>{
         const status=statuses[t.status]||(t.employeeState==='finished'&&t.department==='المهمات'?'بانتظار المتابعة':model.label(t));
-        return '<tr>'+[(page.start+i+1).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{numberingSystem:window.MoshLanguage?.locale('ar-SY')==='en-GB'?'latn':'arab'}),t.title,t.customer,t.department,t.assignee,status].map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>';
+        return '<tr>'+[page.start+i+1,t.title,t.customer,t.department,t.assignee,status].map(value=>'<td>'+esc(value||'—')+'</td>').join('')+'</tr>';
       });
-      box.innerHTML='<div style="overflow-x:auto"><table class="list-table" aria-label="مهام المتابعة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;مهام المتابعة&quot;,&quot;Follow-up Tasks&quot;]}"><thead><tr>'+
+      box.innerHTML='<div style="overflow-x:auto"><table class="list-table" data-task-sequence aria-label="مهام المتابعة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;مهام المتابعة&quot;,&quot;Follow-up Tasks&quot;]}"><thead><tr>'+
         ['تسلسل','عنوان المهمة','العميل','القسم الحالي','الموظف','الحالة'].map(label=>'<th scope="col">'+label+'</th>').join('')+
         '</tr></thead><tbody>'+(lines.join('')||'<tr><td colspan="6"><span data-mosh-language-label="No matching tasks."><span data-mosh-arabic-source>لا توجد مهام مطابقة.</span></span></td></tr>')+'</tbody></table></div>'+
         appListPagerHtml(pageKey,page,{placeholder:'بحث بالمهمة أو العميل أو القسم أو الموظف'});

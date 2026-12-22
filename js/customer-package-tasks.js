@@ -34,7 +34,7 @@
     const number = Number(pkg.counts?.[kind]?.created ?? 0) + 1;
     if (!(number > 0 && number <= pkg.targets?.[kind])) return false;
 
-    openStandaloneTaskModal();
+    if (openStandaloneTaskModal(null, {fromPackage:true}) === false) return false;
     draft = Object.freeze({
       owner: owner(), customerPackageId: pkg.id, packageItemType: kind,
       customer: Object.freeze({id: String(pkg.customerId), name: pkg.customer}),

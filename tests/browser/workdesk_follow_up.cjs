@@ -32,6 +32,7 @@ async function checkDashboard(page,width) {
   const tab = name => page.locator('[data-wd51-home-tab="'+name+'"]');
   const slot = id => page.locator('#wd51HomeRows [data-task-id="'+id+'"]');
   const panel = page.locator('#wd50Task');
+  if (!await tab('all').isVisible()) await page.locator('#wd51FilterToggle').click();
   await tab('new').waitFor();
   for (const [name,count] of Object.entries({new:1,active:1,returned:4,review:2})) {
     assert.equal(await tab(name).locator('b').innerText(),String(count),name);
@@ -60,7 +61,9 @@ async function checkDashboard(page,width) {
   assert.match(await slot('waiting').innerText(),/بانتظار موافقة موظف الطلب/);
   assert.equal(await slot('waiting').locator('button').count(),0);
   assert.equal(await slot('submitted').count(),1);
-  await page.locator('#wd51HomeAll').click();
+  const allTasks = page.locator('#wd51HomeAll');
+  if (!await allTasks.isVisible()) await page.locator('#wd51ListMenu > summary').click();
+  await allTasks.click();
   await page.locator('[data-mr49-tab="returned"]').click();
   assert.equal(await page.locator('#mr49ListRows article').count(),4);
   await page.locator('[data-mr49-tab="review"]').click();
@@ -82,6 +85,7 @@ async function checkDashboard(page,width) {
     const fixture=await setup(page,prepare);
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshTaskFollowUp&&window.MoshWorkdesk50&&!document.getElementById('moshEntry36'));
+    assert.equal(await page.locator('[data-wd51-home-tab="all"]').getAttribute('aria-pressed'),'true');
     for(const width of [1440,390])await checkDashboard(page,width);
     // An incoming change updates the selected task without waiting for the next timer tick.
     const actions=await page.evaluate(()=>{

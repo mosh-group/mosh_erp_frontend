@@ -1,52 +1,142 @@
-/* One workday bar and one task list. The workdesk's original controls become
-   the selected row, so switching filters never leaves an empty detail pane. */
+/* Keep the active timer independent of the filtered inbox. */
 html.mosh-compact01 #appShell #employeeSpaceV11 .wd51-grid {
  grid-template-columns:minmax(0,1fr)!important;
  grid-template-areas:"work" "summary"!important;
 }
 html.mosh-compact01 #appShell #employeeSpaceV11 #wd50Panel { gap:16px; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd07-body {
- container:inbox / inline-size;
- border-top:1px solid var(--compact-soft-line); padding-top:16px; min-width:0;
-}
 html.mosh-compact01 #appShell #employeeSpaceV11 .wd07-body>.es11-card.es11-task {
  display:flex!important; grid-area:auto!important; min-width:0!important; width:auto!important;
  min-height:0!important; margin:0!important; padding:0!important; border:0!important;
  border-radius:0!important; background:transparent!important; box-shadow:none!important;
 }
 html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox { gap:12px; }
-#mr49Inbox .wd51-filters {
- display:grid; grid-template-columns:auto minmax(475px,570px) minmax(170px,1fr) minmax(190px,1.3fr);
- gap:10px 14px; align-items:center;
-}
 .task-client-picker,.mr49-list-filters > * { min-width:0; }
 .task-client-picker .mosh-dropdown-search-field,.task-client-picker select { width:100%; min-width:0; }
 #mr49Inbox #wd51HomeCustomer {
  height:42px!important; padding:0 10px!important; border:1px solid var(--compact-line);
  border-radius:9px; background:var(--compact-control)!important; color:var(--day-ink); text-overflow:ellipsis;
 }
-#mr49Inbox .wd51-home-search { grid-column:-2/-1; }
 #mr49Inbox .customer-task-card-client { margin:0; }
-#mr49Inbox:has(#wd51HomeCustomerHeading:not([hidden])) .wd53-task-client,
 #mr49ListDialog:has(#mr49CustomerHeading:not([hidden])) .wd53-task-client { display:none!important; }
 #mr49Inbox:has(#wd51HomeCustomerHeading:not([hidden])) .wd51-row-info > .wd51-task-tag { padding-inline-start:0; border:0; }
 .mr49-list-filters { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; }
 .mr49-list-filters .task-client-picker { flex:1 1 200px; }
 .mr49-list-filters .mr49-search { flex:2 1 240px; }
 html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox h3 { font-size:17px!important; font-weight:600!important; }
-html.mosh-compact01 #appShell #employeeSpaceV11 .wd51-home-tabs {
- grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.4fr);
+/* The running task stays above the inbox even while a different task is selected. */
+#wd50Panel .wd07-body {
+ display:flex; flex-direction:column; gap:14px; min-width:0; container:inbox / inline-size;
 }
-#mr49Inbox .wd51-home-tabs button { min-width:0; white-space:normal; }
-#mr49Inbox .wd51-review-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
-#mr49Inbox .wd51-follow-up-note { margin:4px 0 0; color:var(--day-muted); font-size:13px; overflow-wrap:anywhere; }
-#mr49Inbox b.wd51-task-title { cursor:default; }
-#mr49Inbox .wd51-home-search { justify-self:end; width:min(100%,360px); min-width:0; }
-#mr49Inbox .wd51-home-search svg { position:absolute; inset-inline-start:12px; top:12px; color:var(--day-muted); pointer-events:none; }
-#mr49Inbox .wd51-row-info { display:flex; flex-wrap:wrap; align-items:center; gap:2px 10px; }
-#mr49Inbox .wd51-row-info > * { min-width:0; margin:0; overflow-wrap:anywhere; }
-#mr49Inbox .wd51-row-info > * + * { padding-inline-start:10px; border-inline-start:1px solid var(--compact-line); }
-#mr49Inbox .wd51-home-empty { padding:14px 0; color:var(--day-muted); }
+#wd50Panel .wd07-body:has(#wdRunningTask[hidden]) {border-top:1px solid var(--compact-soft-line); padding-top:14px}
+#wdRunningTask[hidden] {display:none!important}
+#wdRunningTask {
+ display:grid; grid-template-columns:minmax(0,1fr) minmax(140px,14%) fit-content(48%); align-items:center;
+ gap:12px 24px; padding:14px 18px; color:var(--day-ink); min-width:0; overflow-wrap:anywhere;
+ border-radius:11px; border:1px solid color-mix(in srgb,var(--day-gold) 34%,var(--day-bg));
+ border-inline-start:3px solid var(--day-gold);
+ background:linear-gradient(100deg,#151410,#231e13);
+}
+html[data-mosh-theme="light"] #wdRunningTask {background:linear-gradient(100deg,#faf8f3,#fff5d8)}
+#wdRunningInfo {min-width:0}
+#wdRunningTask :is(.wd-running-label,.wd-running-name) {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#wdRunningTask .wd-running-label {font-size:14px;color:var(--day-gold);font-weight:600;line-height:1.45}
+#wdRunningTask .wd-running-label svg {width:16px;height:16px;flex-basis:16px}
+#wdRunningTask .wd-running-label bdi {font:500 12px Arial,sans-serif;letter-spacing:.025em}
+#wdRunningTask .wd-running-name {gap:4px 11px;margin-top:3px}
+#wd50Panel #wdRunningTask .wd-running-name button {
+ padding:0;border:0;background:transparent;color:inherit;font-size:19px!important;line-height:1.4;text-align:start;
+ white-space:normal;overflow-wrap:anywhere;min-width:0;max-width:100%;
+}
+#wdRunningTask .wd-running-name button:hover {text-decoration:underline;text-decoration-color:var(--day-gold)}
+#wdRunningTask .wd-running-name span {color:var(--day-muted);font-size:14px}
+#wdRunningTask :is(.wd-running-name span,.wd-running-label bdi) {
+ padding-inline-start:10px;border-inline-start:1px solid color-mix(in srgb,currentColor 32%,transparent);
+}
+#wdRunningTime {min-width:0;border-inline-end:1px solid color-mix(in srgb,var(--day-gold) 20%,transparent)}
+#wdRunningTime #wd50StatusTimer {color:var(--day-gold);font-size:23px}
+#wdRunningTime #wdTodayTime svg {display:none}
+#wdRunningTask .wd50-task-actions {min-width:0;align-items:center;justify-content:flex-end}
+#wdRunningTask .wd50-task-actions>* {max-width:100%;overflow-wrap:anywhere}
+#wdRunningTask .wd50-task-actions button {flex:0 1 auto;min-width:0;min-height:40px;padding:7px 15px;white-space:normal;border-radius:9px;font-size:15px}
+#wdRunningTask .wd50-task-btn:not(.primary){background:transparent;color:var(--day-ink);border-color:color-mix(in srgb,var(--day-gold) 22%,var(--day-line))}
+#wdRunningTask .wd50-task-btn:not(.primary):hover {border-color:var(--day-gold)}
+#wdRunningTask .wd-running-note{grid-column:1/-1;color:var(--day-muted);font-size:13px}
+#wdRunningTask .wd-running-note:empty {display:none}
+
+/* Task actions and filters stay with the list, separate from the workday controls. */
+#mr49Inbox .wd51-toolbar,#mr49Inbox .wd51-heading,#mr49Inbox #wd51Filters {
+ display:flex;align-items:center;flex-wrap:wrap;gap:9px;min-width:0;
+}
+#mr49Inbox .wd51-heading {margin-inline-end:auto;gap:12px}
+#mr49Inbox #wd07TaskCount {
+ display:inline-grid;place-items:center;min-width:24px;min-height:24px;padding:0 6px;
+ color:var(--day-gold);background:color-mix(in srgb,var(--day-gold) 10%,transparent);
+ border:1px solid color-mix(in srgb,var(--day-gold) 20%,transparent);border-radius:7px;font:600 13px Arial,sans-serif;
+}
+#wd50Panel #mr49Inbox .wd51-tool {
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ border:1px solid var(--day-line);border-radius:9px;background:var(--day-bg);color:var(--day-ink);
+ font-weight:600;font-size:14px;min-height:36px;padding:5px 12px;cursor:pointer;list-style:none;
+}
+#mr49Inbox .wd51-tool svg {width:16px;height:16px;flex-basis:16px}
+#wd50Panel #mr49Inbox .wd51-tool:is(:hover,.active,[aria-expanded="true"]),#mr49Inbox #wd51ListMenu[open] summary {border-color:var(--day-gold);color:var(--day-gold)}
+#wd51ListMenu {position:relative}
+#wd51ListMenu summary::-webkit-details-marker {display:none}
+#wd51ListMenu .wd51-options {
+ position:absolute;z-index:10;inset-block-start:calc(100% + 6px);inset-inline-end:0;min-width:180px;
+ display:grid;gap:3px;background:var(--day-bg);padding:6px;border:1px solid var(--day-line);border-radius:10px;box-shadow:0 10px 24px #0004;
+}
+#wd50Panel #wd51ListMenu .wd51-options button {justify-content:flex-start;border-color:transparent;text-align:start}
+#mr49Inbox .wd51-home-search {position:relative;width:min(250px,100%);min-width:0}
+#mr49Inbox .wd51-home-search svg {position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);color:var(--day-muted);pointer-events:none;width:16px;height:16px}
+html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox #wd51HomeSearch {height:36px!important;background:var(--day-bg)!important;font-size:13px!important}
+#mr49Inbox .task-client-picker {flex:1 1 190px}
+#mr49Inbox #wd51HomeTabs {flex:3 1 640px;display:flex;flex-wrap:wrap}
+#mr49Inbox #wd51HomeTabs button {flex:1 1 auto;white-space:normal;min-width:0}
+#mr49Inbox .wd51-review-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:6px;min-width:0}
+#mr49Inbox .wd51-review-actions button {white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere}
+#mr49Inbox .wd51-follow-up-note {margin:4px 0 0;color:var(--day-muted);font-size:13px;overflow-wrap:anywhere}
+#mr49Inbox b.wd51-task-title {cursor:default}
+#mr49Inbox .wd51-row-info {display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
+#mr49Inbox .wd51-row-info > * {min-width:0;margin:0;overflow-wrap:anywhere}
+#mr49Inbox .wd51-row-info > * + * {padding-inline-start:10px;border-inline-start:1px solid var(--compact-line)}
+#mr49Inbox .wd51-home-empty {display:flex;align-items:center;gap:11px;padding:6px 0;text-align:start;color:var(--day-muted);font-size:15px}
+#mr49Inbox .wd51-home-empty svg {color:var(--day-gold)}
+html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox #wd51HomeRows {margin:0;gap:0;overflow-wrap:anywhere;min-height:0!important}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-columns,
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-home-task[data-kind] {
+ display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,21%) minmax(0,20%) 145px;
+ align-items:center!important;gap:9px 14px!important;padding:10px 12px!important;
+ background:none!important;border:none!important;border-radius:0!important;
+}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-columns {
+ padding-block:6px!important;color:var(--day-muted);font-size:14px;background:var(--day-bg)!important;border-radius:7px!important
+}
+#wd51HomeRows .wd51-columns span:last-child{text-align:center}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-home-task[data-kind]+.wd51-home-task {border-top:1px solid var(--compact-soft-line)!important}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-home-task .wd51-task-title {font-size:17px!important;color:var(--day-ink)!important}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-home-task .wd53-task-client {margin:0!important;font-size:15px!important;color:var(--day-muted)!important}
+#wd51HomeRows button.wd51-task-title:hover {text-decoration:underline;text-decoration-color:var(--day-gold)}
+#wd51HomeRows .wd51-status {display:flex;align-items:center;gap:7px;font-size:14px;color:var(--day-live)}
+#wd51HomeRows .wd51-status svg {height:15px;width:15px;flex-basis:15px}
+#wd51HomeRows [data-kind="new"] .wd51-status {color:var(--day-wait)}
+#wd51HomeRows [data-kind="returned"] .wd51-status {color:var(--day-rest)}
+#wd51HomeRows [data-kind="review"] .wd51-status {color:#c3b4eb}
+html[data-mosh-theme="light"] #wd51HomeRows [data-kind="review"] .wd51-status {color:#654697}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-task-pick {
+ margin:0!important;min-height:35px!important;padding:5px 9px!important;border-radius:9px!important;min-width:0;
+ width:132px;color:var(--day-ink)!important;border-color:var(--day-line)!important;background:var(--day-bg)!important;font-size:14px!important
+}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows [data-kind="review"] .wd51-task-pick {background:none!important;border-color:transparent!important}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows [data-wd50-action="receive"].wd51-task-pick {background:#edc24b!important;color:#221c0a!important;border-color:#edc24b!important}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wdRunningTask:not([hidden]) ~ .es11-task #wd51HomeRows [data-wd50-action="receive"].wd51-task-pick {
+ background:color-mix(in srgb,var(--day-gold) 11%,transparent)!important;color:var(--day-gold)!important;
+ border-color:color-mix(in srgb,var(--day-gold) 38%,transparent)!important;
+}
+html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows button.wd51-task-pick:hover {border-color:var(--day-gold)!important}
+#mr49Inbox .wd51-task-title {white-space:normal;overflow-wrap:anywhere}
+html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox .mr49-all {width:auto!important;min-width:0;flex:none}
+#mr49Inbox #wd51HomeError {order:1}
 #mr49Inbox #wd51Arrival button {
  display:flex; align-items:center; gap:8px 14px; width:100%; min-height:44px;
  padding:9px 14px; border:1px solid var(--day-gold); border-radius:10px;
@@ -62,13 +152,6 @@ html.mosh-compact01 #appShell #employeeSpaceV11 .wd51-home-tabs {
 #mr49Inbox #wd51Arrival button > span:last-child { margin-inline-start:auto; }
 #mr49Inbox #wd51Arrival button:hover { background:var(--compact-control); }
 html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox [hidden] { display:none!important; }
-html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows { margin:0; gap:8px; overflow-wrap:anywhere; }
-#mr49Inbox .wd51-task-title { white-space:normal; overflow-wrap:anywhere; }
-html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox .mr49-all { width:auto!important; min-width:0; flex:none; }
-#mr49Inbox .mr49-home-footer { gap:8px; }
-#mr49Inbox #mr49CreatePersonalSlot { margin-inline-start:auto; }
-#mr49Inbox #wd51HomeError { order:1; }
-
 /* The reminder can open the quick switcher even without a task selected. */
 html.mosh-compact01 #appShell #employeeSpaceV11 .wd07-body .wd06-current {
  min-width:0; position:relative; display:flex; flex-direction:row-reverse; flex:none; align-items:center; gap:12px;
@@ -86,26 +169,57 @@ html.mosh-compact01 #appShell #employeeSpaceV11 .wd07-body #wd50Task {
 #mr49Inbox #wd50Task .wd50-return { grid-column:1/-1; grid-row:2; margin:0; overflow-wrap:anywhere; }
 #wd50Panel #mr49Inbox .wd50-task-head { justify-content:flex-start; }
 #wd50Panel #mr49Inbox .wd50-details { font-size:13px; padding:6px; color:var(--day-gold); }
-@container inbox (max-width:1080px) {
- #mr49Inbox .wd51-filters { grid-template-columns:auto minmax(0,1fr) minmax(0,1.2fr); gap:10px; }
- #mr49Inbox .wd51-home-tabs { grid-area:2/1/3/-1; }
- #mr49Inbox #wd50Task .wd50-task-actions { grid-column:1/-1; }
+
+@container inbox (max-width:1030px) {
+ #wdRunningTask {grid-template-columns:minmax(0,1fr) auto;gap:12px}
+ #wdRunningTask .wd50-task-actions {grid-column:1/-1;justify-content:start}
+ #wdRunningTime {border:none}
+ #mr49Inbox #wd50Task .wd50-task-actions {grid-column:1/-1}
+}
+@container inbox (max-width:840px) {
+ #mr49Inbox .wd51-home-search {order:1;width:100%}
+ html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-columns {display:none!important}
+ html.mosh-compact01 #appShell #employeeSpaceV11 #wd51HomeRows .wd51-home-task[data-kind] {
+   grid-template-columns:minmax(0,1fr) auto;gap:6px 12px!important;padding:12px 0!important;
+ }
+ #mr49Inbox .wd51-description {grid-column:1/-1}
+ #wd51HomeRows .wd51-review-actions {grid-column:2;grid-row:2/4;max-width:165px}
+ #wd51HomeRows .wd51-status {grid-row:3}
+ #wd51HomeRows .wd53-task-client {grid-row:2}
+ #mr49Inbox #wd51HomeTabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #mr49Inbox #wd51HomeTabs button:first-child {grid-column:1/-1}
 }
 @container inbox (max-width:590px) {
- html.mosh-compact01 #appShell #employeeSpaceV11 .wd51-home-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
- #mr49Inbox .wd51-review-actions { justify-content:stretch; }
- #mr49Inbox .wd51-review-actions button { flex:1 1 auto; }
- #mr49Inbox #wd51Arrival button { flex-wrap:wrap; gap:5px 8px; padding:9px 10px; }
- #mr49Inbox #wd51Arrival b { order:1; flex-basis:100%; }
- html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox #wd51HomeRows .wd51-home-task,
- html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox .wd06-current { flex-direction:column; align-items:stretch!important; gap:8px!important; padding:11px!important; }
- html.mosh-compact01 #appShell #employeeSpaceV11 .wd07-body #wd50Task { grid-template-columns:minmax(0,1fr); }
- #mr49Inbox #wd50Task .wd50-return { grid-row:auto; }
- #mr49Inbox .wd50-picker { order:1; }
- #mr49Inbox .wd51-task-pick { align-self:flex-end; }
- html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox .wd51-home-tabs button { gap:5px!important; font-size:12px!important; }
- #mr49Inbox .wd51-filters { grid-template-columns:minmax(0,1fr); }
- #mr49Inbox .wd51-home-search { width:100%; }
- #mr49Inbox .mr49-home-footer { gap:6px; }
- html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox .mr49-all { flex:1 1 auto; font-size:12px!important; padding:6px 8px!important; }
+ #wdRunningTask {padding:12px;grid-template-columns:minmax(0,1fr);gap:10px}
+ #wdRunningTask .wd50-task-actions button {flex:1 1 auto;padding-inline:9px}
+ #wdRunningTask #wdTodayTime {display:flex;align-items:center;gap:12px}
+ #wdRunningTask #wd50StatusTimer {font-size:20px}
+ #mr49Inbox .wd51-heading {flex:1 1 auto}
+ #mr49Inbox #wd51ListMenu, #mr49Inbox .wd51-toolbar>#wd51HomeAll {margin-inline-start:auto}
+ #mr49Inbox .wd51-toolbar {gap:6px}
+ #mr49Inbox .wd51-toolbar .wd51-tool {padding-inline:9px}
+ #mr49Inbox .wd51-review-actions button {flex:1 1 auto}
+ #mr49Inbox #wd51Arrival button {flex-wrap:wrap;gap:5px 8px;padding:9px 10px}
+ #mr49Inbox #wd51Arrival b {order:1;flex-basis:100%}
+ html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox #wd51HomeRows .wd51-home-task[data-wd51-approval-id],
+ html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox .wd06-current {flex-direction:column;align-items:stretch!important;gap:8px!important;padding:11px!important}
+ html.mosh-compact01 #appShell #employeeSpaceV11 .wd07-body #wd50Task {grid-template-columns:minmax(0,1fr)}
+ #mr49Inbox #wd50Task .wd50-return {grid-row:auto}
+ #mr49Inbox .wd50-picker {order:1}
+ html.mosh-compact01 #appShell #employeeSpaceV11 #mr49Inbox .wd51-home-tabs button {gap:5px!important;font-size:12px!important}
+}
+@container inbox (max-width:400px) {
+ #mr49Inbox .wd51-heading {gap:6px}
+ #wd50Panel #mr49Inbox .wd51-toolbar .wd51-tool {padding-inline:7px;gap:4px;font-size:13px}
+}
+@container inbox (max-width:300px) {
+ #mr49Inbox .wd51-heading {flex-basis:100%}
+}
+@container inbox (max-width:360px) {
+ #wd51HomeRows .wd51-review-actions {max-width:123px}
+ #wd51HomeRows .wd51-status {gap:4px}
+ #wd51HomeRows .wd51-status svg {display:none}
+}
+@media (pointer:coarse){
+ html.mosh-compact01 #appShell #employeeSpaceV11 #wd50Panel :is(.wd51-tool,.wd51-task-pick,.wd50-task-btn){min-height:44px!important}
 }

@@ -104,19 +104,19 @@ test('pending assignment hints are cleared on logout',()=>{
   assert.equal(reads,0);
 });
 
-test('personal task control is offered and opens only when the current account is eligible',()=>{
+test('no creation control or handler is available even with a legacy personal grant',()=>{
   const f=fixture();
   f.api.showList('all');
   assert.doesNotMatch(f.nodes.mr49ListTabs.innerHTML,/data-mr49-create-personal/);
   f.setCanCreate(true);
   f.api.renderList();
-  assert.match(f.nodes.mr49ListTabs.innerHTML,/data-mr49-create-personal>مهمة لنفسي/);
+  assert.doesNotMatch(f.nodes.mr49ListTabs.innerHTML,/data-mr49-create-personal/);
   f.click('data-mr49-create-personal');
-  assert.equal(f.createCalls(),1);
+  assert.equal(f.createCalls(),0);
   f.setCanCreate(false);
   f.click('data-mr49-create-personal');
   f.api.renderList();
-  assert.equal(f.createCalls(),1);
+  assert.equal(f.createCalls(),0);
   assert.doesNotMatch(f.nodes.mr49ListTabs.innerHTML,/data-mr49-create-personal/);
 });
 
@@ -165,7 +165,7 @@ test('revoking completion permission hides its tab and discards a pending respon
   assert.equal(f.requests[0].options.signal.aborted,true);
   assert.equal(f.api.showList('completed'),false);
   assert.doesNotMatch(f.nodes.mr49ListTabs.innerHTML,/data-mr49-tab="completed"/);
-  assert.match(f.nodes.mr49ListTabs.innerHTML,/data-mr49-create-personal/);
+  assert.doesNotMatch(f.nodes.mr49ListTabs.innerHTML,/data-mr49-create-personal/);
   f.requests[0].resolve([{id:'1',title:'Private completion',reviewStatus:'approved'}]);
   await nextTurn();
   assert.doesNotMatch(f.nodes.mr49ListRows.innerHTML,/Private completion/);

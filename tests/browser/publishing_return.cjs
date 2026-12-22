@@ -41,6 +41,7 @@ function prepare({state,user}) {
     });
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshTaskFollowUp && window.MoshWorkdesk50 && !document.getElementById('moshEntry36'));
+    await page.locator('#wd51FilterToggle').click();
     await page.locator('[data-wd51-home-tab=new]').click();
     const rows=page.locator('#wd51HomeRows');
     const title=rows.locator('[data-task-id=first] .mt54-title-text');
@@ -55,11 +56,12 @@ function prepare({state,user}) {
         range.selectNodeContents(el);
         const lines=[...range.getClientRects()];
         return {lines:lines.length, clear:lines.every(r=>r.right<=number.left && r.left>=box.left-1),
-          width:box.width, overflow:el.scrollWidth>el.clientWidth+1};
+          width:box.width, rowWidth:el.closest('[data-task-id]').getBoundingClientRect().width,
+          overflow:el.scrollWidth>el.clientWidth+1};
       });
       assert.ok(layout.clear && !layout.overflow);
       if(width===390)assert.ok(layout.lines>1);
-      else assert.ok(layout.width>620);
+      else assert.ok(layout.width>layout.rowWidth/3, 'Leave at least one third of the four-column row for the title');
     }
     const search=page.locator('#wd51HomeSearch');
     await search.fill('00393');
@@ -160,7 +162,7 @@ function prepare({state,user}) {
     });
     await marketing.goto(origin);
     await marketing.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
-    await marketing.locator('[data-wd51-home-tab=new]').click();
+    assert.equal(await marketing.locator('[data-wd51-home-tab=new] b').innerText(),'1');
     const notice=marketing.locator('#wd51HomeRows [data-task-id=second]');
     assert.match(await notice.innerText(),/تم النشر · بانتظار تأكيد الإنهاء/);
     assert.match(await notice.innerText(),/325.70 SYP/);

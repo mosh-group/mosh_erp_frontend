@@ -66,7 +66,6 @@ async function checkLegacyTask(browser, action, unsupported=false) {
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshWorkdesk50 && !document.getElementById('moshEntry36'));
     if (unsupported) assert.equal(await page.evaluate(()=>typeof window.IdleDetector),'undefined');
-    await page.locator('[data-wd51-home-tab="active"]').click();
     await page.locator('#wd51HomeRows [data-task-id="idle"] [data-wd50-select]').click();
     const button = page.locator('#wd50Task [data-task-id="idle"][data-wd50-action="'+action+'"]');
     const snapshot = () => page.evaluate(()=>({presence:state.workEvidence['id:D'],task:state.salesTasks.find(t=>t.id==='idle')}));
@@ -108,15 +107,23 @@ async function checkLegacyTask(browser, action, unsupported=false) {
         data:{mode:'active',noWork:false,pausedTaskId:''}});
       assert.equal(after.presence.noWork,false);
       await page.locator('#wd50Status[data-kind="task"]').waitFor();
-      assert.equal(await page.locator('#wdTodayState').innerText(),'أنا أعمل على');
-      const startBreak = page.locator('#wdTodayActions [data-wd50-day="break"]');
+      assert.equal(await page.locator('#wdTodayState').innerText(),'أعمل على مهمة');
+      const startBreak = page.locator('#wdTodayMenu [data-wd50-day="break"]');
+      assert.equal(await startBreak.isVisible(),false);
+      await page.locator('#wdTodayChange').click();
+      await startBreak.waitFor();
       assert.match(await startBreak.innerText(),/^بدء الاستراحة/);
       assert.equal(await startBreak.evaluate(button=>button.classList.contains('wd-primary')),false);
+      await page.keyboard.press('Escape');
+      await startBreak.waitFor({state:'hidden'});
+      assert.equal(transactions.length,1,'closing the menu must not start a break');
+      await page.locator('#wdRunningTask [data-task-id="idle"][data-wd50-action="pause"]').waitFor();
+      assert.equal(await page.locator('#wd51HomeRows [data-task-id="idle"]').count(),0,'do not repeat the running task');
+    }else{
+      assert.deepEqual(after.presence,before.presence);
+      await page.locator('#wd51HomeRows [data-task-id="idle"]').waitFor();
+      assert.equal(await page.locator('#wd51HomeTabs [data-wd51-home-tab="review"] b').innerText(),'1');
     }
-    else assert.deepEqual(after.presence,before.presence);
-    await page.locator('[data-wd51-home-tab="'+(resume?'active':'review')+'"]').click();
-    // The selected running task replaces its own list row on the active tab.
-    await page.locator(resume?'#wd50Task [data-task-id="idle"][data-wd50-action="pause"]':'#wd51HomeRows [data-task-id="idle"]').waitFor();
     assert.deepEqual(writes,[],'no separate task edit');
     assert.deepEqual(errors,[]);
   } finally { await page.close(); }

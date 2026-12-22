@@ -53,7 +53,7 @@ async def main():
   await refresh(p)
   expected={'task':'00:30:00','break':'00:10:00','no_work':'00:05:00'}
   for k,v in expected.items():check('Persisted daily '+k+' total',await p.locator('#wd50Total_'+k).inner_text()==v)
-  await p.locator('[data-wd50-log]').click();await p.wait_for_timeout(300)
+  await p.locator('[data-wd-today="log"]').click();await p.wait_for_timeout(300)
   check('Daily log opens with no attendance',await p.locator('#wd50LogDialog').is_visible())
   check('Daily task breakdown contains actual30minutes','00:30:00' in await p.locator('#wd50LogTasks').inner_text())
   check('Daily log contains all three recorded segments',await p.locator('#wd50LogRows tr').count()==3)
@@ -76,4 +76,4 @@ async def main():
   check('No frontend runtime errors after fresh browser',not h[4],h[4])
  finally:await close(h)
  (OUT/'browser-results.json').write_text(json.dumps({'passed':len(checks),'checks':checks,'backend':'deterministic mock API; real ORM covered separately','data':'test fixture only'},ensure_ascii=False,indent=2))
-asyncio.run(main())
+if __name__=='__main__':asyncio.run(main())
