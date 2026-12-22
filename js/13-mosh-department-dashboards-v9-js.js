@@ -201,11 +201,20 @@ function act(k,$ch,$ci){if($ch==='assignment')return window.MoshDepartmentDashbo
  if(root)delete root.dataset.taskView;
  $am(k,'running');
  const result=$a.running(k);
- if(result!==false&&managesCreativeDashboard(k,config?.department)&&!window.MoshPages?.hasFreshEntry?.(k)){
+ if(result!==false&&needsTaskListRefresh(k,config?.department)){
   void refreshRunningDepartmentTasks(k,config,root);
  }
  return result;
 };
+// A publishing dashboard can stay personal while its distribution and team tabs
+// need fresh departmental records. Reuse the section read on first entry.
+function needsTaskListRefresh(app,department){
+ if(window.MoshPages?.hasFreshEntry?.(app))return false;
+ if(app!=='social')return managesCreativeDashboard(app,department);
+ const api=window.MoshApi,auth=window.MoshAuth37;
+ return !!api?.user?.id && !!auth?.canModule(app,'view')
+  && (auth.canModule(app,'assign')||!!window.productiveTaskManager?.(app));
+}
 const platformTaskStatuses={
   new:'جديدة',in_progress:'جارية',completed:'منتهية',awaiting_invoice:'بانتظار الفوترة',
   invoiced:'مفوترة',cancelled:'ملغاة',archived_invoiced:'مؤرشفة مع فاتورة',
@@ -565,7 +574,7 @@ async function loadCurrentAssignmentTasks(app, config, root) {
   && root.classList.contains('active') && root.dataset.taskView === mode && workspace?.firstElementChild === content;
  try {
   await window.MoshApi.refresh({section:app, showLoading:true});
-  return current() && window.MoshAuth37?.canModule(app, 'assign');
+  return current() && window.MoshAuth37?.canModule(app, 'view') && window.MoshAuth37.canModule(app, 'assign');
  } catch (error) {
   if (current()) window.MoshApi.showError(error);
   return false;
@@ -591,7 +600,7 @@ window.MoshDepartmentDashboard={version:'9.1',openRunning:openMainDepartmentTask
  if(window.MoshPages?.pending(k))return openAppWith(k,()=>window.MoshDepartmentDashboard.openAssignment(k));
  const c=cfg(k),root=c&&document.getElementById(c.appId);if(!root)return false;
  if(window.MoshAuth37&&!window.MoshAuth37.canModule(k,'assign'))return false;
- if(managesCreativeDashboard(k,c.department) && !window.MoshPages?.hasFreshEntry?.(k)
+ if(needsTaskListRefresh(k,c.department)
   && !await loadCurrentAssignmentTasks(k,c,root))return false;
  if(window.openProductiveDistributionPage(k)===false)return false;
  $am(k,'distribution');root.dataset.taskView='assign';productiveTaskViewModes[k]='distribution';

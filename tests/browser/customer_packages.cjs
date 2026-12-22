@@ -42,6 +42,11 @@ async function fixtures(page) {
   const writes = [];
   let createOnly = false;
   let pkg, archived;
+  const price = ({serviceFee, adFee}) => {
+    Object.assign(pkg, {version:(pkg.version || 0) + 1, serviceFee, adFee,
+      customerTotal:(Number(serviceFee) + Number(adFee)).toFixed(2),
+      adMargin:(Number(adFee) - Number(pkg.budget)).toFixed(2), billingStatus:'pending'});
+  };
   await page.context().route('**/*', async route => {
     const request = route.request();
     const {hostname, pathname} = new URL(request.url());
@@ -59,7 +64,15 @@ async function fixtures(page) {
           createdBy: user.name, createdAt: '2026-12-16T08:30:00Z', tasks: [],
           counts: {post: {created: 0, done: 0}, story: {created: 0, done: 0}, reel: {created: 0, done: 0}}
         };
+        if (body.serviceFee) price(body);
         data = createOnly ? {id: packageId} : pkg;
+      } else if (pathname === pkgPath + '/' + packageId + '/pricing' && method === 'POST') {
+        price(body);
+        data = pkg;
+      } else if (pathname === pkgPath + '/' + packageId + '/invoice-draft' && method === 'POST') {
+        const invoice = {id:'inv-01', number:'INV-001', status:'draft'};
+        Object.assign(pkg, {billingStatus:'draft', version:pkg.version + 1, invoice});
+        data = {invoice, created:true};
       } else if (pathname === pkgPath + '/' + packageId + '/archive' && method === 'POST') {
         archived = {...pkg, archive:{...pkg.archivePreview, at:'2026-12-17T10:00:00Z', by:user.name, reason:body.reason}};
         delete archived.archivePreview;
@@ -107,13 +120,99 @@ async function fixtures(page) {
   return {
     writes,
     funding(budget, spentAmount, remainingAmount) { Object.assign(pkg, {budget, spentAmount, remainingAmount}); },
-    restrictToCreation() { createOnly = true; },
+    restrictToCreation(active = true) { createOnly = active; },
+    readyForBilling() {
+      pkg.counts.reel = {created:1, done:1};
+      pkg.billingStatus = 'ready';
+    },
     allowArchive() { pkg.archivePreview = {roots:1, branches:2, review:1, key:'f'.repeat(64)}; },
     finishReel() {
       Object.assign(pkg.tasks[0], {status: 'completed', done: true, employeeState: 'finished'});
       pkg.counts.reel.done = 1;
     }
   };
+}
+
+async function checkPricing(page, fixtures) {
+  const {writes} = fixtures;
+  fixtures.restrictToCreation(false);
+  const access = grants => page.evaluate(grants => {
+    MoshApi.user.customerPackagePermissions = {view:true, ...grants};
+    document.dispatchEvent(new CustomEvent('mosh:permissions-applied'));
+  }, grants);
+  await access({create:true, pricing:true, price:true});
+  const dialog = page.locator('#customerPackagesDialog');
+  const detail = dialog.locator('[data-cp=detail]');
+  const nav = page.locator('#customerPackagesNav');
+  await nav.click();
+  await dialog.locator('[data-cp=compose]').click();
+  const form = dialog.locator('#customerPackageForm');
+  await form.locator('select[name=customerId]').selectOption(customer.id);
+  await form.locator('[name=name]').fill('باقة ممولة');
+  await form.locator('[name=reel]').fill('1');
+  await form.locator('[name=budget]').fill('1000');
+  await form.locator('[name=serviceFee]').fill('500');
+  const count = writes.length;
+  const submit = form.locator('[type=submit]');
+  await submit.click();
+  assert.equal(writes.length, count, 'Prices must be supplied together');
+  await form.locator('[name=adFee]').fill('999.99');
+  await submit.click();
+  assert.equal(writes.length, count, 'The customer ad fee must cover the net budget');
+  await form.locator('[name=adFee]').fill('1300');
+  const preview = dialog.locator('#cpPricePreview bdi');
+  assert.deepEqual(await preview.allTextContents(), ['1,800.00 USD', '300.00 USD']);
+  await checkLayout(page, 'package-pricing');
+  await submit.click();
+  const billing = dialog.locator('#cpBilling');
+  await billing.waitFor();
+  assert.equal(writes.length, count + 1);
+  assert.equal(writes.at(-1).body.budget, '1000.00');
+  assert.equal(writes.at(-1).body.serviceFee, '500.00');
+  assert.equal(writes.at(-1).body.adFee, '1300.00');
+  assert.equal(writes.at(-1).body.customerTotal, undefined, 'Totals are calculated on the server');
+  assert.equal(writes.at(-1).body.adMargin, undefined);
+  assert.equal(await billing.locator('[data-cp=invoice]').count(), 0);
+  assert.match(await billing.innerText(), /1,800.00 USD/);
+  await billing.locator('[data-cp=price]').click();
+  const edit = dialog.locator('#cpPriceForm');
+  await edit.locator('[name=serviceFee]').fill('500.99');
+  await edit.locator('[name=adFee]').fill('1300.01');
+  assert.deepEqual(await preview.allTextContents(), ['1,801.00 USD', '300.01 USD']);
+  await edit.locator('[type=submit]').click();
+  await billing.waitFor();
+  assert.equal(writes.at(-1).pathname, pkgPath+'/'+packageId+'/pricing');
+  assert.equal(writes.at(-1).body.version, 1);
+  assert.equal(writes.at(-1).body.adFee, '1300.01');
+  assert.match(await billing.innerText(), /1,801.00 USD/);
+
+  // Even if the fixture keeps stale sales data, a revoked account must never see its prices.
+  await access({});
+  await dialog.waitFor({state:'hidden'});
+  await nav.click();
+  await detail.click();
+  await dialog.locator('.cp-overview').waitFor();
+  assert.equal(await billing.count(), 0);
+  assert.doesNotMatch(await dialog.innerText(), /1,801|300\.01|سعر الخدمة/);
+  await access({pricing:true, bill:true});
+  await page.evaluate(() => MoshCustomerPackages.openBilling());
+  assert.equal(await dialog.locator('#cpStage').inputValue(), 'ready');
+  assert.equal(await detail.count(), 0, 'Incomplete packages cannot enter the invoice queue');
+  fixtures.readyForBilling();
+  await dialog.locator('[data-cp=refresh]').click();
+  await detail.click();
+  const invoice = billing.locator('[data-cp=invoice]');
+  await invoice.waitFor();
+  assert.equal(await billing.locator('[data-cp=price]').count(), 0, 'Accounting cannot alter prices');
+  await checkLayout(page, 'package-ready');
+  await invoice.click();
+  await billing.getByText('INV-001').waitFor();
+  assert.equal(writes.length, count + 3);
+  assert.equal(writes.at(-1).pathname, pkgPath+'/'+packageId+'/invoice-draft');
+  assert.deepEqual(Object.keys(writes.at(-1).body).sort(), ['requestId','version']);
+  assert.equal(writes.at(-1).body.version, 2);
+  assert.equal(await invoice.count(), 0, 'A draft cannot be created twice');
+  await page.keyboard.press('Escape');
 }
 
 // The task editor uses a fixed overlay, while the package editor is a native dialog.
@@ -208,7 +307,8 @@ async function main() {
       }
       return expected.accept ? alert.accept() : alert.dismiss();
     });
-    const {writes, funding, finishReel, restrictToCreation, allowArchive} = await fixtures(page);
+    const mock = await fixtures(page);
+    const {writes, funding, finishReel, restrictToCreation, allowArchive} = mock;
     await page.goto(origin);
     await page.waitForFunction(() => document.querySelector('#appShell') && !document.getElementById('moshEntry36'));
     page.setDefaultTimeout(6000);
@@ -462,6 +562,7 @@ async function main() {
     await mode.click();
     await form.locator('select[name=customerId]').selectOption(customer.id);
     await form.locator('input[name=name]').fill('Create only');
+    assert.equal(await form.locator('[name=serviceFee], [name=adFee]').count(), 0);
     await form.locator('input[name=budget]').fill('25');
     await form.locator('input[name=story]').fill('1');
     await form.locator('button[type=submit]').click();
@@ -470,6 +571,7 @@ async function main() {
     assert.equal(writes.at(-1).pathname, pkgPath);
     assert.equal(await nav.isVisible(), false);
     assert.equal(await page.locator('#standaloneTaskModal').isVisible(), false);
+    await checkPricing(page, mock);
     assert.deepEqual(errors, []);
     console.log('PASS customer packages, linked task creation, normal draft reset, layout and permissions.');
   } catch (error) {

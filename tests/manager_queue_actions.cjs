@@ -13,6 +13,20 @@ function setup(key='marketing',department='التسويق'){
 test('manager queue displays task decisions at the beginning of the task card',()=>{
  const f=setup();f.api.open('marketing');const html=f.nodes.get('mgr28Modal').innerHTML;assert.match(html,/mgr28-task-review-item/);assert.match(html,/اعتماد وإنهاء للفوترة/);assert.match(html,/مراجعة تفاصيل المهمة/);assert.match(html,/إعادة للتعديل/);assert.ok(html.indexOf('mgr28-task-review-actions')<html.indexOf('إعداد النصوص'));assert.doesNotMatch(html,/فتح مهام جارية/);
 });
+test('ordinary manager submissions offer revision and transfer in every department',()=>{
+ for(const [key,department] of Object.entries({it:'تكنولوجيا المعلومات',admin:'الإدارة',hr:'الموارد البشرية',
+   sales:'المبيعات',marketing:'التسويق',social:'النشر',design:'التصميم',photo:'التصوير',editing:'المونتاج',
+   promotion:'الترويج',logistics:'اللوجستيات',purchases:'المشتريات',warehouses:'المستودعات العامة',
+   accounting:'المحاسبة',platform:'MOSH MEDIA'})){
+  const f=setup(key,department);
+  f.task.canApproveForPublishing=key==='marketing';
+  f.api.open(key);
+  const html=f.nodes.get('mgr28Modal').innerHTML;
+  assert.match(html,/إعادة للتعديل/,key);
+  assert.match(html,/تحويل لقسم آخر/,key);
+  assert.equal(html.includes('اعتماد وإرسال للنشر'),key==='marketing',key);
+ }
+});
 test('a personal task displays a manager approval without a billing action',()=>{
  const f=setup();
  f.context.window.MoshPersonalTask={isPersonal:task=>task.origin==='personal-task'};

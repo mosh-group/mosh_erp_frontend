@@ -27,7 +27,7 @@ test('approval from an older session uses the latest history and version', async
   if(!options.method)return fresh;
   assert.equal(options.body._version,5);
   assert.equal(options.body.history[0].text,'employee submitted');
-  return {id:old.id,outcome:'follow_up'};
+  return {id:old.id,outcome:'follow_up',pricingStatus:'pending'};
  };
  const result=await a.commitTask(old.id,t=>{
   assert.equal(t.employeeState,'submitted');
@@ -35,5 +35,6 @@ test('approval from an older session uses the latest history and version', async
  },{latest:true});
  assert.deepEqual(calls,['GET','PATCH']);
  assert.equal(result.department,'المهمات');
+ assert.equal(result.pricingStatus,'pending');
  assert.equal(c.state.salesTasks.length,0);
 });

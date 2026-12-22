@@ -106,6 +106,8 @@ document.addEventListener('keydown',e=>{
  }
  if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey)return;
  const t=e.target;if(t?.closest('.task-chat-input,#hbEditor,#personalRemindersDialog'))return; // These controls handle their own Enter key.
+ // Enter confirms the department selection. It must not also submit the task.
+ if(t?.matches('select[id^="taskEditDepartment_"],select[id^="managerTransferDept_"]'))return;
  if(t?.matches('textarea,[contenteditable=true]'))return;
  if(t?.matches('button,a,[data-mosh-image-zoom]'))return;
  const s=activeSurface();if(s===document.body||isFilter(t))return;

@@ -3,12 +3,72 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { setup, origin } = require('./manager_distribution.cjs');
 
+// Exercise every department's real navigation, including modules with their own dashboard.
+const boards = {
+  it:'تكنولوجيا المعلومات', admin:'الإدارة', hr:'الموارد البشرية', sales:'المبيعات',
+  marketing:'التسويق', social:'النشر', design:'التصميم', photo:'التصوير', editing:'المونتاج',
+  promotion:'الترويج', logistics:'اللوجستيات', purchases:'المشتريات', accounting:'المحاسبة',
+  platform:'MOSH MEDIA', warehouses:'المستودعات العامة'
+};
+
+async function checkAllBoards(browser,errors) {
+  const page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width:1480,height:900}});
+  page.setDefaultTimeout(7000);
+  page.on('pageerror',e=>errors.push(e.message));
+  await setup(page,({state,user})=>{
+    const row=state.salesTasks.find(t=>t.id==='queue');
+    // Access to inventory is independently required for the warehouses sidebar link.
+    user.department=state.staffProfiles.find(p=>p.id===user.employeeId).department=boards.logistics;
+    state.salesTasks.length=0;
+    for (const [key,department] of Object.entries(boards)) {
+      user.moduleOverrides[key]=user.moduleOverrides.design;
+      state.departmentManagers[department]=user.employeeId;
+      const senderDepartment=key==='marketing'?boards.sales:boards.marketing;
+      state.salesTasks.push({...row,department,id:key,title:department,taskNo:key,
+        followUp:{senderId:'C',senderName:'موظف الاختبار',senderDepartment,productionDepartment:department,stage:'routed'},
+        followUpActions:['return_sender','reroute'],followUpDestinations:[senderDepartment]});
+    }
+  });
+  await page.goto(origin);
+  await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+  for (const key of Object.keys(boards)) {
+    await page.locator('#appSidebar [href="?section='+key+'"]:visible').first().click();
+    const app=page.locator('#'+key+'App');
+    await app.waitFor();
+    const entry=app.locator('[data-action="assignment"]:visible,[data-department-assignment-entry]:visible').first();
+    if (await entry.count()) await entry.click();
+    else {
+      // Some custom dashboards require unrelated data before mounting their own toolbar.
+      await page.evaluate(key=>key==='admin' ? window.MoshAdministration24.openTasks('assign')
+        : window.MoshDepartmentDashboard.openAssignment(key),key);
+    }
+    const sender=app.locator('[data-follow-task="'+key+'"][data-follow-command="return_sender"]:visible');
+    await sender.waitFor();
+    const row=sender.locator('xpath=ancestor::tr[1]');
+    assert.equal(await row.locator('[data-follow-command="reroute"]:visible').count(),1, key);
+    assert.equal(await row.locator('button[onclick*="assignProductiveTaskFromBoard"]:visible').count(),1,key);
+  }
+  await page.close();
+}
+
 function prepare({state, user}) {
   const row = state.salesTasks.find(t => t.id === 'queue');
   const routed = {senderId:'C',senderName:'مرسل الاختبار',senderDepartment:'التسويق',
     productionDepartment:'التصميم',workerName:'مصمم الاختبار',workerId:'D',stage:'routed'};
   row.followUp = routed;
-  row.followUpActions = ['return_sender'];
+  row.followUpActions = ['return_sender','reroute'];
+  row.followUpDestinations = ['المونتاج','التصوير'];
+  const incoming = state.salesTasks.find(t => t.id === 'incoming');
+  incoming.followUpActions = ['reroute'];
+  incoming.followUpDestinations = ['التصميم','النشر'];
+  Object.assign(state.salesTasks.find(t => t.id === 'single'), {
+    followUp:{...routed, productionDepartment:'المونتاج'},
+    followUpActions:['return_sender','reroute'], followUpDestinations:['التصميم','النشر']
+  });
+  state.departmentManagers['التصوير'] = user.employeeId;
+  user.moduleOverrides.photo = user.moduleOverrides.design;
+  state.salesTasks.push({...row,id:'photo',title:'تصوير',taskNo:'photo',
+    department:'التصوير',followUp:{...routed,productionDepartment:'التصوير'},followUpDestinations:['التصميم']});
   for (const [id,stage,actions] of [
     ['work','routed',['request_review']], ['delivery','final',['deliver']],
     ['revisit','review',['request_changes','approve_review']],['return','returned',['reroute']]
@@ -30,7 +90,7 @@ function prepare({state, user}) {
     const page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width:1480,height:900}});
     page.setDefaultTimeout(7000);
     page.on('pageerror',e=>errors.push(e.message));
-    const {tasks}=await setup(page,prepare);
+    const {tasks,writes}=await setup(page,prepare);
     const sent=[];
     await page.route('**/api/r34/tasks/*/follow-up', async route=>{
       const req=route.request(), body=req.postDataJSON();
@@ -45,7 +105,7 @@ function prepare({state, user}) {
     await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
     const dialog=page.locator('#taskFollowUpDialog[open]');
     const send=dialog.locator('button[type="submit"]');
-    const submit=async (id,command)=>{
+    const submit=async (id,command,version=1)=>{
       const before=sent.length;
       await send.click();
       await dialog.waitFor({state:'hidden'});
@@ -53,7 +113,7 @@ function prepare({state, user}) {
       const last=sent.at(-1);
       assert.equal(last.method,'POST');
       assert.equal(last.id,id);
-      assert.equal(last.body.version,1);
+      assert.equal(last.body.version,version);
       assert.equal(last.body.command,command);
       assert.ok(last.body.requestId);
       assert.equal('assigneeId' in last.body,false);
@@ -68,6 +128,9 @@ function prepare({state, user}) {
     });
     assert.deepEqual(board,[true,'بانتظار موافقة مرسل الاختبار',false]);
     const queue=page.locator('#designApp [data-follow-task="queue"][data-follow-command="return_sender"]:visible');
+    await queue.waitFor();
+    assert.equal(await page.locator('#designApp [data-follow-task="queue"][data-follow-command="reroute"]:visible').count(),1);
+    assert.equal(await page.locator('#designApp [data-follow-task="forwarded"]').count(),0,'Unapproved actions must stay hidden');
     await queue.click();
     assert.match(await dialog.innerText(),/مرسل الاختبار/);
     await dialog.locator('textarea').fill('هذا ريل للمونتاج');
@@ -77,6 +140,40 @@ function prepare({state, user}) {
     await submit('queue','return_sender');
     await queue.waitFor({state:'hidden'});
     assert.equal(sent.at(-1).body.note,'هذا ريل للمونتاج');
+
+    // The same controls are shared by departments, including a legacy manager assignment.
+    for(const [app,id] of [['photo','photo'],['editing','single']]){
+      await page.locator('#appSidebar [href="?section='+app+'"]').click();
+      await page.locator('#'+app+'App [data-action="assignment"]:visible').first().click();
+      const row=page.locator('#'+app+'Assign_'+id).locator('xpath=ancestor::tr[1]');
+      await row.locator('[data-follow-command="return_sender"]').waitFor();
+      await row.locator('[data-follow-command="reroute"]').click();
+      await dialog.locator('[data-follow-cancel]').click();
+      assert.equal(await row.locator('button[onclick*="assignProductiveTaskFromBoard"]:visible').count(),1);
+    }
+    const incoming=page.locator('#editingApp [data-follow-task="incoming"]');
+    assert.equal(await incoming.count(),1);
+    assert.equal(await incoming.getAttribute('data-follow-command'),'reroute','Unknown sender cannot receive a return');
+    await page.evaluate(()=>openProductiveTaskDetails('editing','incoming','distribution'));
+    const workspace=page.locator('#editingApp .mw08-workspace[data-task-id="incoming"]');
+    const reroute=workspace.locator('[data-follow-command="reroute"]');
+    await reroute.waitFor();
+    assert.equal(await workspace.locator('[id^="managerTransferDept_"]').count(),0,'No competing legacy transfer');
+    await page.evaluate(()=>{
+      const row=state.salesTasks.find(t=>t.id==='incoming');
+      row._version=2;
+      window.MoshTaskWorkspace08.schedule();
+    });
+    await workspace.locator('[data-follow-command="reroute"][data-follow-version="2"]').waitFor();
+    await reroute.click();
+    assert.deepEqual(await dialog.locator('select[name=department] option').evaluateAll(nodes=>nodes.map(n=>n.value)),
+      ['', 'التصميم','النشر']);
+    await dialog.locator('select[name=department]').selectOption('النشر');
+    await dialog.locator('textarea').fill('الملف جاهز للنشر');
+    await submit('incoming','reroute',2);
+    assert.equal(sent.at(-1).body.department,'النشر');
+    assert.equal(sent.at(-1).body.note,'الملف جاهز للنشر');
+    assert.deepEqual(writes,[],'Handoffs never send ordinary edits or assign a worker');
     for (const [id,cmd] of [['revisit','approve_review'],['delivery','deliver'],['return','reroute'],['work','request_review']]) {
       await page.goto(origin);
       await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
@@ -98,6 +195,8 @@ function prepare({state, user}) {
       await submit(id,cmd);
       if(cmd==='reroute') assert.equal(sent.at(-1).body.department,'المونتاج');
     }
+    await page.close();
+    await checkAllBoards(browser,errors);
     assert.deepEqual(errors,[]);
     console.log('PASS: manager return, conflict recovery, review, revision, final delivery, rerouting');
   } finally { await browser.close(); }

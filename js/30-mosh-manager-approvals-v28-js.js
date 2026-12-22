@@ -322,6 +322,9 @@ function taskReviewContext(key,id,action='details'){
  const d=deptByKey(key),t=arr(state.salesTasks).find(row=>String(row.id)===String(id));
  if(!d||!t||!same(t.department,d.label)||!taskManagerItems(d.label).includes(t))return null;
  if(action!=='details'&&window.MoshSocialSubtask?.pending(t))return null;
+ if(action==='transfer'&&(t.purchaseExecutiveReview||t.customerPackageId||t.socialFlow||t.legacySocialStage||
+    window.MoshPersonalTask?.isPersonal(t)||window.taskDepartmentLocked?.(t)||window.MoshTaskFollowUp?.decision(t)||
+    t.followUp?.stage==='changes'||t.followUpActions?.includes('reroute')))return null;
  if(t.purchaseExecutiveReview)return t.canReviewPurchaseTask===true&&
   (action!=='return'||t.assignmentMode!=='manager_self')?{d,t}:null;
  const manager=managerForDepartment(d.label),auth=window.MoshAuth37;
@@ -331,8 +334,87 @@ function taskReviewContext(key,id,action='details'){
  if(action==='return'&&t.assignmentMode==='manager_self')return null;
  return {d,t};
 }
+// Both the review inbox and the task header delegate to the same native
+// approval action. Publication is a separate handoff, never a completion.
+function choosePublishing(t,containerId){
+ const U=window.Mosh34,api=window.MoshApi,dialogId='marketingPublishingDecision';
+ const workspace=document.getElementById(containerId),id=String(t.id),version=t._version;
+ const view=workspace?.closest('.view'),editor=document.getElementById('taskEditTitle_'+id);
+ if(!U||!workspace||document.getElementById(dialogId)?.open)return;
+ const session=U.snapshot();
+ const current=()=>taskReviewContext('marketing',id,'approve')?.t;
+ const inView=()=>workspace.isConnected&&(!view||view.classList.contains('active'))&&
+   (!editor||editor.isConnected&&workspace.contains(editor));
+ const allowed=()=>{
+   const row=current();
+   return row?.canApproveForPublishing===true&&row._version===version&&Number.isSafeInteger(version)&&version>0&&
+     inView()&&window.MoshTaskWorkspace08?.hasTaskDraft(id,workspace)===false;
+ };
+ const stale='تغيّرت المهمة أو الصلاحيات، أو لديك تعديلات مفتوحة. احفظ تعديلاتك وأعد فتح المهمة.';
+ if(!allowed()){window.MoshUI19.toast(stale);return;}
+ const label=(ar,en)=>window.MoshLanguage?.markup(ar,en)??esc28(ar);
+ const d=U.dialog(dialogId,window.MoshLanguage?.uiCaption('اعتماد المهمة','Approve task')??'اعتماد المهمة',
+   '<h3 data-mosh-record dir="auto">'+esc28(t.title)+'</h3><p><bdi dir="ltr">'+esc28(t.taskNo||t.number||id)+'</bdi> · <span data-mosh-record>'+esc28(t.customer)+'</span></p>'+
+   '<div class="r34-grid"><section class="r34-card"><button type="button" class="r34-btn primary" data-publish>'+
+    label('اعتماد وإرسال للنشر','Approve and send for publishing')+'</button><p>'+
+    label('تصل المهمة إلى مدير قسم النشر للتوزيع وتبقى مفتوحة.','The task stays open and goes to the publishing manager for assignment.')+'</p></section>'+
+   '<section class="r34-card"><button type="button" class="r34-btn" data-finish>'+
+    label('إنهاء دون نشر','Finish without publishing')+'</button><p>'+
+    label('ينتهي التنفيذ وتنتقل المهمة إلى المدير التنفيذي لاعتماد السعر.','Work ends and the executive director reviews the price.')+'</p></section></div>'+
+   '<div data-r34-error class="r34-error"></div>'+U.B(window.MoshLanguage?.uiCaption('إلغاء','Cancel')??'إلغاء','close',dialogId));
+ const publish=d.querySelector('[data-publish]'),finish=d.querySelector('[data-finish]'),request={};
+ const lock=()=>{publish.disabled=finish.disabled=true;};
+ async function decide(send){
+  if(!d.open||(send?publish:finish).disabled)return;
+  U.busy(d,true);
+  let staleView=false;
+  try{
+   U.guard(session);
+   if(!allowed()){staleView=true;throw new Error(stale);}
+   if(send){
+    const path='/r34/tasks/'+encodeURIComponent(id)+'/approve-publishing';
+    const result=await U.commit(request,path,{version},'POST',session);
+    U.guard(session);
+    staleView=true;
+    const updated=result?.task;
+    if(String(result?.id)!==id||(updated!==null&&(!updated||String(updated.id)!==id||
+       !Number.isSafeInteger(updated._version)||updated._version<=version||updated.department!=='النشر')))
+     throw new Error('تعذّر تأكيد نتيجة الإرسال. حدّث قائمة المهام.');
+    // The former department may have lost read access. Remove that projection
+    // instead of keeping a clickable approval for a task it no longer owns.
+    const local=current();
+    if(local?._version===version&&api.taskMatchesBaseline(local))
+     api.acceptServerChanges([{resource:'tasks',id,data:updated}],session.owner);
+   }else{
+    if(request.pending)return;
+    if(!await saveTaskCompletion(current(),version))throw new Error('تعذّر تأكيد الإنهاء. حدّث قائمة المهام.');
+    U.guard(session);
+   }
+   U.close(dialogId);
+   if(inView()){
+    if(containerId==='allTasksContainer')void window.renderAllTasks();
+    else if(containerId==='salesTasksContainer')window.renderSalesTasks();
+    else if(!refreshProductiveDepartmentAfterAction(containerId,'التسويق'))renderDepartmentTasks('التسويق',containerId);
+   }
+   refreshBadges();
+   window.MoshTaskInbox49?.requestRefresh?.();
+   void window.MoshAlerts19?.refresh?.(true);
+   if(send)window.MoshUI19.toast('اعتُمدت المهمة وأُرسلت إلى قسم النشر للتوزيع.','Approved and sent to Publishing for assignment.');
+  }catch(error){
+   if([403,404,409].includes(error.status))staleView=true;
+   if(d.open)U.error(d,error);
+  }finally{
+   U.busy(d,false);
+   if(staleView)lock();
+   // On a lost response only retry the original handoff with the same ID.
+   if(request.pending)finish.disabled=true;
+  }
+ }
+ publish.onclick=()=>decide(true);
+ finish.onclick=()=>decide(false);
+}
 function reviewTask(key,id,action='details'){
- if(!['details','approve','return'].includes(action))return false;
+ if(!['details','approve','return','transfer'].includes(action))return false;
  const context=taskReviewContext(key,id,action);if(!context)return false;
  if(context.t.purchaseExecutiveReview&&action!=='details'){
   const {t,d}=context;
@@ -351,6 +433,12 @@ function reviewTask(key,id,action='details'){
  const cfg=typeof getProductiveConfig==='function'?getProductiveConfig(key):null,box=cfg&&document.getElementById(cfg.workspaceId);
  if(!box)return false;
  let control=action==='approve'?Array.from(box.querySelectorAll('[id]')).find(node=>node.id==='managerFinishBtn_'+fresh.t.id):null;
+ if(action==='transfer'){
+  // Open the existing picker, never submit a transfer on the inbox click.
+  window.MoshTaskWorkspace08?.decorate();
+  control=Array.from(box.querySelectorAll('[data-manager-review-transfer]'))
+   .find(node=>node.closest('.mw08-workspace')?.dataset.taskId===String(fresh.t.id));
+ }
  if(action==='return'){
   const card=Array.from(box.querySelectorAll('[id]')).find(node=>node.id==='taskEditTitle_'+fresh.t.id)?.closest('.sales-task-card');
   control=card?.querySelector('button[onclick*="managerReturnTask("]');
@@ -367,11 +455,13 @@ function taskReviewActions(key,t){
   if(taskReviewContext(key,t.id,'details'))html=window.MoshSocialSubtask.button(t,'btn primary')+html;
  }else if(taskReviewContext(key,t.id,'approve')){
   const packageParent=!t.parentTaskId&&!t.customerPackageId&&typeof getSubTasks==='function'&&getSubTasks(t.id).length>=2;
-  const approvalLabel=window.MoshPersonalTask?.isPersonal(t)?'اعتماد وإنهاء المهمة':
+  const approvalLabel=t.canApproveForPublishing===true?'اعتماد وإرسال للنشر':window.MoshPersonalTask?.isPersonal(t)?'اعتماد وإنهاء المهمة':
     t.parentTaskId?(t.sharedDistributionChild?'اعتماد وإنهاء الدور':'اعتماد وإنهاء الخدمة الفرعية'):
-    taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة';
+    window.taskNeedsPricing?.(t)?'اعتماد وإرسال للتسعير':taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة';
   if(!packageParent)html='<button type="button" class="btn primary r35-ui-navigation" onclick="'+call('approve')+'">'+approvalLabel+'</button>'+html;
   if(taskReviewContext(key,t.id,'return'))html+='<button type="button" class="btn r35-ui-navigation" onclick="'+call('return')+'">إعادة للتعديل</button>';
+  if(taskReviewContext(key,t.id,'transfer'))html+='<button type="button" class="btn r35-ui-navigation" onclick="'+call('transfer')+'">'+
+   (window.MoshLanguage?.markup('تحويل لقسم آخر','Transfer to another department')??'تحويل لقسم آخر')+'</button>';
  }
  return '<div class="mgr28-item-actions mgr28-task-review-actions" role="group" aria-label="إجراءات مراجعة المهمة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إجراءات مراجعة المهمة&quot;,&quot;Mission audit procedures&quot;]}">'+html+'</div>';
 }
@@ -424,7 +514,7 @@ async function quick(id,decision){
 }
 function refreshOpenManagerModal(){const key=document.getElementById('mgr28Modal')?.dataset.department;if(key)renderQueue(key);}
 
-window.MoshManagerApprovals28={open,close,quick,refresh:refreshBadges,openTasks:openTaskQueue,reviewTask,countFor,version:'28.0'};
+window.MoshManagerApprovals28={open,close,quick,refresh:refreshBadges,openTasks:openTaskQueue,reviewTask,choosePublishing,countFor,version:'28.0'};
 document.addEventListener('mosh:page-mounted',installTabs);
 document.addEventListener('mosh:refreshed',refreshBadges);
 ['mosh:logout-complete','mosh:session-expired'].forEach(event=>document.addEventListener(event,close));

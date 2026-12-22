@@ -23,6 +23,13 @@
     active: ['قيد التنفيذ', 'In progress'],
     done: ['مكتملة', 'Completed']
   };
+  const billingLabels = {
+    unpriced: ['بانتظار التسعير', 'Not priced'],
+    pending: ['بانتظار اكتمال الباقة', 'Awaiting completion'],
+    ready: ['جاهزة للفوترة', 'Ready to invoice'],
+    draft: ['مسودة فاتورة', 'Invoice draft'],
+    invoiced: ['تمت الفوترة', 'Invoiced']
+  };
   const icons = {
     reel: 'M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM3 9h18M8 3l3 6m3-6 3 6m-7 3 5 3-5 3Z',
     post: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M15 7h.5',
@@ -38,7 +45,9 @@
     const d = new Date(input);
     return Number.isNaN(+d) ? '' : d.toLocaleDateString(t('ar-SY','en-GB'), {dateStyle:'medium'});
   };
-  const money = pkg => `<bdi dir="ltr">${Number(pkg.budget).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${E(pkg.currency)}</bdi>`;
+  const money = (pkg, amount = pkg.budget) => `<bdi dir="ltr">${Number(amount).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ${E(pkg.currency)}</bdi>`;
+  const billingState = pkg => allowed('pricing') && Object.hasOwn(billingLabels, pkg.billingStatus)
+    ? pkg.billingStatus : '';
   const amounts = {
     ar: new Intl.NumberFormat('ar-SY-u-nu-arab', {maximumFractionDigits:2}),
     en: new Intl.NumberFormat('en-US', {maximumFractionDigits:2})
@@ -90,13 +99,16 @@
   function layout(view, title, html) {
     view.canCreate = allowed('create');
     view.canLink = allowed('link');
+    view.pricing = allowed('pricing');
+    view.canPrice = allowed('price');
+    view.canBill = allowed('bill');
     dialog.dataset.page = view.type;
     dialog.dir = t('rtl','ltr');
     const back = view.type !== 'list' && !view.fromTask;
     dialog.innerHTML = `<div class="cp-head">
       ${back ? tool('back', t('العودة للباقات','Back to packages')) : icon('stack')}
       <h2 tabindex="-1" id="cpHeading">${title}</h2>
-      ${view.type === 'compose' ? '' : tool('refresh', t('تحديث','Refresh'))}
+      ${['compose','price'].includes(view.type) ? '' : tool('refresh', t('تحديث','Refresh'))}
       ${tool('close',t('إغلاق','Close'))}
       </div><div class="cp-body">${html}</div>`;
     if (!dialog.open) dialog.showModal();
@@ -144,6 +156,9 @@
       <select id="cpStage" ${view.archived ? 'hidden' : ''} data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
         <option value="">${t('كل الحالات','All statuses')}</option>
         ${Object.entries(labels).map(([key,title]) => `<option value="${key}" ${key === filter.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
+        ${allowed('pricing') ? `<optgroup label="${t('الفوترة','Billing')}">
+          ${Object.entries(billingLabels).map(([key,title]) => `<option value="${key}" ${key === filter.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
+        </optgroup>` : ''}
       </select>
       ${!view.archived && allowed('create') ? button('compose', t('+ باقة جديدة','+ New package'), '', 'cp-gold') : ''}
       </div><div id="cpRows"></div>`);
@@ -151,12 +166,13 @@
       filter = {query:byId('cpSearch').value, status:byId('cpStage').value};
       const query = filter.query.trim().toLocaleLowerCase();
       const matches = view.data.items.filter(pkg =>
-        (!filter.status || summary(pkg).status === filter.status)
+        (!filter.status || summary(pkg).status === filter.status || billingState(pkg) === filter.status)
         && [pkg.name,pkg.customer,pkg.number].some(s => String(s).toLocaleLowerCase().includes(query)));
       byId('cpRows').innerHTML = matches.map(pkg => {
         const stats = summary(pkg);
         return button('detail', `<span class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
-          <strong>${value(pkg.name)}</strong></span>${view.archived
+          <strong>${value(pkg.name)}</strong>
+          ${!view.archived && billingState(pkg) ? `<small>${t(...billingLabels[pkg.billingStatus])}</small>` : ''}</span>${view.archived
             ? `<span>${date(pkg.archive.at)}</span><span class="cp-badge">${t('مؤرشفة','Archived')}</span>`
             : progress(stats)+badge(stats)}${icon('back')}${view.archived ? '' : balance(pkg)}`,
           `data-id="${E(pkg.id)}"`, 'cp-row');
@@ -281,6 +297,140 @@
     }
   }
 
+  function pricingFields(pkg) {
+    const input = (key, label) => `<label class="cp-field">${label}
+      <input name="${key}" type="number" inputmode="decimal" dir="ltr" step="0.01" min="0" max="999999999999.99"
+        placeholder="0.00" ${pkg ? 'required' : ''} value="${E(pkg?.[key] ?? '')}">
+    </label>`;
+    return `<fieldset>
+      <legend>${pkg ? t('سعر الباقة','Package price') : t('سعر الباقة (اختياري)','Package price (optional)')}</legend>
+      <div class="cp-pair">
+        ${input('serviceFee', t('سعر الخدمة','Service fee'))}
+        ${input('adFee', t('سعر التمويل للعميل','Ad fee charged to customer'))}
+      </div>
+      <small>${t('يشمل سعر التمويل ميزانية النشر الصافية. أدخل صفراً للبند المجاني.',
+        'The ad fee includes the net ad budget. Enter zero for a free item.')}</small>
+      <div id="cpPricePreview" class="cp-balance" aria-live="polite"></div>
+    </fieldset>`;
+  }
+
+  function prices(form, pkg, submit = false) {
+    const {serviceFee, adFee} = form.elements;
+    if (!serviceFee) return {};
+    const preview = byId('cpPricePreview');
+    preview.replaceChildren();
+    if (!pkg && !serviceFee.value && !adFee.value) return {};
+    const invalid = (field, message) => {
+      preview.textContent = message;
+      if (submit) field.focus();
+      return null;
+    };
+    if (!serviceFee.value || !adFee.value) return invalid(!serviceFee.value ? serviceFee : adFee,
+      t('أدخل سعر الخدمة وسعر التمويل معاً.','Enter both the service fee and the ad fee.'));
+    if (!serviceFee.validity.valid || !adFee.validity.valid || (!pkg && !form.elements.budget.validity.valid)) return null;
+    const currency = pkg?.currency ?? form.elements.currency.value;
+    const budget = pkg?.budget ?? form.elements.budget.value;
+    // Integer cents keep totals and margins exact at the precision accepted by the server.
+    const service = Math.round(serviceFee.valueAsNumber * 100);
+    const ads = Math.round(adFee.valueAsNumber * 100);
+    const net = Math.round(Number(budget) * 100);
+    if (ads < net) return invalid(adFee, t('سعر التمويل للعميل أقل من ميزانية النشر الصافية.',
+      'The ad fee cannot be below the net ad budget.'));
+    if (service + ads <= 0) return invalid(serviceFee, t('يجب أن يكون إجمالي السعر أكبر من صفر.',
+      'The total price must be greater than zero.'));
+    preview.innerHTML = `<span><b>${t('إجمالي العميل','Customer total')} ${money({currency}, (service + ads) / 100)}</b></span>
+      <span>${t('هامش التمويل','Ad margin')} ${money({currency}, (ads - net) / 100)}</span>`;
+    return {serviceFee:serviceFee.valueAsNumber.toFixed(2), adFee:adFee.valueAsNumber.toFixed(2)};
+  }
+
+  function canPrice(pkg) {
+    return allowed('price') && ['unpriced','pending','ready'].includes(billingState(pkg))
+      && pkg.version && pkg.currency && /^\d+(?:\.\d{1,2})?$/.test(pkg.budget);
+  }
+
+  function billing(pkg) {
+    const status = billingState(pkg);
+    if (!status) return '';
+    const priced = status !== 'unpriced';
+    return `<section class="cp-card" id="cpBilling">
+      <h4>${t('فوترة الباقة','Package billing')} <span class="cp-badge ${status === 'ready' ? 'cp-done' : ''}">${t(...billingLabels[status])}</span></h4>
+      ${priced ? `<div class="cp-balance">
+        <span><b>${t('إجمالي العميل','Customer total')} ${money(pkg,pkg.customerTotal)}</b></span>
+        <span>${t('هامش التمويل','Ad margin')} ${money(pkg,pkg.adMargin)}</span>
+      </div>
+      <div class="cp-balance">
+        <span>${t('سعر الخدمة','Service fee')} ${money(pkg,pkg.serviceFee)}</span>
+        <span>${t('سعر التمويل للعميل','Ad fee charged to customer')} ${money(pkg,pkg.adFee)}</span>
+      </div>` : ''}
+      ${pkg.invoice?.number ? `<p>${t('رقم الفاتورة','Invoice number')} ${value(pkg.invoice.number)}</p>` : ''}
+      ${status === 'pending' ? `<small>${t('تُفوتر الباقة مرة واحدة عند إنجاز كامل المحتوى المتفق عليه.',
+        'The package is billed once all agreed deliverables are complete.')}</small>` : ''}
+      <p id="cpBillingError" role="alert" hidden></p>
+      <div class="cp-grid">
+        ${canPrice(pkg) ? button('price', priced ? t('تعديل السعر','Edit price') : t('تسعير الباقة','Set package price')) : ''}
+        ${allowed('bill') && status === 'ready' && pkg.version
+          ? button('invoice', t('إنشاء مسودة فاتورة للباقة','Create package invoice draft'), '', 'cp-gold') : ''}
+      </div>
+    </section>`;
+  }
+
+  function editPrice(view) {
+    const pkg = view.data;
+    if (view.type !== 'detail' || view.archived || !canPrice(pkg)) return;
+    view.type = 'price';
+    layout(view, t('تسعير الباقة','Package pricing'), `
+      <div class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
+        <h3>${value(pkg.name)}</h3><small>${t('صافي ميزانية التمويل','Net ad budget')} ${money(pkg)}</small></div>
+      <form id="cpPriceForm">
+        ${pricingFields(pkg)}
+        <p id="cpBillingError" role="alert" hidden></p>
+        <div class="cp-footer">
+          <button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('حفظ السعر','Save price')}</button>
+          ${button('back',t('رجوع','Back'))}
+        </div>
+      </form>`);
+    const form = byId('cpPriceForm');
+    prices(form, pkg);
+    form.oninput = () => {
+      view.dirty = true;
+      byId('cpBillingError').hidden = true;
+      prices(form, pkg);
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      const price = prices(form, pkg, true);
+      if (price && canPrice(pkg)) void saveBilling(view, price);
+    };
+  }
+
+  async function saveBilling(view, price) {
+    const pkg = view.data;
+    if (!current(view) || view.saving || view.archived || !pkg.version) return;
+    if (!price && (view.type !== 'detail' || !allowed('bill') || billingState(pkg) !== 'ready')) return;
+    const error = byId('cpBillingError');
+    view.saving = true;
+    ui.busy(dialog, true);
+    try {
+      const path = endpoint + '/' + encodeURIComponent(view.id) + (price ? '/pricing' : '/invoice-draft');
+      const result = await ui.commit(view, path, {version:pkg.version, ...price}, 'POST', view.session);
+      if (!current(view)) return;
+      if (price ? result?.id !== view.id : !result?.invoice?.id) throw new Error(t('حدّث الباقة للتحقق من النتيجة.',
+        'Refresh the package to verify the result.'));
+    } catch (e) {
+      if (current(view)) {
+        error.textContent = e.message;
+        error.hidden = false;
+        error.scrollIntoView({block:'nearest'});
+      }
+      return;
+    } finally {
+      view.saving = false;
+      if (current(view)) ui.busy(dialog,false);
+    }
+    void load(view.id, price ? t('تم حفظ سعر الباقة.','Package price saved.')
+      : t('مسودة فاتورة الباقة متاحة في المحاسبة.','Package invoice draft available in Accounting.'));
+  }
+
   function detail(view, notice) {
     const pkg = view.data, stats = summary(pkg);
     layout(view, t('تفاصيل الباقة','Package details'), `
@@ -293,6 +443,7 @@
         </div>
         ${badge(stats)}${progress(stats)}${balance(pkg)}
       </section>
+      ${billing(pkg)}
       ${pkg.notes ? `<p class="cp-notes" data-mosh-record>${E(pkg.notes)}</p>` : ''}
       <h3>${t('محتوى الباقة','Deliverables')}</h3>
       <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
@@ -354,6 +505,7 @@
             </select>
           </div>
         </div>
+        ${allowed('price') ? pricingFields() : ''}
         <label class="cp-field">${t('ملاحظات لمدير التسويق (اختياري)','Notes for the marketing manager (optional)')}
           <textarea name="notes" rows="3" maxlength="3000"></textarea>
         </label>
@@ -379,6 +531,7 @@
     }
     form.oninput = () => {
       view.dirty = true;
+      prices(form);
       if (!view.pending && !view.saving) form.querySelector('[role=alert]').hidden = true;
     };
     form.onsubmit = event => {
@@ -397,10 +550,12 @@
       form.elements.reel.focus();
       return;
     }
+    const price = allowed('price') ? prices(form, null, true) : {};
+    if (!price) return;
     if (view.fromTask && (touched || standalonePendingAttachments.length || byId('standaloneTaskTitle').value) &&
         !window.confirm(t('عند حفظ الباقة ستُغلق مسودة المهمة. متابعة؟','Saving the package will close the task draft. Continue?'))) return;
     const body = {
-      customerId:data.get('customerId'), name:data.get('name').trim(), targets,
+      customerId:data.get('customerId'), name:data.get('name').trim(), targets, ...price,
       budget:Number(data.get('budget')).toFixed(2), currency:data.get('currency'), notes:data.get('notes').trim()
     };
     view.saving = true;
@@ -437,7 +592,7 @@
     if (page.dirty && !window.confirm(fromTask
       ? t('ترجع للمهمة وتتجاهل بيانات الباقة غير المحفوظة؟','Return to the task and discard unsaved package details?')
       : t('تجاهل بيانات الباقة غير المحفوظة؟','Discard unsaved package details?'))) return;
-    if (toList) return void load(null, '', page.archived);
+    if (toList) return void load(page.type === 'price' ? page.id : null, '', page.archived);
     close();
     if (fromTask) mode.querySelector('[data-cp=service]').focus();
   }
@@ -459,6 +614,8 @@
       return void load(null, '', cp === 'archives');
     }
     if (cp === 'archive') return confirmArchive(page);
+    if (cp === 'price') return editPrice(page);
+    if (cp === 'invoice') return void saveBilling(page);
     if (cp === 'keep') return detail(page);
     if (cp === 'confirm-archive') return void archive(page);
     if (cp === 'records' && page.archived) {
@@ -490,7 +647,8 @@
   function updateAccess() {
     nav.hidden = !available();
     if (!allowed('create')) mode.hidden = true;
-    if (page && (!current(page) || page.canCreate !== allowed('create') || page.canLink !== allowed('link'))) close();
+    if (page && (!current(page) || page.canCreate !== allowed('create') || page.canLink !== allowed('link')
+        || page.pricing !== allowed('pricing') || page.canPrice !== allowed('price') || page.canBill !== allowed('bill'))) close();
   }
 
   function translate() {
@@ -528,6 +686,11 @@
   }
   window.MoshCustomerPackages = {
     available, refreshMode, open:() => load(), show:id => load(id),
+    openBilling:() => {
+      if (!allowed('bill') || !allowed('pricing') || page?.saving) return;
+      filter = {status:'ready'};
+      return load();
+    },
     openArchive:() => {filter = {}; return load(null, '', true);},
     taskSaved:id => load(id, t('تم ربط المهمة بالباقة.','Task linked to package.'))
   };

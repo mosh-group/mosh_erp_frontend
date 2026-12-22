@@ -344,6 +344,11 @@ function departmentHeaderActions(){
   }
  }
  if(app==='sales')action('billing','فوترة مهام المبيعات','Sales Task Billing',()=>window.MoshSalesTaskBilling?.available(),()=>window.MoshSalesTaskBilling.open());
+ if(app==='admin')action('taskPricing','اعتماد أسعار المهام','Approve task prices',()=>window.MoshTaskPricing?.available(),()=>window.MoshTaskPricing.open());
+ if(app==='accounting'){
+  action('approvedBilling','فوترة المهام','Task billing',()=>window.MoshSalesTaskBilling?.available(true),()=>window.MoshSalesTaskBilling.open(true));
+  action('packageBilling','فوترة الباقات','Package billing',()=>window.MoshApi?.user?.customerPackagePermissions?.bill===true&&!!window.MoshCustomerPackages?.openBilling,()=>window.MoshCustomerPackages.openBilling());
+ }
  if(['sales','marketing','accounting','admin'].includes(app))action('customerPackages','باقات العملاء','Customer packages',()=>window.MoshCustomerPackages?.available(),()=>window.MoshCustomerPackages.open());
  if(app==='social')socialHeaderMenu(bar,action('social-menu','قائمة القسم ⌄','Department Menu ⌄',()=>true));
 }

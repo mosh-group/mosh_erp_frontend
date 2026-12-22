@@ -572,7 +572,7 @@ test('multi-department distribution reserves all children once and preserves the
   await assert.rejects(globals.createDistributed(campaign,'departments',Object.keys(departments),'owner',null,departments), /العميل/);
   assert.deepEqual(ids, []);
   const root = await globals.createDistributed(
-    {...campaign, customer:'Acme', customerId:'C'},
+    {...campaign, customer:'Acme', customerId:'C', pricing:{amount:'15.00',currency:'USD'}},
     'departments',
     Object.keys(departments),
     'owner',
@@ -581,6 +581,8 @@ test('multi-department distribution reserves all children once and preserves the
   );
   assert.deepEqual(ids, [6]);
   assert.equal(root.id, 19);
+  assert.equal(operations[0].data.pricing.amount, '15.00');
+  assert.ok(operations.slice(1).every(op => !('pricing' in op.data)));
   assert.ok(operations.every(op => op.data.customer === 'Acme' && op.data.customerId === 'C'));
   assert.deepEqual(Array.from(operations, op => op.id), [19,20,21,22,23,24,25]);
   assert.deepEqual(Array.from(operations, op => op.data.parentTaskId), [undefined,19,20,20,19,23,23]);
@@ -627,4 +629,13 @@ test('a fresh task projection drops revoked follow-up actions and stale handoff 
   for(const field of ['followUp','followUpActions','followUpDestinations']){
     assert.equal(Object.hasOwn(globals.state.salesTasks[0],field),false);
   }
+});
+
+test('a reopened task drops pricing locks, invoice links and old transfer or publication grants', () => {
+  const fields = {pricingStatus:'pending',approvedInvoiceId:'INV:8',adminTransferDestinations:['التسويق'],canApproveForPublishing:true};
+  const {api, globals} = fixture([{...task('A'), ...fields}]);
+  // No grant can survive an authoritative response by appearing as a new local edit.
+  globals.state.salesTasks[0].adminTransferDestinations.push('التصميم');
+  api.acceptServerChanges([{resource:'tasks',id:'A',data:task('A',2)}], 'U1');
+  for(const field of Object.keys(fields)) assert.equal(Object.hasOwn(globals.state.salesTasks[0], field), false);
 });
