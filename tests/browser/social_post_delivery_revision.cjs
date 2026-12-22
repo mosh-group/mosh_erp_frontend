@@ -18,6 +18,12 @@ function prepare({user,state}) {
       socialFlow:{stage:'key_account',keyAccountId:'C',keyAccountIds:['C'],
         ...(id==='legacy'?{}:{deliveredProduction})}});
   }
+  for (const id of ['earlier','department']) {
+    state.salesTasks.push({...template,id,title:'استكمال البيانات '+id,taskNo:id,department:'التسويق',
+      employeeState:'new',assigneeId:'C',assignee:user.name,assignmentMode:'direct',
+      socialFlow:{stage:'key_account',keyAccountId:'C',keyAccountIds:['C'],returnedForInfo:true,
+        needsExecution:true,handoffNote:'ما القياس؟'}});
+  }
 }
 
 (async () => {
@@ -32,6 +38,10 @@ function prepare({user,state}) {
     await page.route('**/api/r34/social-subtasks/*',async route=>{
       const req=route.request(), id=new URL(req.url()).pathname.split('/').at(-1);
       const ok=data=>route.fulfill({json:{success:true,data}});
+      if (req.method()==='GET' && ['earlier','department'].includes(id))
+        return ok({id,version:1,stage:'key_account',actions:['route'],transferEmployees:[
+          {id:'D',name:'أحمد',department:'التصميم'},{id:'A',name:'أحمد',department:'المونتاج'}],
+          departments:[{name:'التصميم',manager:{name:'وليد'}},{name:'المونتاج',manager:{name:'مدير المونتاج'}}]});
       if (req.method()==='GET') return ok({id,stage:'key_account',version:1,productionDepartment:'التصميم',
         actions:['route','review','revise'],producerName:'موظف التصميم',requesterName:'موظف التسويق',
         departments:[{name:'المونتاج',manager:{name:'مدير المونتاج'}}],
@@ -90,6 +100,29 @@ function prepare({user,state}) {
       assert.ok(requestId);
       assert.deepEqual(body,id==='legacy'?{id,version:1,command:'review'}:
         {id,version:1,command:'revise',note:'عدّل القياس',...(id==='team'?{employeeIds:['D']}:{})});
+    }
+    for (const id of ['earlier','department']) {
+      await page.goto(origin);
+      await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+      await page.evaluate(id=>window.MoshEmployeeTaskOverlay47.open(id),id);
+      const details=page.locator('#emp47TaskStage');
+      const main=details.locator('[data-workflow-action="social"]');
+      assert.equal((await main.innerText()).trim(),'تحويل المهمة');
+      assert.equal(await details.locator('[data-workflow-action="revise"]').count(),0);
+      await main.click();
+      assert.equal(await dialog.locator('[data-social-command="review"]').count(),0);
+      const choice=fields.locator('select[name="department"]');
+      await choice.selectOption({label:'أحمد — التصميم'});
+      assert.match(await fields.innerText(),/إرسال مباشر إلى/);
+      if (id==='department') {
+        await choice.selectOption('التصميم');
+        assert.match(await fields.innerText(),/وليد/);
+      }
+      await submit.click();
+      await dialog.waitFor({state:'hidden'});
+      const {requestId,...body}=sent.at(-1);
+      assert.ok(requestId);
+      assert.deepEqual(body,{id,version:1,command:'route',department:'التصميم',...(id==='earlier'?{employeeId:'D'}:{})});
     }
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);

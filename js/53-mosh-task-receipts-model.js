@@ -48,6 +48,8 @@
   function category(task) {
     if (!task || closed.has(text(task.status).toLowerCase()) || ['finished','done','completed','منتهية'].includes(text(task.employeeState))) return 'closed';
     if (task.sharedTeamContainer || task.sharedNodeType === 'team') return 'container';
+    const share = globalThis.MoshSocialSubtask?.myShare?.(task);
+    if (share) return share.state === 'new' ? 'new' : 'active';
     const st = text(task.employeeState)||'new';
     if (st==='submitted' || st==='approved') return 'review';
     if (st==='new') return 'new';
@@ -57,7 +59,11 @@
   }
   function label(task) {
     const group = category(task), st = text(task?.employeeState);
-    if (group==='new' && task.socialFlow?.stage==='key_account' && task.socialFlow.returnedForInfo)
+    const share = globalThis.MoshSocialSubtask?.myShare?.(task);
+    if (share) return share.state === 'working' ? 'قيد التنفيذ' : share.state === 'paused' ? 'متوقفة مؤقتاً' : 'بانتظار البدء';
+    if (group==='new' && task.followUp?.stage==='published') return 'تم النشر · بانتظار تأكيد الإنهاء';
+    if (group==='new' && ((task.socialFlow?.stage==='key_account' && task.socialFlow.returnedForInfo) ||
+        (task.followUp?.stage==='returned' && task.followUp.returnedForInfo)))
       return 'معادة للمتابعة · بانتظار الاستلام';
     if (group==='new') return task?.returnedForRevision ? 'معادة من المدير · بانتظار الاستلام' : 'جديدة · بانتظار الاستلام';
     if (group==='review') return 'بانتظار مراجعة المدير';

@@ -46,7 +46,9 @@
    return canExecute&&executionKinds.includes(kind);
   };
   const inbox=window.MoshTaskInbox49,result=new Map(),busy=!!inbox?.isBusy?.(r.id);
-  if(socialTitle)result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:true,disabled:busy});
+  const share=social?.myShare?.(t);
+  if(share)result.set(share.command,{kind:share.command,label:share.label[0],english:share.label[1],primary:share.state!=='working',disabled:busy,share:true});
+  if(socialTitle)result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:!share||share.state==='working',disabled:busy});
   if(socialTitle)for(const [kind,[label,english]] of social.queueActions?.(t)||[])
    result.set(kind,{kind,label,english,primary:false,disabled:busy,socialCommand:kind});
   const labels={receive:'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:'إنهاء المهمة',return:'إعادة للتعديل'};
@@ -91,7 +93,8 @@
      // Re-resolve after every state/permission/render change; never click a stale control.
      const current=workflowActions(r).find(action=>action.kind===item.kind);
      if(!current||current.disabled){syncWorkflowActions(r);return;}
-     if(current.kind==='social')void window.MoshSocialSubtask.open(r.id,r.root);
+     if(current.share)void window.MoshWorkdesk50?.perform(current.kind,r.id);
+     else if(current.kind==='social')void window.MoshSocialSubtask.open(r.id,r.root);
      else if(current.socialCommand)void window.MoshSocialSubtask.open(r.id,r.root,current.socialCommand);
      else if(current.source)current.source.click();
      else window.MoshTaskInbox49?.perform?.(current.kind,r.id);
@@ -106,6 +109,10 @@
   }
   // Keep the primary action first when pause/start changes without recreating the whole header.
   items.forEach((item,i)=>{const b=r.workflowButtons.get(item.kind);if(r.workflowActions.children[i]!==b)r.workflowActions.insertBefore(b,r.workflowActions.children[i]||null);});
+  const clock=r.workflowActions.querySelector?.('.social-share-time');
+  if(items.some(item=>item.share)){
+   if(!clock)r.workflowActions.insertAdjacentHTML('beforeend',window.MoshSocialSubtask.shareClock(task(r.id)));
+  }else clock?.remove();
   r.workflowActions.hidden=!items.length;
  }
  function disclosure(title,cls){const d=make('details',cls),s=nodeUi('summary','r35-ui-navigation',title);d.append(s);return d;}
@@ -355,7 +362,7 @@
   r.transfer.hidden=!canTransfer;r.transfer.disabled=!!transferAction?.disabled;
   const hasManagement=!locked&&(all('button',management).some(b=>permitted(b))||!!manager||!!support);
   execution.hidden=!!window.MoshTaskFollowUp?.decision(t);
-  r.editor.hidden=!!window.MoshTaskFollowUp?.decision(t);
+  r.editor.hidden=!!(window.MoshTaskFollowUp?.decision(t)||window.MoshTaskFollowUp?.awaitingPublication?.(t));
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
  }
  function refresh(r){

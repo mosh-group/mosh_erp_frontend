@@ -34,6 +34,71 @@
     : awaitingDecision(t) || (shared(t) && canReceive() && t.socialFlow.keyAccountIds.includes(String(user().employeeId)));
   const handoffOnly = t => shared(t) || (pending(t) && (['distribution','approval','requester_review','published'].includes(step(t))
     || (t.legacySocialStage === 'key_account' && t.employeeState === 'submitted')));
+  // A team has one task and many clocks. Never use the first assignee's state or
+  // the total from an earlier department as this employee's execution time.
+  const shareLabels = {
+    start_share:['بدء تنفيذ حصتي','Start my part'],
+    pause_share:['إيقاف حصتي مؤقتاً','Pause my part'],
+    resume_share:['استئناف حصتي','Resume my part']
+  };
+  function myShare(t) {
+    const id = user()?.employeeId;
+    if (!id || !team(t) || !queued(t)) return null;
+    const timer = t.socialFlow.productionTimers?.[id];
+    const state = timer?.state || 'new';
+    const command = state === 'working' ? 'pause_share' : state === 'paused' ? 'resume_share' : 'start_share';
+    return {state,command,label:shareLabels[command],timing:timer || {totalMs:0}};
+  }
+  function shareTime(t) {
+    const share = myShare(t), model = window.MoshWorkdayModel50;
+    if (!share || !model) return '—';
+    const at = window.MoshApi.serverNow?.() ?? Date.now();
+    return model.duration(model.taskTiming({employeeState:share.state,workTiming:share.timing},at).totalElapsedMs);
+  }
+  function shareClock(t) {
+    return '<span class="social-share-time">'+label('وقت حصتي','My time')+
+      ' <bdi dir="ltr" role="timer" data-social-share-clock="'+E(t.id)+'">'+shareTime(t)+'</bdi></span>';
+  }
+  function refreshClocks() {
+    document.querySelectorAll('[data-social-share-clock]').forEach(node => {
+      const time = shareTime(find(node.dataset.socialShareClock));
+      if (node.textContent !== time) node.textContent = time;
+    });
+  }
+  // The workdesk serializes starts, pauses and day changes. Retain the same
+  // request id on an uncertain retry, but never replay across accounts/versions.
+  let clockRequest;
+  async function changeShare(t,command) {
+    const id = String(t.id), version = t._version, session = ui.snapshot(), api = window.MoshApi;
+    const before = find(id);
+    if (myShare(before)?.command !== command || before?._version !== version || !Number.isInteger(version))
+      throw new Error('تغيّرت حالة حصتك. حدّث المهمة ثم حاول مجدداً.');
+    if (api.isSaving?.() || (typeof appIsDirty !== 'undefined' && appIsDirty) || api.taskMatchesBaseline?.(before) === false)
+      throw new Error('احفظ تعديلاتك قبل تغيير توقيت حصتك.');
+    const key = JSON.stringify([session.owner,session.epoch,id,version,command]);
+    if (clockRequest?.key !== key) clockRequest = {key};
+    try {
+      const result = await ui.commit(clockRequest,endpoint+encodeURIComponent(id),{command,version},'POST',session);
+      ui.guard(session);
+      const saved = result?.task, current = find(id);
+      if (String(result?.id) !== id || String(saved?.id) !== id || !Number.isInteger(saved?._version) ||
+          saved._version <= version || !current || current._version > saved._version || api.taskMatchesBaseline?.(current) === false ||
+          myShare(saved)?.state !== (command === 'pause_share' ? 'paused' : 'working')) {
+        window.MoshTaskInbox49?.requestRefresh?.();
+        throw new Error('تعذّر تأكيد حالة مؤقّت حصتك. حدّث المهمة قبل المتابعة.');
+      }
+      api.acceptServerChanges([{resource:'tasks',id,data:saved}],session.owner);
+      refreshClocks();
+    } catch (error) {
+      if ([404,409].includes(error.status)) {
+        ui.guard(session);
+        // A teammate can deliver while this workspace is open. Refresh the
+        // server snapshot, never retry a write against a newer version.
+        if (!await window.MoshTaskInbox49?.refreshTasks?.(true)) window.MoshTaskInbox49?.requestRefresh?.();
+      }
+      throw error;
+    }
+  }
   // A recipient can open this specific assignment without access to the department.
   // Older client-approval flags never grant additional task permissions.
   function marketingAssignment(t, action = 'details') {
@@ -72,9 +137,10 @@
   };
   const labels = {
     return_for_info:['إعادة للمرسل','Return to sender'],
+    request_info:['طلب استكمال المعلومات','Request missing information'],
     reroute:['تحويل لقسم آخر','Send to another department'],
     distribute:['توزيع على موظفي التسويق','Assign to Marketing staff'],
-    route:['تحويل إلى قسم للتنفيذ','Send to a department'],
+    route:['تحويل المهمة','Transfer task'],
     assign:['إسناد إلى موظفي القسم','Assign to department staff'],
     send_requester:['إرسال للتسويق للمراجعة','Send to Marketing for review'],
     send_manager:['إرسال لمدير القسم للمراجعة الأولية','Send to manager for preliminary review'],
@@ -93,6 +159,7 @@
   };
   const messages = {
     return_for_info:['أُعيدت المهمة للمرسل مع سبب الإرجاع.','Returned to the sender with your reason.'],
+    request_info:['أُعيدت المهمة لطالب التنفيذ لاستكمال المعلومات.','Returned to the requester for missing information.'],
     reroute:['أُرسلت المهمة إلى مدير القسم المختار للتوزيع.','Sent to the receiving department manager for assignment.'],
     distribute:['أُرسلت المهمة إلى موظفي التسويق المحددين.','Task sent to the selected Marketing staff.'],
     route:['أُرسلت المهمة إلى مدير القسم لتوزيعها.','Task sent to the department manager for assignment.'],
@@ -117,6 +184,9 @@
       return ['معادة للمتابعة · معلومات ناقصة','Returned for follow-up · Missing information'];
     if (t?.legacySocialStage && t.employeeState === 'submitted') return stages.approval;
     if (pending(t) && assignment(t)) return stages.production_assignment;
+    const share = myShare(t);
+    if (share?.state === 'working') return ['حصتي قيد التنفيذ','Working on my part'];
+    if (share?.state === 'paused') return ['حصتي متوقفة مؤقتاً','My part is paused'];
     if (step(t) === 'production' && t.socialFlow?.revisionNote && pending(t)) return ['مُعادة للتعديل','Returned for revision'];
     if (pending(t) && step(t) === 'published' && validSpend(t.socialFlow?.spentAmount) && currencies.includes(t.socialFlow.currency)) {
       const spend = decimal(t.socialFlow.spentAmount)+' '+t.socialFlow.currency;
@@ -137,7 +207,7 @@
     if (step(t) === 'distribution') return manager(t) ? labels.distribute : null;
     if (step(t) === 'key_account') {
       if (shared(t) ? queued(t) : owner && canReceive())
-        return ['تحويل أو طلب اعتماد','Transfer or request approval'];
+        return t.socialFlow?.needsExecution ? labels.route : ['تحويل أو طلب اعتماد','Transfer or request approval'];
       return manager(t) && t.employeeState === 'new' ? ['تعديل التوزيع','Change assignment'] : null;
     }
     if (step(t) === 'approval') return manager(t) || t.legacySocialStage === 'approval'
@@ -157,6 +227,12 @@
   // The handoff dialog rechecks these shortcuts with the server before accepting a destination.
   function queueActions(t) {
     const flow = t?.socialFlow;
+    if (flow?.stage === 'production' && !assignment(t) && entry(t)
+        && flow.keyAccountId && flow.keyAccountId !== String(user().employeeId)
+        && ['new','received','working','paused'].includes(t.employeeState ?? 'new')
+        && (team(t) ? flow.pendingProductionIds.length === 1 : (!flow.directProduction || !!flow.producerId))) {
+      return [['request_info',labels.request_info]];
+    }
     if (pending(t) && flow?.stage === 'key_account' && flow.deliveredProduction?.productionDepartment &&
         marketingAssignment(t) && t.keyAccountFlow?.status !== 'approved' &&
         flow.keyAccountIds?.length === 1 && flow.keyAccountIds[0] === flow.keyAccountId &&
@@ -173,12 +249,17 @@
   function button(t, className) {
     const title = entry(t);
     if (!title) return '';
+    const share = myShare(t);
+    const secondary = (className||'').replace(/\bprimary\b/g,'').trim();
     const make = (text,command='') => '<button type="button" class="r35-ui-navigation '+
-      E(command && command !== 'send_manager' ? (className||'').replace(/\bprimary\b/g,'').trim() : className)+'" data-social-open="'+E(t.id)+'"'+
+      E((share ? command || share.state !== 'working' : command && command !== 'send_manager') ? secondary : className)+'" data-social-open="'+E(t.id)+'"'+
       (command ? ' data-social-initial-command="'+command+'"' : '')+'>'+label(...text)+'</button>';
     const managerReturn = step(t) === 'production' && !manager(t)
       && (!team(t) || t.socialFlow.pendingProductionIds.length === 1);
-    return make(title)+queueActions(t).map(([command,text])=>make(text,command)).join('')+
+    const clock = share ? shareClock(t)+'<button type="button" class="r35-ui-navigation '+E(share.state === 'working' ? secondary : className)+
+      '" data-social-share-action="'+share.command+'" data-task-id="'+E(t.id)+'"'+
+      (window.MoshWorkdesk50?.isBusy?.() ? ' disabled' : '')+'>'+label(...share.label)+'</button>' : '';
+    return clock+make(title)+queueActions(t).map(([command,text])=>make(text,command)).join('')+
       (managerReturn ? make(labels.send_manager,'send_manager') : '');
   }
   const option = (value,name) => '<option value="'+E(value)+'" data-mosh-record>'+E(name)+'</option>';
@@ -275,6 +356,11 @@
       message('ملاحظة المرسل','Sender’s note',note !== revision ? note : '');
   }
 
+  function transferMenu(data,command) {
+    if (command !== 'route' || !data.transferEmployees?.length) return null;
+    return window.MoshTaskFollowUp?.transferMenu?.(data.transferEmployees,(data.departments || []).map(d=>d.name));
+  }
+
   function recipients(form, data, command) {
     const fields = form.querySelector('[data-social-fields]');
     const confirm = form.querySelector('[type=submit]');
@@ -294,6 +380,13 @@
       const update = () => { confirm.disabled = !fields.querySelector('input:checked'); };
       fields.querySelector('fieldset')?.addEventListener('change',update);
       update();
+    } else if (command === 'request_info') {
+      confirm.disabled = !data.requesterName;
+      fields.innerHTML = data.requesterName
+        ? '<p class="social-hint">'+label('إلى طالب التنفيذ','To the requester')+' · <bdi data-mosh-record>'+E(data.requesterName)+'</bdi></p>'+
+          hint('تعود نفس المهمة إلى طالب التنفيذ مع ملاحظتك ليستكمل المعلومات.',
+            'The task returns to the requester with your note so they can provide the missing information.')
+        : hint('تعذّر تحديد طالب التنفيذ. حدّث المهمة قبل المتابعة.','Cannot identify the requester. Refresh this task first.');
     } else if (command === 'return_for_info') {
       const sender = data.senderName || (!data.senderId && data.requesterName);
       confirm.disabled = !sender;
@@ -304,22 +397,34 @@
         : hint('تعذّر تحديد المرسل. اختر التحويل لقسم آخر.','Sender unavailable. Choose another department instead.');
     } else if (command === 'route' || command === 'reroute') {
       const destinations = data.departments || [];
+      const menu = transferMenu(data,command);
+      const direct = !!menu?.people.size;
       confirm.disabled = true;
-      fields.innerHTML = destinations.length ? ((data.stage === 'approval' || find(data.id)?.employeeState === 'submitted'
+      fields.innerHTML = destinations.length || direct ? ((data.stage === 'approval' || find(data.id)?.employeeState === 'submitted'
         ? hint('عند تأكيد التحويل يُسحب طلب المراجعة السابق.','Confirming this transfer withdraws the previous review request.') : '') +
-        field(command === 'reroute' ? ['القسم المستلم','Receiving department'] : ['القسم المنفّذ','Production department'], select('department',
-          placeholder('اختر القسم','Choose a department') + destinations.map(d => option(d.name,d.name)).join(''))) +
+        field(direct ? ['المستلم','Recipient'] : command === 'reroute' ? ['القسم المستلم','Receiving department'] : ['القسم المنفّذ','Production department'],
+          select('department',direct ? placeholder('اختر موظفاً أو قسماً','Choose an employee or department') + menu.html
+            : placeholder('اختر القسم','Choose a department') + destinations.map(d => option(d.name,d.name)).join(''))) +
         '<div data-social-department-manager role="status"></div>' +
-        (command === 'reroute'
+        (direct ? hint('اختر اسماً للإرسال مباشرةً، أو قسماً ليوزّع مديره المهمة. يبقى العمل بحاجة لمراجعتك واعتماد مدير القسم المنفّذ.',
+          'Choose an employee to send directly or a department for its manager to assign. Your review and final manager approval are still required.')
+          : command === 'reroute'
           ? hint('تصل المهمة إلى مدير القسم المختار ضمن «مهام بحاجة توزيع». تُحفظ الملاحظة في محادثة المهمة.',
               'The receiving manager will find this task in the assignment queue. Your note will appear in the task chat.')
           : hint('يختار مدير القسم موظفاً أو أكثر للتنفيذ. تراجع العمل قبل اعتماده نهائياً من مدير القسم المنفّذ، ثم يعود إليك لطلب اعتماد النشر.',
               'The department manager assigns the work. You review it before their final approval, then it returns to you to request publishing approval.')))
         : hint('لا توجد أقسام متاحة للتنفيذ حالياً.','No execution departments are available.');
-      if (destinations.length) {
+      if (destinations.length || direct) {
         const department = form.elements.department;
         const managerInfo = fields.querySelector('[data-social-department-manager]');
         department.onchange = () => {
+          const employee = menu?.people.get(department.value);
+          if (employee) {
+            confirm.disabled = false;
+            managerInfo.innerHTML = '<div class="social-hint">'+label('إرسال مباشر إلى','Send directly to')+
+              ' · <bdi data-mosh-record>'+E(employee.name)+'</bdi></div>';
+            return;
+          }
           const destination = destinations.find(d => d.name === department.value);
           confirm.disabled = !destination || destination.manager === null;
           managerInfo.innerHTML = !destination ? '' : destination.manager === null
@@ -441,12 +546,15 @@
     const noteField = form.querySelector('[data-social-note]');
     noteField.hidden = ['claim','publish','complete'].includes(command);
     const returning = command === 'publish_return' || command === 'return_for_info';
-    note.required = command === 'revise' || returning;
+    const requestInfo = command === 'request_info';
+    note.required = command === 'revise' || returning || requestInfo;
     noteField.querySelector('span').innerHTML = note.required
-      ? returning ? label('سبب الإرجاع (إلزامي)','Reason for return (required)')
+      ? requestInfo ? label('ما المعلومات الناقصة؟ (إلزامي)','What information is missing? (required)')
+        : returning ? label('سبب الإرجاع (إلزامي)','Reason for return (required)')
         : label('التعديل المطلوب (إلزامي)','Requested changes (required)')
       : label('ملاحظة للمستلم (اختياري)','Note for the recipient (optional)');
-    const reason = returning ? caption('اكتب سبب الإرجاع.','Enter a reason for the return.')
+    const reason = requestInfo ? caption('اكتب المعلومات الناقصة.','Describe the missing information.')
+      : returning ? caption('اكتب سبب الإرجاع.','Enter a reason for the return.')
       : caption('اكتب التعديل المطلوب.','Describe the requested changes.');
     note.oninput = () => note.setCustomValidity(note.required && !/[^\s\p{C}]/u.test(note.value)
       ? (window.MoshLanguage?.uiPlain(reason) ?? reason) : '');
@@ -460,7 +568,16 @@
       if (command === 'return' && ids.length === 1) input.employeeId = ids[0];
       else input.employeeIds = ids;
     } else if (command === 'route' || command === 'reroute') {
-      input.department = form.elements.department.value;
+      const value = form.elements.department.value;
+      const employee = transferMenu(data,command)?.people.get(value);
+      if (employee) {
+        input.department = employee.department;
+        input.employeeId = employee.id;
+      } else {
+        if (!value || value.startsWith('employee:') ||
+            (data.departments && !data.departments.some(d=>d.name === value && d.manager !== null))) return null;
+        input.department = value;
+      }
     } else if (command === 'revise' && data.reassignRevision !== true && Object.hasOwn(data,'revisionEmployees')) {
       const allowed = recipientsFrom(data,'revisionEmployees');
       const ids = selectedIds(form);
@@ -490,7 +607,7 @@
   function active(v) {
     try { ui.guard(v.session); return view === v && v.dialog.open; } catch { return false; }
   }
-  function finish(v, result, command) {
+  function finish(v, result, command, direct = false) {
     const current = find(v.id);
     if (current && (!result.task || current._version <= result.task._version)) {
       window.MoshApi.acceptServerChanges([{resource:'tasks', id:v.id, data:result.task}], v.session.owner);
@@ -511,7 +628,8 @@
         window.renderProductiveDistributionBoard?.(cfg.app);
       }
     }
-    window.MoshUI19?.toast?.(...messages[command]);
+    window.MoshUI19?.toast?.(...(direct
+      ? ['أُرسلت المهمة مباشرةً إلى الموظف المختار.','Task sent directly to the selected employee.'] : messages[command]));
     void window.MoshAlerts19?.refresh?.(true);
   }
   async function submit(v, form, command) {
@@ -530,7 +648,7 @@
         (String(receipt.task?.id) !== v.id || !Number.isInteger(receipt.task?._version)))) {
         throw new Error('تعذّر تأكيد حالة المهمة. حدّث قائمة المهام.');
       }
-      finish(v, receipt, command);
+      finish(v, receipt, command, command === 'route' && !!input.employeeId);
     } catch (error) {
       if (active(v)) {
         if (error.status === 404 || (error.status === 409 && find(v.id)?._version !== v.data.version)) stale(v);
@@ -553,7 +671,7 @@
     const data = v.data;
     const available = data.stage === 'publishing' ? ['publish','publish_transfer','publish_return'] : data.stage === 'published' ? ['complete']
       : ['route','review','claim','approve','deliver','return','distribute',
-        'assign','return_for_info','reroute','send_requester','send_manager','accept','finalize','revise'];
+        'assign','return_for_info','reroute','send_requester','send_manager','request_info','accept','finalize','revise'];
     const commands = available.filter(k => data.actions.includes(k));
     if ((data.stage === 'publishing' && data.currency && !currencies.includes(data.currency)) ||
         (data.stage === 'published' && (!validSpend(data.spentAmount) || !currencies.includes(data.currency)))) return stale(v);
@@ -577,7 +695,7 @@
     const change = action => {
       if (command === action || v.busy || !commands.includes(action)) return;
       // Keep notes for different recipients separate.
-      if (command && (data.stage === 'publishing' || commands.includes('reroute') || commands.includes('revise'))) {
+      if (command && (data.stage === 'publishing' || commands.includes('reroute') || commands.includes('revise') || commands.includes('request_info'))) {
         drafts.set(command,{note:form.elements.note.value,recipient:form.elements.employeeId?.value});
         form.elements.note.value = drafts.get(action)?.note ?? '';
       }
@@ -634,11 +752,19 @@
     }
   }
   document.addEventListener('click', event => {
+    const clock = event.target.closest?.('[data-social-share-action]');
+    if (clock && !clock.disabled) {
+      event.preventDefault();
+      const {taskId,socialShareAction} = clock.dataset;
+      if (myShare(find(taskId))?.command === socialShareAction) void window.MoshWorkdesk50?.perform(socialShareAction,taskId);
+      return;
+    }
     const target = event.target.closest?.('[data-social-open]');
     if (!target || target.disabled) return;
     event.preventDefault();
     if (target.closest('#mgr28Modal')) window.MoshManagerApprovals28?.close?.();
     void open(target.dataset.socialOpen,target.closest('.mw08-workspace'),target.dataset.socialInitialCommand);
   });
-  window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,marketingAssignment,stage,entry,queueActions,open,button,rosterHint};
+  window.MoshSocialSubtask = {pending,shared,queued,handoffOnly,marketingAssignment,stage,entry,queueActions,open,button,rosterHint,
+    myShare,shareClock,refreshClocks,changeShare};
 })();

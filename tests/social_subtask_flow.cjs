@@ -91,6 +91,8 @@ test('social posts use a separate client action only for a single owner and requ
   assert.equal(client.button(t),'');
   t.socialFlow.keyAccountIds=['one'];
   assert.match(client.button(t),/>موافقة العميل</);
+  t.socialFlow.needsExecution=true;
+  assert.equal(client.button(t),'');
   delete t.socialFlow;
   assert.equal(client.button({...t,employeeState:'submitted',legacySocialStage:'key_account'}),'');
   const row={id:'42',socialReview:true,flowStatus:'pending',actions:['approve']};
@@ -362,6 +364,42 @@ test('only pending production employees can deliver and the last one returns the
   assert.match(flow.entry(t)[0],/للمراجعة/);
 });
 
+test('a team member sees only their own timer through the final delivery',()=>{
+  const {flow,task,actor,window,ctx}=load();
+  const t=task('production','A');
+  Object.assign(t.socialFlow,{pendingProductionIds:['A','B'],productionTimers:{
+    A:{state:'working',activeStartedAt:1700000000000,totalMs:2000}
+  }});
+  t.workTiming={totalMs:900000};
+  window.MoshWorkdayModel50=require('../js/55-mosh-workday-model.js');
+  window.MoshApi.serverNow=()=>1700000003000;
+  ctx.MoshSocialSubtask=flow;
+  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../js/53-mosh-task-receipts-model.js'),'utf8'),ctx);
+  const model=ctx.MoshReceiptModel49;
+  actor('A');
+  assert.match(flow.button(t,'test'),/00:00:05/);
+  assert.equal(flow.myShare(t).command,'pause_share');
+  assert.equal(model.category(t),'active');
+  actor('B');
+  assert.equal(model.category(t),'new');
+  assert.equal(flow.myShare(t).command,'start_share');
+  assert.match(flow.button(t,'test'),/00:00:00/);
+  t.socialFlow.productionTimers.B={state:'paused',activeStartedAt:0,totalMs:65000};
+  t.socialFlow.pendingProductionIds=['B'];
+  assert.equal(model.category(t),'active');
+  assert.equal(flow.myShare(t).command,'resume_share');
+  assert.match(flow.button(t,'test'),/00:01:05/);
+  assert.equal(t.employeeState,'new');
+  actor('A');
+  assert.equal(flow.myShare(t),null);
+  assert.equal(flow.button(t,'test'),'');
+  actor('outsider');
+  assert.equal(flow.myShare(t),null);
+  actor('B');
+  for(const item of [{status:'completed'},{archivedAt:'2026-01-01'},{socialFlow:{stage:'production',producerId:'B'}}])
+    assert.equal(flow.myShare({...t,...item}),null);
+});
+
 test('social handoff feedback passes both languages as text to the toast',async()=>{
   const {ctx,window,ui,actor,task} = load();
   const notices=[];
@@ -410,7 +448,8 @@ test('a stale version, a session change or an unsaved edit cannot send a handoff
 });
 
 function handoffDialog() {
-  const {ui,actor,task,flow,window}=load();
+  const {ctx,ui,actor,task,flow,window}=load();
+  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../js/task-follow-up.js'),'utf8'),ctx);
   window.MoshApi.acceptServerChanges=()=>{};
   actor('manager');
   const item=task('distribution','manager');
@@ -423,6 +462,7 @@ function handoffDialog() {
       selected=false;
       retry={};
       fields={projection:{},querySelector(selector){
+        if(selector==='[data-social-department-manager]') return this.projection;
         if(selector==='[data-publishing-projection]' && this.innerHTML.includes('data-publishing-projection'))
           return this.projection;
         if(selector==='fieldset' && this.innerHTML.includes('<fieldset'))
@@ -433,7 +473,7 @@ function handoffDialog() {
       confirm={};
       const commands=Array.from(html.matchAll(/data-social-command="([^"]+)"/g),([,socialCommand])=>({dataset:{socialCommand},setAttribute(){}}));
       const input=()=>({value:'',setCustomValidity(text){this.error=text;}});
-      const elements={note:input(),employeeId:input(),spentAmount:input(),currency:{value:'USD'}};
+      const elements={note:input(),employeeId:input(),department:input(),spentAmount:input(),currency:{value:'USD'}};
       const noteField={querySelector:()=>({})};
       form={elements,reportValidity:()=>!elements.note.error && (!fields.innerHTML.includes('name="spentAmount"') || !elements.spentAmount.error)
         && (!fields.innerHTML.includes('name="employeeId"') || !!elements.employeeId.value),
@@ -843,6 +883,47 @@ test('missing information appears under follow-up until receipt, with escaped re
   assert.match(follow.summary(t),/معلومة/);
   t.socialFlow={stage:'production'};
   assert.equal(follow.summary(t),'');
+  delete t.socialFlow;
+  t.followUp={stage:'returned',returnedForInfo:true,needsExecution:true,requiresReview:true,note:'مقاس <صورة>'};
+  t.followUpActions=['reroute'];
+  assert.equal(follow.category(t),'returned');
+  assert.equal(follow.blocksCompletion(t),true);
+  assert.match(receipts.label(t),/معادة للمتابعة/);
+  assert.match(follow.label(t),/معلومات ناقصة/);
+  assert.match(follow.buttons(t),/تحويل المهمة/);
+  t.employeeState='received';
+  assert.equal(receipts.category(t),'active');
+  assert.match(follow.summary(t),/مقاس &lt;صورة&gt;/);
+});
+
+test('only the current individual or last contributor can request missing information',async()=>{
+  const f=handoffDialog();
+  f.window.MoshApi.user={employeeId:'photo-manager'};
+  const production={stage:'production',keyAccountId:'K',producerId:'photo-manager',directProduction:true};
+  Object.assign(f.item,{assigneeId:'photo-manager',department:'التصوير',socialFlow:production});
+  const shortcut=flow=>f.flow.button({...f.item,socialFlow:{...production,...flow}},'btn');
+  const info=/data-social-initial-command="request_info"/;
+  assert.match(shortcut({}),info);
+  assert.match(shortcut({producerId:null,pendingProductionIds:['photo-manager']}),info);
+  assert.doesNotMatch(f.flow.button({...f.item,employeeState:'submitted'},'btn'),info);
+  for (const blocked of [{producerId:'other'},{keyAccountId:'photo-manager'},{stage:'production_review'},
+    {stage:'production_approval'},{pendingProductionIds:['photo-manager','other']},{pendingProductionIds:['other']}])
+    assert.doesNotMatch(shortcut(blocked),info);
+  await f.open({...production,requesterName:'تقى',actions:['send_requester','send_manager','request_info']},'request_info');
+  assert.match(f.fields.innerHTML,/تقى/);
+  const note=f.form.elements.note;
+  assert.ok(note.required);
+  note.value=' \u200b ';
+  note.oninput();
+  await f.submit();
+  assert.deepEqual(f.writes,[]);
+  note.value='  نحتاج القياس  ';
+  f.change('send_manager');
+  assert.equal(note.value,'');
+  f.change('request_info');
+  assert.equal(note.value,'  نحتاج القياس  ');
+  await f.submit();
+  assert.deepEqual({...f.writes[0]},{version:3,command:'request_info',note:'نحتاج القياس'});
 });
 
 test('only the original Marketing employee sees acceptance and revision, never a publishing action',()=>{
@@ -975,6 +1056,38 @@ function deliveredSocial(production={producerId:'A'}) {
     deliveredProduction:{productionDepartment:'التصوير',directProduction:true,...production}}});
   return f;
 }
+
+test('a same-task employee is identified by department and id, not display name or latest department',async()=>{
+  const a={id:'D',name:'أحمد <أ>',department:'التصميم'};
+  const transferEmployees=[a,{...a,id:'P',department:'التصوير'},a,{...a,department:'النشر'},null];
+  const departments=[{name:'التصوير',manager:{name:'مدير التصوير'}}];
+  for (const direct of [true,false]) {
+    const f=deliveredSocial();
+    delete f.item.socialFlow.deliveredProduction;
+    Object.assign(f.item.socialFlow,{needsExecution:true,returnedForInfo:true});
+    assert.equal(f.flow.entry(f.item)[0],'تحويل المهمة');
+    await f.open({...f.item.socialFlow,actions:['route'],transferEmployees,departments});
+    assert.doesNotMatch(f.fields.innerHTML,/<أ>|النشر/);
+    assert.match(f.fields.innerHTML,/أحمد &lt;أ&gt; — التصميم/);
+    const menu=f.window.MoshTaskFollowUp.transferMenu(transferEmployees,[]);
+    assert.equal(menu.people.size,2);
+    const choice=f.form.elements.department;
+    choice.value='employee:invalid';
+    choice.onchange();
+    assert.ok(f.confirm.disabled);
+    choice.value=Array.from(menu.people.keys())[0];
+    choice.onchange();
+    assert.match(f.fields.projection.innerHTML,/إرسال مباشر/);
+    if (!direct) {
+      choice.value='التصوير';
+      choice.onchange();
+      assert.match(f.fields.projection.innerHTML,/مدير التصوير/);
+    }
+    await f.submit();
+    assert.deepEqual({...f.writes[0]},{version:3,command:'route',...(direct
+      ? {department:'التصميم',employeeId:'D'} : {department:'التصوير'})});
+  }
+});
 
 test('post-delivery revision shortcut belongs only to the current Marketing requester until the next handoff',()=>{
   const {flow,item}=deliveredSocial();
@@ -1189,7 +1302,7 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
   const opened=[];
   flow.open=id=>opened.push(id);
   const find=()=>ctx.state.salesTasks[0];
-  const common={window,find,task:find,user:()=>window.MoshApi.user,employee:()=>window.MoshApi.user,
+  const common={window,find,task:find,myShare:flow.myShare,user:()=>window.MoshApi.user,employee:()=>window.MoshApi.user,
     allowed:()=>true,esc:String,labels:String,text:String,icon:String,mine:()=>true,errors:new Map()};
   const desk=vm.runInNewContext(part(workdesk,'function actionButtons(','function renderTask(')+
     part(workdesk,'async function perform(','async function refresh(')+'({actionButtons,perform})',

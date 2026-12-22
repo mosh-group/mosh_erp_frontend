@@ -624,9 +624,10 @@ test('polling updates approval summaries without adding a second editable task',
 
 test('a fresh task projection drops revoked follow-up actions and stale handoff metadata', () => {
   const {api,globals}=fixture([{...task('A'),followUp:{stage:'returned'},
-    followUpActions:['reroute'],followUpDestinations:['design']}]);
+    followUpActions:['reroute'],followUpDestinations:['design'],followUpEmployees:[{id:'D',name:'D',department:'design'}]}]);
+  globals.state.salesTasks[0].followUpEmployees.push({id:'extra',name:'X',department:'design'});
   api.acceptServerChanges([{resource:'tasks',id:'A',data:task('A',2)}],'U1');
-  for(const field of ['followUp','followUpActions','followUpDestinations']){
+  for(const field of ['followUp','followUpActions','followUpDestinations','followUpEmployees']){
     assert.equal(Object.hasOwn(globals.state.salesTasks[0],field),false);
   }
 });
