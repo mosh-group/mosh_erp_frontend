@@ -144,7 +144,7 @@ function sharedPanelHtml(t,containerId){
   return '<div class="sd32-root-panel">'+
    '<div class="sd32-root-head"><div><span class="sd32-kicker"><span data-mosh-language-label="Shared Task"><span data-mosh-arabic-source>مهمة مشتركة</span></span></span><h3><span data-mosh-language-label="Department and Team Assignments"><span data-mosh-arabic-source>توزيع الأقسام والفريق</span></span></h3><p><span data-mosh-language-label="Each department manages its own staff for this shared task."><span data-mosh-arabic-source>المهمة الرئيسية واحدة، وكل قسم يدير موظفيه بشكل مستقل.</span></span></p></div><div class="sd32-root-actions">'+
    (available.length?'<button type="button" class="btn primary" onclick="MoshSharedDistribution32.openAddDepartments(\''+esc2(t.id)+'\')">'+L('+ إضافة قسم')+'</button>':'')+
-   (canApproveLinkedRoot(t,pr)?'<button type="button" class="btn primary" onclick="finishAllTask('+MoshTaskUI.arg(t.id)+')">'+L('اعتماد المهمة وإرسالها للمحاسبة','Approve task and send to accounting')+'</button>':'')+
+   (canApproveLinkedRoot(t,pr)?'<button type="button" class="btn primary" onclick="finishAllTask('+MoshTaskUI.arg(t.id)+')">'+(window.taskNeedsPricing?.(t)?L('اعتماد وإرسال للتسعير','Approve and send for pricing'):L('اعتماد المهمة وإرسالها للمحاسبة','Approve task and send to accounting'))+'</button>':'')+
    '</div></div>'+
    '<div class="sd32-summary"><span><span data-mosh-language-label="Sections"><span data-mosh-arabic-source>الأقسام</span></span> <b>'+us.length+'</b></span><span><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>المكتمل</span></span> <b>'+pr.done+' / '+pr.total+'</b></span><span class="'+(pr.ready?'ready':'')+'">'+L(pr.ready?'جاهزة للاعتماد النهائي':'قيد التنفيذ')+'</span></div>'+
    '<div class="sd32-groups">'+us.map(function(u){var st=unitStatus(u),dep=deptOfUnit(u),ms=u.sharedTeamContainer?members(u.id):[];return '<div class="sd32-group '+st.tone+'"><div class="sd32-group-top"><div><b>'+L(displayDepartment(dep))+'</b><small>'+L(dep===t.sharedLeadDepartment?'القسم المسؤول الرئيسي':'قسم مشارك')+'</small></div><span>'+L(st.label)+'</span></div>'+
@@ -561,8 +561,9 @@ async function createDistributed(payload,mode,selected,owner,existing=null,teams
    : {...payload,...taskIdentity(needsRootId ? nextId++ : payload.id)};
  if(!existingUnit)makeRoot(root,departments.length>1?'departments':mode,departments[0]);
  const rows=existingUnit?[]:[root];
- // Distribution assigns work within a single deliverable. Only its root counts against the package.
+ // The single deliverable owns the proposal and package slot, never its employee copies.
  const childPayload={...payload};
+ delete childPayload.pricing;
  delete childPayload.customerPackageId;
  delete childPayload.packageItemType;
  for(const [department,people] of assignedTeams){

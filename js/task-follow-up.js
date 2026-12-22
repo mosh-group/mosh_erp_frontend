@@ -13,7 +13,7 @@
     request_changes: ['طلب تعديل', 'Request changes'],
     approve_review: ['اعتماد وإرسال للمدير', 'Approve and send to manager'],
     deliver: ['اعتماد نهائي وتسليم', 'Approve and deliver'],
-    reroute: ['تحويل لقسم', 'Send to department']
+    reroute: ['تحويل لقسم آخر', 'Send to another department']
   };
   const success = {
     return_sender: ['أُعيدت المهمة للمرسل للمتابعة.', 'Returned to the sender for follow-up.'],
@@ -27,6 +27,9 @@
   const decision = t => ['review','final'].includes(t?.followUp?.stage) && !t.followUpWaiting;
   const actions = t => !t?.followUpWaiting && Array.isArray(t?.followUpActions)
     ? t.followUpActions.filter(a => Object.hasOwn(names, a)) : [];
+  // Incoming work may have no recorded sender. Only the server decides which options exist.
+  const queueRoute = t => actions(t).includes('reroute') && (t.pendingManagerDistribution ||
+    (!t.assigneeId && !t.assignee && (!t.employeeState || t.employeeState === 'new')));
 
   // Category is a view concern. Do not change the receipt state or start a timer on review.
   function category(t) {
@@ -91,7 +94,9 @@
     return '<form data-follow-form><h3 data-mosh-record>' + esc(t.title) + '</h3>' +
       (route ? '<label>' + markup('القسم المستلم','Receiving department') +
         '<select name="department" required><option value="">' + markup('اختر القسم','Choose a department') +
-        '</option>' + destinations + '</select></label>'
+        '</option>' + destinations + '</select></label><small>' +
+        markup('ستصل المهمة لمدير القسم المختار للتوزيع، وتُحفظ الملاحظة في محادثة المهمة.',
+          'The receiving manager will assign the task. Your note will appear in the task chat.') + '</small>'
         : to ? '<p>' + markup('إلى','To') + ' <b data-mosh-record>' + to + '</b></p>' : '') +
       '<label>' + noteLabel + '<textarea name="note" dir="auto" rows="3" maxlength="2000"></textarea></label>' +
       (['return_sender','request_changes'].includes(command)
@@ -151,7 +156,9 @@
       try {
         await window.MoshApi.flush();
         ui().guard(v.session);
-        if (find(v.id)?._version !== v.version || !actions(find(v.id)).includes(command)) {
+        const current = find(v.id);
+        if (current?._version !== v.version || !actions(current).includes(command)
+            || (command === 'reroute' && !current.followUpDestinations?.includes(input.department))) {
           throw new Error('تغيّرت المهمة. حدّث القائمة وافتح المهمة مجدداً.');
         }
         const path = '/r34/tasks/'+encodeURIComponent(v.id)+'/follow-up';
@@ -182,5 +189,5 @@
     }
     open(t,b.dataset.followCommand,b.closest('.mw08-workspace'));
   },true);
-  window.MoshTaskFollowUp = {category,summary,label,waiting,buttons,decision,actions};
+  window.MoshTaskFollowUp = {category,summary,label,waiting,buttons,decision,actions,queueRoute};
 })();

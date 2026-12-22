@@ -44,6 +44,7 @@ function fixture({permission = true, marketing = false, request, flush} = {}) {
     },
   };
   Object.assign(context, {window:context, api, MoshApi:api});
+  vm.runInContext(section(client, '  const taskProjections =', '  function transportRow('), context);
   vm.runInContext(section(client, '  function mergeChange(', '  function restoreRejectedOperations('), context);
   vm.runInContext(section(client, '  api.acceptCreatedCustomer =', '  api.createService ='), context);
   vm.runInContext(section(core, 'function nextCustomerId(', 'function renderNewCustomerForm('), context);

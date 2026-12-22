@@ -489,7 +489,7 @@ async function perform(kind,id,confirmation){
   const movedToFollowUp=change?.outcome==='follow_up';
   if(id)selected=movedToFollowUp?'':String(id);
   if(selected&&id)window.MoshTaskInbox49?.revealTask?.(selected);
-  const finishFeedback=movedToFollowUp?'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.':isFinish?window.MoshTaskInbox49?.finishMessage?.(change?.data):'';
+  const finishFeedback=isFinish?window.MoshTaskInbox49?.finishMessage?.(change?.data??change):'';
   if(isFinish&&(movedToFollowUp||(change?.data&&(change.data.department!==sourceDepartment||change.data.status!=='in_progress')))){
    const overlay=window.MoshEmployeeTaskOverlay47;
    if(String(overlay?.current?.()?.id||'')===String(id))overlay.close();

@@ -175,6 +175,8 @@ test('completed publishing tasks show a final confirmation and ordinary submissi
   const f=fixture();
   const task={origin:'personal-task',personalTaskKind:'publishing',status:'completed',employeeState:'finished'};
   assert.equal(f.api.finishMessage(task),'تم إنهاء مهمة النشر.');
+  assert.match(f.api.finishMessage({data:null,outcome:'follow_up',pricingStatus:'pending'}),/اعتماد السعر من المدير التنفيذي/);
+  assert.match(f.api.finishMessage({data:null,outcome:'follow_up'}),/المهمات للمتابعة/);
   assert.match(f.api.finishMessage({...task,status:'in_progress',employeeState:'submitted'}),/مراجعة مدير القسم/);
   assert.equal(f.api.finishMessage({...task,origin:'ordinary'}),'تم إنهاء المهمة.');
 });

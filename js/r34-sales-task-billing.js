@@ -10,18 +10,21 @@
     ready: ['جاهزة لتأكيد البيع', 'Ready to confirm sale'],
     draft: ['مسودة فاتورة', 'Invoice draft'],
     invoiced: ['تم اعتماد الفاتورة', 'Invoice posted'],
+    free: ['مجانية · لا تتطلب فاتورة', 'Free · no invoice required'],
     needs_details: ['بيانات الفوترة ناقصة', 'Billing details required'],
   };
   let active;
 
-  function available() {
+  function available(approved = false) {
     const user = window.MoshApi?.user;
+    if (approved) return user?.canBillApprovedTasks === true && window.MoshAuth37?.canModule('accounting','view') === true;
     return user?.canBillSalesTasks === true
       && ['view', 'edit', 'create'].every(action => window.MoshAuth37?.canModule('sales', action));
   }
 
   function current(view) {
-    return active === view && view.dialog.open && ui.owner() === view.session.owner;
+    return active === view && view.dialog.open && available(view.approved) &&
+      ui.owner() === view.session.owner && ui.snapshot().epoch === view.session.epoch;
   }
 
   function amount(value, currency) {
@@ -36,17 +39,21 @@
     return `<button type="button" class="r34-btn${primary ? ' primary' : ''}" data-sales-task-billing-${action}="${ui.E(value)}"${disabled ? ' disabled' : ''}>${label(ar, en)}</button>`;
   }
 
-  function itemRow(item) {
-    const status = statuses[item.billingState] ?? ['—', '—'];
+  function itemRow(item, approved) {
+    const status = approved && item.billingState === 'ready'
+      ? ['جاهزة للفوترة', 'Ready to invoice'] : statuses[item.billingState] ?? ['—', '—'];
+    const decision = approved && item.pricing;
+    const info = decision?.approver ? '<div class="r34-muted" data-mosh-record>' +
+      ui.E(decision.approver) + (decision.reason ? ' · ' + ui.E(decision.reason) : '') + '</div>' : '';
     const invoice = item.invoice?.number ? `<br><bdi>${ui.E(item.invoice.number)}</bdi>` : '';
     const note = item.billingMessage ? `<div class="r34-muted">${ui.E(item.billingMessage)}</div>` : '';
     return `<tr data-sales-task-billing-item="${ui.E(item.id)}">
       <td><strong>${ui.E(item.title)}</strong><div class="r34-muted"><bdi>${ui.E(item.taskNo || item.id)}</bdi></div></td>
       <td>${ui.E(item.customer || '—')}${item.sourceNo ? `<div class="r34-muted"><bdi>${ui.E(item.sourceNo)}</bdi></div>` : ''}</td>
-      <td>${amount(item.total, item.currency)}</td>
+      <td>${amount(item.total ?? decision?.final?.amount, item.currency || decision?.final?.currency)}${info}</td>
       <td>${label(...status)}${invoice}${note}</td>
       <td>${item.billingState === 'ready'
-        ? button('review', 'تأكيد البيع وإنشاء مسودة', 'Confirm sale and create draft', {value: item.id, primary: true})
+        ? button('review', approved ? 'مراجعة الفاتورة' : 'تأكيد البيع وإنشاء مسودة', approved ? 'Review invoice' : 'Confirm sale and create draft', {value: item.id, primary: true})
         : ''}</td>
     </tr>`;
   }
@@ -61,7 +68,7 @@
           <th>${label('المهمة', 'Task')}</th><th>${label('العميل', 'Customer')}</th>
           <th>${label('الإجمالي', 'Total')}</th><th>${label('حالة الفوترة', 'Billing status')}</th>
           <th>${label('الإجراء', 'Action')}</th>
-        </tr></thead><tbody>${data.items.map(itemRow).join('')}</tbody></table></div>`
+        </tr></thead><tbody>${data.items.map(item=>itemRow(item,view.approved)).join('')}</tbody></table></div>`
       : data ? `<p class="r34-empty">${label('ما في مهام منجزة للفوترة حالياً.', 'No completed tasks are available for billing.')}</p>` : '';
     const pages = data?.lastPage > 1 ? `<footer class="r34-actions">
       ${button('page', 'السابق', 'Previous', {value:data.page - 1, disabled:data.page <= 1})}
@@ -84,7 +91,9 @@
         <td>${ui.E(line.qty)}</td><td>${amount(line.price, item.currency)}</td>
         <td>${ui.E(line.discount ?? 0)}</td><td>${ui.E(line.tax ?? 0)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       <p><strong>${label('الإجمالي', 'Total')}</strong> ${amount(item.total, item.currency)}</p>
-      <p class="r34-note">${label('أكد إتمام البيع لإنشاء مسودة فاتورة من البيانات المحفوظة.', 'Confirm the sale to create an invoice draft from the saved details.')}</p>
+      <p class="r34-note">${view.approved
+        ? label('ستُنشأ مسودة بالسعر المعتمد. اعتمد الفاتورة من فواتير العملاء في المحاسبة.', 'A draft will use the approved price. Post it from Customer invoices in Accounting.')
+        : label('أكد إتمام البيع لإنشاء مسودة فاتورة من البيانات المحفوظة.', 'Confirm the sale to create an invoice draft from the saved details.')}</p>
       <div data-r34-error class="r34-error" role="alert"></div>
       <div class="r34-actions">
         ${button('confirm', 'تأكيد وإنشاء مسودة', 'Confirm and create draft', {primary: true})}
@@ -101,8 +110,8 @@
     view.data = null;
     paintList(view);
     try {
-      const data = await ui.request(endpoint + '?page=' + page + '&perPage=25', {}, view.session);
-      if (!current(view)) return;
+      const data = await ui.request(endpoint + '?page=' + page + '&perPage=25' + (view.approved ? '&approved=1' : ''), {cache:'no-store'}, view.session);
+      if (!current(view) || !available(view.approved)) return;
       if (!Array.isArray(data?.items)) throw new Error('تعذّر تحميل مهام الفوترة.');
       view.data = data;
       view.loading = false;
@@ -116,12 +125,13 @@
   }
 
   async function confirm(view) {
-    if (view.saving || !view.selected || !available()) return;
+    if (view.saving || !view.selected || !available(view.approved)) return;
     const item = view.selected;
     view.saving = true;
     ui.busy(view.dialog, true);
     try {
       const body = {confirmSale: true};
+      if (view.approved) body.approved = true;
       if (item.reviewKey) body.reviewKey = item.reviewKey;
       const result = await ui.request(endpoint + '/' + encodeURIComponent(item.id) + '/draft',
         {method: 'POST', body}, view.session);
@@ -136,9 +146,10 @@
       view.selected = null;
       ui.busy(view.dialog, false);
       paintList(view);
-      const ar = result.created ? 'تم تأكيد البيع وحفظ مسودة الفاتورة' : 'الفاتورة مسجّلة مسبقاً';
-      const en = result.created ? 'Sale confirmed and invoice draft saved' : 'Invoice already recorded';
+      const ar = result.created ? 'تم حفظ مسودة الفاتورة' : 'الفاتورة مسجّلة مسبقاً';
+      const en = result.created ? 'Invoice draft saved' : 'Invoice already recorded';
       window.MoshUI19?.toast(ar + ' · ' + invoice.number, en + ' · ' + invoice.number);
+      if (view.approved) void window.MoshApi.refresh({section:'accounting'}).catch(()=>{});
     } catch (error) {
       if (current(view)) {
         ui.error(view.dialog, error);
@@ -152,15 +163,21 @@
     }
   }
 
-  function open() {
-    if (!available()) return false;
+  function open(approved = false) {
+    if (!available(approved)) return false;
     if (active && current(active)) return true;
-    const dialog = ui.dialog(dialogId, caption('فوترة مهام المبيعات', 'Sales Task Billing'), '');
-    const view = {dialog, host: dialog.querySelector('.r34'), session: ui.snapshot()};
+    const title = approved ? caption('فوترة المهام المعتمدة', 'Approved task billing') : caption('فوترة مهام المبيعات', 'Sales Task Billing');
+    const dialog = ui.dialog(dialogId, title, '');
+    const view = {approved, dialog, host: dialog.querySelector('.r34'), session: ui.snapshot()};
     active = view;
+    dialog.onclose = () => {
+      if (dialog.open || active !== view) return;
+      view.host.replaceChildren();
+      active = dialog.onclick = dialog.onclose = null;
+    };
     dialog.onclick = event => {
       const action = event.target.closest('button');
-      if (!action || !current(view) || view.saving || !available()) return;
+      if (!action || !current(view) || view.saving || !available(view.approved)) return;
       if (action.hasAttribute('data-sales-task-billing-refresh')) {
         void load(view, view.data?.page || 1);
       } else if (action.dataset.salesTaskBillingPage) {
@@ -181,5 +198,12 @@
     return true;
   }
 
+  if (typeof document !== 'undefined') {
+    for (const name of ['mosh:permissions-applied','mosh:refreshed']) {
+      document.addEventListener(name, () => {
+        if (active?.dialog.open && !current(active)) ui.close(dialogId);
+      });
+    }
+  }
   window.MoshSalesTaskBilling = {available, open};
 })();

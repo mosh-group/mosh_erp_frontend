@@ -221,12 +221,14 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const value = get(snapshot, spec.statePath);
     return spec.mode === 'map' ? Object.entries(value || {}).map(([id, row]) => ({...row, id})) : (Array.isArray(value) ? value : []);
   }
+  // Server projections are viewer-specific. Never submit them with an ordinary edit.
+  const taskProjections = ['pendingManagerDistribution','followUpActions','followUpDestinations','followUp',
+    'followUpFromDepartment','adminTransferDestinations','canApproveForPublishing','pricingStatus','approvedInvoiceId'];
   function transportRow(resource, row) {
     const value = copy(row);
     if (resource === 'quotations') delete value.customerInfo;
     if (resource === 'tasks') {
-      // Computed per viewer. Only a follow-up command can change the handoff record.
-      for (const field of ['pendingManagerDistribution','followUpActions','followUpDestinations','followUp']) delete value[field];
+      for (const field of taskProjections) delete value[field];
     }
     if (resource === 'employees') delete value.leaveAccrualCycle;
     if (resource === 'hr-requests') {
@@ -288,13 +290,19 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     let value = copy(change.data);
     if (existing && sent) {
       // Retain an edit entered while an earlier request was in flight.
-      for (const key of Object.keys(existing)) if (key !== '_version' && !equal(existing[key], sent[key])) value[key] = existing[key];
+      for (const key of Object.keys(existing)) {
+        if (key === '_version' || (change.resource === 'tasks' && taskProjections.includes(key))) continue;
+        if (!equal(existing[key], sent[key])) value[key] = existing[key];
+      }
     }
     if (spec.mode === 'map') target[id] = value;
     else if (existing) {
-      // The server only supplies this viewer-specific flag while a legacy assignment waits.
+      // Revoke an old grant when it is absent from the new server projection.
       if (change.resource === 'tasks') {
-        for (const field of ['pendingManagerDistribution','followUpActions','followUpDestinations','followUp']) {
+        const sentToManager = (existing.adminTransferDestinations?.length || existing.canApproveForPublishing) &&
+          value.department && value.department !== existing.department;
+        const fields = sentToManager ? [...taskProjections,'approvalRoute','approvalIndex','reviewState','managerFinalPending'] : taskProjections;
+        for (const field of fields) {
           if (!Object.hasOwn(value,field)) delete existing[field];
         }
       }
@@ -472,7 +480,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       lastSavedStateRaw = JSON.stringify(state);
       document.dispatchEvent(new CustomEvent('mosh:saved',{detail:{changes:[change],taskAction:true}}));
       if(movedToOtherDepartment)return {id:String(id),department:data.department,assigneeId:data.assigneeId};
-      return movedToFollowUp?{id:String(id),department:'المهمات',status:'in_progress',employeeState:'finished'}:saved;
+      return movedToFollowUp?{id:String(id),department:'المهمات',status:'in_progress',employeeState:'finished',
+        ...(saved.pricingStatus==='pending'?{pricingStatus:'pending'}:{})}:saved;
     });
     taskPending = run;
     run.finally(() => { if (taskPending === run) taskPending = null; }).catch(() => {});
@@ -749,6 +758,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     }
     return first;
   };
+  api.taskMatchesBaseline = task => !!task && ready && equal(task,
+    baseline.salesTasks.find(row => String(row.id) === String(task.id)));
   api.hydrateTaskFamily = async function (id, {signal} = {}) {
     if (!api.user || !ready || api.isSaving()) return false;
     const owner = String(api.user.id), key = String(id);
@@ -879,7 +890,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
       'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment',
-      'canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly'];
+      'canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
+      'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();
     const acting=assigned(coverage?.acting);
     return [fields.map(field => user?.[field]), roles.find(role => role.id === user?.roleId),

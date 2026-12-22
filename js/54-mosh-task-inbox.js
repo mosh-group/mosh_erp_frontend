@@ -70,7 +70,8 @@
   function setStatusError(id,value){if(value)errors.set(String(id),value);else errors.delete(String(id));}
   function finishMessage(t){
     if(t?.status==='completed'&&(t.socialFlow?.stage==='publishing'||window.MoshPersonalTask?.isPublishing?.(t)))return window.MoshLanguage?.uiCaption('تم إنهاء مهمة النشر.','Publishing task completed.')??'تم إنهاء مهمة النشر.';
-    if(t?.department==='المهمات'&&t.employeeState==='finished')return 'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.';
+    if(t?.pricingStatus==='pending')return 'المهمة بانتظار اعتماد السعر من المدير التنفيذي.';
+    if(t?.outcome==='follow_up'||(t?.department==='المهمات'&&t.employeeState==='finished'))return 'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.';
     if(t?.status==='awaiting_invoice')return 'تم إنهاء المهمة. بانتظار الفوترة.';
     if(t?.employeeState==='finished'&&t.status==='in_progress')return 'تم إنهاء المهمة في القسم الحالي.';
     if(t?.employeeState==='finished'||t?.status==='completed')return 'تم إنهاء المهمة.';

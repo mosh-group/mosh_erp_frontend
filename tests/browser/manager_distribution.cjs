@@ -128,6 +128,108 @@ async function distribute(page, fixture, scenario) {
 
 module.exports = {setup, origin, bootstrap};
 
+async function checkTaskDepartmentPicker(browser) {
+  const page = await browser.newPage({offline:true,serviceWorkers:'block'});
+  page.setDefaultTimeout(6500);
+  const errors = [], writes = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('dialog', async dialog => { errors.push(dialog.message()); await dialog.dismiss(); });
+  const {tasks} = await setup(page, ({state,user}) => {
+    Object.assign(user,{isRoot:true,roleId:'app_programmer',taskScope:'all',canOpenTasksSection:true,canTrackCompanyTasks:false});
+    const task = {...state.salesTasks[1],id:'post',department:'المهمات',taskNo:'POST/1',dueDate:'2027-01-01'};
+    state.salesTasks.splice(0,state.salesTasks.length,task);
+  });
+  await page.route('**/api/tasks?*', route => route.fulfill({json:{
+    success:true,data:tasks,meta:{total:1,lastPage:1,customers:[]}
+  }}));
+  await page.route('**/api/transactions', route => {
+    const {operations} = route.request().postDataJSON();
+    writes.push(operations);
+    const changes = operations.filter(op => op.resource==='tasks').map(op => {
+      const task = tasks.find(t => t.id===op.id);
+      Object.assign(task,op.data,{_version:task._version+1});
+      return {resource:'tasks',id:op.id,data:task};
+    });
+    return route.fulfill({json:{success:true,data:{transactionId:'test',changes}}});
+  });
+  await page.goto(origin);
+  await page.waitForFunction(() => window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+  await page.evaluate(() => goApp('tasks'));
+  await page.locator('#allTasksContainer .mt54-task-name').first().click();
+  const department = page.locator('#taskEditDepartment_post');
+  for (const panel of ['messages','files']) {
+    await page.locator('.mw08-task-tabs [data-panel="'+panel+'"]').click();
+    await page.locator('.mw08-head-actions button').filter({hasText:'تحويل المهمة'}).click();
+    assert.ok(await department.isVisible(),panel+' should return to Details and show the picker');
+    assert.equal(await department.evaluate(field => document.activeElement===field),true);
+  }
+  await page.locator('#taskEditDepartment_post + .mosh-dropdown-search-trigger').click();
+  await page.locator('dialog[open] button').filter({hasText:'قسم التسويق'}).first().click();
+  const handledByPicker = await department.evaluate(field =>
+    field.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
+  assert.ok(handledByPicker,'the global Save shortcut must leave Enter to the native picker');
+  assert.equal(await department.inputValue(),'التسويق');
+  assert.deepEqual(writes,[],'the department picker must not submit the task');
+  await page.locator('#allTasksContainer .mw08-save-actions .save-btn').click();
+  await page.waitForFunction(() => !MoshApi.isSaving());
+  assert.equal(writes.length,1);
+  assert.equal(tasks[0].department,'التسويق');
+  assert.equal(tasks[0].assigneeId,'');
+  assert.equal(tasks[0].assignmentMode,'manager');
+  // A protected publishing flow must keep its own return path even for the admin.
+  tasks.push({...tasks[0],id:'locked',taskNo:'POST/2',department:'النشر',assigneeId:'P',
+    socialFlow:{stage:'publishing',publisherId:'P',approvedBy:'M',approvedAt:'2026-12-10'}});
+  await page.evaluate(() => openTaskDetailsFromAll('locked'));
+  const locked = page.locator('#taskEditDepartment_locked');
+  await locked.waitFor({state:'attached'});
+  assert.ok(await locked.isDisabled());
+  await page.locator('#allTasksContainer .mw08-editor summary').first().click();
+  await page.locator('#allTasksContainer .field small').filter({hasText:'إرجاع للتعديل'}).waitFor();
+  assert.equal(writes.length,1);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
+
+async function checkPublishingRefresh(browser) {
+  const page = await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width:1440,height:960}});
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const fixture = await setup(page, boot => {
+    boot.user.moduleOverrides.social = boot.user.moduleOverrides.design;
+    boot.state.departmentManagers['النشر'] = 'M';
+    boot.state.staffProfiles.push({id:'P',name:'ناشر الاختبار',department:'النشر',active:true,employmentStatus:'active',_version:1});
+    const task = {...boot.state.salesTasks[1],id:'post1',taskNo:'POST/1',title:'صور الحفل',department:'النشر'};
+    boot.state.salesTasks.splice(0,boot.state.salesTasks.length,task);
+  });
+  await page.goto(origin);
+  await page.waitForFunction(() => window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+  await page.locator('#appSidebar [href="?section=social"]').click();
+  await page.locator('#socialApp [data-action="assignment"]:visible').first().click();
+  await page.locator('#socialAssign_post1').waitFor();
+  const assignments = page.locator('#socialTaskWorkspace select[id^="socialAssign_"]');
+  assert.equal(await assignments.count(),1);
+
+  // Server changes while Publishing is already open. Re-entering must not reuse the old queue.
+  const [first] = fixture.tasks;
+  fixture.tasks.push({...first,id:'post2',taskNo:'POST/2',title:'صور الحفل رقم (2)'});
+  await page.evaluate(async () => {
+    MoshDepartmentDashboard.openDashboard('social');
+    await MoshDepartmentDashboard.openAssignment('social');
+  });
+  assert.equal(await assignments.count(),2,'a second post for the same client should appear without a page reload');
+  assert.equal((await ownership(page,'post2')).personal,false);
+  Object.assign(first,{assigneeId:'P',assignee:'ناشر الاختبار',assignmentMode:'manager_assigned',_version:2});
+  await page.evaluate(() => openProductiveRunningTasksPage('social'));
+  await page.locator('#socialTaskWorkspace .mt54-task-name').filter({hasText:'صور الحفل'}).first().waitFor();
+  await page.evaluate(() => MoshDepartmentDashboard.openAssignment('social'));
+  assert.equal(await assignments.count(),1);
+  assert.equal(await assignments.first().getAttribute('id'),'socialAssign_post2');
+  assert.deepEqual(fixture.writes,[]);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
+
 if (require.main === module) (async () => {
   const browser = await chromium.launch({channel:process.env.MOSH_TEST_BROWSER || 'chrome',headless:true,
     args:['--disable-background-networking','--disable-component-update','--disable-sync']});
@@ -148,7 +250,9 @@ if (require.main === module) (async () => {
     }
     assert.equal(fixture.writes.length,scenarios.length);
     assert.deepEqual(errors,[]);
-    console.log('PASS: ordinary manager distribution, legacy tasks, self-assignment and department rosters');
+    await checkPublishingRefresh(browser);
+    await checkTaskDepartmentPicker(browser);
+    console.log('PASS: manager distribution, legacy tasks, self-assignment, rosters, publishing refresh and task transfers');
   } finally {
     await browser.close();
   }

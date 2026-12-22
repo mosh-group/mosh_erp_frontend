@@ -491,6 +491,18 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <select id="standaloneTaskAssignee"><option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No assignee&quot;]}">بدون منفّذ</option></select>
 </div>
 <div class="field r38-deadline-field"><label for="standaloneTaskDueDate">موعد التسليم</label><input id="standaloneTaskDueDate" type="date"></div>
+<div id="standaloneTaskPricing" class="r38-task-primary" hidden>
+  <div class="r34-grid">
+    <div class="field">
+      <label for="standalonePriceAmount"><span data-mosh-language-label="Proposed price (optional)"><span data-mosh-arabic-source>السعر المقترح (اختياري)</span></span></label>
+      <input id="standalonePriceAmount" inputmode="decimal" dir="ltr" maxlength="18" autocomplete="off" disabled>
+    </div>
+    <div class="field">
+      <label for="standalonePriceCurrency"><span data-mosh-language-label="Currency"><span data-mosh-arabic-source>العملة</span></span></label>
+      <select id="standalonePriceCurrency" dir="ltr" data-mosh-select-search="off" disabled></select>
+    </div>
+  </div>
+</div>
 </div>
 <div class="field r38-task-description"><label for="standaloneTaskDescription">تفاصيل المهمة</label><textarea id="standaloneTaskDescription" rows="3" placeholder="اكتب المطلوب من الفريق، والمرجع، وأي تفاصيل مهمة…"></textarea></div>
 <details class="r38-optional-notes"><summary><span class="r40-notes-chevron" aria-hidden="true">⌄</span>ملاحظات قبل التنفيذ <span class="muted">اختياري</span></summary><div class="field"><textarea id="standaloneTaskNotes" rows="3" aria-label="ملاحظات يجب الاطلاع عليها قبل تنفيذ المهمة" placeholder="أي تعليمات يجب الاطلاع عليها قبل البدء…"></textarea></div></details>
@@ -973,7 +985,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 
 <script src="js/mosh-language.js?v=bb10af1458a2"></script>
 <script src="config.js"></script>
-<script src="js/api-client.js?v=4c0e0955c60d"></script>
+<script src="js/api-client.js?v=2aa269a2eca6"></script>
 <script src="js/ui-auto-update.js?v=8f1d7b0ea259"></script>
 <script src="js/page-loader.js?v=f1ae48e67fea"></script>
 <script src="js/api-boot.js?v=cc02fa13c1de"></script>
