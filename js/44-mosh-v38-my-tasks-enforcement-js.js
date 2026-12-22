@@ -21,7 +21,7 @@ function employeeRole(u){
   .some(role=>role.id===u.roleId&&role.scope==='department_limited'));
 }
 function assignedToAccount(t,u){
- if(!u?.employeeId||!t||t.deletedAt||t.archivedAt||t.sharedDistributionRoot||t.sharedTeamContainer||t.sharedNodeType==='team')return false;
+ if(!u?.employeeId||!t||t.pendingManagerDistribution||t.deletedAt||t.archivedAt||t.sharedDistributionRoot||t.sharedTeamContainer||t.sharedNodeType==='team')return false;
  const social=window.MoshSocialSubtask;
  if(social?.shared?.(t))return !!social.queued?.(t);
  const id=Object.hasOwn(t,'assigneeId')?t.assigneeId:t.employeeId;

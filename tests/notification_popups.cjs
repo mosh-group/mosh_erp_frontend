@@ -163,7 +163,7 @@ function installDistribution(f){
  window.MoshAuth37={departmentApp:name=>name==='المونتاج'?'editing':'admin',canModule:()=>true,can:()=>false};
  window.getProductiveConfig=key=>({department:key==='editing'?'المونتاج':'الإدارة'});
  window.getAppListState=()=>pager;
- window.canDistributeDepartmentTask=(task,app)=>task.department===window.getProductiveConfig(app).department&&!task.assigneeId;
+ window.needsDepartmentDistribution=(task,app)=>task.department===window.getProductiveConfig(app).department&&!task.assigneeId;
  window.MoshDepartmentDashboard={openAssignment:app=>opened.push(app)};
  window.MoshAdministration24={openTasks:mode=>opened.push('admin:'+mode)};
  f.context.openAppWith=async(app,enter)=>{

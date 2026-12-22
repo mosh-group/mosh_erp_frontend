@@ -19,7 +19,7 @@
     approved: ['وافق العميل · حُوّلت لفراس', 'Client Approved · Sent to Firas'],
     tracking: ['تم التحويل', 'Transferred'],
   };
-  const targetEn = {design: 'Walid Haddad · Design', photo: 'Photography', publishing: 'Firas · Publishing'};
+  const targetEn = {design: 'Design Department', photo: 'Photography', publishing: 'Firas · Publishing'};
   let view;
 
   function button(task, className = '') {

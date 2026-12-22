@@ -771,6 +771,7 @@
   // or deliver invented messages to another account.
   function push() { refreshWanted = true; return refresh(true); }
   function taskMine(t) {
+    if (t?.pendingManagerDistribution) return false;
     if (window.MoshSocialSubtask?.marketingAssignment?.(t)) return true;
     const keys = [str(user()?.id),str(user()?.employeeId)].filter(Boolean);
     return !!t && [t.assigneeId,t.assignedToId,t.assigneeUserId,t.employeeId].some(value => value != null && keys.includes(str(value)));
@@ -1110,7 +1111,7 @@
         return await openAppWith(app, async () => {
           if (!current()) return false;
           const listState = window.getAppListState('prod_' + app + '_distribution');
-          const index = tasks().filter(t => window.canDistributeDepartmentTask(t, app))
+          const index = tasks().filter(t => window.needsDepartmentDistribution(t, app))
             .findIndex(t => str(t.id) === str(notice.taskId));
           listState.search = '';
           listState.page = index < 0 ? 1 : Math.floor(index / listState.pageSize) + 1;
