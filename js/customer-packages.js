@@ -207,8 +207,9 @@
       task.employeeState === 'finished' ? t('بانتظار المتابعة','Awaiting follow-up') :
       task.employeeState === 'new' ? t('جديدة','New') : t('قيد التنفيذ','In progress');
     const title = task.title || t('مهمة محدودة الصلاحية','Restricted task');
-    const body = `<span class="cp-identity"><strong>${value(title)}</strong>
-      <small>${[task.taskNo, t(...kinds[task.packageItemType]), task.department, task.assignee].filter(Boolean).map(value).join(' · ')}</small></span>
+    const numbered = task.title && task.taskNo && window.MoshTaskUI?.titleHtml?.(task);
+    const body = `<span class="cp-identity"><strong>${numbered || value(title)}</strong>
+      <small>${[!numbered && task.taskNo, t(...kinds[task.packageItemType]), task.department, task.assignee].filter(Boolean).map(value).join(' · ')}</small></span>
       <span class="cp-badge ${task.done ? 'cp-done' : ''}">${status}</span>`;
     return task.canOpen ? button('task',body+icon('back'),`data-id="${E(task.id)}"`,'cp-task') :
       `<div class="cp-task">${body}</div>`;

@@ -77,7 +77,9 @@ function visibleFollowups() {
   assert.equal(content.style.display, 'none', 'Department dashboard must be hidden');
   assert.equal(legacySpace.style.display, 'none');
   assert.equal(followTab.classList.contains('active'), true);
-  assert.match(main.innerHTML, /<h2>متابعة العميل<\/h2>/);
+  // Translated headings wrap their source text in language spans.
+  const heading = main.innerHTML.match(/<h2>(.*?)<\/h2>/)?.[1];
+  assert.equal(heading?.replace(/<[^>]+>/g, ''), 'متابعة العميل');
   assert.match(crumb.innerHTML, /متابعة العميل/);
 }
 dashboard();

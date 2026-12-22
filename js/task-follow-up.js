@@ -9,6 +9,7 @@
   const ui = () => window.Mosh34;
   const names = {
     return_sender: ['إعادة للمرسل', 'Return to sender'],
+    publish_return: ['إرجاع للتعديل في التسويق', 'Return to Marketing for revision'],
     request_review: ['إرسال للمراجعة', 'Send for review'],
     request_changes: ['طلب تعديل', 'Request changes'],
     approve_review: ['اعتماد وإرسال للمدير', 'Approve and send to manager'],
@@ -17,6 +18,7 @@
   };
   const success = {
     return_sender: ['أُعيدت المهمة للمرسل للمتابعة.', 'Returned to the sender for follow-up.'],
+    publish_return: ['أُعيدت المهمة إلى موظف التسويق للتعديل.', 'Returned to Marketing for revision.'],
     request_review: ['أُرسلت المهمة للمراجعة.', 'Sent for review.'],
     request_changes: ['أُعيدت المهمة للمنفّذ للتعديل.', 'Returned to the assignee for changes.'],
     approve_review: ['أُرسلت لمدير القسم للاعتماد النهائي.', 'Sent to the department manager for final approval.'],
@@ -86,25 +88,67 @@
   function formHtml(t, command) {
     const to = recipient(t,command);
     const route = command === 'reroute';
-    const noteLabel = ['return_sender','request_changes'].includes(command)
+    const publishing = command === 'publish_return';
+    const noteLabel = publishing ? markup('سبب الإرجاع (إلزامي)','Reason for return (required)')
+      : ['return_sender','request_changes'].includes(command)
       ? markup('ما التعديل المطلوب؟', 'What needs to change?')
       : markup('ملاحظة للمستلم (اختياري)', 'Note for recipient (optional)');
     const destinations = (t.followUpDestinations || []).map(dept =>
       '<option value="' + esc(dept) + '">' + esc(dept) + '</option>').join('');
-    return '<form data-follow-form><h3 data-mosh-record>' + esc(t.title) + '</h3>' +
-      (route ? '<label>' + markup('القسم المستلم','Receiving department') +
+    return '<form data-follow-form><h3 data-mosh-record>' + (window.MoshTaskUI?.titleHtml?.(t)??esc(t.title)) + '</h3>' +
+      (publishing ? '<label>' + markup('موظف التسويق المستلم','Marketing recipient') +
+        '<select name="employeeId" required disabled data-mosh-select-search="off"></select></label>' +
+        '<small role="status" data-return-status>' + markup('جارٍ تحميل الموظفين…','Loading employees…') + '</small>' +
+        '<small>' + markup('تعود نفس المهمة مع سبب الإرجاع إلى الموظف المختار، وتحتاج لاعتماد مدير التسويق مجدداً قبل النشر.',
+          'The selected employee receives this task and your reason. Marketing manager approval is required again before publishing.') + '</small>'
+        : route ? '<label>' + markup('القسم المستلم','Receiving department') +
         '<select name="department" required><option value="">' + markup('اختر القسم','Choose a department') +
         '</option>' + destinations + '</select></label><small>' +
         markup('ستصل المهمة لمدير القسم المختار للتوزيع، وتُحفظ الملاحظة في محادثة المهمة.',
           'The receiving manager will assign the task. Your note will appear in the task chat.') + '</small>'
         : to ? '<p>' + markup('إلى','To') + ' <b data-mosh-record>' + to + '</b></p>' : '') +
-      '<label>' + noteLabel + '<textarea name="note" dir="auto" rows="3" maxlength="2000"></textarea></label>' +
+      '<label>' + noteLabel + '<textarea name="note" dir="auto" rows="3" ' +
+      (publishing ? 'required maxlength="1000"' : 'maxlength="2000"') + '></textarea></label>' +
       (['return_sender','request_changes'].includes(command)
         ? '<small>' + markup('إذا كتبت المطلوب في المحادثة، يمكنك ترك هذا الحقل فارغاً.',
             'You can leave this blank if you already explained it in the conversation.') + '</small>' : '') +
       '<footer class="r34-actions"><button type="submit" class="r34-btn primary">' +
       markup(...names[command]) + '</button><button type="button" class="r34-btn" data-follow-cancel>' +
       markup('إلغاء','Cancel') + '</button></footer></form>';
+  }
+  async function loadMarketing(v,form) {
+    const submit = form.querySelector('[type=submit]');
+    const select = form.elements.employeeId;
+    const status = form.querySelector('[data-return-status]');
+    submit.disabled = true;
+    try {
+      const options = await ui().request('/r34/tasks/'+encodeURIComponent(v.id)+'/publish-return-options',
+        {cache:'no-store'},v.session);
+      if (!v.dialog.open || !form.isConnected) return;
+      const current = find(v.id);
+      if (String(options?.id) !== v.id || options.version !== v.version || current?._version !== v.version ||
+          !actions(current).includes(v.command) || !Array.isArray(options.marketingEmployees)) {
+        throw new Error('تغيّرت المهمة. حدّث القائمة وافتح المهمة مجدداً.');
+      }
+      const employees = options.marketingEmployees;
+      if (!employees.length) {
+        status.innerHTML = markup('لا يوجد موظف تسويق متاح لاستلام المهمة حالياً.','No Marketing employee is available to receive this task.');
+        return;
+      }
+      const hasSender = employees.some(p=>p.id === options.senderId);
+      select.innerHTML = '<option value="">' + markup('اختر موظف التسويق','Select a Marketing employee') + '</option>' +
+        employees.map(p=>'<option data-mosh-record value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
+      select.value = hasSender ? options.senderId : '';
+      status.innerHTML = hasSender ? '' : markup('المرسل الأصلي غير متاح. اختر موظفاً آخر من التسويق.',
+        'The original requester is unavailable. Select another Marketing employee.');
+      status.hidden = hasSender;
+      select.disabled = submit.disabled = false;
+    } catch (error) {
+      if (!v.dialog.open || !form.isConnected) return;
+      status.hidden = true;
+      ui().error(v.dialog,error);
+      if ([403,404,409].includes(error.status)) window.MoshTaskInbox49?.requestRefresh?.();
+    }
   }
   function repaint(v) {
     window.MoshWorkdesk50?.render?.(true);
@@ -146,11 +190,21 @@
       formHtml(t,command),true);
     const form = v.dialog.querySelector('[data-follow-form]');
     form.querySelector('[data-follow-cancel]').onclick = () => ui().close(dialogId);
+    if (command === 'publish_return') {
+      const note = form.elements.note;
+      note.oninput = () => note.setCustomValidity(/[^\s\p{C}]/u.test(note.value) ? '' :
+        (window.MoshLanguage?.uiPlain('اكتب سبب الإرجاع.') || 'اكتب سبب الإرجاع.'));
+      void loadMarketing(v,form);
+    }
     form.onsubmit = async event => {
       event.preventDefault();
       if (v.busy || !form.reportValidity()) return;
       const input = {version:v.version,command,note:form.elements.note.value.trim()};
       if (command === 'reroute') input.department = form.elements.department.value;
+      if (command === 'publish_return') {
+        if (form.elements.employeeId.disabled || !input.note) return;
+        input.employeeId = form.elements.employeeId.value;
+      }
       v.busy = true;
       ui().busy(v.dialog,true);
       try {
