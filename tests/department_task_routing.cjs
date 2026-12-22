@@ -118,6 +118,51 @@ test('assigning to myself puts the same task in my list and the department; reas
   assert.equal(c.writes.length,2);
 });
 
+test('a received legacy task waits for distribution until an explicit, confirmed choice', async () => {
+  for(const id of ['manager','d']){
+    const c=managerViews(), t=c.task;
+    Object.assign(t,{assigneeId:'manager',assignee:'المدير',assignmentMode:'direct',
+      pendingManagerDistribution:true,employeeState:'received'});
+    assert.equal(c.needsDepartmentDistribution(t,'design'),true);
+    assert.equal(c.needsDepartmentDistribution(t,'photo'),false);
+    c.show('personal');
+    assert.deepEqual(c.rows,[]);
+    const commit=c.MoshApi.commitTask;
+    c.MoshApi.commitTask=async (...args)=>{
+      const saved=await commit(...args);
+      delete saved.pendingManagerDistribution;
+      return saved;
+    };
+    assert.equal(await c.saveDepartmentTaskAssignment('design',t,id),true);
+    assert.equal(t.assignmentMode,id==='manager'?'manager_self':'manager_assigned');
+    assert.equal(t.employeeState,'new');
+    assert.equal(c.needsDepartmentDistribution(t,'design'),false);
+    c.show('personal');
+    assert.deepEqual(c.rows,id==='manager'?['T']:[]);
+    assert.equal(c.writes.length,1);
+    assert.equal(t.history.length,2);
+    assert.deepEqual(t.attachments,[{id:'image'}]);
+  }
+});
+
+test('only the current manager can select themselves, and stale distribution cannot override it',async ()=>{
+  const c=fixture(),t=c.task;
+  c.MoshApi.user.employeeId='other';
+  assert.equal(await c.saveDepartmentTaskAssignment('design',t,'manager'),false);
+  assert.equal(c.writes.length,0);
+  c.MoshApi.user.employeeId='manager';
+  Object.assign(t,{assigneeId:'manager',assignee:'المدير',assignmentMode:'direct',pendingManagerDistribution:true});
+  const commit=c.MoshApi.commitTask;
+  c.MoshApi.commitTask=(...args)=>{
+    delete t.pendingManagerDistribution;
+    t.assignmentMode='manager_self';
+    return commit(...args);
+  };
+  assert.equal(await c.saveDepartmentTaskAssignment('design',t,'d'),false);
+  assert.equal(c.writes.length,0);
+  assert.equal(t.assigneeId,'manager');
+});
+
 test('department and manager lists isolate filters, active assignments and departments without copying records',()=>{
   const c=managerViews();
   const staff=c.state.staffProfiles;
@@ -347,6 +392,16 @@ test('editing a task or subtask never carries the same executor across departmen
   dep.update();
   assert.equal(field.value,'manager');
   assert.equal(c.readTaskEditorAssignment(t,dep,field).changed,false);
+});
+
+test('saving notes in an old manager task leaves it queued until the executor is explicitly selected',()=>{
+  const c=fixture(),t=c.task;
+  Object.assign(t,{assigneeId:'manager',assignee:'المدير',pendingManagerDistribution:true});
+  const read=value=>c.readTaskEditorAssignment(t,{value:design},{tagName:'SELECT',value});
+  assert.equal(c.taskEditorCurrentAssignee(t),'');
+  assert.equal(read('').changed,false);
+  assert.equal(read('manager').assignmentMode,'manager_self');
+  assert.equal(read('d').assignmentMode,'manager_assigned');
 });
 
 test('shared units cannot switch departments and administration still receives a direct assignment', async () => {

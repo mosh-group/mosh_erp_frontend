@@ -48,7 +48,9 @@ function $s(k){
   const team = salesTeam ? dashboardTeam(getDepartmentStaff(department).map(profile => ({
     key:String(profile.id),name:$f(profile.name),profile,department,
   }))) : departmentTeam ? creativeDashboardTeam(k) : null;
-  const source=arr(state.salesTasks);
+  // Keep the original assignee on the record until the manager explicitly chooses an executor.
+  const source=arr(state.salesTasks).map(task=>task.pendingManagerDistribution
+    ? {...task,assignee:'',assigneeId:'',employeeState:'new'} : task);
   const all=salesTeam?source.flatMap(task=>{
     const person=team.assignee(task);
     return person?[{...task,assignee:person.name}]:[];

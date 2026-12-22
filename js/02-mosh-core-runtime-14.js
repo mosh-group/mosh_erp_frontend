@@ -2652,12 +2652,13 @@ function taskIdleReturnControlsHtml(t,containerId,department){if(!taskActivitySt
  </div>`;}
 ['mousemove','keydown','click','scroll','touchstart'].forEach(evt=>{document.addEventListener(evt,()=>registerTaskUserActivity(),{passive:true});});setInterval(taskIdleCheck,30000);
 function workflowEmployeeLabel(t) {
+  if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';
   if (window.MoshReceiptModel49 && (t?.returnedForRevision || ['new', 'received'].includes(t?.employeeState))) {
     return MoshReceiptModel49.label(t);
   }
   return taskWorkflowStateLabel(t);
 }
-function taskWorkflowStateLabel(t){if(!t)return '-';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
+function taskWorkflowStateLabel(t){if(!t)return '-';if(t.pendingManagerDistribution)return 'بانتظار التوزيع';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
 ? 'منتهية — بانتظار قرار المدير'
 :'منتهية — عند المدير للمراجعة';}
 if(t.employeeState==='finished')return 'منتهية';return 'بانتظار استلام المهمة';}
@@ -2728,7 +2729,8 @@ if(!selectedId){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window
 const profile=taskEditorAssignees(department).find(person=>String(person.id)===selectedId);
 if(!profile){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.'))??(window.MoshLanguage.uiCaption('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.',"The selected name is not within the staff of the Section.")))):(window.MoshLanguage?.english('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.') ?? 'الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.'))));return;}
 const selected=normalizeStaffName(profile.name);
-const isDepartmentManager=String(getDepartmentManager(department)?.id||'')===selectedId;
+const isDepartmentManager=String(getDepartmentManager(department)?.id||'')===selectedId
+ &&String(window.MoshApi?.user?.employeeId||'')===selectedId;
 pushAppUndo();if(isDepartmentManager){const old=t.assignee||'';if(old&&(old!==selected||String(t.assigneeId||'')!==String(profile.id)))closeTaskWorkSession(t,'reassigned_to_manager');t.assignee=selected;t.assigneeId=String(profile.id);t.assignmentMode='manager_self';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:old&&old!==selected
 ?`تم تغيير منفذ المهمة من ${old} إلى مدير القسم ${selected}.`
 :`تم توزيع المهمة على مدير القسم ${selected} للتنفيذ.`,time:activityTimestamp(),by:currentUserDisplayName()
@@ -3859,7 +3861,7 @@ function taskViewDepartmentEnglish(source){const department=String(source??'');r
 function taskViewDepartmentMarkup(source){const translated=taskViewDepartmentEnglish(source);return translated===source?esc(source):taskViewMarkup(source,translated);}
 function taskViewAssigneeOptionAttributes(person){return person.isManager?window.MoshLanguage?.translatedAttributes('label',person.name+' — مدير القسم',null,person.name+' — '+(window.MoshLanguage?.translation('مدير القسم')??'Department Manager'))??'':'';}
 function productiveTaskStateKey(t){if(!t)return 'new';if(t.employeeState==='finished')return 'finished';if(t.employeeState==='submitted')return 'review';if(t.returnedForRevision)return 'revision';if(['received','working','paused'].includes(t.employeeState))return 'working';return 'new';}
-function productiveTaskStateLabel(t){if(t?.employeeState==='received')return 'تم استلام المهمة';if(t?.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';const key=productiveTaskStateKey(t);return{new:'بانتظار الاستلام',working:'جارٍ العمل',revision:'للتعديل',review:'بانتظار مراجعة المدير',finished:'منتهية'
+function productiveTaskStateLabel(t){if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';if(t?.employeeState==='received')return 'تم استلام المهمة';if(t?.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';const key=productiveTaskStateKey(t);return{new:'بانتظار الاستلام',working:'جارٍ العمل',revision:'للتعديل',review:'بانتظار مراجعة المدير',finished:'منتهية'
 }[key]||'بانتظار الاستلام';}
 function getProductiveConfig(key){return PRODUCTIVE_DEPARTMENTS[key]||null;}
 function getProductiveAssignablePeople(key){const cfg=getProductiveConfig(key);if(!cfg)return[];const manager=getDepartmentManager(cfg.department);const people=[];if(manager&&isStaffAssignable(manager)){people.push({name:normalizeStaffName(manager.name),isManager:true,profile:manager});}
@@ -3882,6 +3884,11 @@ function departmentAssigneeOptions(department,selected='',legacyName=''){
  const placeholder='<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose an assignee&quot;]}">اختر المنفذ</option>';
  return placeholder+profiles.map(profile=>{
   const id=String(profile.id),name=normalizeStaffName(profile.name),isManager=id===managerId;
+  if(isManager&&id===String(window.MoshApi?.user?.employeeId||'')){
+   const label='إسناد لنفسي — '+name;
+   const attrs=window.MoshLanguage?.translatedAttributes('label',label,null,'Assign to myself — '+name)??'';
+   return `<option value="${esc(id)}"${id===selectedId?' selected':''}${attrs}>${esc(label)}</option>`;
+  }
   return `<option value="${esc(id)}"${id===selectedId?' selected':''}${taskViewAssigneeOptionAttributes({name,isManager})}>${esc(name)}${isManager?' — مدير القسم':''}</option>`;
  }).join('');
 }
@@ -3901,7 +3908,7 @@ return `<div class="design-team-report">
    </div>`;}).join('')}
  </div>`;}
 function setProductiveTopTab(key,mode){const cfg=getProductiveConfig(key);if(!cfg)return;const distribution=document.getElementById(key+'DistributionTab');const running=document.getElementById(key+'RunningTab');distribution?.classList.toggle('active',mode==='distribution');running?.classList.toggle('active',mode==='running');const needCount=(state.salesTasks||[]).filter(t=>
-t.department===cfg.department&&t.status==='in_progress'&&!normalizeStaffName(t.assignee)
+needsDepartmentDistribution(t,key)
 ).length;const badge=document.getElementById(key+'DistributionBadge');if(badge)badge.textContent=needCount?String(needCount):'';}
 function openProductiveDistributionPage(key){const cfg=getProductiveConfig(key);if(!cfg)return;if(key==='hr'){['hrProContent','hrStaffConfigContent','hrStandaloneContent'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display='none'});document.querySelectorAll('#hrProNav button').forEach(b=>b.classList.remove('active'));}
 productiveTaskViewModes[key]='distribution';const content=document.getElementById(cfg.contentId);if(content)content.style.display='block';document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));setProductiveTopTab(key,'distribution');document.getElementById('crumb').innerHTML=`<b><span data-mosh-language-label="Department"><span data-mosh-arabic-source>قسم</span></span> ${esc(cfg.label)}</b> / القائمة الرئيسية لقسم ${esc(cfg.label)}`;renderProductiveDistributionBoard(key);}
@@ -3919,18 +3926,25 @@ function isAssignedToDistributingManager(task,key){
 function needsSocialDistribution(task){
  const stage=task?.socialFlow?.stage||task?.legacySocialStage;
  return stage==='distribution'||stage==='production_assignment'||
-   (stage==='production'&&!task.assigneeId&&!task.socialFlow.pendingProductionIds?.length);
+   (stage==='production'&&!task.assigneeId&&!task.socialFlow?.pendingProductionIds?.length);
 }
 function socialAssignmentLocked(task){
  return !!(task?.socialFlow||task?.legacySocialStage);
 }
 function canDistributeDepartmentTask(task,key){
- if(socialAssignmentLocked(task))return false;
+ if(socialAssignmentLocked(task)||task?.archivedAt||task?.origin==='personal-task')return false;
  const department=getProductiveConfig(key)?.department;
  return !!department&&task?.department===department&&task.status==='in_progress'&&!task.deletedAt
   &&!task.sharedDistributionRoot&&!task.sharedTeamContainer
   &&!['submitted','finished'].includes(task.employeeState)&&!!window.MoshAuth37?.canModule(key,'assign')
   &&((!task.assigneeId&&!normalizeStaffName(task.assignee))||isAssignedToDistributingManager(task,key));
+}
+// A manager may reassign their own work later, but an explicit choice is no longer pending.
+function needsDepartmentDistribution(task,key){
+ if(task?.status!=='in_progress'||task.department!==getProductiveConfig(key)?.department)return false;
+ if(needsSocialDistribution(task))return !task.deletedAt&&!task.archivedAt&&!!window.MoshSocialSubtask?.entry(task);
+ return canDistributeDepartmentTask(task,key)
+  &&(task.pendingManagerDistribution===true||(!task.assigneeId&&!normalizeStaffName(task.assignee)));
 }
 function canShareDepartmentTask(task,key){
  if(task?.socialFlow||!canDistributeDepartmentTask(task,key))return false;
@@ -3944,30 +3958,39 @@ async function saveDepartmentTaskAssignment(key,task,selected){
   return false;
  }
  const department=task.department,taskId=String(task.id),assigneeId=String(selected);
- const previous=String(task.assigneeId||'');
+ const previous=String(task.assigneeId||''),wasPending=!!task.pendingManagerDistribution;
+ const managerId=String(getDepartmentManager(department)?.id||'');
+ const self=managerId===assigneeId&&managerId===String(window.MoshApi?.user?.employeeId||'');
+ if(assigneeId===managerId&&!self){
+  MoshApi.showError(new Error('يختار مدير القسم بنفسه إذا أراد تنفيذ المهمة. اختر موظفاً آخر.'));
+  return false;
+ }
  const resolve=()=>taskEditorAssignees(department).find(profile=>String(profile.id)===assigneeId);
  if(!resolve()){
   MoshApi.showError(new Error('اختر موظفاً متاحاً من القسم نفسه.'));
   return false;
  }
- if(previous===assigneeId)return true;
+ if(previous===assigneeId&&!wasPending)return true;
  departmentAssignmentsPending.add(taskId);
  try{
   const saved=await MoshApi.commitTask(taskId,fresh=>{
    const profile=resolve();
-   if(!profile||fresh.department!==department||!canDistributeDepartmentTask(fresh,key)||String(fresh.assigneeId||'')!==previous){
+   if(!profile||fresh.department!==department||!canDistributeDepartmentTask(fresh,key)
+     ||String(fresh.assigneeId||'')!==previous||!!fresh.pendingManagerDistribution!==wasPending
+     ||String(getDepartmentManager(department)?.id||'')!==managerId){
     throw new Error('تغيّر توزيع المهمة. حدّث القائمة قبل إعادة المحاولة.');
    }
-   const assignee=normalizeStaffName(profile.name),manager=getDepartmentManager(department);
+   const assignee=normalizeStaffName(profile.name);
    return {
-    assignee,assigneeId,assignmentMode:String(manager?.id||'')===assigneeId?'manager_self':'manager_assigned',
+    assignee,assigneeId,assignmentMode:self?'manager_self':'manager_assigned',
     employeeState:'new',reviewManager:'',returnedForRevision:false,
     history:[...(fresh.history||[]),{
-     text:'وزّع مدير القسم المهمة على '+assignee+'.',time:activityTimestamp(),by:currentUserDisplayName()
+     text:self?'اختار مدير القسم تنفيذ المهمة بنفسه.':'وزّع مدير القسم المهمة على '+assignee+'.',time:activityTimestamp(),by:currentUserDisplayName()
     }]
    };
   });
-  if(String(saved.assigneeId||'')!==assigneeId||saved.department!==department)throw new Error('تعذّر تأكيد توزيع المهمة.');
+  if(String(saved.assigneeId||'')!==assigneeId||saved.department!==department||saved.pendingManagerDistribution
+     ||(self&&saved.assignmentMode!=='manager_self'))throw new Error('تعذّر تأكيد توزيع المهمة.');
   window.MoshUI19?.toast?.('تم التوزيع على '+saved.assignee,'Assigned to '+saved.assignee);
   return true;
  }catch(error){
@@ -3987,14 +4010,13 @@ async function assignProductiveTaskFromBoard(key,taskId){
  }
 }
 function renderProductiveDistributionBoard(key){const cfg=getProductiveConfig(key);if(!cfg)return;const box=document.getElementById(cfg.workspaceId);if(!box)return;setProductiveTopTab(key,'distribution');const all=(state.salesTasks||[]).filter(t=>t.department===cfg.department&&t.status==='in_progress');
-const needs=all.filter(t=>canDistributeDepartmentTask(t,key)||
- (needsSocialDistribution(t)&&!t.deletedAt&&!t.archivedAt&&window.MoshSocialSubtask?.entry(t)));
-const assigned=all.filter(t=>!needsSocialDistribution(t)&&normalizeStaffName(t.assignee));const working=assigned.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=assigned.filter(t=>productiveTaskStateKey(t)==='review').length;const pageKey=`prod_${key}_distribution`;const result=filterAndPageAppList(pageKey,needs,t=>[t.taskNo,t.number,t.title,t.customer,t.dueDate,t.origin
+const needs=all.filter(t=>needsDepartmentDistribution(t,key));
+const assigned=all.filter(t=>!t.pendingManagerDistribution&&!needsSocialDistribution(t)&&normalizeStaffName(t.assignee));const working=assigned.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=assigned.filter(t=>productiveTaskStateKey(t)==='review').length;const pageKey=`prod_${key}_distribution`;const result=filterAndPageAppList(pageKey,needs,t=>[t.taskNo,t.number,t.title,t.customer,t.dueDate,t.origin
 ].join(' '));const manager=getDepartmentManager(cfg.department);box.innerHTML=`
   <div class="design-board-head">
    <div>
     <h2>${taskViewMarkup("توزيع مهام قسم "+cfg.label,"Assign Tasks · "+taskViewDepartmentEnglish(cfg.label))}</h2>
-    <div class="muted"><span data-mosh-language-label="Unassigned tasks and open tasks assigned to you as department manager."><span data-mosh-arabic-source>المهام غير المسندة والمهام المفتوحة المسندة إليك كمدير للقسم.</span></span></div>
+    <div class="muted"><span data-mosh-language-label="Choose yourself or a member of this department to carry out each task."><span data-mosh-arabic-source>اختر نفسك أو أحد موظفي القسم لتنفيذ كل مهمة.</span></span></div>
    </div>
    <div class="task-manager-chip"><span data-mosh-language-label="Department Manager"><span data-mosh-arabic-source>مدير القسم</span></span> <b>${manager?.name?esc(manager.name):taskViewMarkup("غير محدد")}</b></div>
   </div>
@@ -4006,7 +4028,7 @@ const assigned=all.filter(t=>!needsSocialDistribution(t)&&normalizeStaffName(t.a
    <div class="design-report-card"><div class="label"><span data-mosh-language-label="Awaiting Manager Review"><span data-mosh-arabic-source>بانتظار مراجعة المدير</span></span></div><div class="value">${review}</div></div>
   </div>
 
-  ${productiveTeamReportHtml(key,all)}</div></details>
+  ${productiveTeamReportHtml(key,assigned)}</div></details>
 
   <div class="panel design-distribution-table">
    <div class="toolbar" style="padding:0 0 10px;margin:0">
@@ -4022,7 +4044,7 @@ const assigned=all.filter(t=>!needsSocialDistribution(t)&&normalizeStaffName(t.a
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
       <td>${esc(t.dueDate||'-')}</td>
       ${needsSocialDistribution(t)?`<td colspan="2">${window.MoshSocialSubtask.button(t,'btn primary')}</td>`:`
-      <td>${isAssignedToDistributingManager(t,key)?'<div class="muted">'+taskViewMarkup("مسندة إليك","Assigned to you")+'</div>':''}<select id="${key}Assign_${t.id}">${productiveAssigneeOptions(key)}</select></td>
+      <td><select id="${key}Assign_${t.id}" aria-label="تحديد منفذ ${esc(t.title||t.taskNo||'')}">${productiveAssigneeOptions(key)}</select></td>
       <td><button type="button" class="btn primary" onclick="assignProductiveTaskFromBoard('${key}',${MoshTaskUI.arg(t.id)})">${taskViewMarkup("توزيع")}</button>
        ${departmentAssignmentButtons(key,t)}
       </td>`}
@@ -4149,7 +4171,7 @@ function canViewUnassignedProductionTasks(key,department){
 }
 
 function productiveTaskHasAssignment(task) {
- return Boolean(task.teamMembers?.length || task.assigneeId || normalizeStaffName(task.assignee));
+ return !task.pendingManagerDistribution && Boolean(task.teamMembers?.length || task.assigneeId || normalizeStaffName(task.assignee));
 }
 
 function productiveDepartmentTeams(tasks) {
@@ -4247,7 +4269,7 @@ function productiveManagerList(department,manager,personal){
  }
  const tasks=[];
  for(const task of state.salesTasks||[]){
-  if(task.department!==department||task.status!=='in_progress'||task.deletedAt||task.archivedAt
+  if(task.department!==department||task.status!=='in_progress'||task.deletedAt||task.archivedAt||task.pendingManagerDistribution
     ||task.origin==='personal-task'||task.sharedDistributionRoot||task.sharedTeamContainer||task.sharedNodeType==='team')continue;
   const ids=productiveAssigneeIds(task),stage=task.socialFlow?.stage||task.legacySocialStage;
   if(['distribution','production_assignment'].includes(stage))continue;
@@ -4682,9 +4704,13 @@ async function managerFinishPackageSubTask(id,parentId,containerId,department){
 window.MoshUI19?.toast?.('تم اعتماد وإنهاء الخدمة الفرعية.');if(refreshProductiveDepartmentAfterAction(containerId,department)){return true;}
 if(containerId&&document.getElementById(containerId)){renderDepartmentTasks(department,containerId);}
 return true;}
-function taskManagerStatusBannerHtml(t){const labels={new:'بانتظار الاستلام',received:'تم استلام المهمة',working:'المهمة قيد العمل',paused:'المهمة متوقفة مؤقتاً',submitted:'بانتظار مراجعة المدير',finished:'منتهية'};const hints={new:'بانتظار الموظف لبدء دورة التنفيذ',received:'تم الاستلام ويمكن بدء احتساب الوقت',working:'الوقت الفعلي قيد الاحتساب الآن',paused:'يمكن المتابعة أو إنهاء المهمة',submitted:'تم إنهاء التنفيذ وإرسالها للمراجعة',finished:t.status==='in_progress'?'انتهى التنفيذ في القسم الحالي':'انتهت دورة التنفيذ'};const st=t.employeeState||'new';const icon=st==='working'?'▶':st==='paused'?'Ⅱ':st==='submitted'?'✓':'◷';return `<div class="time-status-banner"><div class="time-status-icon">${icon}</div><div><b>${taskViewMarkup(labels[st]||workflowEmployeeLabel(t))}</b><span>${taskViewMarkup(hints[st]||'متابعة حالة تنفيذ المهمة')}</span></div></div>`;}
+function taskManagerStatusBannerHtml(t){
+if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.employeeState==='new'))
+ return '<div class="time-status-banner">'+taskViewMarkup('بانتظار التوزيع','Awaiting assignment')+'</div>';
+const labels={new:'بانتظار الاستلام',received:'تم استلام المهمة',working:'المهمة قيد العمل',paused:'المهمة متوقفة مؤقتاً',submitted:'بانتظار مراجعة المدير',finished:'منتهية'};const hints={new:'بانتظار الموظف لبدء دورة التنفيذ',received:'تم الاستلام ويمكن بدء احتساب الوقت',working:'الوقت الفعلي قيد الاحتساب الآن',paused:'يمكن المتابعة أو إنهاء المهمة',submitted:'تم إنهاء التنفيذ وإرسالها للمراجعة',finished:t.status==='in_progress'?'انتهى التنفيذ في القسم الحالي':'انتهت دورة التنفيذ'};const st=t.employeeState||'new';const icon=st==='working'?'▶':st==='paused'?'Ⅱ':st==='submitted'?'✓':'◷';return `<div class="time-status-banner"><div class="time-status-icon">${icon}</div><div><b>${taskViewMarkup(labels[st]||workflowEmployeeLabel(t))}</b><span>${taskViewMarkup(hints[st]||'متابعة حالة تنفيذ المهمة')}</span></div></div>`;}
 function taskManagerEmployeeCardsHtml(t){const rows=taskEmployeeWorkTotals(t);if(!rows.length)return `<div class="empty" style="padding:14px"><span data-mosh-language-label="No time has been recorded for any employee yet."><span data-mosh-arabic-source>لم يبدأ تسجيل وقت لأي موظف بعد.</span></span></div>`;const assignee=normalizeStaffName(t.assignee||'');return `<div class="time-employee-grid">${rows.map(row=>{const name=normalizeStaffName(row.employeeName||'')||'غير محدد';const current=name===assignee;const active=current&&t.employeeState==='working';const stateText=active?'يعمل الآن':current&&t.employeeState==='paused'?'متوقف مؤقتاً':current&&t.employeeState==='submitted'?'بانتظار المراجعة':'سجل محفوظ';const initial=(name.trim().charAt(0)||'م').toUpperCase();return `<div class="time-employee-card ${current?'active':''}"><div class="time-employee-top"><div class="time-employee-name"><div class="time-employee-avatar">${esc(initial)}</div><b>${esc(name)}</b></div><span class="time-employee-state ${active?'active':''}">${(window.MoshLanguage?window.MoshLanguage.uiHtml(window.MoshLanguage.uiCaption(stateText)):(stateText))}</span></div><div class="time-employee-stats"><div class="time-employee-stat"><div class="label"><span data-mosh-language-label="Total employee time"><span data-mosh-arabic-source>إجمالي وقت الموظف</span></span></div><div class="value" data-task-employee-time="${esc(t.id)}" data-employee-id="${esc(row.employeeId||'')}" data-employee-name="${esc(name)}">${formatTaskWorkDuration(row.workedMs)}</div></div><div class="time-employee-stat"><div class="label"><span data-mosh-language-label="Work sessions"><span data-mosh-arabic-source>عدد جلسات العمل</span></span></div><div class="value">${row.sessionCount}</div></div></div></div>`;}).join('')}</div>`;}
 function taskManagerControlsHtml(t,containerId){
+if(t.pendingManagerDistribution)t={...t,assignee:'',assigneeId:'',employeeState:'new'};
 const socialPending=window.MoshSocialSubtask?.pending(t);
 const department=t.department||'',manager=getDepartmentManager(department);
 const isManagerSelf=t.assignmentMode==='manager_self',waitingManager=t.employeeState==='submitted';
@@ -4950,13 +4976,14 @@ function taskEditorAssignees(department) {
 }
 
 function taskEditorCurrentAssignee(task) {
+  if (task.pendingManagerDistribution) return '';
   return task.assigneeId ? String(task.assigneeId) : (normalizeStaffName(task.assignee) ? 'existing-legacy-assignee' : '');
 }
 
 function taskEditorAssigneeMarkup(task, editable) {
   const id = esc('taskEditAssignee_' + task.id);
   return editable ? '<select id="' + id + '"></select>'
-    : '<input id="' + id + '" value="' + esc(task.assignee || '') + '" readonly>';
+    : '<input id="' + id + '" value="' + esc(task.pendingManagerDistribution ? 'بانتظار التوزيع' : task.assignee || '') + '" readonly>';
 }
 
 function mountTaskEditorAssignees(task) {
@@ -5003,8 +5030,12 @@ function readTaskEditorAssignment(task, department, field) {
     window.MoshValidation09?.report([[field, 'اختر موظفاً نشطاً من القسم المنفّذ.']]);
     return null;
   }
+  const self = selected && nextDepartment === task.department && !taskEditorCurrentAssignee(task)
+    && String(window.MoshApi?.user?.employeeId || '') === selected
+    && String(getDepartmentManager(nextDepartment)?.id || '') === selected;
   return {department: nextDepartment, assignee: profile ? normalizeStaffName(profile.name) : '',
-    assigneeId: profile ? String(profile.id) : '', changed: true};
+    assigneeId: profile ? String(profile.id) : '', changed: true,
+    assignmentMode: self ? 'manager_self' : profile ? 'manager_assigned' : 'manager'};
 }
 
 function openTaskDetails(id){setDirtyState(false);const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t)return;closeSubTaskWorkspace();const ctx=activeTaskViewContext||{source:'all',containerId:'allTasksContainer',department:''};const containerId=ctx.containerId||'allTasksContainer';const box=document.getElementById(containerId);if(!box)return;const backAction=fullTaskBackAction();const isWorkProofView=ctx.source==='workproof';const isDepartmentView=ctx.source==='department'||isWorkProofView;const assignmentEditable=!isDepartmentView&&canEditTaskAssignment(t);const departmentLocked=assignmentEditable&&!taskDepartmentLocked(t)?'':'disabled';const basicReadonly=isDepartmentView?'readonly':'';
@@ -5164,7 +5195,7 @@ function closeSubTaskWorkspace(){
 function saveSubTaskChanges(id,parentId){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id) && String(x.parentTaskId)===String(parentId));if(!t)return;const title=document.getElementById('taskEditTitle_'+id);const taskNo=document.getElementById('taskEditTaskNo_'+id);const customer=document.getElementById('taskEditCustomer_'+id);const salesOrderNo=document.getElementById('taskEditSalesOrderNo_'+id);const origin=document.getElementById('taskEditOrigin_'+id);const department=document.getElementById('taskEditDepartment_'+id);const assignee=document.getElementById('taskEditAssignee_'+id);const dueDate=document.getElementById('taskEditDueDate_'+id);const description=document.getElementById('taskEditDescription_'+id);const notes=document.getElementById('taskEditNotes_'+id);if(!department)return;const oldDepartment=t.department;const assignment=readTaskEditorAssignment(t,department,assignee);if(!assignment)return;const {department:newDepartment,assignee:nextAssignee,assigneeId:nextAssigneeId,changed:staffChanged}=assignment;pushAppUndo();if(title)t.title=title.value.trim()|| t.title;if(taskNo){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo;}
 if(customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
 t.customer=catalogCustomer.name;}
-if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();if(origin)t.origin=origin.value.trim();if(staffChanged&&t.assignee)closeTaskWorkSession(t,'reassigned_from_subtask_editor');t.department=newDepartment;t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;if(staffChanged){t.employeeState='new';t.assignmentMode=nextAssignee?'manager_assigned':'manager';resetTaskReviewWorkflow(t);}t.dueDate=dueDate?dueDate.value:'';t.description=description?description.value:'';t.notes=notes?notes.value:'';t.history=t.history||[];if(oldDepartment!==newDepartment){t.history.push({text:`تم حفظ المهمة الفرعية وتحويلها من ${oldDepartment} إلى ${newDepartment}`,time:activityTimestamp(),by:currentUserDisplayName()
+if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();if(origin)t.origin=origin.value.trim();if(staffChanged&&t.assignee)closeTaskWorkSession(t,'reassigned_from_subtask_editor');t.department=newDepartment;t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;if(staffChanged){t.employeeState='new';t.assignmentMode=assignment.assignmentMode||'manager';resetTaskReviewWorkflow(t);}t.dueDate=dueDate?dueDate.value:'';t.description=description?description.value:'';t.notes=notes?notes.value:'';t.history=t.history||[];if(oldDepartment!==newDepartment){t.history.push({text:`تم حفظ المهمة الفرعية وتحويلها من ${oldDepartment} إلى ${newDepartment}`,time:activityTimestamp(),by:currentUserDisplayName()
 });}else{t.history.push({text:'تم حفظ تعديلات المهمة الفرعية.',time:activityTimestamp(),by:currentUserDisplayName()
 });}
 save();setDirtyState(false);openSubTaskDetails(id,parentId);}
@@ -5193,7 +5224,7 @@ if(taskNo){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo
 if(!t.customerPackageId&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
 t.customer=catalogCustomer.name;}
 if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();if(origin)t.origin=origin.value.trim();if(description)t.description=description.value;}
-const oldAssignee=t.assignee||'';if(oldAssignee&&staffChanged)closeTaskWorkSession(t,'reassigned_from_task_editor');t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;t.dueDate=dueDate?dueDate.value:'';t.dueRule=window.MoshDeadline34?.ruleFor('taskEditDueDate_'+id,t)||null;t.notes=notes?notes.value:'';t.department=newDepartment;if(staffChanged){t.employeeState='new';t.assignmentMode=nextAssignee?'manager_assigned':'manager';resetTaskReviewWorkflow(t);}
+const oldAssignee=t.assignee||'';if(oldAssignee&&staffChanged)closeTaskWorkSession(t,'reassigned_from_task_editor');t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;t.dueDate=dueDate?dueDate.value:'';t.dueRule=window.MoshDeadline34?.ruleFor('taskEditDueDate_'+id,t)||null;t.notes=notes?notes.value:'';t.department=newDepartment;if(staffChanged){t.employeeState='new';t.assignmentMode=assignment.assignmentMode||'manager';resetTaskReviewWorkflow(t);}
 t.history=t.history||[];if(oldDepartment!==newDepartment){t.history.push({text:`تم حفظ المهمة وتحويلها من ${oldDepartment} إلى ${newDepartment}`,time:activityTimestamp()});}else{t.history.push({text:'تم حفظ تعديلات المهمة.',time:activityTimestamp(),by:currentUserDisplayName()});}
 save();setDirtyState(false);if(source==='department'){activeTaskViewContext={source:'department',containerId,department:t.department};openTaskDetails(id);}else if(source==='project'){openProjectDepartment(newDepartment);}else if(source==='subtask'){openSubTaskDetails(id,parentId);}else{openTaskDetails(id);}
 }

@@ -31,7 +31,7 @@ const zone=()=>reportData?.timeZone||daySnapshot?.timeZone||window.MOSH_COMPANY_
 const today=()=>M.dateKey(now(),zone());
 function employee(){const p=profile(),u=user();return p?{id:String(p.id),name:p.name,employeeNo:p.employeeNo}:u?.employeeId?{id:String(u.employeeId),name:u.name||u.username}:null;}
 function matchesEmployee(t,e){
- if(!t||!e)return false;
+ if(!t||!e||t.pendingManagerDistribution)return false;
  if(window.MoshSocialSubtask?.shared(t))return window.MoshSocialSubtask.queued(t);
  const assignedId=txt(t.assigneeId||t.assignedEmployeeId||t.assignedToId);
  if(assignedId)return assignedId===e.id||assignedId===txt(e.employeeNo);

@@ -224,6 +224,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   function transportRow(resource, row) {
     const value = copy(row);
     if (resource === 'quotations') delete value.customerInfo;
+    if (resource === 'tasks') delete value.pendingManagerDistribution;
     if (resource === 'employees') delete value.leaveAccrualCycle;
     if (resource === 'hr-requests') {
       delete value.employeeResultReady; delete value.employeeResultSeen;
@@ -287,7 +288,11 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       for (const key of Object.keys(existing)) if (key !== '_version' && !equal(existing[key], sent[key])) value[key] = existing[key];
     }
     if (spec.mode === 'map') target[id] = value;
-    else if (existing) Object.assign(existing, value);
+    else if (existing) {
+      // The server only supplies this viewer-specific flag while a legacy assignment waits.
+      if (change.resource === 'tasks' && !value.pendingManagerDistribution) delete existing.pendingManagerDistribution;
+      Object.assign(existing, value);
+    }
     else target.push(value);
   }
   function restoreRejectedOperations(ops) {

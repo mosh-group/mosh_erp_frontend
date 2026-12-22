@@ -104,6 +104,23 @@ assert.equal(sandbox.MoshDepartmentDashboard.openDashboard('sales'), false);
 deniedAction = '';
 assert.equal(JSON.stringify(sandbox.state), originalData, 'Navigation must not modify business records');
 
+// Every department uses its own queue, even when the same account manages several.
+sandbox.MoshApi = {user: {employeeId: 'manager'}};
+sandbox.getDepartmentManager = () => ({id: 'manager', name: 'Manager'});
+for (const [key, cfg] of Object.entries(configs)) {
+  const incoming = {id: 'legacy', department: cfg.department, status: 'in_progress', employeeState: 'received',
+    assigneeId: 'manager', assignee: 'Manager', assignmentMode: 'direct', pendingManagerDistribution: true};
+  sandbox.state.salesTasks.push(incoming,
+    {...incoming, id: 'self', assignmentMode: 'manager_self', pendingManagerDistribution: false},
+    {...incoming, id: 'working', employeeState: 'working', pendingManagerDistribution: false});
+  await sandbox.openDepartmentTaskView(key, 'assign');
+  const html = elements[cfg.workspaceId].innerHTML;
+  assert.ok(html.includes(key + 'Assign_legacy'), key + ': old direct assignment waits for the manager');
+  assert.ok(!html.includes(key + 'Assign_self') && !html.includes(key + 'Assign_working'), key + ': no repeated assignment');
+  sandbox.state.salesTasks.splice(-3);
+}
+sandbox.getDepartmentManager = () => null;
+
 // Current and legacy package tasks both use Marketing's dedicated handoff.
 sandbox.MoshApi = {user: {employeeId: 'manager'}};
 sandbox.Mosh34 = {E: String};

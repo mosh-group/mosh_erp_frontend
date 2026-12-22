@@ -29,7 +29,7 @@
  }
  function workflowActions(r){
   const t=task(r.id),auth=window.MoshAuth37,app=t&&workflowApp(t);
-  if(!t||t.status!=='in_progress'||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
+  if(!t||t.status!=='in_progress'||t.pendingManagerDistribution||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
   const social=window.MoshSocialSubtask,assignment=social?.marketingAssignment?.(t);
   if(!assignment&&(!auth.canModule?.(app,'view')||(!auth.canModule?.(app,'details')&&!(window.MoshEmployeeTasks41?.isMine?.(t)&&auth.canModule?.(app,'status')))))return [];
   const model=window.MoshReceiptModel49,group=model?.category(t)||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState||'new'];
@@ -233,7 +233,8 @@
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
  }
  function refresh(r){
-  const t=task(r.id);if(!t)return;
+  const row=task(r.id);if(!row)return;
+  const t=row.pendingManagerDistribution?{...row,assignee:'',assigneeId:''}:row;
   const name=window.MoshTaskUI?.title(t)||t.title||'المهمة';
   const parent=t.parentTaskId?task(t.parentTaskId):null;
   const parentName=parent?(window.MoshTaskUI?.title(parent)||parent.title):t.parentTaskTitle;
@@ -259,7 +260,9 @@
   if(englishDepartment!==department)setUi(r.meta,meta,[t.customer,englishDepartment].filter(Boolean).join(' · '));else set(r.meta,meta);
   const waitingForClient=t.keyAccountFlow?.status==='pending';
   const step=window.MoshSocialSubtask?.stage(t);
-  if(step)setUi(r.status,...step);
+  if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.status==='in_progress'&&!step&&!waitingForClient&&t.employeeState!=='finished'))
+   setUi(r.status,'بانتظار التوزيع','Awaiting assignment');
+  else if(step)setUi(r.status,...step);
   else setUi(r.status,waitingForClient?'بانتظار موافقة العميل':typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status,waitingForClient?'Awaiting Client Approval':undefined);
   set(r.brief,t.description||'');r.brief.hidden=!t.description;
   // The employee overlay already includes this note in its receipt panel.
