@@ -299,6 +299,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     else if (existing) {
       // Revoke an old grant when it is absent from the new server projection.
       if (change.resource === 'tasks') {
+        // A new decision, reassignment or revision ends the previous submission.
+        if (!Object.hasOwn(value,'marketingApprovalIntent')) delete existing.marketingApprovalIntent;
         const sentToManager = (existing.adminTransferDestinations?.length || existing.canApproveForPublishing) &&
           value.department && value.department !== existing.department;
         const fields = sentToManager ? [...taskProjections,'approvalRoute','approvalIndex','reviewState','managerFinalPending'] : taskProjections;
@@ -656,7 +658,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       const before=copy(state),operations=build(copy(state));
       if(!Array.isArray(operations))throw new Error('عملية غير صالحة.');
       if(!operations.length)return {changes:[]};
-      const guarded=['status','employeeState','assignee','assigneeId','workChat','returnedForRevision'];
+      const guarded=['status','employeeState','assignee','assigneeId','workChat','returnedForRevision','marketingApprovalIntent'];
       for(const op of operations){
         if(!['tasks','work-presence'].includes(op.resource))throw new Error('مورد غير صالح للوحة العمل.');
         const spec=api.resources[op.resource];if(!spec)throw new Error('الخادم لا يدعم مورد '+op.resource);

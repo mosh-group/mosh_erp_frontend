@@ -51,7 +51,7 @@
   if(socialTitle)result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:!share||share.state==='working',disabled:busy});
   if(socialTitle)for(const [kind,[label,english]] of social.queueActions?.(t)||[])
    result.set(kind,{kind,label,english,primary:false,disabled:busy,socialCommand:kind});
-  const labels={receive:'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:'إنهاء المهمة',return:'إعادة للتعديل'};
+  const labels={receive:'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:inbox?.needsMarketingApproval?.(t)?'إرسال للاعتماد':'إنهاء المهمة',return:'إعادة للتعديل'};
   // Employee-overlay controls use delegated listeners. Clicking their native button preserves them.
   const sources=[...all('[data-emp48-action]',r.execution),...all('button[onclick]',r.card)];
   for(const source of sources){
@@ -377,7 +377,7 @@
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
   const flow=window.MoshTaskFollowUp;
-  const taskSignature=signature+JSON.stringify([t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
+  const taskSignature=signature+JSON.stringify([t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
     (t.followUp||t.followUpActions?.length)&&t._version]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
   const followHtml=(flow?.summary(t)||'')+(flow?.buttons(t)||'');
@@ -400,9 +400,11 @@
   if(englishDepartment!==department)setUi(r.meta,meta,[t.customer,englishDepartment].filter(Boolean).join(' · '));else set(r.meta,meta);
   const waitingForClient=t.keyAccountFlow?.status==='pending';
   const step=window.MoshSocialSubtask?.stage(t);
+  const approval=window.MoshManagerApprovals28?.intentStatus?.(t);
   if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.status==='in_progress'&&!step&&!waitingForClient&&t.employeeState!=='finished'))
    setUi(r.status,'بانتظار التوزيع','Awaiting assignment');
   else if(step)setUi(r.status,...step);
+  else if(approval)setUi(r.status,...approval);
   else if(flow?.label(t))setUi(r.status,flow.label(t));
   else setUi(r.status,waitingForClient?'بانتظار موافقة العميل':typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status,waitingForClient?'Awaiting Client Approval':undefined);
   set(r.brief,t.description||'');r.brief.hidden=!t.description;
