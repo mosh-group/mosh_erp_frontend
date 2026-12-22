@@ -62,7 +62,7 @@
       "script": "js/21-mosh-handbook-v17-js.js?v=edf9a61051ec"
     },
     "archive": {
-      "html": "pages/archive.html?v=768860d0829c"
+      "html": "pages/archive.html?v=a6e98c6ab418"
     },
     "warehouses": {
       "html": "pages/warehouses.html?v=9eba15d8d46e"
@@ -240,7 +240,7 @@
     "js/55-mosh-workday-model.js?v=f654bcfedd34",
     "js/01-mosh-auth-v37-prelock.js?v=86a9815e4783",
     "js/r36-customer-names.js?v=2df12746525a",
-    "js/02-mosh-core-runtime-14.js?v=60b4312ec65e",
+    "js/02-mosh-core-runtime-14.js?v=157f9177f68a",
     "js/03-inline.js?v=63ba391b7d7c",
     "js/04-v206-hr-enterprise-js.js?v=4160ddc36cb8",
     "js/05-v207-safe-dashboard-js.js?v=3ae92e2f4239",
@@ -323,7 +323,7 @@
     "js/r31-upload.js?v=59e6296adde2",
     "js/r31-it.js?v=34cdc5ae3061",
     "js/r33-navigation.js?v=41f6b54348bb",
-    "js/r34-ui.js?v=b21d76ffba6b",
+    "js/r34-ui.js?v=6e376ed48cdf",
     "js/social-subtasks.js?v=383113e9ce28",
     "js/mosh-key-account-flow.js?v=91686ba5f650",
     "js/task-pricing.js?v=eb2f784b2016",
@@ -332,7 +332,8 @@
     "js/r34-chat-receipts.js?v=35ae375ad1c4",
     "js/r34-chat.js?v=ac0a45ddebbb",
     "js/r34-customers-deadline.js?v=828560221e53",
-    "js/r34-governance.js?v=821cc506dd16",
+    "js/r34-cancelled-archive.js?v=d7f03f05802d",
+    "js/r34-governance.js?v=e62fa71d75fe",
     "js/r34-social.js?v=d508e4e43063",
     "js/r34-social-publishing.js?v=4ace59d8d4f0",
     "js/r35-navigation.js?v=fb67e5c2aa8b",
@@ -353,7 +354,7 @@
     "js/r39-layout-and-marketing.js?v=e94cf845208f",
     "js/task-workspace-08.js?v=5c9cc14018c4",
     "js/customer-package-tasks.js?v=80d259c31721",
-    "js/customer-packages.js?v=ae85e586fed7",
+    "js/customer-packages.js?v=c96d86d44467",
     "js/system-changes.js?v=b1f1635c2147",
     "js/personal-reminders.js?v=a64a2d08b8d3",
     "js/ui09-interface.js?v=467feb1821f8",

@@ -7,7 +7,10 @@ const B=(label,...args)=>U.B(window.MoshLanguage?.uiCaption(label)??label,...arg
 let cfg=null,who='',approvalOwner='',inbox=null,loading=null,view='cancel',codeTimer=null;
 const names={pending:'بانتظار المصادقة',approved:'معتمد',rejected:'مرفوض',expired:'منتهي الصلاحية',locked:'أُبطل بعد محاولات خاطئة',invalidated:'يحتاج طلباً جديداً',executed:'نُفّذ الإتلاف',cancelled:'ملغى'};
 const status=x=>names[x]||x||'—';
-function reset(){cfg=null;inbox=null;loading=null;who='';approvalOwner='';if(codeTimer)clearTimeout(codeTimer);codeTimer=null;$('#r34ApprovalsTop')?.remove();document.dispatchEvent(new Event('mosh:approvals-refreshed'));}
+function reset(){
+ $$('[data-cancelled-archive]').forEach(panel=>panel.remove());
+ window.MoshCustomerPackages?.clearArchive?.();
+ cfg=null;inbox=null;loading=null;who='';approvalOwner='';if(codeTimer)clearTimeout(codeTimer);codeTimer=null;$('#r34ApprovalsTop')?.remove();document.dispatchEvent(new Event('mosh:approvals-refreshed'));}
 async function hierarchy(force=false){const s=U.snapshot();if(cfg&&who===s.owner&&!force)return cfg;const data=await U.request('/r34/hierarchy',{},s);cfg=data;who=s.owner;window.MoshApi.setReportingHierarchy?.(data);return data;}
 function noticeError(e){window.MoshUI19?.toast(e.message||String(e),true);}
 async function openHierarchy(){
@@ -300,8 +303,11 @@ async function requestCancel(taskId){
     }
     return;
    }
-   return cancelled();
-  },cancellationButton(direct,preview.children));
+  },cancellationButton(direct,preview.children),direct?result=>{
+   const count=result.cancelledIds?.length||1;
+   window.MoshUI19.toast(count===1?'نُقلت المهمة إلى «مهمات ملغية».':`نُقلت المهمة وفروعها إلى «مهمات ملغية» (الإجمالي ${count}).`,
+    count===1?'Task moved to Canceled tasks.':`Task and subtasks moved to Canceled tasks (${count} total).`);
+  }:null);
 }
 async function code(id){const s=U.snapshot(),r=await U.request('/r34/cancellations/'+encodeURIComponent(id)+'/code',{},s);const d=U.dialog('r34CancelCode',(window.MoshLanguage?window.MoshLanguage.uiCaption('رمز مصادقة المدير التنفيذي',"Executive director authentication code"):('رمز مصادقة المدير التنفيذي')),U.note(r.request.taskTitle+' — '+r.request.reason)+cancellationSummary(r.request.cascadeChildren)+`<div class="r34-code" aria-label="رمز المصادقة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;رمز المصادقة&quot;,&quot;Authentication code&quot;]}">${E(r.code)}</div>`+U.note((window.MoshLanguage?window.MoshLanguage.uiTemplate(["أعطِ الرمز لمدير القسم بعد مراجعة السبب فقط. الرمز لهذه المهمة ولمرة واحدة. ينتهي: ",""],"Review the reason before sharing the code with the department manager. It is valid once for this task and expires at [MOSH0].",[(U.stamp(r.expiresAt))]):('أعطِ الرمز لمدير القسم بعد مراجعة السبب فقط. الرمز لهذه المهمة ولمرة واحدة. ينتهي: '+U.stamp(r.expiresAt)))));if(codeTimer)clearTimeout(codeTimer);codeTimer=setTimeout(()=>{const box=$('.r34-code',d);if(box)window.MoshLanguage ? window.MoshLanguage.setText(box,'انتهت الصلاحية') : (box.textContent='انتهت الصلاحية');},Math.max(1,Date.parse(r.expiresAt)-Date.now()));}
 function confirmCancel(id){openCancellationApproval(id,true);}
@@ -480,76 +486,37 @@ function hrRequestDetails(ref,r){
   +decision+'<footer class="r34-actions">'+actions+'</footer>');
 }
 function details(title,obj){const rows=Object.entries(obj).filter(([k])=>!k.startsWith('_')&&!['codeHash','encryptedCode'].includes(k));U.dialog('r34RecordDetails',title,`<dl>${rows.map(([k,v])=>`<dt>${E(({title:'العنوان',type:'النوع',status:'الحالة',reason:'السبب',employeeName:'الموظف',history:'سجل الإجراءات',approvers:'المعتمدون',createdAt:'تاريخ الإنشاء'})[k]||k)}</dt><dd style="white-space:pre-wrap;overflow-wrap:anywhere">${E(typeof v==='object'?JSON.stringify(v,null,2):v)}</dd>`).join('')}</dl>`);}
-function restoreButton(dialog,task){
- return dialog._r34CanRestore&&task.canRestore!==false
-  ? U.B(caption('استرجاع المهمة','Restore Task'),'cancelled-restore',task.id,true)
-  : '';
+function renderCancelled(host,options={}){
+ return window.MoshCancelledArchive.render(host,options,restoreCancelledTask);
 }
-async function cancelled(packageId=''){
- const s=U.snapshot();
- const d=U.dialog('r34Cancelled',packageId?caption('مهام الباقة المؤرشفة','Archived package tasks'):caption('الأرشيف — مهمات ملغية','Archive — Canceled Tasks'),
-  U.empty(caption('جارٍ التحميل…','Loading…')));
- d._r34Tasks=[];
- d._r34CanRestore=false;
- d._r34ArchiveOwner=s.owner;
- try{
-  const out=await U.request('/r34/cancelled-tasks',{},s);
-  if(!d.isConnected||!d.open||d._r34ArchiveOwner!==U.owner())return;
-  d._r34Tasks=(out.items||[]).filter(task=>!packageId||task.cancellation?.packageId===packageId);
-  d._r34CanRestore=out.canRestore===true;
-  const rows=d._r34Tasks.map(task=>card(task.title,
-   `<p>${[task.taskNo||task.number,task.department,task.customer,task.cancellation?.reason].filter(Boolean).map(E).join(' · ')}</p>
-   <small><span data-mosh-language-label="Canceled by:"><span data-mosh-arabic-source>ألغى:</span></span>
-   ${E(task.cancellation?.executedBy||task.archivedBy||'—')} · ${E(U.stamp(task.cancellation?.at||task.archivedAt))}</small>`,
-   B('السجل والمحادثة والمرفقات','cancelled-details',task.id)+restoreButton(d,task))).join('');
-  $('.r34',d).innerHTML=rows||U.empty(caption('لا توجد مهام ملغية.','There are no canceled tasks.'));
- }catch(e){U.error(d,e);}
+function refreshCancelled(host){
+ return window.MoshCancelledArchive.refresh(host)??renderCancelled(host);
 }
-function cancelledDetail(id){
- const d=$('#r34Cancelled');
- const task=d?._r34ArchiveOwner===U.owner()?d._r34Tasks?.find(row=>String(row.id)===id):null;
- if(!task)return;
- U.dialog('r34CancelledDetail',task.title,
-  U.note(task.cancellation?.reason||caption('مهمة ملغاة','Canceled Task'))+
-  (task.cancellation?.packageId?(task.attachments||[]).map(file=>`<div class="r34-card">${window.MoshChat34.attachmentHtml(file)}</div>`).join(''):'')+
-  window.MoshChat34.readOnlyHtml(task.workChat||[])+
-  `<h4><span data-mosh-language-label="Task history"><span data-mosh-arabic-source>سجل المهمة</span></span></h4>
-  ${(task.history||[]).map(h=>`<div class="r34-card">${E(h.text||h.action||'')}<small>${E(h.by||h.actorName||'')} · ${E(U.stamp(h.at||h.time||h.createdAt))}</small></div>`).join('')}
-  <div class="r34-actions">${restoreButton(d,task)}</div>`);
+function cancelled(){
+ if($('#archiveApp.active'))return window.openArchiveSection('cancelled');
 }
-function restoreCancelledTask(id){
- const d=$('#r34Cancelled');
- if(!d?._r34CanRestore||d._r34ArchiveOwner!==U.owner())return;
- const task=d._r34Tasks?.find(row=>String(row.id)===id);
- if(!task||task.canRestore===false)return;
+function restoreCancelledTask(task,refresh){
+ const id=String(task.id);
  U.form('r34RestoreTask',caption('استرجاع المهمة','Restore Task'),
-  U.note(task.title)+U.note(caption('ترجع المهمة إلى قائمة العمل بنفس رقمها وسجلها ومرفقاتها.','The task returns to the work list with the same number, history and attachments.'))+
+  '<h3>'+MoshTaskUI.titleHtml(task)+'</h3>'+U.note(caption('ترجع المهمة إلى قائمة العمل بنفس رقمها وسجلها ومرفقاتها.','The task returns to the work list with the same number, history and attachments.'))+
   U.area(caption('سبب الاسترجاع','Reason for Restoration'),'reason','','required minlength="3" maxlength="3000"'),
   async(fd,f,holder,session)=>{
    const result=await U.commit(holder,'/r34/cancelled-tasks/restore',{taskId:id,reason:fd.get('reason'),_version:task._version},'POST',session);
    acceptCancellationTask(result,session);
    return result;
-  },()=>{U.close('r34CancelledDetail');return cancelled();},caption('استرجاع المهمة','Restore Task'));
+  },refresh,caption('استرجاع المهمة','Restore Task'));
 }
 function mount(){if(!U.owner())return;const top=$('.topbar .top-actions');if(top&&!$('#r34ApprovalsTop')){const b=document.createElement('button');b.type='button';b.id='r34ApprovalsTop';b.className='btn ghost r35-ui-navigation';b.dataset.r34='inbox-pending';window.MoshLanguage ? window.MoshLanguage.setText(b,'اعتماداتي','Approvals') : (b.textContent='اعتماداتي');top.insertBefore(b,top.querySelector('#topUserAvatar'));}
  for(const panel of $$('.hr-manager-panel'))if(!panel.parentElement.querySelector('.r34-hierarchy-entry')){const entry=document.createElement('section');entry.className='r34-hierarchy-entry r34';entry.innerHTML='<h3><span data-mosh-language-label="Administration — Department manager reporting lines"><span data-mosh-arabic-source>الإدارة — تبعية مدراء الأقسام</span></span></h3><p><span data-mosh-language-label="Department manager → Higher supervisor → General manager"><span data-mosh-arabic-source>مدير القسم ← المسؤول الأعلى ← المدير العام</span></span></p>'+B('تحديد تبعية المدراء والتـنفيذي','hierarchy');panel.insertAdjacentElement('afterend',entry);}
- const archive=$('#archiveTabTasks')?.parentElement;
- if(archive){
-  const hasPackages=window.MoshCustomerPackages?.available();
-  let tab=$('#r34PackageArchive');
-  if(hasPackages&&!tab){
-   tab=document.createElement('button');tab.id='r34PackageArchive';tab.type='button';
-   if(window.MoshLanguage)window.MoshLanguage.setText(tab,'باقات مؤرشفة','Archived packages');else tab.textContent='باقات مؤرشفة';
-   tab.onclick=()=>window.MoshCustomerPackages.openArchive();
-   archive.appendChild(tab);
-  }
-  if(tab && tab.hidden===!!hasPackages)tab.hidden=!hasPackages;
+ const tab=$('#r34PackageArchive');
+ if(tab){
+  tab.hidden=!window.MoshCustomerPackages?.available();
+  if(tab.hidden&&tab.classList.contains('active')&&$('#archiveApp.active'))window.openArchiveSection('tasks');
  }
- if(archive&&!$('#r34CancelledTab')){const b=document.createElement('button');b.id='r34CancelledTab';b.type='button';b.dataset.r34='cancelled';window.MoshLanguage ? window.MoshLanguage.setText(b,'مهمات ملغية') : (b.textContent='مهمات ملغية');archive.appendChild(b);}
 }
 let mountQueued=false;new MutationObserver(()=>{if(!mountQueued){mountQueued=true;requestAnimationFrame(()=>{mountQueued=false;mount();});}}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-r34]');if(!b||b.dataset.r34==='close')return;const a=b.dataset.r34,id=b.dataset.id||'';let job;
- try{if(a==='hierarchy')job=openHierarchy();else if(a.startsWith('inbox-'))job=openInbox(a==='inbox-refresh'?view:a.slice(6));else if(a==='purchases'){window.MoshPurchasing24?.openQueue?.();return;}else if(a==='cancel-code')job=code(id);else if(a==='cancel-confirm')confirmCancel(id);else if(a==='cancel-approve')approveCancel(id);else if(a==='cancel-reject')rejectCancel(id);else if(a==='cancelled')job=cancelled();else if(a==='cancelled-details')cancelledDetail(id);else if(a==='cancelled-restore')restoreCancelledTask(id);else if(a==='cancel-details')job=openCancellationTaskDetails(id);
+ try{if(a==='hierarchy')job=openHierarchy();else if(a.startsWith('inbox-'))job=openInbox(a==='inbox-refresh'?view:a.slice(6));else if(a==='purchases'){window.MoshPurchasing24?.openQueue?.();return;}else if(a==='cancel-code')job=code(id);else if(a==='cancel-confirm')confirmCancel(id);else if(a==='cancel-approve')approveCancel(id);else if(a==='cancel-reject')rejectCancel(id);else if(a==='cancel-details')job=openCancellationTaskDetails(id);
  else if(a==='hr-approve'||a==='hr-reject')hrDecision(id,a.slice(3));else if(a==='hr-review')job=openHrReview(id);else if(a==='hr-details'){const r=hrRequest(id);if(r)hrRequestDetails(id,r);}else if(a==='damage-new')job=damageForm();else if(a==='damage-details'){const r=inbox?.approval.damage.find(r=>r.id===id);if(r)details('طلب الإتلاف',r);}else if(a.startsWith('damage-'))damageDecision(id,a.slice(7));else return;
  e.preventDefault();if(job?.catch)job.catch(noticeError);
  }catch(err){noticeError(err);}
@@ -569,5 +536,5 @@ setInterval(()=>{if(U.owner())void poll().catch(()=>{});},60000);document.addEve
 for(const name of ['deleteMainTask','deleteSubTask'])window[name]=id=>requestCancel(String(id)).catch(noticeError);
 window.confirmTaskDelete=()=>{try{window.closeDeleteTaskConfirm?.();}catch(_){}window.MoshUI19.toast('افتح تفاصيل المهمة لاستخدام إجراء الإلغاء.');};
 
-window.MoshGovernance34={openHierarchy,openInbox,requestCancel,cancelled,damageForm,poll,pendingHrApprovals,inspect:()=>({tab:view,configured:!!cfg?.enabled,hasInbox:!!inbox})};mount();if(U.owner())void poll().catch(()=>{});
+window.MoshGovernance34={openHierarchy,openInbox,requestCancel,cancelled,renderCancelled,refreshCancelled,damageForm,poll,pendingHrApprovals,inspect:()=>({tab:view,configured:!!cfg?.enabled,hasInbox:!!inbox})};mount();if(U.owner())void poll().catch(()=>{});
 })();

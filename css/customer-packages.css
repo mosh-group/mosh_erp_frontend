@@ -77,13 +77,13 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   max-height:calc(100dvh - 2 * var(--dialog-inset));
   scroll-padding-block:80px;
 }
-#customerPackagesDialog * {box-sizing:border-box;min-width:0}
-#customerPackagesDialog :is(h2,h3,h4,p,dl,dd,form) {margin:0;line-height:1.5}
-#customerPackagesDialog h2 {flex:1;outline:none}
-#customerPackagesDialog h3 {font-size:17px}
-#customerPackagesDialog small {font-size:13px;font-weight:400;color:var(--dialog-muted)}
-#customerPackagesDialog :is(bdi,p) {overflow-wrap:anywhere}
-#customerPackagesDialog svg {width:20px;height:20px;flex:none;color:var(--dialog-gold)}
+:is(#customerPackagesDialog,#customerPackagesArchive) * {box-sizing:border-box;min-width:0}
+:is(#customerPackagesDialog,#customerPackagesArchive) :is(h2,h3,h4,p,dl,dd,form) {margin:0;line-height:1.5}
+:is(#customerPackagesDialog,#customerPackagesArchive) h2 {flex:1;outline:none}
+:is(#customerPackagesDialog,#customerPackagesArchive) h3 {font-size:17px}
+:is(#customerPackagesDialog,#customerPackagesArchive) small {font-size:13px;font-weight:400;color:var(--dialog-muted)}
+:is(#customerPackagesDialog,#customerPackagesArchive) :is(bdi,p) {overflow-wrap:anywhere}
+:is(#customerPackagesDialog,#customerPackagesArchive) svg {width:20px;height:20px;flex:none;color:var(--dialog-gold)}
 #customerPackagesDialog .cp-head {
   position:sticky;
   inset-block-start:0;
@@ -96,7 +96,7 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   border-bottom:1px solid var(--dialog-line);
 }
 #customerPackagesDialog .cp-body {padding:var(--cp-gap);display:grid;gap:18px}
-#customerPackagesDialog .cp-btn {
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-btn {
   display:inline-flex;
   align-items:center;
   justify-content:center;
@@ -112,22 +112,22 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   gap:8px;
   transition:border-color .15s,background-color .15s;
 }
-#customerPackagesDialog .cp-btn:enabled:hover {border-color:var(--dialog-gold)}
-#customerPackagesDialog .cp-btn:disabled {opacity:.55;cursor:progress}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-btn:enabled:hover {border-color:var(--dialog-gold)}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-btn:disabled {opacity:.55;cursor:progress}
 #customerPackagesDialog .cp-tool {width:38px;min-height:38px;padding:0}
 #customerPackagesDialog .cp-tool svg {color:inherit}
-#customerPackagesDialog[dir=ltr] [data-cp=back] svg,
-#customerPackagesDialog[dir=rtl] :is(.cp-row,.cp-task) svg {transform:rotate(180deg)}
+:is(#customerPackagesDialog,#customerPackagesArchive)[dir=ltr] [data-cp=back] svg,
+:is(#customerPackagesDialog,#customerPackagesArchive)[dir=rtl] :is(.cp-row,.cp-task) svg {transform:rotate(180deg)}
 #customerPackagesDialog .cp-gold:hover {filter:brightness(1.06)}
-#customerPackagesDialog :is(button,input,textarea,select):focus-visible {
+:is(#customerPackagesDialog,#customerPackagesArchive) :is(button,input,textarea,select):focus-visible {
   outline:2px solid var(--dialog-gold)!important;
   outline-offset:2px;
 }
 #customerPackagesDialog :is(input,textarea,select) {display:block;width:100%}
 #customerPackagesDialog textarea {resize:vertical;height:96px}
 #customerPackagesDialog .cp-filters {display:grid;grid-template-columns:1fr minmax(150px,auto) auto;gap:12px}
-#customerPackagesDialog :is(.cp-identity,.cp-budget,.cp-progress) {display:grid;gap:4px;text-align:start}
-#customerPackagesDialog :is(.cp-row,.cp-task) {
+:is(#customerPackagesDialog,#customerPackagesArchive) :is(.cp-identity,.cp-budget,.cp-progress,.cp-archived-by) {display:grid;gap:4px;text-align:start}
+:is(#customerPackagesDialog,#customerPackagesArchive) :is(.cp-row,.cp-task) {
   width:100%;
   display:grid;
   align-items:center;
@@ -143,12 +143,12 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
 }
 #customerPackagesDialog .cp-task {grid-template-columns:1fr auto 20px}
 #customerPackagesDialog :is(.cp-row,.cp-task) + :is(.cp-row,.cp-task) {margin-top:10px}
-#customerPackagesDialog .cp-row strong {font-size:17px}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-row strong {font-size:17px}
 #customerPackagesDialog .cp-progress {color:var(--dialog-muted);font-size:13px;font-weight:400;gap:8px}
 #customerPackagesDialog .cp-progress b {color:var(--dialog-text);margin-inline-end:6px}
 #customerPackagesDialog .cp-track {background:color-mix(in srgb,var(--dialog-text) 12%,transparent);height:6px;border-radius:4px}
 #customerPackagesDialog .cp-track span {display:block;background:var(--dialog-gold);height:100%;border-radius:inherit}
-#customerPackagesDialog .cp-badge {
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-badge {
   justify-self:end;
   font-size:13px;
   border-radius:20px;
@@ -159,7 +159,7 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
 }
 #customerPackagesDialog .cp-active {color:var(--dialog-gold)}
 #customerPackagesDialog :is(.cp-done,.cp-success) {color:var(--cp-done)}
-#customerPackagesDialog .cp-overview {
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview {
   display:grid;
   grid-template-columns:1fr auto auto;
   align-items:center;
@@ -169,9 +169,9 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   border-radius:14px;
   background:linear-gradient(115deg,color-mix(in srgb,var(--dialog-gold) 9%,var(--dialog-panel)),var(--dialog-panel));
 }
-#customerPackagesDialog .cp-overview h3 {font-size:21px}
-#customerPackagesDialog .cp-overview strong {font-size:19px}
-#customerPackagesDialog .cp-overview .cp-progress {grid-column:1/-1}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview h3 {font-size:21px}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview strong {font-size:19px}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview .cp-progress {grid-column:1/-1}
 #customerPackagesDialog .cp-current {grid-template-columns:1fr auto}
 #customerPackagesDialog .cp-balance {
   grid-column:1/-1;
@@ -192,22 +192,22 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
 #customerPackagesDialog .cp-balance.cp-over-budget b {color:var(--cp-over)}
 #customerPackagesDialog .cp-balance bdi {display:inline-block;max-width:100%}
 #customerPackagesDialog .cp-balance bdi span {font-size:12px;font-weight:500}
-#customerPackagesDialog .cp-notes {white-space:pre-line;color:var(--dialog-muted)}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-notes {white-space:pre-line;color:var(--dialog-muted)}
 #customerPackagesDialog .cp-grid {display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
-#customerPackagesDialog .cp-card {
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-card {
   padding:16px;
   border:1px solid var(--dialog-line);
   background:var(--dialog-panel);
   border-radius:13px;
 }
-#customerPackagesDialog .cp-card h4 {display:flex;align-items:center;gap:8px;font-size:16px}
-#customerPackagesDialog .cp-card b {margin-inline-start:auto;font-size:18px}
-#customerPackagesDialog dl {margin-block:12px;display:grid;gap:4px;font-size:14px}
-#customerPackagesDialog dl div {display:flex;justify-content:space-between}
-#customerPackagesDialog dt {color:var(--dialog-muted)}
-#customerPackagesDialog dd {font-weight:700}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-card h4 {display:flex;align-items:center;gap:8px;font-size:16px}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-card b {margin-inline-start:auto;font-size:18px}
+:is(#customerPackagesDialog,#customerPackagesArchive) dl {margin-block:12px;display:grid;gap:4px;font-size:14px}
+:is(#customerPackagesDialog,#customerPackagesArchive) dl div {display:flex;justify-content:space-between}
+:is(#customerPackagesDialog,#customerPackagesArchive) dt {color:var(--dialog-muted)}
+:is(#customerPackagesDialog,#customerPackagesArchive) dd {font-weight:700}
 #customerPackagesDialog .cp-add {color:var(--dialog-gold)!important;width:100%;background:var(--dialog-field)}
-#customerPackagesDialog .cp-empty {text-align:center;padding:24px;color:var(--dialog-muted);border:1px dashed var(--dialog-line);border-radius:12px}
+:is(#customerPackagesDialog,#customerPackagesArchive) .cp-empty {text-align:center;padding:24px;color:var(--dialog-muted);border:1px dashed var(--dialog-line);border-radius:12px}
 #customerPackagesDialog[data-page=compose] .cp-body {padding:0}
 #customerPackagesDialog form {display:grid;gap:18px;padding:var(--cp-gap) var(--cp-gap) 0}
 #customerPackagesDialog .cp-pair {display:grid;grid-template-columns:1fr 1fr;gap:18px}
@@ -226,20 +226,49 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   padding:15px var(--cp-gap);
   border-top:1px solid var(--dialog-line);
 }
-#customerPackagesDialog [role=alert] {color:var(--dialog-gold);overflow-wrap:anywhere}
+:is(#customerPackagesDialog,#customerPackagesArchive) [role=alert] {color:var(--dialog-gold);overflow-wrap:anywhere}
+
+/* Archived packages share the package controls but use the full archive page. */
+#customerPackagesArchive {
+  display:grid;
+  gap:14px;
+  color:var(--dialog-text);
+  font:var(--dialog-input);
+  text-align:start;
+  overflow-wrap:anywhere;
+}
+#customerPackagesArchive .cp-head {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#customerPackagesArchive h2 {font-size:18px}
+#customerPackagesArchive .cp-body {display:grid;gap:14px}
+#customerPackagesArchive .cp-row {padding:10px 16px}
+#customerPackagesArchive .cp-row + .cp-row {margin-top:6px}
+#customerPackagesArchive .cp-row strong {font-size:16px}
+#customerPackagesArchive .cp-card h4 {display:block}
+#customerPackagesArchive .cp-card button {white-space:normal;max-width:100%}
+#customerPackagesArchive .cp-card dl {display:flex;flex-wrap:wrap;gap:8px 24px}
+#customerPackagesArchive .cp-card dl div {gap:8px}
+#customerPackagesArchive .cp-filters input {width:100%}
+#customerPackagesDialog .cp-filters:not(:has(select)) {grid-template-columns:1fr}
+
+@media (min-width:681px) {
+  #customerPackagesArchive[data-page=list] {grid-template-columns:1fr minmax(200px, min(440px, 60%))}
+  #customerPackagesArchive[data-page=list] .cp-body {display:contents}
+  #customerPackagesArchive #cpArchiveRows, #customerPackagesArchive .cp-empty,
+  #customerPackagesArchive [role=alert] {grid-column:1/-1}
+}
 
 @media (max-width:680px) {
   #customerPackagesDialog .cp-head {gap:8px;padding-block:12px}
-  #customerPackagesDialog .cp-overview {grid-template-columns:1fr auto;gap:12px;padding:14px}
+  :is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview {grid-template-columns:1fr auto;gap:12px;padding:14px}
   #customerPackagesDialog .cp-current .cp-badge {grid-column:1/-1;justify-self:start}
-  #customerPackagesDialog .cp-identity {grid-column:1/-1}
-  #customerPackagesDialog .cp-row {grid-template-columns:1fr auto 18px;gap:12px}
+  :is(#customerPackagesDialog,#customerPackagesArchive) .cp-identity {grid-column:1/-1}
+  :is(#customerPackagesDialog,#customerPackagesArchive) .cp-row {grid-template-columns:1fr auto 18px;gap:12px}
   #customerPackagesDialog .cp-row:has(.cp-balance) {grid-template-columns:1fr 1fr 18px}
   #customerPackagesDialog .cp-task {grid-template-columns:1fr 18px;gap:8px}
   #customerPackagesDialog .cp-task .cp-badge {justify-self:start}
-  #customerPackagesDialog section.cp-card {padding:12px}
-  #customerPackagesDialog .cp-card dl {display:flex;justify-content:space-around;gap:6px}
-  #customerPackagesDialog .cp-card dl div {flex-direction:column;text-align:center}
+  :is(#customerPackagesDialog,#customerPackagesArchive) section.cp-card {padding:12px}
+  :is(#customerPackagesDialog,#customerPackagesArchive) .cp-card dl {display:flex;justify-content:space-around;gap:6px}
+  :is(#customerPackagesDialog,#customerPackagesArchive) .cp-card dl div {flex-direction:column;text-align:center}
   #customerPackagesDialog .cp-filters {grid-template-columns:1fr auto;gap:8px}
   #customerPackagesDialog #cpSearch {grid-column:1/-1}
   #customerPackagesDialog .cp-pair {grid-template-columns:1fr}

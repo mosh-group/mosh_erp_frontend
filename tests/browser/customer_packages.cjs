@@ -271,10 +271,9 @@ async function checkEditors(page, mode, form) {
   await page.evaluate(() => window.MoshTheme21.apply('dark'));
 }
 
-async function checkLayout(page, view) {
+async function checkLayout(page, view, dialog = page.locator('#customerPackagesDialog')) {
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({width, height: width > 400 ? 960 : 844});
-    const dialog = page.locator('#customerPackagesDialog');
     await dialog.waitFor();
     const overflow = await dialog.evaluate(element => {
       const rect = element.getBoundingClientRect();
@@ -286,6 +285,33 @@ async function checkLayout(page, view) {
     }
   }
   await page.setViewportSize({width: 1440, height: 960});
+}
+
+async function checkArchiveRecords(page, host, inline) {
+  const records = host.locator('[data-cp=records]');
+  await records.click();
+  const cancelled = host.locator('[data-cancelled-archive]');
+  await cancelled.getByText('Archived reel').waitFor();
+  assert.equal(await page.locator('dialog[open]').count(), inline ? 0 : 1, 'No additional window for records');
+  assert.equal(await cancelled.getByText('Unrelated task').count(),0);
+  assert.equal(await cancelled.locator('[data-r34=cancelled-restore]').count(),0);
+  await checkLayout(page, inline ? 'package-inline-records' : 'package-records', host);
+  if (inline) {
+    const search = cancelled.getByRole('searchbox');
+    await search.fill('Archived');
+    await page.locator('#archiveApp button[onclick*="refreshCurrentArchiveSection"]').click();
+    await cancelled.getByText('Archived reel').waitFor();
+    assert.equal(await search.inputValue(), 'Archived');
+  }
+  await cancelled.locator('[data-r34=cancelled-details]').click();
+  const savedDetail = cancelled.locator('.ca-detail');
+  await savedDetail.getByText('Saved chat').waitFor();
+  assert.match(await savedDetail.innerText(), /file\.txt/);
+  assert.match(await savedDetail.innerText(), /Archived work/);
+  await savedDetail.locator('[data-r34=cancelled-back]').click();
+  await cancelled.locator('[data-r34=cancelled-package-back]').click();
+  await records.waitFor();
+  assert.equal(await cancelled.count(), 0);
 }
 
 async function main() {
@@ -541,19 +567,42 @@ async function main() {
     await dialog.locator('[data-cp=records]').waitFor();
     assert.equal(await dialog.locator('[data-cp=start], [data-cp=archive]').count(),0);
     await checkLayout(page,'package-archived');
-    await dialog.locator('[data-cp=records]').click();
-    const cancelled = page.locator('#r34Cancelled');
-    await cancelled.getByText('Archived reel').waitFor();
-    assert.equal(await cancelled.getByText('Unrelated task').count(),0);
-    assert.equal(await cancelled.locator('[data-r34=cancelled-restore]').count(),0);
-    await cancelled.locator('[data-r34=cancelled-details]').click();
-    const savedDetail = page.locator('#r34CancelledDetail');
-    await savedDetail.getByText('Saved chat').waitFor();
-    assert.match(await savedDetail.innerText(), /file\.txt/);
-    assert.match(await savedDetail.innerText(), /Archived work/);
+    await checkArchiveRecords(page, dialog, false);
     await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-    await cancelled.waitFor({state:'hidden'});
+    await dialog.waitFor({state:'hidden'});
+
+    await page.evaluate(() => goApp('archive'));
+    await page.locator('#r34PackageArchive').click();
+    const archive = page.locator('#archiveApp #customerPackagesArchive');
+    const packageSearch = archive.getByRole('searchbox');
+    const archivedPackage = archive.locator('[data-cp=detail]');
+    await archivedPackage.waitFor();
+    assert.equal(await dialog.isVisible(), false);
+    await packageSearch.fill('nonexistent');
+    assert.equal(await archivedPackage.count(), 0);
+    await packageSearch.fill('PKG-000001');
+    assert.equal(await archivedPackage.locator('.cp-badge').innerText(), 'المهام 3');
+    assert.ok((await archivedPackage.innerText()).includes(user.name));
+    await page.mouse.move(600, 300);
+    await checkLayout(page, 'package-inline-archive', archive);
+    // A package dialog opened on top must not share the archive filter.
+    await nav.click();
+    await dialog.locator('#cpSearch').fill('independent');
+    await dialog.locator('[data-cp=close]').click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await packageSearch.inputValue(), 'PKG-000001');
+    await archivedPackage.click();
+    await archive.locator('[data-cp=records]').waitFor();
+    await checkLayout(page, 'package-inline-detail', archive);
+    await checkArchiveRecords(page, archive, true);
+    await archive.locator('[data-cp=back]').click();
+    await archivedPackage.waitFor();
+    assert.equal(await packageSearch.inputValue(), 'PKG-000001');
+    await changePermissions(false);
+    assert.equal(await archive.count(), 0, 'Revoked access must clear the package archive');
+    await page.locator('#r34PackageArchive').waitFor({state:'hidden'});
+    assert.equal(writes.length, beforeArchive + 1);
+    await page.evaluate(() => goApp('dashboard'));
     // Permission to create from New Task must not grant access to existing packages.
     restrictToCreation();
     await page.evaluate(() => {
