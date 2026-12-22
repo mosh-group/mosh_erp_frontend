@@ -105,7 +105,7 @@ function dayHeader(){
 }
 function canStart(t){
  return !!t&&t.status==='in_progress'&&['received','paused'].includes(t.employeeState)&&R.category(t)==='active'&&
-  t.keyAccountFlow?.status!=='pending'&&!t.workTiming?.activity?.pendingIdle&&allowed(t);
+  t.keyAccountFlow?.status!=='pending'&&allowed(t);
 }
 function breakTask(r){
  if(r?.mode!=='break'||!r.pausedTaskId)return null;
