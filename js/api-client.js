@@ -762,16 +762,21 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   api.taskMatchesBaseline = task => !!task && ready && equal(task,
     baseline.salesTasks.find(row => String(row.id) === String(task.id)));
-  api.hydrateTaskFamily = async function (id, {signal} = {}) {
-    if (!api.user || !ready || api.isSaving()) return false;
-    const owner = String(api.user.id), key = String(id);
-    const access = accountAccess(api.user, api.auth.roles);
-    const versions = new Map(baseline.salesTasks.map(task => [String(task.id), task._version]));
+  api.readTaskFamily = async function (id, {signal} = {}) {
+    const key = String(id);
     const tasks = await api.request('/task-views/family/' + encodeURIComponent(key), {cache:'no-store', signal});
     if (!Array.isArray(tasks) || !tasks.some(task => String(task?.id) === key)
       || tasks.some(task => !task?.id || !Number.isSafeInteger(Number(task._version)) || Number(task._version) < 1)) {
       throw new Error('استجابة تفاصيل المهمة غير مكتملة.');
     }
+    return tasks;
+  };
+  api.hydrateTaskFamily = async function (id, {signal, returnFamily = false} = {}) {
+    if (!api.user || !ready || api.isSaving()) return false;
+    const owner = String(api.user.id);
+    const access = accountAccess(api.user, api.auth.roles);
+    const versions = new Map(baseline.salesTasks.map(task => [String(task.id), task._version]));
+    const tasks = await api.readTaskFamily(id, {signal});
     if (signal?.aborted || String(api.user?.id) !== owner || api.isSaving()
       || !equal(access, accountAccess(api.user, api.auth.roles))) return false;
     const originals = new Map(baseline.salesTasks.map(task => [String(task.id), task]));
@@ -789,7 +794,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       hydratedTaskIds.add(String(task.id));
     }
     lastSavedStateRaw = JSON.stringify(state);
-    return true;
+    return returnFamily ? tasks : true;
   };
   // R6: read a committed task's server-owned timing, never overwrite unsaved form edits.
   api.refreshTaskDetails = async function(id) {
