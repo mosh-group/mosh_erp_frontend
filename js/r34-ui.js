@@ -30,9 +30,9 @@ const opts=(rows,v)=>rows.map(([id,name])=>`<option value="${E(id)}"${String(id)
 const select=(label,name,rows,v='',attrs='')=>`<label>${display(label)}<select name="${E(name)}" ${attrs}>${opts(rows,v)}</select></label>`;
 const stamp=(v,locale=window.MoshLanguage?.locale('ar-SY')??'ar-SY')=>{try{return new Date(v).toLocaleString(locale,{dateStyle:'short',timeStyle:'short'});}catch(_){return String(v||'');}};
 const size=(v,locale=window.MoshLanguage?.locale('ar-SY')??'ar-SY')=>{let n=Number(v)||0,i=0;while(n>=1024&&i<4){n/=1024;i++;}const units=locale==='en-GB'?['bytes','KB','MB','GB','TB']:['بايت','ك.ب','م.ب','غ.ب','ت.ب'];return new Intl.NumberFormat(locale,{maximumFractionDigits:1}).format(n)+' '+units[i];};
-function form(id,title,html,submit,after,button='حفظ'){
+function form(id,title,html,submit,after,button='حفظ',onSuccess){
  const s=snapshot(),h={};const d=dialog(id,title,`<form data-r34-form>${html}<div data-r34-error class="r34-error"></div><footer class="r34-actions"><button type="submit" class="r34-btn primary">${display(window.MoshLanguage?.sourceUi(button)===button?window.MoshLanguage?.uiCaption(button)??button:button)}</button>${B(window.MoshLanguage?.uiCaption('إلغاء')??'إلغاء','close',id)}</footer></form>`,true);
- const f=$('form',d);f.addEventListener('submit',async ev=>{ev.preventDefault();if(d.getAttribute('aria-busy')==='true'||!f.reportValidity())return;const submitted=new FormData(f);busy(d,true);try{guard(s);const result=await submit(submitted,f,h,s);guard(s);busy(d,false);close(id);if(after)await after(result);window.MoshUI19.toast('تم الحفظ على الخادم.');}catch(e){busy(d,false);error(d,e);}});return d;
+ const f=$('form',d);f.addEventListener('submit',async ev=>{ev.preventDefault();if(d.getAttribute('aria-busy')==='true'||!f.reportValidity())return;const submitted=new FormData(f);busy(d,true);try{guard(s);const result=await submit(submitted,f,h,s);guard(s);busy(d,false);close(id);if(after)await after(result);if(onSuccess)onSuccess(result);else window.MoshUI19.toast('تم الحفظ على الخادم.');}catch(e){busy(d,false);error(d,e);}});return d;
 }
 function attachFileClear(input,{nameElement,emptyText='لم يُرفق ملف بعد',onClear}={}){
  const row=document.createElement('span'),button=document.createElement('button');

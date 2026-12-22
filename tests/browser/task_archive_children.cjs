@@ -33,6 +33,88 @@ async function tryWithoutConfirmation(scope,submissions){
   assert.equal(await checkbox.evaluate(n=>n.required),true);
 }
 
+async function checkInlineArchive(page,family,root,child,grandchild){
+  // Two independent records may have exactly the same title as an archived parent.
+  const other={...root,id:'109',taskNo:'TASK/00109',department:'التصوير',sharedDistributionRoot:false,
+    cancellation:{reason:'طلب مكرر',executedBy:'مدير الاختبار',at:'2027-01-03T11:00:00Z'}};
+  const orphan={...other,id:'110',taskNo:'TASK/00110',parentTaskId:'outside-scope',canRestore:false};
+  const older=Array.from({length:8},(_,index)=>({...other,id:String(120+index),taskNo:'TASK/00'+(120+index)}));
+  const rows=[...family,other,orphan,...older], restored=[];
+  let canRestore=true;
+  await page.route('**/api/r34/cancelled-tasks',route=>ok(route,{items:rows.filter(t=>!active(t)),canRestore}));
+  await page.route('**/api/r34/cancelled-tasks/restore',route=>{
+    restored.push({method:route.request().method(),...route.request().postDataJSON()});
+    Object.assign(other,{status:'in_progress',cancellation:null,_version:other._version+1});
+    return ok(route,{task:other});
+  });
+  const tab=page.locator('#r34CancelledTab'), archive=page.locator('#archiveApp #r34Cancelled');
+  const search=archive.locator('#r34CancelledSearch');
+  const action=(task,kind='details')=>archive.locator('[data-r34="cancelled-'+kind+'"][data-id="'+task.id+'"]');
+  await page.evaluate(()=>goApp('archive'));
+  await tab.click();
+  await action(root).waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  assert.equal(await tab.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#archiveTaskListsContent').isVisible(),false);
+  await action(other).waitFor();
+  await action(orphan).waitFor();
+  assert.equal(await action(orphan,'restore').isVisible(),false);
+  assert.equal(await action(older.at(-1)).isVisible(),false);
+  await archive.locator('[data-r34=cancelled-next]').click();
+  await action(older.at(-1)).waitFor();
+  await archive.locator('[data-r34=cancelled-prev]').click();
+  assert.equal(await action(child).isVisible(),false);
+  await action(root,'children').click();
+  await action(child).waitFor();
+  assert.equal(await action(child,'restore').isVisible(),false,'restore the parent first');
+  await action(root,'children').click();
+
+  // Search must reach collapsed grandchildren. A single record opens and returns inline.
+  await search.fill(grandchild.taskNo);
+  await action(grandchild).waitFor();
+  assert.equal(await action(other).isVisible(),false);
+  assert.ok((await archive.innerText()).includes(grandchild.title));
+  await page.setViewportSize({width:390,height:720});
+  assert.ok(await archive.evaluate(n=>n.scrollWidth<=n.clientWidth+1),'the archive should fit a phone screen');
+  await action(grandchild).click();
+  const details=page.locator('#archiveApp #r34CancelledDetail');
+  await details.waitFor();
+  assert.equal(await page.locator('dialog[open]').count(),0);
+  const text=await details.innerText();
+  for(const value of [grandchild.title,grandchild.cancellation.reason,grandchild.workChat[0].text,
+    grandchild.history[0].text,grandchild.attachments[0].name]){
+    assert.ok(text.includes(value),'missing archived detail: '+value);
+  }
+  await details.locator('[data-r34=cancelled-back]').click();
+  await action(grandchild).waitFor();
+  assert.equal(await search.inputValue(),grandchild.taskNo);
+  await page.setViewportSize({width:1440,height:960});
+
+  const version=other._version, reason='استرجاع الطلب الصحيح';
+  const numericQuery='٠٠١٠٩';
+  await search.fill(numericQuery);
+  await action(other,'restore').click();
+  const restore=page.locator('#r34RestoreTask[open]');
+  await restore.locator('[name=reason]').fill(reason);
+  await restore.locator('button[type=submit]').click();
+  await restore.waitFor({state:'hidden'});
+  await action(other).waitFor({state:'hidden'});
+  assert.equal(await search.inputValue(),numericQuery);
+  assert.ok(restored[0]?.requestId);
+  assert.deepEqual(restored,[{method:'POST',taskId:other.id,reason,_version:version,requestId:restored[0].requestId}]);
+  await search.fill('');
+  await action(root,'restore').waitFor();
+  canRestore=false;
+  await page.locator('#archiveApp button[onclick*="refreshCurrentArchiveSection"]').click();
+  await action(root,'restore').waitFor({state:'hidden'});
+  await action(root).waitFor();
+  assert.equal(await action(root,'restore').isVisible(),false);
+  assert.equal(await action(other).isVisible(),false);
+  await page.locator('#archiveTabTasks').click();
+  await page.locator('#archiveTaskListsContent').waitFor();
+  assert.equal(await archive.count(),0,'leaving this tab clears the archived task data');
+}
+
 // A manager can request a cancellation. A separate account must confirm the same list.
 async function checkApproval(browser,reviewer){
   const manager=await browser.newPage({offline:true,serviceWorkers:'block'});
@@ -127,7 +209,8 @@ async function checkApproval(browser,reviewer){
       sharedTeamContainer:false,department:team.sharedDepartment,assignee:'موظف المونتاج',assigneeId:'A',
       status:'in_progress',assignmentMode:'manager_assigned',_version:5};
     const late = {...direct,id:'106',taskNo:'TASK/00106',title:'طلب إضافي',_version:2};
-    const lateMember = {...member,id:'107',taskNo:'TASK/00107',title:'التصميم <الجديد>',parentTaskId:late.id};
+    const lateMember = {...member,id:'107',taskNo:'TASK/00107',title:'التصميم <الجديد>',parentTaskId:late.id,
+      attachments:[{name:'تصميم أولي.pdf',key:'fixture-attachment'}]};
     const unrelated = {...direct,id:'108',taskNo:'TASK/00108',parentTaskId:null};
     const family = [root,direct,team,member,unrelated,
       {...direct,id:'104',taskNo:'TASK/00104',status:'cancelled'},
@@ -145,7 +228,11 @@ async function checkApproval(browser,reviewer){
       const cancellationPreview=params.get('cancellationPreview')==='1'?preview(task,family):undefined;
       return ok(route,{task,canCancel:active(task),canCancelDirectly:active(task),messagePermissions:[],cancellationPreview});
     });
-    await page.route('**/api/r34/cancelled-tasks',route=>ok(route,{items:family.filter(t=>!active(t))}));
+    let unsolicitedArchiveReads=0;
+    await page.route('**/api/r34/cancelled-tasks',route=>{
+      unsolicitedArchiveReads++;
+      return ok(route,{items:family.filter(t=>!active(t))});
+    });
     await page.route('**/api/r34/cancelled-tasks/cancel',route=>{
       const req=route.request(),body=req.postDataJSON(),task=family.find(t=>t.id===body.taskId);
       sent.push({method:req.method(),...body});
@@ -156,7 +243,8 @@ async function checkApproval(browser,reviewer){
       const cancelledIds=[...current.children.reverse().map(row=>row.id),task.id];
       for(const id of cancelledIds){
         const row=family.find(t=>t.id===id);
-        Object.assign(row,{status:'cancelled',_version:row._version+1,cancellation:{reason:body.reason}});
+        Object.assign(row,{status:'cancelled',_version:row._version+1,cancellation:{reason:body.reason,
+          executedBy:'مدير الاختبار',at:'2027-01-03T11:00:00Z',...(current.children.length?{cascadeRootId:task.id}:{})}});
         archived.push(id);
       }
       return ok(route,{task,cancelledIds});
@@ -165,7 +253,7 @@ async function checkApproval(browser,reviewer){
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
     const dialog=page.locator('#r34CancelRequest[open]');
-    const archive=page.locator('#r34Cancelled[open]');
+    const archive=page.locator('#r34Cancelled:visible');
     const parent=page.locator('#allTasksContainer .mw08-workspace[data-task-id="100"]');
     const sub=id=>page.locator('#subTaskDetailsWorkspace .mw08-workspace[data-task-id="'+id+'"]');
     const child=(scope,id)=>scope.locator('[data-board-child="'+id+'"]');
@@ -318,7 +406,11 @@ async function checkApproval(browser,reviewer){
     assert.deepEqual(await cached(),['100','106','107','108']);
     await checkbox.check();
     await submit.click();
-    await archive.getByText(root.title,{exact:true}).waitFor();
+    await dialog.waitFor({state:'hidden'});
+    await page.locator('#r19Toast:visible').filter({hasText:/مهمات ملغية.*3/}).waitFor();
+    assert.ok(await page.locator('#tasksApp').isVisible());
+    assert.equal(await archive.count(),0);
+    assert.equal(unsolicitedArchiveReads,0);
     assert.deepEqual(sent.map(op=>op.taskId),['101','103','102','100','100','100']);
     assert.deepEqual(sent.at(-1),{method:'POST',taskId:root.id,_version:7,reason:draft,cascadeToken:token,
       requestId:sent.at(-1).requestId});
@@ -326,10 +418,10 @@ async function checkApproval(browser,reviewer){
     assert.deepEqual(archived,['101','103','102','107','106','100']);
     assert.ok(active(unrelated));
     assert.deepEqual(await cached(),['108']);
-    await page.evaluate(()=>Mosh34.close('r34Cancelled'));
+    await checkInlineArchive(page,family,root,direct,lateMember);
     await checkApproval(browser,page);
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);
-    console.log('PASS: navigation, mobile, shared children, 409 reconfirmation, nested archive and manager approval');
+    console.log('PASS: navigation, mobile, shared children, 409 reconfirmation, inline archive, restore and manager approval');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

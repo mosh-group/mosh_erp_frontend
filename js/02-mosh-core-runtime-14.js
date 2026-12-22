@@ -318,11 +318,49 @@ let archiveBillingFilter='all';function archivedTaskList(filter=archiveBillingFi
 ).slice().sort((a,b)=>String(b.archivedAt||'').localeCompare(String(a.archivedAt||'')));if(filter==='invoiced')return all.filter(t=>t.status==='archived_invoiced');if(filter==='no_invoice')return all.filter(t=>t.status==='archived_no_invoice');return all;}
 function archiveBillingStatusLabel(task){return task?.status==='archived_no_invoice'?'غير بحاجة للفوترة':'مفوترة';}
 function setArchiveBillingFilter(value){archiveBillingFilter=['all','invoiced','no_invoice'].includes(value)?value:'all';resetAppListPage('archive_tasks');renderArchivedTasks();}
-function openArchiveSection(mode='tasks'){if(mode==='invoiced'){archiveBillingFilter='invoiced';mode='tasks'}
-if(mode==='no_invoice'){archiveBillingFilter='no_invoice';mode='tasks'}
-archiveTaskSection=mode==='audit'?'audit':'tasks';const audit=document.getElementById('archiveAuditContent');const tasks=document.getElementById('archiveTaskListsContent');if(audit)audit.style.display=archiveTaskSection==='audit'?'block':'none';if(tasks)tasks.style.display=archiveTaskSection==='tasks'?'block':'none';document.getElementById('archiveTabAudit')?.classList.toggle('active',archiveTaskSection==='audit');document.getElementById('archiveTabTasks')?.classList.toggle('active',archiveTaskSection==='tasks');if(archiveTaskSection==='audit'){document.getElementById('crumb').innerHTML='<b><span data-mosh-language-label="Archive"><span data-mosh-arabic-source>الأرشيف العام</span></span></b> / سجل التعديلات';renderArchive();}else{document.getElementById('crumb').innerHTML='<b><span data-mosh-language-label="Archive"><span data-mosh-arabic-source>الأرشيف العام</span></span></b> / '+(window.MoshLanguage?.markup('أرشيف المهمات')??'أرشيف المهمات');renderArchivedTasks();}
+const archiveSections={
+ tasks:['archiveTabTasks','archiveTaskListsContent'],
+ cancelled:['r34CancelledTab','archiveCancelledContent'],
+ packages:['r34PackageArchive','archivePackagesContent'],
+ audit:['archiveTabAudit','archiveAuditContent']
+};
+function leaveArchiveLists(){
+ document.getElementById('archiveCancelledContent')?.replaceChildren();
+ window.MoshCustomerPackages?.clearArchive?.();
 }
-function refreshCurrentArchiveSection(){if(archiveTaskSection==='audit')renderArchive();else renderArchivedTasks();}
+document.addEventListener('mosh:section-enter',event=>{
+ if(event.detail?.app!=='archive'&&['cancelled','packages'].includes(archiveTaskSection)){
+  leaveArchiveLists();
+  archiveTaskSection='tasks';
+ }
+});
+function openArchiveSection(mode='tasks'){
+ if(mode==='invoiced'||mode==='no_invoice'){archiveBillingFilter=mode;mode='tasks';}
+ if(!Object.hasOwn(archiveSections,mode)||(mode==='packages'&&!window.MoshCustomerPackages?.available()))mode='tasks';
+ if(archiveTaskSection!==mode)leaveArchiveLists();
+ archiveTaskSection=mode;
+ for(const [key,[button,content]] of Object.entries(archiveSections)){
+  const active=key===mode,tab=document.getElementById(button),panel=document.getElementById(content);
+  if(panel)panel.style.display=active?'block':'none';
+  tab?.classList.toggle('active',active);
+  tab?.setAttribute('aria-pressed',String(active));
+ }
+ const crumb=document.getElementById('crumb'),tab=document.getElementById(archiveSections[mode][0]);
+ if(crumb&&tab){
+  crumb.innerHTML='<b>'+taskViewMarkup('الأرشيف العام','Archive')+'</b> / ';
+  crumb.append(...Array.from(tab.childNodes,n=>n.cloneNode(true)));
+ }
+ return refreshCurrentArchiveSection();
+}
+function refreshCurrentArchiveSection(){
+ if(archiveTaskSection==='audit')return renderArchive();
+ if(archiveTaskSection==='cancelled')return window.MoshGovernance34.refreshCancelled(document.getElementById('archiveCancelledContent'));
+ if(archiveTaskSection==='packages'){
+  if(!window.MoshCustomerPackages?.available())return openArchiveSection('tasks');
+  return window.MoshCustomerPackages.openArchive(document.getElementById('archivePackagesContent'));
+ }
+ return renderArchivedTasks();
+}
 function archiveRestoreDepartmentOptions(task){const preferred=String(task?.closedFromDepartment||task?.department||'');const options=['المهمات',...salesTaskDepartments];return options.map(d=>
 `<option value="${esc(d)}" ${String(d)===preferred?'selected':''}>${d==='المهمات'?'قسم المهمات':esc(departmentDisplayName(d)||d)}</option>`
 ).join('');}
@@ -413,7 +451,7 @@ function goApp(app,link,addHistory=true){if(app==='archive' && !hasPermission('v
 closeSubTaskWorkspace();
 if(addHistory){const active=document.querySelector('.view.active');if(active){const id=active.id;if(id==='dashboardApp')pushHistory({type:'app',app:'dashboard'});else if(id==='salesApp')pushHistory({type:'quotes'});else if(id==='tasksApp'&&canOpenGeneralTaskList())pushHistory({type:'app',app:'tasks'});else if(id==='adminApp')pushHistory({type:'app',app:'admin'});else if(id==='hrApp')pushHistory({type:'app',app:'hr'});else if(id==='designApp')pushHistory({type:'app',app:'design'});else if(id==='photoApp')pushHistory({type:'app',app:'photo'});else if(id==='editingApp')pushHistory({type:'app',app:'editing'});else if(id==='marketingApp')pushHistory({type:'app',app:'marketing'});else if(id==='socialApp')pushHistory({type:'app',app:'social'});else if(id==='purchasesApp')pushHistory({type:'app',app:'purchases'});else if(id==='promotionApp')pushHistory({type:'app',app:'promotion'});else if(id==='logisticsApp')pushHistory({type:'app',app:'logistics'});else if(id==='accountingApp')pushHistory({type:'app',app:'accounting'});else if(id==='instructionsApp')pushHistory({type:'app',app:'instructions'});else if(id==='platformApp')pushHistory({type:'app',app:'platform'});else if(id==='archiveApp')pushHistory({type:'app',app:'archive'});}
 }
-document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(app+'App').classList.add('active');document.querySelectorAll('.nav a').forEach(a=>a.classList.remove('active'));if(link)link.classList.add('active');const heading=({it:'قسم تكنولوجيا المعلومات',dashboard:'اللوحة الرئيسية',employeePortal:'بوابة الموظف',tasks:canOpenGeneralTaskList()?'المهمات':'تفاصيل المهمة',admin:'قسم الإدارة',hr:'قسم الموارد البشرية',sales:'قسم المبيعات',marketing:'قسم التسويق',social:'قسم النشر',design:'قسم التصميم',photo:'قسم التصوير',editing:'قسم المونتاج',promotion:'قسم الترويج',logistics:'قسم اللوجستيات',purchases:'قسم المشتريات',accounting:'قسم المحاسبة',instructions:'تعليمات العمل بموش',platform:'منصة MOSH GROUP',archive:'الأرشيف العام'}[app]);document.getElementById('crumb').innerHTML='<b>'+(window.MoshLanguage?.markup(heading)??heading)+'</b>';if(MENU_FIRST_DEPARTMENT_APPS.has(app))resetDepartmentLanding(app);if(PRODUCTIVE_DEPARTMENTS[app]&&app!=='admin'&&app!=='it')openProductiveDistributionPage(app);if(app==='tasks'&&syncGeneralTaskView())renderAllTasks();if(app==='archive'){archiveTaskSection='tasks';openArchiveSection('tasks')}
+document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));document.getElementById(app+'App').classList.add('active');document.querySelectorAll('.nav a').forEach(a=>a.classList.remove('active'));if(link)link.classList.add('active');const heading=({it:'قسم تكنولوجيا المعلومات',dashboard:'اللوحة الرئيسية',employeePortal:'بوابة الموظف',tasks:canOpenGeneralTaskList()?'المهمات':'تفاصيل المهمة',admin:'قسم الإدارة',hr:'قسم الموارد البشرية',sales:'قسم المبيعات',marketing:'قسم التسويق',social:'قسم النشر',design:'قسم التصميم',photo:'قسم التصوير',editing:'قسم المونتاج',promotion:'قسم الترويج',logistics:'قسم اللوجستيات',purchases:'قسم المشتريات',accounting:'قسم المحاسبة',instructions:'تعليمات العمل بموش',platform:'منصة MOSH GROUP',archive:'الأرشيف العام'}[app]);document.getElementById('crumb').innerHTML='<b>'+(window.MoshLanguage?.markup(heading)??heading)+'</b>';if(MENU_FIRST_DEPARTMENT_APPS.has(app))resetDepartmentLanding(app);if(PRODUCTIVE_DEPARTMENTS[app]&&app!=='admin'&&app!=='it')openProductiveDistributionPage(app);if(app==='tasks'&&syncGeneralTaskView())renderAllTasks();if(app==='archive')openArchiveSection('tasks');
 }
 function toggleDrop(id){document.querySelectorAll('.dropdown').forEach(d=>{if(d.id!==id)d.classList.remove('show')});document.getElementById(id).classList.toggle('show');}
 document.addEventListener('click',e=>{if(!e.target.closest('.menu'))document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'))});const salesReportState={reportType:'customer',lockedType:'',query:'',dateFrom:'',dateTo:'',status:'',customer:'',salesperson:'',service:'',salesTeam:'',quoteNumber:'',generalSearch:'',totalMin:'',totalMax:'',groupBy:''

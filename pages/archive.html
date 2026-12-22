@@ -3,7 +3,7 @@
 <div class="toolbar-left">
 <div>
 <h2 style="margin:0">الأرشيف العام</h2>
-<div class="muted" style="margin-top:5px">المهام المنتهية وسجل تغييرات النظام</div>
+<div class="muted" style="margin-top:5px" data-mosh-language-label="Task history and system changes"><span data-mosh-arabic-source>سجلّ المهمات وتعديلات النظام</span></div>
 </div>
 </div>
 <div class="toolbar-right">
@@ -11,12 +11,16 @@
 </div>
 </div>
 <div class="archive-task-tabs">
-<button type="button" id="archiveTabTasks" class="active" onclick="openArchiveSection('tasks')">أرشيف المهمات</button>
+<button type="button" id="archiveTabTasks" class="active" onclick="openArchiveSection('tasks')"><span data-mosh-language-label="Finished tasks"><span data-mosh-arabic-source>مهمات منتهية</span></span></button>
+<button type="button" id="r34CancelledTab" onclick="openArchiveSection('cancelled')"><span data-mosh-language-label="Canceled tasks"><span data-mosh-arabic-source>مهمات ملغية</span></span></button>
+<button type="button" id="r34PackageArchive" hidden onclick="openArchiveSection('packages')"><span data-mosh-language-label="Archived packages"><span data-mosh-arabic-source>باقات مؤرشفة</span></span></button>
 <button type="button" id="archiveTabAudit" onclick="openArchiveSection('audit')">سجل التعديلات</button>
 </div>
 <div id="archiveTaskListsContent">
 <div id="archiveTaskListsWorkspace"></div>
 </div>
+<div id="archiveCancelledContent" style="display:none"></div>
+<div id="archivePackagesContent" style="display:none"></div>
 <div id="archiveAuditContent" style="display:none">
 <div class="accounting-cards" style="margin-bottom:14px">
 <div class="metric">

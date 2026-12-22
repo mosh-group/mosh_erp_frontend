@@ -79,13 +79,43 @@
   dialog.id = 'customerPackagesDialog';
   dialog.setAttribute('aria-labelledby', 'cpHeading');
   document.body.append(dialog);
+  // The Archive tab may stay mounted underneath a package draft. Keep its page,
+  // filter and pending requests separate from the dialog.
+  const archivePanel = document.createElement('section');
+  archivePanel.id = 'customerPackagesArchive';
+  archivePanel.setAttribute('aria-labelledby', 'cpArchiveHeading');
+  let archivePage;
+  let archiveFilter = {};
   let page;
   let filter = {};
   let touched = false;
 
   function current(view) {
-    return !!view && page === view && dialog.open && view.session.owner === ui.owner()
+    return !!view && view.session.owner === ui.owner()
+      && (view.inline ? archivePage === view && archivePanel.isConnected : page === view && dialog.open)
       && (view.type === 'compose' ? allowed('create') : available());
+  }
+
+  function clearArchive() {
+    archivePage = null;
+    archiveFilter = {};
+    archivePanel.remove();
+    archivePanel.replaceChildren();
+  }
+
+  function openArchive(host) {
+    if (!available()) return clearArchive();
+    if (!host) {
+      filter = {};
+      return load(null, '', true);
+    }
+    if (archivePanel.parentElement !== host || !current(archivePage)) {
+      clearArchive();
+      host.replaceChildren(archivePanel);
+    } else if (archivePage.records) {
+      return window.MoshGovernance34.refreshCancelled(archivePanel);
+    }
+    return load(archivePage?.id, '', true, true);
   }
 
   function close() {
@@ -102,18 +132,22 @@
     view.pricing = allowed('pricing');
     view.canPrice = allowed('price');
     view.canBill = allowed('bill');
-    dialog.dataset.page = view.type;
-    dialog.dir = t('rtl','ltr');
-    const back = view.type !== 'list' && !view.fromTask;
-    dialog.innerHTML = `<div class="cp-head">
-      ${back ? tool('back', t('العودة للباقات','Back to packages')) : icon('stack')}
-      <h2 tabindex="-1" id="cpHeading">${title}</h2>
-      ${['compose','price'].includes(view.type) ? '' : tool('refresh', t('تحديث','Refresh'))}
-      ${tool('close',t('إغلاق','Close'))}
+    const root = view.inline ? archivePanel : dialog;
+    const heading = view.inline ? 'cpArchiveHeading' : 'cpHeading';
+    root.dataset.page = view.records ? 'records' : view.type;
+    root.dir = t('rtl','ltr');
+    const back = view.type !== 'list' && !view.fromTask && !view.records;
+    const backLabel = t('العودة للباقات','Back to packages');
+    root.innerHTML = `<div class="cp-head">
+      ${back && !view.inline ? tool('back', backLabel) : icon('stack')}
+      <h2 tabindex="-1" id="${heading}">${title}</h2>
+      ${back && view.inline ? button('back', icon('back') + backLabel) : ''}
+      ${view.inline || ['compose','price'].includes(view.type) ? '' : tool('refresh', t('تحديث','Refresh'))}
+      ${view.inline ? '' : tool('close',t('إغلاق','Close'))}
       </div><div class="cp-body">${html}</div>`;
-    if (!dialog.open) dialog.showModal();
-    dialog.scrollTop = 0;
-    byId('cpHeading').focus({preventScroll:true});
+    if (!view.inline && !dialog.open) dialog.showModal();
+    root.scrollTop = 0;
+    if (!view.inline || (view.id && !dialog.open)) byId(heading).focus({preventScroll:true});
   }
 
   function count(pkg, kind) {
@@ -143,37 +177,50 @@
 
   const badge = stats => `<span class="cp-badge cp-${stats.status}">${t(...labels[stats.status])}</span>`;
 
+  function archiveSummary(info) {
+    const total = Number(info.roots || 0) + Number(info.branches || 0);
+    return `<span class="cp-archived-by">
+      ${info.by ? `<small>${t('أرشفها','Archived by')} ${value(info.by)}</small>` : ''}
+      <span>${date(info.at)}</span>
+    </span><span class="cp-badge">${t('المهام','Tasks')} ${total}</span>`;
+  }
+
   function list(view, notice) {
-    layout(view, t('باقات العملاء','Customer packages'), `
+    const filters = view.inline ? archiveFilter : filter;
+    const prefix = view.inline ? 'cpArchive' : 'cp';
+    layout(view, view.inline ? t('باقات مؤرشفة','Archived packages') : t('باقات العملاء','Customer packages'), `
       ${notice ? `<p class="cp-success" role="status">${E(notice)}</p>` : ''}
-      <div class="cp-mode">
+      ${view.inline ? '' : `<div class="cp-mode">
         ${button('current',t('الباقات الحالية','Current packages'),`aria-pressed="${!view.archived}"`)}
         ${button('archives',t('أرشيف الباقات','Archived packages'),`aria-pressed="${view.archived}"`)}
-      </div>
+      </div>`}
       <div class="cp-filters">
-      <input id="cpSearch" type="search" aria-label="${t('بحث في الباقات','Search packages')}"
-        placeholder="${t('اسم العميل أو الباقة أو رقمها','Customer, package or number')}" value="${E(filter.query || '')}">
-      <select id="cpStage" ${view.archived ? 'hidden' : ''} data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
+      <input id="${prefix}Search" type="search" aria-label="${t('بحث في الباقات','Search packages')}"
+        placeholder="${t('اسم العميل أو الباقة أو رقمها','Customer, package or number')}" value="${E(filters.query || '')}">
+      ${view.archived ? '' : `<select id="cpStage" data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
         <option value="">${t('كل الحالات','All statuses')}</option>
-        ${Object.entries(labels).map(([key,title]) => `<option value="${key}" ${key === filter.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
+        ${Object.entries(labels).map(([key,title]) => `<option value="${key}" ${key === filters.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
         ${allowed('pricing') ? `<optgroup label="${t('الفوترة','Billing')}">
-          ${Object.entries(billingLabels).map(([key,title]) => `<option value="${key}" ${key === filter.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
+          ${Object.entries(billingLabels).map(([key,title]) => `<option value="${key}" ${key === filters.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
         </optgroup>` : ''}
-      </select>
+      </select>`}
       ${!view.archived && allowed('create') ? button('compose', t('+ باقة جديدة','+ New package'), '', 'cp-gold') : ''}
-      </div><div id="cpRows"></div>`);
+      </div><div id="${prefix}Rows"></div>`);
+    const search = byId(prefix + 'Search');
+    const stage = view.archived ? null : byId('cpStage');
     const render = () => {
-      filter = {query:byId('cpSearch').value, status:byId('cpStage').value};
-      const query = filter.query.trim().toLocaleLowerCase();
+      filters.query = search.value;
+      filters.status = stage?.value || '';
+      const query = filters.query.trim().toLocaleLowerCase();
       const matches = view.data.items.filter(pkg =>
-        (!filter.status || summary(pkg).status === filter.status || billingState(pkg) === filter.status)
+        (!filters.status || summary(pkg).status === filters.status || billingState(pkg) === filters.status)
         && [pkg.name,pkg.customer,pkg.number].some(s => String(s).toLocaleLowerCase().includes(query)));
-      byId('cpRows').innerHTML = matches.map(pkg => {
-        const stats = summary(pkg);
+      byId(prefix + 'Rows').innerHTML = matches.map(pkg => {
+        const stats = !view.archived && summary(pkg);
         return button('detail', `<span class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
           <strong>${value(pkg.name)}</strong>
           ${!view.archived && billingState(pkg) ? `<small>${t(...billingLabels[pkg.billingStatus])}</small>` : ''}</span>${view.archived
-            ? `<span>${date(pkg.archive.at)}</span><span class="cp-badge">${t('مؤرشفة','Archived')}</span>`
+            ? archiveSummary(pkg.archive)
             : progress(stats)+badge(stats)}${icon('back')}${view.archived ? '' : balance(pkg)}`,
           `data-id="${E(pkg.id)}"`, 'cp-row');
       }).join('') || `<p class="cp-empty" role="status">${view.data.items.length
@@ -181,7 +228,8 @@
         : view.archived ? t('لا توجد باقات مؤرشفة.','No archived packages.')
         : t('لا توجد باقات بعد. ستظهر الباقات هنا فور إنشائها.','New packages will appear here as soon as they are created.')}</p>`;
     };
-    byId('cpSearch').oninput = byId('cpStage').onchange = render;
+    search.oninput = render;
+    if (stage) stage.onchange = render;
     render();
   }
 
@@ -224,6 +272,7 @@
   }
 
   function archiveDetail(view) {
+    view.records = false;
     const pkg = view.data, info = pkg.archive;
     layout(view, t('باقة مؤرشفة','Archived package'), `
       <section class="cp-overview">
@@ -240,6 +289,17 @@
         ${archiveCounts(info)}
         ${info.roots + info.branches ? button('records',t('المهام والمحادثات والمرفقات','Tasks, conversations and attachments')) : ''}
       </section>`);
+  }
+
+  function showRecords(view) {
+    if (!view.archived || !view.data?.archive || !view.id) return;
+    view.records = true;
+    const root = view.inline ? archivePanel : dialog;
+    layout(view, value(view.data.name), '');
+    return window.MoshGovernance34.renderCancelled(root.querySelector('.cp-body'), {
+      packageId: view.id,
+      onBack: () => { if (current(view)) archiveDetail(view); }
+    });
   }
 
   function confirmArchive(view) {
@@ -453,10 +513,12 @@
       ${pkg.archivePreview ? button('archive',t('حذف الباقة ونقلها للأرشيف','Remove and archive package')) : ''}`);
   }
 
-  async function load(id, notice = '', archived = false) {
-    if (!available() || page?.saving) return;
-    const view = page = {type:id ? 'detail' : 'list', id, archived, session:ui.snapshot()};
-    const title = t('باقات العملاء','Customer packages');
+  async function load(id, notice = '', archived = false, inline = false) {
+    if (!available() || (!inline && page?.saving)) return;
+    const view = {type:id ? 'detail' : 'list', id, archived, inline, session:ui.snapshot()};
+    if (inline) archivePage = view;
+    else page = view;
+    const title = inline ? t('باقات مؤرشفة','Archived packages') : t('باقات العملاء','Customer packages');
     layout(view, title, `<p class="cp-empty" role="status">${t('جارٍ التحميل…','Loading…')}</p>`);
     try {
       const path = id ? endpoint + '/' + encodeURIComponent(id) : endpoint;
@@ -602,13 +664,23 @@
     event.preventDefault();
     exitForm();
   });
+  archivePanel.addEventListener('click', event => {
+    const action = event.target.closest('[data-cp]');
+    if (!action || !current(archivePage)) return;
+    const {cp, id} = action.dataset;
+    if (cp === 'back') return void load(null, '', true, true);
+    if (cp === 'refresh') return void openArchive(archivePanel.parentElement);
+    if (cp === 'detail') return void load(id, '', true, true);
+    if (cp === 'records') return void showRecords(archivePage);
+  });
   dialog.addEventListener('click', event => {
     const action = event.target.closest('[data-cp]');
     if (!action || !current(page) || page.saving) return;
     const {cp, id, kind} = action.dataset;
     if (cp === 'close' || (cp === 'service' && page.fromTask)) return exitForm();
     if (cp === 'back') return exitForm(true);
-    if (cp === 'refresh') return void load(page.id, '', page.archived);
+    if (cp === 'refresh') return void (page.records
+      ? window.MoshGovernance34.refreshCancelled(dialog) : load(page.id, '', page.archived));
     if (cp === 'current' || cp === 'archives') {
       if (page.archived === (cp === 'archives')) return;
       filter = {};
@@ -619,11 +691,7 @@
     if (cp === 'invoice') return void saveBilling(page);
     if (cp === 'keep') return detail(page);
     if (cp === 'confirm-archive') return void archive(page);
-    if (cp === 'records' && page.archived) {
-      const packageId = page.id;
-      close();
-      return void window.MoshGovernance34.cancelled(packageId);
-    }
+    if (cp === 'records') return void showRecords(page);
     if (cp === 'compose' && page.type === 'list') compose(false);
     if (cp === 'detail') return void load(id, '', page.archived);
     if (cp === 'start' && allowed('link') && Object.hasOwn(kinds, kind) && count(page.data,kind).remaining > 0) {
@@ -648,8 +716,14 @@
   function updateAccess() {
     nav.hidden = !available();
     if (!allowed('create')) mode.hidden = true;
-    if (page && (!current(page) || page.canCreate !== allowed('create') || page.canLink !== allowed('link')
-        || page.pricing !== allowed('pricing') || page.canPrice !== allowed('price') || page.canBill !== allowed('bill'))) close();
+    const stale = view => view && (!current(view) || view.canCreate !== allowed('create') || view.canLink !== allowed('link')
+      || view.pricing !== allowed('pricing') || view.canPrice !== allowed('price') || view.canBill !== allowed('bill'));
+    if (stale(page)) close();
+    if (stale(archivePage)) {
+      const host = archivePanel.parentElement;
+      clearArchive();
+      if (host?.closest('#archiveApp.active') && available()) void openArchive(host);
+    }
   }
 
   function translate() {
@@ -680,7 +754,7 @@
     compose(true);
   };
   for (const event of ['mosh:logout-complete','mosh:session-expired']) {
-    document.addEventListener(event, () => { close(); nav.hidden = mode.hidden = true; });
+    document.addEventListener(event, () => { close(); clearArchive(); nav.hidden = mode.hidden = true; });
   }
   for (const event of ['mosh:permissions-applied','mosh:refreshed','mosh:r19-ready']) {
     document.addEventListener(event, updateAccess);
@@ -692,7 +766,7 @@
       filter = {status:'ready'};
       return load();
     },
-    openArchive:() => {filter = {}; return load(null, '', true);},
+    openArchive, clearArchive,
     taskSaved:id => load(id, t('تم ربط المهمة بالباقة.','Task linked to package.'))
   };
   translate();
