@@ -49,8 +49,9 @@ function bootstrap() {
     security:{sessionMinutes:480}, csrfToken:'fixture-token', revision:1};
 }
 
-async function setup(page) {
+async function setup(page, prepare = () => {}) {
   const boot = bootstrap(), tasks = boot.state.salesTasks, writes = [];
+  prepare(boot);
   await page.context().route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname;
     if (url.origin !== origin) return route.abort();
@@ -66,7 +67,10 @@ async function setup(page) {
     }
     if (p === '/api/bootstrap') return ok(boot);
     if (p === '/api/auth/me') return ok({user:boot.user});
-    if (p === '/api/task-views/mine') return ok(tasks.filter(t => t.assigneeId === 'M' && !t.pendingManagerDistribution));
+    if (p === '/api/task-views/mine') {
+      const mine = tasks.filter(t => t.assigneeId === boot.user.employeeId && !t.pendingManagerDistribution);
+      return ok(url.searchParams.has('withWaiting') ? {tasks:mine,followUpWaiting:boot.state.followUpWaiting||[]} : mine);
+    }
     if (p.startsWith('/api/task-views/family/')) return ok(tasks);
     if (p === '/api/tasks' || p.startsWith('/api/task-views/')) return ok({items:tasks,total:tasks.length,hasMore:false});
     if (p.startsWith('/api/tasks/')) {
@@ -122,7 +126,9 @@ async function distribute(page, fixture, scenario) {
   assert.deepEqual(await ownership(page,id),{mine:self,personal:self,pending:false},id+' after distribution');
 }
 
-(async () => {
+module.exports = {setup, origin, bootstrap};
+
+if (require.main === module) (async () => {
   const browser = await chromium.launch({channel:process.env.MOSH_TEST_BROWSER || 'chrome',headless:true,
     args:['--disable-background-networking','--disable-component-update','--disable-sync']});
   try {

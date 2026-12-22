@@ -601,3 +601,30 @@ test('multi-department distribution reserves all children once and preserves the
   globals.MoshApi.request = () => assert.fail('Changed accounts must not post a distribution');
   await assert.rejects(globals.createDistributed(linked, 'team', departments.marketing, 'owner'), /حساب الدخول/);
 });
+
+test('polling updates approval summaries without adding a second editable task', async () => {
+  const {api,globals}=fixture([task('A')]);
+  globals.MoshTaskFollowUp={};
+  let summaries=[{id:'B',followUpWaiting:true,assigneeId:'worker',followUp:{stage:'review'}}];
+  api.request=async (url,options)=>{
+    assert.equal(url,'/task-views/mine?withWaiting=1');
+    assert.equal(options.cache,'no-store');
+    return {tasks:[task('A')],followUpWaiting:summaries};
+  };
+  assert.ok(await api.refreshDashboardTasks());
+  assert.equal(globals.state.salesTasks.length,1);
+  assert.equal(globals.state.followUpWaiting[0].id,'B');
+  summaries=[];
+  assert.ok(await api.refreshDashboardTasks());
+  assert.equal(globals.state.followUpWaiting.length,0);
+  assert.equal(globals.state.salesTasks[0].id,'A');
+});
+
+test('a fresh task projection drops revoked follow-up actions and stale handoff metadata', () => {
+  const {api,globals}=fixture([{...task('A'),followUp:{stage:'returned'},
+    followUpActions:['reroute'],followUpDestinations:['design']}]);
+  api.acceptServerChanges([{resource:'tasks',id:'A',data:task('A',2)}],'U1');
+  for(const field of ['followUp','followUpActions','followUpDestinations']){
+    assert.equal(Object.hasOwn(globals.state.salesTasks[0],field),false);
+  }
+});

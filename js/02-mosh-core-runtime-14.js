@@ -3860,8 +3860,14 @@ function taskViewMarkup(source,translated){return window.MoshLanguage?.markup(so
 function taskViewDepartmentEnglish(source){const department=String(source??'');return Object.values(PRODUCTIVE_DEPARTMENTS).some(config=>config.label===department||config.department===department)?window.MoshLanguage?.translation(department)??department:department;}
 function taskViewDepartmentMarkup(source){const translated=taskViewDepartmentEnglish(source);return translated===source?esc(source):taskViewMarkup(source,translated);}
 function taskViewAssigneeOptionAttributes(person){return person.isManager?window.MoshLanguage?.translatedAttributes('label',person.name+' — مدير القسم',null,person.name+' — '+(window.MoshLanguage?.translation('مدير القسم')??'Department Manager'))??'':'';}
-function productiveTaskStateKey(t){if(!t)return 'new';if(t.employeeState==='finished')return 'finished';if(t.employeeState==='submitted')return 'review';if(t.returnedForRevision)return 'revision';if(['received','working','paused'].includes(t.employeeState))return 'working';return 'new';}
-function productiveTaskStateLabel(t){if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';if(t?.employeeState==='received')return 'تم استلام المهمة';if(t?.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';const key=productiveTaskStateKey(t);return{new:'بانتظار الاستلام',working:'جارٍ العمل',revision:'للتعديل',review:'بانتظار مراجعة المدير',finished:'منتهية'
+function productiveTaskStateKey(t){if(!t)return 'new';
+ if(t.followUpWaiting)return 'review';
+ if(window.MoshTaskFollowUp?.category(t)==='returned')return 'revision';
+ if(t.employeeState==='finished')return 'finished';if(t.employeeState==='submitted')return 'review';if(t.returnedForRevision)return 'revision';if(['received','working','paused'].includes(t.employeeState))return 'working';return 'new';}
+function productiveTaskStateLabel(t){
+ const followLabel=window.MoshTaskFollowUp?.label(t);
+ if(followLabel)return followLabel;
+ if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';if(t?.employeeState==='received')return 'تم استلام المهمة';if(t?.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';const key=productiveTaskStateKey(t);return{new:'بانتظار الاستلام',working:'جارٍ العمل',revision:'للتعديل',review:'بانتظار مراجعة المدير',finished:'منتهية'
 }[key]||'بانتظار الاستلام';}
 function getProductiveConfig(key){return PRODUCTIVE_DEPARTMENTS[key]||null;}
 function getProductiveAssignablePeople(key){const cfg=getProductiveConfig(key);if(!cfg)return[];const manager=getDepartmentManager(cfg.department);const people=[];if(manager&&isStaffAssignable(manager)){people.push({name:normalizeStaffName(manager.name),isManager:true,profile:manager});}
@@ -3932,6 +3938,7 @@ function socialAssignmentLocked(task){
  return !!(task?.socialFlow||task?.legacySocialStage);
 }
 function canDistributeDepartmentTask(task,key){
+ if(task?.followUpWaiting||task?.assignmentMode==='follow_up')return false;
  if(socialAssignmentLocked(task)||task?.archivedAt||task?.origin==='personal-task')return false;
  const department=getProductiveConfig(key)?.department;
  return !!department&&task?.department===department&&task.status==='in_progress'&&!task.deletedAt
@@ -4047,6 +4054,7 @@ const assigned=all.filter(t=>!t.pendingManagerDistribution&&!needsSocialDistribu
       <td><select id="${key}Assign_${t.id}" aria-label="تحديد منفذ ${esc(t.title||t.taskNo||'')}">${productiveAssigneeOptions(key)}</select></td>
       <td><button type="button" class="btn primary" onclick="assignProductiveTaskFromBoard('${key}',${MoshTaskUI.arg(t.id)})">${taskViewMarkup("توزيع")}</button>
        ${departmentAssignmentButtons(key,t)}
+       ${window.MoshTaskFollowUp?.buttons(t)||''}
       </td>`}
      </tr>`).join('')}
     </tbody>
@@ -4268,9 +4276,15 @@ function productiveManagerList(department,manager,personal){
   people.set(value,{value,profile,name:normalizeStaffName(profile.name),isManager:value===managerId});
  }
  const tasks=[];
- for(const task of state.salesTasks||[]){
+ // Waiting summaries never become editable task records or duplicate an active manager decision.
+ const waiting=window.MoshTaskFollowUp?.waiting(department)||[];
+ const source=(state.salesTasks||[]).concat(waiting.filter(row=>personal
+    ? !row.departmentOnly&&String(row.assigneeId)===managerId
+    : row.followUp?.stage==='review').map(row=>({...row,status:'in_progress',employeeState:'submitted'})));
+ for(const task of source){
   if(task.department!==department||task.status!=='in_progress'||task.deletedAt||task.archivedAt||task.pendingManagerDistribution
     ||task.origin==='personal-task'||task.sharedDistributionRoot||task.sharedTeamContainer||task.sharedNodeType==='team')continue;
+  if(task.followUpWaiting&&tasks.some(t=>String(t.id)===String(task.id)))continue;
   const ids=productiveAssigneeIds(task),stage=task.socialFlow?.stage||task.legacySocialStage;
   if(['distribution','production_assignment'].includes(stage))continue;
   if(personal){
@@ -4370,8 +4384,8 @@ const pageKey=productiveRunningPage(key,kind);const result=filterAndPageAppList(
       ${includeUnassigned?`<option value="unassigned"${window.MoshLanguage?.translatedAttributes("label","بانتظار التوزيع",null)??""} ${status==='unassigned'?'selected':''}>بانتظار التوزيع</option>`:''}
       <option value="new"${window.MoshLanguage?.translatedAttributes("label","بانتظار البدء",null)??""} ${status==='new'?'selected':''}>بانتظار البدء</option>
       <option value="working"${window.MoshLanguage?.translatedAttributes("label","قيد العمل",null)??""} ${status==='working'?'selected':''}>قيد العمل</option>
-      <option value="revision"${window.MoshLanguage?.translatedAttributes("label","قيد التعديل",null)??""} ${status==='revision'?'selected':''}>قيد التعديل</option>
-      <option value="review"${window.MoshLanguage?.translatedAttributes("label","بانتظار مراجعة المدير",null)??""} ${status==='review'?'selected':''}>بانتظار مراجعة المدير</option>
+      <option value="revision"${window.MoshLanguage?.translatedAttributes("label","معادة للمتابعة",null,"Returned for follow-up")??""} ${status==='revision'?'selected':''}>معادة للمتابعة</option>
+      <option value="review"${window.MoshLanguage?.translatedAttributes("label","قيد الموافقة",null,"Awaiting approval")??""} ${status==='review'?'selected':''}>قيد الموافقة</option>
       ${personal?'':`<option value="finished"${window.MoshLanguage?.translatedAttributes("label","منتهية",null)??""} ${status==='finished'?'selected':''}>منتهية</option>`}
      </select>
     </div>
@@ -4379,10 +4393,10 @@ const pageKey=productiveRunningPage(key,kind);const result=filterAndPageAppList(
    </div>
 
    ${customer&&!result.total?taskCustomerHeading(customer):''}
-   ${customer&&result.total?productiveCustomerTaskCard(customer,result.items,task=>(personal?'':task.teamMembers?productiveTeamMemberButtons(key,task):departmentAssignmentButtons(key,task))+(window.MoshAuth37?.canModule?.(key,'details')?`<button type="button" class="btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(task.id)},'running')">${taskViewMarkup("فتح التفاصيل")}</button>`:''),result.start):result.total?`<table class="list-table"${manager?' data-manager-tasks':''}>
+   ${customer&&result.total?productiveCustomerTaskCard(customer,result.items,task=>task.followUpWaiting?'':(personal?'':task.teamMembers?productiveTeamMemberButtons(key,task):departmentAssignmentButtons(key,task))+(window.MoshAuth37?.canModule?.(key,'details')?`<button type="button" class="btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(task.id)},'running')">${taskViewMarkup("فتح التفاصيل")}</button>`:''),result.start):result.total?`<table class="list-table"${manager?' data-manager-tasks':''}>
     <thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th>${personal?'':`<th>${taskViewMarkup("الموظف","Employee")}</th>`}<th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th></tr></thead>
     <tbody>
-     ${result.items.map((t,index)=>`<tr class="data"${t.teamMembers?` data-team-distribution="${esc(t.id)}"`:''}${window.MoshAuth37?.canModule?.(key,'details')?` onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'running')"`:''}>
+     ${result.items.map((t,index)=>`<tr class="data"${t.teamMembers?` data-team-distribution="${esc(t.id)}"`:''}${!t.followUpWaiting&&window.MoshAuth37?.canModule?.(key,'details')?` onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'running')"`:''}>
       <td>${result.start+index+1}</td><td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
       <td class="mt54-task-name">${esc(t.title||'-')}${t.teamMembers?'':sharedDepartmentLabel(t)||productiveParentLine(t)}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
