@@ -12,7 +12,7 @@ from urllib.parse import unquote, urlsplit
 def main():
     repo = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
     names = set(filter(None, subprocess.check_output(['git', 'ls-files', '-z'], cwd=repo).decode().split('\0')))
-    required = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js'}
+    required = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js', 'manifest.webmanifest', 'pwa/icon-192.png', 'pwa/icon-512.png'}
     public_roots = {'css', 'js', 'pages', 'vendor'}
     for name in names:
         path = PurePosixPath(name)
@@ -86,6 +86,9 @@ def main():
             reference(value, 'index.html')
 
     manifest_refs(json.loads((repo / 'api-map.json').read_text()))
+    pwa = json.loads((repo / 'manifest.webmanifest').read_text())
+    for icon in pwa.get('icons', []):
+        reference(icon['src'], 'manifest.webmanifest')
     print(json.dumps({'javascript_files_checked': checked, 'asset_references_checked': len(refs), 'public_files': len(public), 'tracked_private_files': 0}))
 
 

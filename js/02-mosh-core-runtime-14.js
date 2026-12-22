@@ -2721,19 +2721,36 @@ function managerReturnTask(id,containerId,department){
  return window.MoshTaskInbox49?.requestReturn(id,containerId,department)||false;
 }
 function managerAssignTask(id,containerId,department){
-const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));
-if(!t||t.status!=='in_progress'||t.department!==department||socialAssignmentLocked(t))return;
-const selectedId=document.getElementById('managerAssignee_'+id)?.value;
-if(!selectedId){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('اختر الموظف أو مدير القسم الذي سيعمل على المهمة.'))??(window.MoshLanguage.uiCaption('اختر الموظف أو مدير القسم الذي سيعمل على المهمة.',"Choose the staff member or the department manager who will work on the mission.")))):(window.MoshLanguage?.english('اختر الموظف أو مدير القسم الذي سيعمل على المهمة.') ?? 'اختر الموظف أو مدير القسم الذي سيعمل على المهمة.'))));return;}
-const profile=taskEditorAssignees(department).find(person=>String(person.id)===selectedId);
-if(!profile){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.'))??(window.MoshLanguage.uiCaption('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.',"The selected name is not within the staff of the Section.")))):(window.MoshLanguage?.english('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.') ?? 'الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.'))));return;}
-const selected=normalizeStaffName(profile.name);
-const isDepartmentManager=String(getDepartmentManager(department)?.id||'')===selectedId;
-pushAppUndo();if(isDepartmentManager){const old=t.assignee||'';if(old&&(old!==selected||String(t.assigneeId||'')!==String(profile.id)))closeTaskWorkSession(t,'reassigned_to_manager');t.assignee=selected;t.assigneeId=String(profile.id);t.assignmentMode='manager_self';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:old&&old!==selected
-?`تم تغيير منفذ المهمة من ${old} إلى مدير القسم ${selected}.`
-:`تم توزيع المهمة على مدير القسم ${selected} للتنفيذ.`,time:activityTimestamp(),by:currentUserDisplayName()
-});}else{assignTaskWorkflow(t,profile);}
-save();const productiveKey=getProductiveContext(containerId,department);if(productiveKey&&productiveTaskViewModes[productiveKey]==='distribution'){openProductiveRunningTasksPage(productiveKey);}else{openDepartmentTaskDetails(t.id,containerId,department);}
+ const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));
+ if(!t||t.status!=='in_progress'||t.department!==department||socialAssignmentLocked(t))return Promise.resolve(false);
+ const selectedId=String(document.getElementById('managerAssignee_'+id)?.value||'');
+ const profile=()=>taskEditorAssignees(department).find(person=>String(person.id)===selectedId);
+ if(!profile()){MoshApi.showError(new Error('اختر موظفاً متاحاً من القسم نفسه.'));return Promise.resolve(false);}
+ const ownerId=MoshApi.user?.id,previous=String(t.assigneeId||'');
+ return MoshApi.commitTask(id,fresh=>{
+  const selected=profile();
+  if(!selected||fresh.status!=='in_progress'||fresh.department!==department||socialAssignmentLocked(fresh)||String(fresh.assigneeId||'')!==previous)throw new Error('تغيّر توزيع المهمة. أعد فتحها قبل المحاولة.');
+  return managerTaskRoutingPatch(fresh,task=>{
+   assignTaskWorkflow(task,selected);
+   if(String(getDepartmentManager(department)?.id||'')===selectedId)task.assignmentMode='manager_self';
+  });
+ }).then(()=>{
+  if(MoshApi.user?.id!==ownerId)return false;
+  if(window.MoshEmployeeTaskOverlay47?.current?.().id===String(t.id))window.MoshEmployeeTaskOverlay47.close();
+  else{
+   const productiveKey=getProductiveContext(containerId,department);
+   if(productiveKey&&productiveTaskViewModes[productiveKey]==='distribution')openProductiveRunningTasksPage(productiveKey);
+   else openDepartmentTaskDetails(t.id,containerId,department);
+  }
+  return true;
+ }).catch(error=>{if(MoshApi.user?.id===ownerId)MoshApi.showError(error);return false;});
+}
+function managerTaskRoutingPatch(task,apply){
+ const before=JSON.parse(JSON.stringify(task));apply(task);const patch={};
+ for(const field of new Set([...Object.keys(before),...Object.keys(task)])){
+  if(!['id','_version'].includes(field)&&JSON.stringify(before[field])!==JSON.stringify(task[field]))patch[field]=task[field]===undefined?null:task[field];
+ }
+ return patch;
 }
 function refreshManagerTransferTarget(id){const dep=document.getElementById('managerTransferDept_'+id)?.value||'';const wrap=document.getElementById('managerTransferAdminWrap_'+id),sel=document.getElementById('managerTransferAdmin_'+id);if(!wrap)return;wrap.style.display=dep==='الإدارة'?'grid':'none';if(dep==='الإدارة'&&sel){const people=taskEditorAssignees('الإدارة');sel.innerHTML='<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;— Select the administrative supervisor —&quot;]}">— اختر المسؤول الإداري —</option>'+people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.jobTitle?` · ${esc(p.jobTitle)}`:''}</option>`).join('');}}
 async function managerTransferTask(id,containerId,oldDepartment){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));
@@ -2746,20 +2763,29 @@ const namedAdmins=admins.filter(profile=>normalizeStaffName(profile.name)===admi
 const adminProfile=admins.find(profile=>String(profile.id)===adminId)||(namedAdmins.length===1?namedAdmins[0]:null);
 const adminTarget=normalizeStaffName(adminProfile?.name);
 if(next==='الإدارة'&&!adminTarget){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.'))??(window.MoshLanguage.uiCaption('اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.',"Choose the director or administrator to whom the task will be directed.")))):(window.MoshLanguage?.english('اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.') ?? 'اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.'))));return;}
-const ownerId=MoshApi.user?.id;
-pushAppUndo();const prev=t.department;closeTaskWorkSession(t,'transferred');t.department=next;t.assignee=adminTarget;t.assigneeId=String(adminProfile?.id||'');t.assignmentMode=next==='الإدارة'?'direct':'manager';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];const newManager=next==='الإدارة'?null:getDepartmentManager(next);t.history.push({text:`نُقلت نفس المهمة بكامل بياناتها ومرفقاتها من ${prev} إلى ${next}${next==='الإدارة'?` وتوجيهها مباشرة إلى ${adminTarget}`:newManager?` وأصبحت بعهدة مدير القسم ${newManager.name}`:''}.`,time:activityTimestamp(),by:currentUserDisplayName()
-});
+const ownerId=MoshApi.user?.id,previous=String(t.assigneeId||'');
 try{
- await save();
+ await MoshApi.commitTask(id,fresh=>{
+  if(fresh.status!=='in_progress'||fresh.department!==oldDepartment||taskDepartmentLocked(fresh)||String(fresh.assigneeId||'')!==previous)throw new Error('تغيّر توزيع المهمة. أعد فتحها قبل المحاولة.');
+  if(adminProfile&&!taskEditorAssignees('الإدارة').some(profile=>String(profile.id)===String(adminProfile.id)))throw new Error('المسؤول المختار لم يعد متاحاً.');
+  return managerTaskRoutingPatch(fresh,task=>{
+   const prev=task.department;closeTaskWorkSession(task,'transferred');
+   task.department=next;task.assignee=adminTarget;task.assigneeId=String(adminProfile?.id||'');
+   task.assignmentMode=next==='الإدارة'?'direct':'manager';task.employeeState='new';resetTaskReviewWorkflow(task);
+   task.history=task.history||[];task.history.push({text:`نُقلت نفس المهمة بكامل بياناتها ومرفقاتها من ${prev} إلى ${next}.`,time:activityTimestamp(),by:currentUserDisplayName()});
+  });
+ },{confirmDepartmentTransfer:true});
 }catch(error){
- if(MoshApi.user?.id===ownerId)window.MoshUI19?.toast?.(error.message||'تعذر حفظ ترحيل المهمة.');
+ if(MoshApi.user?.id===ownerId)MoshApi.showError(error);
  return false;
 }
 if(MoshApi.user?.id!==ownerId)return false;
 const transferred=(state.salesTasks||[]).find(task=>String(task.id)===String(id));
 if(transferred&&transferred.department!==next)return false;
 window.MoshUI19?.toast?.('تم ترحيل المهمة إلى '+departmentDisplayName(next)+'.');
-if(containerId==='allTasksContainer'){
+if(window.MoshEmployeeTaskOverlay47?.current?.().id===String(t.id)){
+ window.MoshEmployeeTaskOverlay47.close();
+}else if(containerId==='allTasksContainer'){
  activeTaskViewContext={source:'all',containerId:'allTasksContainer',department:''};
  if(transferred)openTaskDetails(t.id);else renderAllTasks();
 }else if(!refreshProductiveDepartmentAfterAction(containerId,oldDepartment)){
@@ -4793,7 +4819,15 @@ function supportRequestFilterStatus(type,value){supportRequestFilters[type].stat
 function supportRequestFilterAssignee(type,value){supportRequestFilters[type].assignee=value||'all';resetAppListPage(type==='purchase'?'purchase_requests':'logistics_requests');renderSupportRequestsPage(type)}
 function openSupportRequestsPage(type){const p=type==='purchase',app=document.getElementById(p?'purchasesAppContent':'logisticsAppContent'),req=document.getElementById(p?'purchasesRequestsContent':'logisticsRequestsContent');if(app)app.style.display='none';if(req)req.style.display='block';document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));document.getElementById('crumb').innerHTML=`<b>${(window.MoshLanguage?window.MoshLanguage.uiHtml(((p)?(window.MoshLanguage.uiCaption('قسم المشتريات',"Purchasing")):(window.MoshLanguage.uiCaption('قسم اللوجستيات',"Logistics Department")))):(p?'قسم المشتريات':'قسم اللوجستيات'))}</b> / ${p?'طلبات الشراء':'الطلبات اللوجستية'}`;renderSupportRequestsPage(type)}
 function renderSupportRequestsPage(type){const p=type==='purchase',box=document.getElementById(p?'purchasesRequestsWorkspace':'logisticsRequestsWorkspace');if(!box)return;const all=(state.supportRequests||[]).filter(r=>r.type===type).slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))),f=supportRequestFilters[type]||{status:'open',assignee:'all'},filtered=all.filter(r=>{if(f.status==='open'&&!['new','in_progress'].includes(r.status))return false;if(!['open','all'].includes(f.status)&&r.status!==f.status)return false;if(f.assignee!=='all'&&normalizeStaffName(r.assignedTo)!==f.assignee)return false;return true}),key=p?'purchase_requests':'logistics_requests',result=filterAndPageAppList(key,filtered,r=>[r.requestNo,r.taskNo,r.taskTitle,r.customer,r.sourceDepartment,supportRequestSummary(r),r.assignedTo,r.status,r.neededDate].join(' ')),dep=p?'المشتريات':'اللوجستيات',manager=getDepartmentManager(dep),people=[];if(manager&&isStaffAssignable(manager))people.push(manager);getDepartmentStaff(dep).forEach(x=>{if(!people.some(y=>String(y.id)===String(x.id)))people.push(x)});const c={new:all.filter(r=>r.status==='new').length,progress:all.filter(r=>r.status==='in_progress').length,completed:all.filter(r=>r.status==='completed').length,cancelled:all.filter(r=>r.status==='cancelled').length};box.innerHTML=`<div class="support-inbox-head"><div><h2>${(window.MoshLanguage?window.MoshLanguage.uiHtml(((p)?(window.MoshLanguage.uiCaption('طلبات الشراء',"Purchase Requests")):(window.MoshLanguage.uiCaption('الطلبات اللوجستية',"Logistics Requests")))):(p?'طلبات الشراء':'الطلبات اللوجستية'))}</h2><div class="muted"><span data-mosh-language-label="Support requests from tasks. The original task stays in its department."><span data-mosh-arabic-source>طلبات مساندة من المهام. المهمة الأصلي لا ينتقل من قسمه.</span></span></div></div><span class="task-manager-chip"><span data-mosh-language-label="Department Manager"><span data-mosh-arabic-source>مدير القسم</span></span> <b>${manager?.name?esc(manager.name):taskViewMarkup("غير محدد")}</b></span></div><div class="support-summary-grid"><div class="support-summary-card"><div class="label"><span data-mosh-language-label="New requests"><span data-mosh-arabic-source>طلبات جديدة</span></span></div><div class="value">${c.new}</div></div><div class="support-summary-card"><div class="label"><span data-mosh-language-label="In Progress"><span data-mosh-arabic-source>قيد التنفيذ</span></span></div><div class="value">${c.progress}</div></div><div class="support-summary-card"><div class="label">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((p)?(window.MoshLanguage.uiCaption('تم الشراء / التأمين',"Purchased or sourced")):(window.MoshLanguage.uiCaption('تم التنفيذ',"Completed")))):(p?'تم الشراء / التأمين':'تم التنفيذ'))}</div><div class="value">${c.completed}</div></div><div class="support-summary-card"><div class="label"><span data-mosh-language-label="Canceled or unavailable"><span data-mosh-arabic-source>ملغي / متعذر</span></span></div><div class="value">${c.cancelled}</div></div></div><div class="panel"><div class="support-inbox-filters"><div><label><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></label><select onchange="supportRequestFilterStatus('${type}',this.value)"><option value="open" ${f.status==='open'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Open Requests&quot;]}">الطلبات المفتوحة</option><option value="new" ${f.status==='new'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;New Request&quot;]}">طلب جديد</option><option value="in_progress" ${f.status==='in_progress'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;In Progress&quot;]}">قيد التنفيذ</option><option value="completed" ${f.status==='completed'?'selected':''}>${p?'تم الشراء / التأمين':'تم التنفيذ'}</option><option value="cancelled" ${f.status==='cancelled'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Canceled / Failed&quot;]}">ملغي / متعذر</option><option value="all" ${f.status==='all'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;All Requests&quot;]}">كل الطلبات</option></select></div><div><label><span data-mosh-language-label="Person Responsible"><span data-mosh-arabic-source>المسؤول</span></span></label><select onchange="supportRequestFilterAssignee('${type}',this.value)"><option value="all" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;All responsible employees&quot;]}">كل المسؤولين</option><option value="" ${f.assignee===''?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Unassigned&quot;]}">غير موزع</option>${people.map(x=>`<option value="${esc(x.name)}" ${f.assignee===normalizeStaffName(x.name)?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div></div>${result.total?`<table class="list-table"><thead><tr><th><span data-mosh-language-label="Request number"><span data-mosh-arabic-source>رقم الطلب</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Requesting department"><span data-mosh-arabic-source>القسم الطالب</span></span></th><th><span data-mosh-language-label="Request"><span data-mosh-arabic-source>الطلب</span></span></th><th><span data-mosh-language-label="Required"><span data-mosh-arabic-source>المطلوب</span></span></th><th><span data-mosh-language-label="Person Responsible"><span data-mosh-arabic-source>المسؤول</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th></tr></thead><tbody>${result.items.map(r=>`<tr class="data" onclick="openSupportRequestDetails('${r.id}',true)"><td><b>${esc(r.requestNo||'')}</b></td><td>${MoshTaskUI.nameHtml({title:MoshTaskUI.relatedTitle(r)})}</td><td>${esc(departmentDisplayName(r.sourceDepartment)||r.sourceDepartment||'-')}</td><td>${esc(supportRequestSummary(r))}<div class="muted">${esc(supportRequestPriorityLabel(r.priority))}</div></td><td>${esc(r.neededDate||'-')}</td><td>${esc(r.assignedTo||'غير موزع')}</td><td><span class="support-status ${r.status}">${esc(supportRequestStatusLabel(r))}</span></td></tr>`).join('')}</tbody></table>`:'<div class="empty"><span data-mosh-language-label="No requests match."><span data-mosh-arabic-source>لا يوجد طلبات مطابقة.</span></span></div>'}${appListPagerHtml(key,result,{placeholder:'بحث برقم الطلب، المهمة أو محتوى الطلب...'})}</div>`;refreshSupportRequestBadges()}
-function taskWorkflowPanelHtml(t,containerId){if(!t||t.status!=='in_progress')return '';const isDepartment=activeTaskViewContext?.source==='department';return `<div class="panel" style="margin-top:16px">
+function canManageTaskFromDetails(t){
+ const actor=window.MoshApi?.user,auth=window.MoshAuth37;
+ if(!t||t.status!=='in_progress'||t.deletedAt||t.archivedAt||socialAssignmentLocked(t)
+  ||t.sharedDistributionRoot||t.sharedTeamContainer||window.MoshPersonalTask?.isPersonal(t))return false;
+ const app=auth?.departmentApp?.(t.department);
+ return !!actor?.employeeId&&!!app&&staffManagesDepartment(actor.employeeId,t.department)
+  &&!!auth.canModule(app,'assign');
+}
+function taskWorkflowPanelHtml(t,containerId){if(!t||t.status!=='in_progress')return '';const isDepartment=activeTaskViewContext?.source==='department'||(activeTaskViewContext?.source!=='workproof'&&canManageTaskFromDetails(t));return `<div class="panel" style="margin-top:16px">
   ${isDepartment?taskManagerControlsHtml(t,containerId):''}
   ${!isDepartment&&t.department==='المهمات'&&t.employeeState==='finished'&&!t.packageReady&&window.MoshAuth37?.canModule?.('tasks','approve')?`<button type="button" class="btn primary" onclick="finishAllTask(${MoshTaskUI.arg(t.id)})"><span data-mosh-language-label="Approve Follow-up and Send to Accounting"><span data-mosh-arabic-source>اعتماد المتابعة وإرسال للمحاسبة</span></span></button>`:''}
   ${isDepartment?taskSupportRequestsHtml(t):''}
