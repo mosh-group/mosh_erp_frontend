@@ -10,10 +10,25 @@
 .task-board-child-meta>span:empty{display:none}
 .task-board-child [data-board-child]{flex:none;min-height:38px;border:1px solid #7e6938!important;border-radius:9px;color:#f5d686!important;background:#282315!important;white-space:nowrap}
 .task-board-child:hover [data-board-child],.task-board-child [data-board-child]:focus-visible{color:#161209!important;background:#edc75e!important}
-#r34CancelRequest .task-board-children{margin-bottom:12px}
+.r34 .r34-cascade{min-width:0;margin-block:12px;padding:12px 14px;border:1px solid #806735;border-radius:12px;background:rgba(210,179,99,.065);overflow-wrap:anywhere;font-size:16px}
+.r34 .r34-cascade>strong,.r34 .r34-cascade>summary{font-weight:700;color:var(--accent,#eac875)}
+.r34 .r34-cascade>summary{cursor:pointer}
+.r34 .r34-cascade-list{max-height:min(38vh,340px);overflow-y:auto;overscroll-behavior:contain;margin-block-start:10px;padding-inline-end:6px;border-top:1px solid var(--line,#383839)}
+.r34 .r34-cascade-list .task-board-child:not(:has([data-board-child])){cursor:default}
+.r34 .r34-cascade-list .task-board-child-meta{color:var(--muted,#c6bfb2);font-weight:400;gap:6px 16px}
+.r34 .r34-cascade-list .task-board-child-meta bdi{font-weight:600;color:var(--text,#f5f1e8);margin-inline-start:2px}
+.r34 .r34-cascade-list .r34-cascade-status{padding:1px 7px;border-radius:6px;background:#d2b3631c;color:var(--accent,#eac875)}
+.r34 label.r34-cascade-confirm{flex-direction:row;align-items:flex-start;gap:10px;cursor:pointer;font-size:16px;color:var(--text,#f5f1e8)}
+.r34 label.r34-cascade-confirm input[type=checkbox]{width:19px;height:19px;min-height:19px!important;flex:none;margin:3px 0 0;accent-color:var(--accent,#eac875)}
+.r34-dialog form:has(.r34-cascade-confirm) .r34-actions .r34-btn.primary{color:#191306!important;background:var(--accent,#eac875)!important}
+#r34CancelRequest [data-cancel-preview]{min-width:0;overflow-wrap:anywhere}
+.r34-dialog:is(#r34CancelRequest,#r34CancelConfirm,#r34CancelApprove) button[hidden]{display:none!important}
 @media(max-width:480px){
  .task-board-child{align-items:stretch;flex-direction:column;gap:8px}
  .task-board-child [data-board-child]{min-height:42px}
+ .r34 .r34-cascade{padding:10px}
+ .r34 .r34-cascade-list{max-height:34vh}
+ .r34 .r34-cascade-list .mt54-numbered-title{display:flex;flex-direction:column;align-items:start;gap:4px}
 }
 .mw08-workspace{--mw08-gap:20px;--mw08-panel:#101a1e;--mw08-field:#0c1418;--mw08-line:#34474f;--mw08-muted:#b0bdc1;direction:rtl;color:#eef1ed;font-size:14px;min-width:0}
 .mw08-workspace *{box-sizing:border-box}
