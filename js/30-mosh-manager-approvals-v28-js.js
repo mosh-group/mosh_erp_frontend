@@ -283,7 +283,7 @@ function taskManagerItems(dept){
  const assignedManager=isCurrentDepartmentManager(managerForDepartment(dept)),manager=systemOwner()||assignedManager;
  const social=window.MoshSocialSubtask;
  return arr(state.salesTasks).filter(t=>{
-  if(!t||t.status!=='in_progress')return false;
+  if(!t||t.status!=='in_progress'||window.MoshTaskFollowUp?.requiresReview?.(t))return false;
   const waiting=t.employeeState==='submitted'||t.managerApprovalStatus==='pending';
   const stage=t.socialFlow?.stage||t.legacySocialStage;
   if((!waiting&&!stage)||!same(t.department,dept))return false;

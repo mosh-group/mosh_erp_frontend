@@ -63,7 +63,7 @@
     key_account:['عند موظف التسويق','With Marketing'],
     production_assignment:['بانتظار توزيع مدير القسم المنفّذ','Awaiting assignment by the production manager'],
     production:['قيد التجهيز','In production'],
-    production_review:['بانتظار مراجعة مدير القسم المنفّذ','Awaiting preliminary manager review'],
+    production_review:['بانتظار المراجعة الأولية من مدير القسم المنفّذ','Awaiting preliminary manager review'],
     requester_review:['بانتظار مراجعة طالب التنفيذ من التسويق','Awaiting review by the Marketing requester'],
     production_approval:['بانتظار الاعتماد النهائي من مدير القسم المنفّذ','Awaiting final approval by the production manager'],
     approval:['بانتظار اعتماد مدير التسويق','Awaiting marketing manager approval'],
@@ -76,10 +76,10 @@
     distribute:['توزيع على موظفي التسويق','Assign to Marketing staff'],
     route:['تحويل إلى قسم للتنفيذ','Send to a department'],
     assign:['إسناد إلى موظفي القسم','Assign to department staff'],
-    send_requester:['إرسال لطالب التنفيذ بالتسويق','Send to the Marketing requester'],
-    send_manager:['إرسال لمدير القسم','Send to the department manager'],
+    send_requester:['إرسال للتسويق للمراجعة','Send to Marketing for review'],
+    send_manager:['إرسال لمدير القسم للمراجعة الأولية','Send to manager for preliminary review'],
     accept:['موافقة وإرسال للاعتماد النهائي','Accept and request final approval'],
-    revise:['إعادة للمنفّذ للتعديل','Return to the employee for revision'],
+    revise:['طلب تعديل من المنفّذ','Request changes from the employee'],
     finalize:['اعتماد نهائي وتسليم للتسويق','Approve and deliver to Marketing'],
     deliver:['تسليم حصتي','Deliver my part'],
     review:['إرسال للاعتماد','Request approval'],
@@ -98,9 +98,9 @@
     route:['أُرسلت المهمة إلى مدير القسم لتوزيعها.','Task sent to the department manager for assignment.'],
     assign:['أُسندت المهمة إلى الموظفين المحددين للتنفيذ.','Task assigned to the selected employees.'],
     send_requester:['أُرسلت المهمة لطالب التنفيذ في التسويق للمراجعة.','Sent to the Marketing requester for review.'],
-    send_manager:['أُرسلت المهمة لمدير قسمك للمراجعة.','Sent to your department manager for review.'],
+    send_manager:['أُرسلت المهمة لمدير قسمك للمراجعة الأولية.','Sent to your department manager for preliminary review.'],
     accept:['أُرسلت المهمة لمدير القسم المنفّذ للاعتماد النهائي.','Sent to the production manager for final approval.'],
-    revise:['أُعيدت المهمة إلى المنفّذ مع التعديلات المطلوبة.','Task returned to the employee with your revision request.'],
+    revise:['أُعيدت المهمة للتعديل مع ملاحظاتك.','Task returned for revision with your notes.'],
     finalize:['اعتُمد العمل وسُلّمت المهمة لطالب التنفيذ في التسويق.','Work approved and returned to the Marketing requester.'],
     deliver:['تم تسليم حصتك بنجاح.','Your part was delivered successfully.'],
     review:['أُرسلت المهمة لمدير التسويق للاعتماد.','Sent to the marketing manager for approval.'],
@@ -151,13 +151,18 @@
       if (!queued(t)) return null;
       if (t.socialFlow.directProduction || t.socialFlow.pendingProductionIds.length > 1) return labels.deliver;
     } else if (!owner || (t.socialFlow.producerId && t.socialFlow.producerId !== String(user().employeeId))) return null;
-    return t.socialFlow?.directProduction ? ['إعادة إلى موظف التسويق','Return to the Marketing requester']
-      : ['إرسال العمل للمراجعة','Send work for review'];
+    return labels.send_requester;
   }
 
   // The handoff dialog rechecks these shortcuts with the server before accepting a destination.
   function queueActions(t) {
     const flow = t?.socialFlow;
+    if (pending(t) && flow?.stage === 'key_account' && flow.deliveredProduction?.productionDepartment &&
+        marketingAssignment(t) && t.keyAccountFlow?.status !== 'approved' &&
+        flow.keyAccountIds?.length === 1 && flow.keyAccountIds[0] === flow.keyAccountId &&
+        ['new','received','working','paused'].includes(t.employeeState)) {
+      return [['revise',['طلب تعديل','Request changes']]];
+    }
     if (!pending(t) || !manager(t) || !flow?.keyAccountId || flow.producerId || flow.directProduction ||
         flow.pendingProductionIds?.length || (flow.productionDepartment && flow.productionDepartment !== t.department) ||
         !(assignment(t) || (step(t) === 'distribution' && flow.senderId && t.employeeState === 'new'))) return [];
@@ -184,12 +189,13 @@
   const hint = (ar,en) => '<p class="social-hint">'+label(ar,en)+'</p>';
   const selectedIds = form => Array.from(form.querySelectorAll('input[name=employeeIds]:checked'), el => el.value);
   // Older servers return to the original requester automatically. An explicit empty roster forbids a return.
-  function returnRecipients(data) {
-    if (!Object.hasOwn(data,'marketingEmployees')) return null;
-    return Array.isArray(data.marketingEmployees)
-      ? data.marketingEmployees.filter(p => typeof p?.id === 'string' && p.id.trim() && typeof p.name === 'string' && p.name.trim())
+  function recipientsFrom(data,key) {
+    if (!Object.hasOwn(data,key)) return null;
+    return Array.isArray(data[key])
+      ? data[key].filter(p => typeof p?.id === 'string' && p.id.trim() && typeof p.name === 'string' && p.name.trim())
       : [];
   }
+  const returnRecipients = data => recipientsFrom(data,'marketingEmployees');
   const currencies = ['USD','SYP','EUR','AED','SAR','LBP','JOD','TRY','EGP'];
   // Keep money as decimal text, including an explicit zero. Support Arabic keyboards.
   const decimal = value => String(value ?? '').trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15)).replace(/٫/g,'.');
@@ -233,29 +239,40 @@
   }
 
   const hints = {
-    send_requester:['يراجع طالب التنفيذ من التسويق العمل، ثم يوافق عليه أو يعيده للمنفّذ للتعديل.',
-      'The Marketing requester can accept the work or send it back to the employee for revision.'],
-    send_manager:['يراجع مدير قسمك العمل أولاً، ثم يرسله لطالب التنفيذ في التسويق أو يعيده إليك للتعديل.',
-      'Your manager can send the work to the Marketing requester or return it to you for revision.'],
+    send_requester:['يراجع موظف التسويق صاحب الطلب العمل ويطلب التعديلات عند الحاجة. بعد موافقته ينتقل العمل لمدير القسم المنفّذ للاعتماد النهائي.',
+      'The Marketing requester reviews the work and can request changes. Once accepted, the production manager gives final approval.'],
+    send_manager:['يراجع مدير قسمك العمل أولاً. يبقى العمل بحاجة لموافقة طالب التنفيذ في التسويق قبل اعتماد المدير النهائي.',
+      'Your manager reviews the work first. The Marketing requester must still accept it before final manager approval.'],
     accept:['بعد موافقتك، يعتمد مدير القسم المنفّذ العمل نهائياً ويسلّمه لك قبل طلب اعتماد النشر.',
       'The production manager must give final approval and deliver the work to you before you request publishing approval.'],
-    revise:['تعود المهمة إلى الموظف نفسه مع ملاحظاتك. بعد التعديل يرسلها للمراجعة من جديد.',
-      'The same employee receives your notes and submits the revised work for review again.'],
+    revise:['تعود المهمة إلى المنفّذ نفسه مع ملاحظاتك. بعد التعديل يراجعها طالب التنفيذ من جديد قبل الاعتماد النهائي.',
+      'The same employee receives your notes. The requester reviews the revised work again before final approval.'],
     finalize:['وافق طالب التنفيذ على العمل. ستعود إليه المهمة في التسويق، ويبقى النشر بحاجة لاعتماد مدير التسويق.',
       'The requester accepted the work. It will return to them in Marketing. Publishing still requires marketing manager approval.']
   };
-  const commandLabel = (data,command) => command === 'assign' && data.stage === 'production_review'
-    ? ['اختيار الموظفين من جديد','Choose employees again'] : labels[command];
+  function commandLabel(data,command) {
+    if (command === 'assign' && data.stage === 'production_review') return ['اختيار الموظفين من جديد','Choose employees again'];
+    if (command === 'revise' && data.reassignRevision === true) return ['طلب تعديل عبر مدير القسم','Request changes via the manager'];
+    if (command === 'revise' && Object.hasOwn(data,'revisionEmployees')) return ['طلب تعديل من الفريق','Request changes from the team'];
+    return labels[command];
+  }
   function productionDetails(data,t) {
     const detail = (ar,en,value) => value ? '<div>'+label(ar,en)+' · <bdi data-mosh-record>'+E(value)+'</bdi></div>' : '';
+    const delivered = t.socialFlow?.deliveredProduction;
+    const teamReview = Object.hasOwn(data,'revisionEmployees') ||
+      (data.productionIds ?? t.socialFlow?.productionIds ?? delivered?.productionIds)?.length > 1;
     const revision = data.revisionNote || t.socialFlow?.revisionNote;
-    const note = revision || data.handoffNote || t.socialFlow?.handoffNote;
-    return detail('القسم المنفّذ','Production department',data.productionDepartment) +
+    // Show both instructions only when they belong to the same handoff.
+    const note = revision ? (data.revisionNote ? data.handoffNote : t.socialFlow?.handoffNote)
+      : data.handoffNote || t.socialFlow?.handoffNote;
+    const message = (ar,en,value) => value ? '<div class="social-hint"><strong>'+label(ar,en)+
+      '</strong><div data-mosh-record dir="auto">'+E(value)+'</div></div>' : '';
+    return detail('القسم المنفّذ','Production department',data.productionDepartment || delivered?.productionDepartment) +
       detail('طالب التنفيذ في التسويق','Marketing requester',data.requesterName) +
-      detail('الموظف المنفّذ','Assigned employee',data.producerName) +
+      (teamReview || data.reassignRevision === true ? '' : detail('الموظف المنفّذ','Assigned employee',data.producerName)) +
       detail('مسؤول النشر','Published by',data.publisherName) +
-      (note ? '<div class="social-hint"><strong>'+(revision ? label('التعديل المطلوب','Requested changes') : label('ملاحظة المرسل','Sender’s note'))+
-        '</strong><div data-mosh-record dir="auto">'+E(note)+'</div></div>' : '');
+      message('التعديل المطلوب','Requested changes',revision) +
+      message('ملاحظة المرسل','Sender’s note',note !== revision ? note : '');
   }
 
   function recipients(form, data, command) {
@@ -296,8 +313,8 @@
         (command === 'reroute'
           ? hint('تصل المهمة إلى مدير القسم المختار ضمن «مهام بحاجة توزيع». تُحفظ الملاحظة في محادثة المهمة.',
               'The receiving manager will find this task in the assignment queue. Your note will appear in the task chat.')
-          : hint('تصل المهمة إلى مدير القسم، وهو يختار موظفاً أو أكثر للتنفيذ. بعد إنجاز الجميع ترجع إليك، ويبقى النشر بحاجة لاعتماد المدير.',
-              'The department manager receives the task and selects one or more employees. After everyone delivers it returns to you. Publishing still requires manager approval.')))
+          : hint('يختار مدير القسم موظفاً أو أكثر للتنفيذ. تراجع العمل قبل اعتماده نهائياً من مدير القسم المنفّذ، ثم يعود إليك لطلب اعتماد النشر.',
+              'The department manager assigns the work. You review it before their final approval, then it returns to you to request publishing approval.')))
         : hint('لا توجد أقسام متاحة للتنفيذ حالياً.','No execution departments are available.');
       if (destinations.length) {
         const department = form.elements.department;
@@ -313,14 +330,24 @@
         };
         department.onchange();
       }
-    } else if (command === 'assign' && data.canAssignTeam === true) {
-      const employees = data.employees || [];
+    } else if (command === 'revise' && data.reassignRevision === true) {
+      fields.innerHTML = hint('المنفّذ السابق غير متاح. يصل طلب التعديل إلى مدير القسم المنفّذ لإعادة التوزيع، ثم يعود العمل إليك للمراجعة قبل الاعتماد النهائي.',
+        'No previous contributor is available. The production manager will reassign the revision and you will review the work again before final approval.');
+    } else if ((command === 'assign' && data.canAssignTeam === true) ||
+        (command === 'revise' && Object.hasOwn(data,'revisionEmployees'))) {
+      const revision = command === 'revise';
+      const employees = recipientsFrom(data,revision ? 'revisionEmployees' : 'employees') || [];
       fields.innerHTML = employees.length ? '<fieldset class="social-team"><legend>'+
-        label('اختر موظفاً أو أكثر من قسمك','Choose one or more employees from your department')+'</legend>'+
+        (revision ? label('اختر من سيعدّل العمل من الفريق السابق','Select one or more previous contributors for revision')
+          : label('اختر موظفاً أو أكثر من قسمك','Choose one or more employees from your department'))+'</legend>'+
         employees.map(p => '<label><input type="checkbox" name="employeeIds" value="'+E(p.id)+'">'+
           '<span data-mosh-record dir="auto">'+E(p.name)+'</span></label>').join('')+'</fieldset>'+
-        hint('تصل نفس المهمة لكل المحددين. عند آخر تسليم يمكن إعادتها إلى موظف التسويق أو إرسالها لمدير القسم.',
-          'Everyone selected receives the same task. At the final delivery it can return to Marketing or go to the department manager.')
+        (revision ? hint('يُسند التعديل إلى المحددين فقط. بعد التعديل يراجع طالب التنفيذ العمل مجدداً قبل الاعتماد النهائي.',
+          'Only selected contributors receive the revision request. The requester reviews their work again before final approval.')
+        : hint('بعد التسليم يراجع موظف التسويق صاحب الطلب العمل، ثم يعود إلى مدير القسم المنفّذ للاعتماد النهائي.',
+          'After delivery, the Marketing requester reviews the work before the production manager gives final approval.'))
+        : revision ? hint('لا يتوفر حالياً أيّ من المنفّذين السابقين للتعديل. راجع مدير القسم المنفّذ.',
+          'No previous contributors are available for revision. Contact the production manager.')
         : hint('لا يوجد موظفون متاحون للتنفيذ في قسمك حالياً. راجع حالة الموظفين وحساباتهم.',
           'No eligible employees are available in your department. Check employee and account status.');
       const update = () => {
@@ -381,25 +408,21 @@
             'The original requester is unavailable. Select another Marketing employee.')) + explanation;
         form.elements.employeeId.value = original?.id ?? '';
       }
+    } else if (command === 'revise' && data.stage === 'key_account') {
+      fields.innerHTML = '<p class="social-hint">'+label('يصل طلب التعديل مباشرة إلى','Request changes directly from')+' '+
+        (data.producerName ? '<bdi data-mosh-record>'+E(data.producerName)+'</bdi>' : label('المنفّذ السابق','the previous employee'))+'</p>'+
+        hint('تراجع العمل مجدداً قبل الاعتماد النهائي من مدير القسم المنفّذ. يبقى النشر بحاجة لاعتماد مدير التسويق.',
+          'You review the work again before final production manager approval. Publishing still requires Marketing manager approval.');
     } else if (command === 'complete') {
       fields.innerHTML = '<div class="social-hint">'+label('مبلغ التمويل المصروف','Amount spent')+
         ' · <strong><bdi dir="ltr" data-mosh-record>'+E(data.spentAmount)+' '+E(data.currency)+'</bdi></strong></div>'+
         (packageBalance(data)?.html || '')+
         hint('أكّد النشر لإغلاق هذه المهمة.','Confirm publication to close this task.');
-    } else if (command === 'send_manager' && data.directProduction) {
-      fields.innerHTML = hint('تصل نفس المهمة إلى مدير قسمك. يمكنه تحويلها مجدداً لموظف أو أكثر من القسم أو إرسالها إلى موظف التسويق.',
-        'The same task goes to your department manager, who can reassign it to department staff or send it to the Marketing requester.');
-    } else if (command === 'send_requester' && data.directProduction) {
-      fields.innerHTML = hint('ترجع نفس المهمة إلى موظف التسويق الذي أرسلها إليك، مع محادثتها ومرفقاتها.',
-        'Return the same task, conversation and attachments to the Marketing requester.');
     } else if (hints[command]) {
       fields.innerHTML = hint(...hints[command]);
     } else if (command === 'deliver') {
-      fields.innerHTML = data.directProduction
-        ? hint('سيُسجّل تسليم حصتك. بعد تسليم جميع المنفّذين ترجع نفس المهمة تلقائياً إلى موظف التسويق الذي أرسلها.',
-          'Your part will be marked delivered. After everyone delivers, the same task automatically returns to the Marketing requester.')
-        : hint('سيُسجّل تسليم حصتك فقط. تبقى المهمة عند بقية المنفّذين حتى آخر تسليم.',
-          'Only your part will be marked delivered. The task stays with the remaining team members.');
+      fields.innerHTML = hint('يُسجّل تسليم حصتك. بعد آخر تسليم يراجع موظف التسويق العمل قبل الاعتماد النهائي من مدير القسم المنفّذ.',
+        'Your part will be marked delivered. After the last delivery, Marketing reviews the work before final approval by the production manager.');
     } else if (command === 'review') {
       fields.innerHTML = hint('تصل المهمة إلى مدير التسويق. بعد الاعتماد يختار فراس أو شريف للنشر.',
         'The marketing manager reviews the task and chooses Firas or Sharif to publish.');
@@ -438,6 +461,11 @@
       else input.employeeIds = ids;
     } else if (command === 'route' || command === 'reroute') {
       input.department = form.elements.department.value;
+    } else if (command === 'revise' && data.reassignRevision !== true && Object.hasOwn(data,'revisionEmployees')) {
+      const allowed = recipientsFrom(data,'revisionEmployees');
+      const ids = selectedIds(form);
+      if (!ids.length || ids.some(id => !allowed.some(p => p.id === id))) return null;
+      input.employeeIds = ids;
     } else if (command === 'assign' && data.canAssignTeam === true) {
       input.employeeIds = selectedIds(form);
     } else if (command === 'approve' || command === 'assign' || command === 'publish_transfer') {
@@ -549,7 +577,7 @@
     const change = action => {
       if (command === action || v.busy || !commands.includes(action)) return;
       // Keep notes for different recipients separate.
-      if (command && (data.stage === 'publishing' || commands.includes('reroute'))) {
+      if (command && (data.stage === 'publishing' || commands.includes('reroute') || commands.includes('revise'))) {
         drafts.set(command,{note:form.elements.note.value,recipient:form.elements.employeeId?.value});
         form.elements.note.value = drafts.get(action)?.note ?? '';
       }

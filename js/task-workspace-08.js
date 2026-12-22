@@ -35,12 +35,12 @@
   if(!assignment&&!personal&&(!auth.canModule?.(app,'view')||!auth.canModule?.(app,'details')))return [];
   const model=window.MoshReceiptModel49,group=model?.category(t)||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState||'new'];
   const mine=!!window.MoshEmployeeTasks41?.isMine?.(t),state=t.employeeState||'new',waiting=model?.label(t)?.includes('بانتظار البدء');
-  const socialTitle=social?.entry(t),managed=social?.pending(t);
+  const socialTitle=social?.entry(t),managed=social?.pending(t),reviewOnly=window.MoshTaskFollowUp?.requiresReview?.(t);
   const canExecute=mine&&(personal||social?.marketingAssignment?.(t,'status')||auth.canModule(app,'status'));
   const executionKinds=(managed&&(social.handoffOnly(t)||!mine||(assignment&&!canExecute))?[]:group==='new'?['receive']:group!=='active'?[]:
-   state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start']).filter(kind=>kind!=='finish'||t.followUp?.stage!=='changes');
+   state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start']).filter(kind=>kind!=='finish'||!reviewOnly);
   const eligible=kind=>{
-   if(managed&&['finish','approve','return','follow-up'].includes(kind))return false;
+   if((managed||reviewOnly)&&['finish','approve','return','follow-up'].includes(kind))return false;
    if(kind==='follow-up')return app==='tasks'&&state==='finished'&&auth.canModule(app,'approve');
    if(kind==='approve'||kind==='return')return group==='review'&&auth.canModule(app,'approve');
    return canExecute&&executionKinds.includes(kind);
@@ -347,7 +347,7 @@
   }
   if(r.adminTransfer)r.adminTransfer.hidden=!sendFromBoard;
   const locked=window.MoshTaskFollowUp?.decision(t)||t?.followUp?.stage==='changes';
-  const hasRoute=t?.followUpActions?.includes('reroute');
+  const hasRoute=t?.followUpActions?.includes('reroute')||window.MoshTaskFollowUp?.requiresReview?.(t);
   const canTransfer=!sendFromBoard&&!locked&&!hasRoute&&!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
   const reviewTransfer=!!transferAction&&t?.employeeState==='submitted'&&!t.customerPackageId;
   r.transfer.toggleAttribute('data-manager-review-transfer',reviewTransfer);
