@@ -211,7 +211,7 @@
  window.addEventListener('online',()=>{needsSync=true;render();if(shown&&!dirty())sync();});window.addEventListener('offline',render);
  const onFocus=()=>{render();if(shown&&(needsSync||Date.now()-lastSync>60000)&&!dirty())sync();};
  window.addEventListener('focus',onFocus);document.addEventListener('visibilitychange',()=>{if(!document.hidden)onFocus();});
- window.MoshMini18={version:'r18-mini1',show,hide,toggle,openPopup,setCompact,render,sync,mode:popupMode?'window':'overlay'};
+ window.MoshMini18={version:'r18-mini1',show,hide,toggle,openPopup,setCompact,render,sync,mode:popupMode?'window':'overlay',ownsPopup:child=>!!child&&!locked&&popout===child};
  ensure();render();
  // Some desktop browsers initially restore a previous named-window size.
  // Request the compact workdesk dimensions once, only for our script-opened popup.

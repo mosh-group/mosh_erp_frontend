@@ -1,4 +1,4 @@
-import asyncio,json,copy,datetime,pathlib,urllib.parse,email.utils,os,traceback,re,types
+import asyncio,json,copy,datetime,pathlib,urllib.parse,email.utils,os
 from playwright.async_api import async_playwright
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 MAN=json.loads((ROOT/'api-map.json').read_text())
@@ -58,7 +58,12 @@ class Server:
    if meta:body['meta']=meta
    await route.fulfill(status=status,headers=headers,body=json.dumps(body,ensure_ascii=False))
   if req.method=='OPTIONS':return await route.fulfill(status=204,headers={**headers,'Access-Control-Allow-Headers':'*','Access-Control-Allow-Methods':'*'})
-  if path=='/auth/status':return await send({'authenticated':True,'setupRequired':False,'csrfToken':'TEST_TOKEN'})
+  if path=='/auth/status':return await send({'authenticated':True,'accountId':self.user['id'],'setupRequired':False,'csrfToken':'TEST_TOKEN'})
+  if path=='/auth/session':return await send({'authenticated':True,'accountId':self.user['id'],'idleSeconds':14400})
+  if path=='/auth/login' and req.method=='POST':
+   assert req.post_data_json=={'username':self.user['username'],'password':'Synthetic-login-for-UI-tests!'}
+   return await send({'user':{'welcomeAcknowledgedAt':'2026-01-01',**self.user},'csrfToken':'TEST_TOKEN'})
+  if path=='/auth/activity' and req.method=='POST':return await send({'idleSeconds':14400})
   if path=='/bootstrap':return await send(self.boot())
   if path=='/auth/me':return await send(self.user)
   if path=='/dashboard':return await send(self.reportdata(urllib.parse.parse_qs(u.query).get('from',['2026-09-27'])[0]))
@@ -123,65 +128,29 @@ class Server:
   return await send('مسار محاكاة غير معروف: '+path,404)
 
 async def launch(s,viewport={'width':1600,'height':1100}):
- pw=await async_playwright().start();browser=await pw.chromium.launch(args=['--no-sandbox'],**({'executable_path':os.environ['MOSH_TEST_CHROMIUM']} if os.environ.get('MOSH_TEST_CHROMIUM') else {}));context=await browser.new_context(viewport=viewport,locale='ar-SY',timezone_id='UTC');page=await context.new_page();errs=[]
+ pw=await async_playwright().start();browser=await pw.chromium.launch(args=['--no-sandbox'],**({'executable_path':os.environ['MOSH_TEST_CHROMIUM']} if os.environ.get('MOSH_TEST_CHROMIUM') else {}));context=await browser.new_context(viewport=viewport,locale='ar-SY',timezone_id='UTC',offline=True,service_workers='block');page=await context.new_page();errs=[]
  page.on('pageerror',lambda e:errs.append(str(e)))
  page.on('console',lambda m: errs.append('CONSOLE '+m.text) if m.type=='error' and not ('Failed to load resource' in m.text) else None)
- await context.route('**/*',s.route)
+ # Run the actual entry form and loader, serving all files and API calls locally.
+ origin='http://127.0.0.1:8765'
+ async def offline(route):
+  url=urllib.parse.urlparse(route.request.url)
+  if url.netloc!='127.0.0.1:8765':return await route.abort()
+  if url.path.startswith('/api/'):return await s.route(route)
+  if url.path=='/config.js':return await route.fulfill(content_type='application/javascript',body=f"window.API_BASE_URL='{origin}/api';")
+  asset=(ROOT/(urllib.parse.unquote(url.path).lstrip('/') or 'index.html')).resolve()
+  if ROOT not in asset.parents or not asset.is_file():return await route.fulfill(status=404,body='')
+  return await route.fulfill(path=asset)
+ await context.route('**/*',offline)
  page.on('dialog',lambda d:asyncio.create_task(d.accept()))
  await page.clock.set_fixed_time(datetime.datetime.fromtimestamp(s.now/1000,datetime.timezone.utc))
- # This environment's managed Chromium blocks URL navigation. Test the complete
- # real document/modules inline in an isolated about:blank frame instead. No network.
- class TestRoute:
-  def __init__(self,payload):
-   self.request=types.SimpleNamespace(url=payload['url'],method=payload['method'],headers=payload['headers'],post_data_json=json.loads(payload['body']) if payload.get('body') else None);self.result=None
-  async def fulfill(self,status=200,headers=None,body='',**kw):self.result={'status':status,'headers':headers or {},'body':body}
-  async def abort(self):self.result={'network':True}
-  async def continue_(self):raise RuntimeError('No external network permitted in this test')
- async def bridge(payload):
-  route=TestRoute(payload);await s.route(route);return route.result
- await page.expose_function('__qaTransport',bridge)
- html=(ROOT/'index.html').read_text()
- html=re.sub(r'<script[^>]+src=["\']([^"\']+)["\'][^>]*>\s*</script>', '',html)
- def inline_css(m):
-  path=ROOT/m.group(1).split('?')[0]
-  return '<style>'+path.read_text()+'</style>' if path.exists() else ''
- html=re.sub(r'<link[^>]+href=["\']([^"\']+)["\'][^>]*>',inline_css,html)
- await page.set_content(html)
- await page.evaluate("""() => {
- const storage=()=>{let d={};return {getItem:k=>Object.prototype.hasOwnProperty.call(d,k)?d[k]:null,setItem:(k,v)=>d[k]=String(v),removeItem:k=>delete d[k],clear:()=>d={},key:i=>Object.keys(d)[i],get length(){return Object.keys(d).length}}};
- Object.defineProperty(window,'localStorage',{value:storage(),configurable:true});Object.defineProperty(window,'sessionStorage',{value:storage(),configurable:true});
- window.fetch=async(url,opts={})=>{
-  if(String(url).startsWith('api-map.json'))return new Response(JSON.stringify(window.__qaManifest),{status:200,headers:{'Content-Type':'application/json'}});
-  const result=await window.__qaTransport({url:String(url),method:opts.method||'GET',headers:Object.fromEntries(new Headers(opts.headers||{})),body:opts.body||null});
-  if(result.network)throw new TypeError('Simulated network loss');
-  return new Response(result.body,{status:result.status,headers:result.headers});
- };
- }""")
- await page.evaluate('(m)=>window.__qaManifest=m',MAN)
- await page.evaluate('(m)=>window.__qaScripts=m',{src:(ROOT/src.split('?')[0]).read_text() for src in MAN['scripts']})
- await page.add_script_tag(content=(ROOT/'config.js').read_text())
- await page.add_script_tag(content=(ROOT/'js/api-client.js').read_text())
- boot=(ROOT/'js/api-boot.js').read_text()
- # Support both the old sequential loader and the R10 ordered-parallel loader.
- boot=boot.replace("await new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=source;script.onload=resolve;script.onerror=()=>reject(new Error('تعذر تحميل '+source));document.body.appendChild(script);});", "const script=document.createElement('script');script.textContent=window.__qaScripts[source];document.body.appendChild(script);")
- old_parallel="""const scriptLoads = manifest.scripts.map(source => new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.src=source;
-    script.async=false;
-    script.onload=resolve;
-    script.onerror=()=>reject(new Error('تعذر تحميل '+source));
-    document.body.appendChild(script);
-  }));
-  await Promise.all(scriptLoads);"""
- inline_parallel="""const scriptLoads = manifest.scripts.map(source => new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.textContent=window.__qaScripts[source];
-    document.body.appendChild(script);
-    resolve();
-  }));
-  await Promise.all(scriptLoads);"""
- boot=boot.replace(old_parallel,inline_parallel)
- await page.add_script_tag(content=boot)
- await page.wait_for_function('!!window.MoshWorkdesk50 && !!document.getElementById("wd50Panel")',timeout=20000)
+ await page.goto(origin)
+ await page.locator('#entry36Submit:enabled').wait_for()
+ for field,value in [('Username',s.user['username']),('Password','Synthetic-login-for-UI-tests!')]:
+  control=page.locator('#entry36'+field)
+  await control.focus()
+  await control.fill(value)
+ await page.locator('#entry36Submit').click()
+ await page.wait_for_function('!!window.MoshWorkdesk50 && !!document.getElementById("wd50Panel") && !document.getElementById("moshEntry36")',timeout=20000)
  await page.wait_for_timeout(1500)
  return pw,browser,context,page,errs

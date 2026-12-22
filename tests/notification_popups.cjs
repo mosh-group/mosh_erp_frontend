@@ -35,7 +35,7 @@ async function fixture(initial=[],options={}){
  function node(tag='div'){
   const attrs={},listeners=new Map();return{tagName:tag.toUpperCase(),dataset:{},children:[],hidden:false,isConnected:true,classList:{contains:()=>false},
    setAttribute(k,v){attrs[k]=v;},getAttribute:k=>attrs[k]??null,hasAttribute:k=>k in attrs,
-   appendChild(el){this.children.push(el);nodes.push(el);return el;},remove(){this.isConnected=false;},
+   appendChild(el){el.parentElement=this;this.children.push(el);nodes.push(el);return el;},remove(){this.isConnected=false;},
    addEventListener(k,fn){listeners.set(k,fn);},fire(k,event={}){listeners.get(k)?.(event);},
    querySelector(selector){if(selector==='.r19-popup-close')return this.closeButton??=node('button');return null;},
    closest:()=>null,showPopover(){this.popoverShown=true;},hidePopover(){this.popoverShown=false;}};
@@ -73,12 +73,33 @@ async function fixture(initial=[],options={}){
    await this.soundTick();
   },
   close(){this.popup.closeButton.fire('click',{preventDefault(){},stopPropagation(){}});},switchTo(id){api.user={id:'USER-'+id,employeeId:'EMP-'+id,active:true};alerts.mount();},
-  openPopup(){const parent=this.popup,button=node('button');button.dataset.r19AlertOpen=parent.dataset.noticeId;button.setAttribute('data-r19-alert-open',parent.dataset.noticeId);button.closest=selector=>selector==='.r19-incoming-popup'?parent:null;const event={type:'click',target:{closest:()=>button},preventDefault(){},stopImmediatePropagation(){}};document.dispatchEvent(event);}};
+  openPopup(id=this.popup.dataset.noticeId){const parent=this.popup,button=node('button');button.dataset.r19AlertOpen=id;button.setAttribute('data-r19-alert-open',id);button.closest=selector=>selector==='.r19-incoming-popup'?parent:null;const event={type:'click',target:{closest:()=>button},preventDefault(){},stopImmediatePropagation(){}};document.dispatchEvent(event);}};
  return f;
 }
 test('an unread notification appears for exactly five seconds without acknowledgement',async()=>{const f=await fixture([notice('one')]);assert.equal(f.popup.dataset.noticeId,'one');assert.equal(f.popup.popoverShown,true);assert.equal(f.popup.getAttribute('role'),'status');f.advance(4999);assert.ok(f.popup);f.advance(1);assert.equal(f.popup,null);assert.equal(f.alerts.unread(),1);assert.equal(f.calls.some(c=>c.route.includes('/acknowledge')),false);});
 test('all inbox types use the same popup, including administrative and purchase notices',async()=>{for(const type of ['task','hr','announcement','r24-alert','r24-admin-reply','r24-decision','r24-purchase-approval']){const f=await fixture([notice(type,{type})]);assert.equal(f.popup.dataset.noticeId,type);}});
-test('each notification in a batch is queued for its own five seconds',async()=>{const f=await fixture([notice('third'),notice('first'),notice('second')]);const shown=new Set();for(let i=0;i<3;i++){shown.add(f.popup.dataset.noticeId);f.advance(5000);}assert.equal(shown.size,3);assert.equal(f.popup,null);assert.equal(f.alerts.unread(),3);});
+const popupRows=f=>[...f.popup.innerHTML.matchAll(/data-r19-alert-open="([^"]+)"/g)].map(match=>match[1]);
+test('one list shows a whole arrival batch newest first without replay or acknowledgement',async()=>{
+ const items=['first','second','third'].map((id,i)=>notice(id,{createdAt:'2026-12-22T13:00:0'+i+'Z'}));
+ const f=await fixture([...items,items[0],notice('other',{recipientIds:['EMP-B']}),notice('read',{readAt:'yes'})]);
+ assert.deepEqual(popupRows(f),['third','second','first']);
+ assert.match(f.popup.innerHTML,/r19-popup-count">3</);
+ assert.match(f.popup.innerHTML,/عرض كل الإشعارات/);
+ f.advance(3000);await f.refresh();f.advance(1999);
+ assert.ok(f.popup);f.advance(1);assert.equal(f.popup,null);
+ await f.refresh();assert.equal(f.popup,null);
+ assert.ok(f.calls.every(c=>c.route==='/r19/notifications'));
+});
+test('a later arrival joins the open card, hover pauses expiry and dismissal covers the batch',async()=>{
+ const f=await fixture([notice('one')]),card=f.popup;
+ f.advance(4999);
+ f.setItems([notice('two'),notice('one')]);await f.refresh();f.advance(1);
+ assert.equal(f.popup,card);
+ assert.deepEqual(popupRows(f),['two','one']);
+ card.fire('pointerenter',{pointerType:'mouse'});f.advance(15000);assert.equal(f.popup,card);
+ card.fire('pointerleave');f.advance(5000);assert.equal(f.popup,null);
+ assert.equal(f.alerts.unread(),2);
+});
 test('new arrivals appear even after the prior card has expired',async()=>{const f=await fixture();assert.equal(f.popup,null);f.setItems([notice('new')]);await f.refresh();assert.equal(f.popup.dataset.noticeId,'new');});
 test('repeated polling never restarts a timer or duplicates an alert',async()=>{const f=await fixture([notice('same')]);f.advance(3000);await f.refresh();f.advance(2000);assert.equal(f.popup,null);await f.refresh();assert.equal(f.popup,null);});
 test('a temporary omission and later reappearance do not replay a presented notice',async()=>{const f=await fixture([notice('same')]);f.advance(5000);f.setItems([]);await f.refresh();f.setItems([notice('same')]);await f.refresh();assert.equal(f.popup,null);});
@@ -87,15 +108,33 @@ test('read notices, inherited source receipts and other recipients never produce
 test('account switching clears cards and queued text immediately and separates history',async()=>{const f=await fixture([notice('same'),notice('queued')]);f.setItems([notice('same',{recipientIds:['EMP-B']})]);f.switchTo('B');assert.equal(f.popup,null);await f.refresh();assert.equal(f.popup.dataset.noticeId,'same');f.advance(5000);assert.equal(f.popup,null);assert.equal(f.storage.size,2);});
 test('logout and session expiration clear every card and timer',async()=>{for(const event of ['mosh:logout-complete','mosh:session-expired']){const f=await fixture([notice('one'),notice('two')]);f.api.user=null;f.emit(event);assert.equal(f.popup,null);f.advance(10000);assert.equal(f.popup,null);assert.equal(f.timers.size,0);}});
 test('an old response cannot reappear after the same account logs out and back in',async()=>{const f=await fixture();let release;f.setRequest(()=>new Promise(resolve=>release=resolve));const old=f.refresh();f.emit('mosh:logout-complete');f.setRequest(null);f.setItems([notice('current')]);f.alerts.mount();await f.refresh();release({items:[notice('stale')],_version:1});await old;assert.equal(f.popup.dataset.noticeId,'current');assert.equal(f.alerts.rows().some(n=>n.id==='stale'),false);});
-test('a queued notice already read or revoked is skipped',async()=>{const f=await fixture([notice('one'),notice('two')]);const active=f.popup.dataset.noticeId;const queued=active==='one'?'two':'one';f.setItems([notice(active),notice(queued,{readAt:'now'})]);await f.refresh();f.advance(5000);assert.equal(f.popup,null);});
+test('read and withdrawn items disappear from the visible list on refresh',async()=>{
+ const f=await fixture([notice('one'),notice('two'),notice('three')]);
+ f.setItems([notice('two'),notice('three',{readAt:'now'})]);await f.refresh();
+ assert.deepEqual(popupRows(f),['two']);
+ assert.doesNotMatch(f.popup.innerHTML,/r19-popup-count/);
+ f.setItems([]);await f.refresh();assert.equal(f.popup,null);
+});
 test('a hidden tab waits before presenting each queued notification',async()=>{const f=await fixture([notice('one')],{hidden:true});assert.equal(f.popup,null);f.document.visibilityState='visible';f.emit('visibilitychange');assert.equal(f.popup.dataset.noticeId,'one');});
-test('closing a card does not acknowledge it and advances to the next one',async()=>{const f=await fixture([notice('one'),notice('two')]);const first=f.popup.dataset.noticeId;f.close();assert.notEqual(f.popup.dataset.noticeId,first);assert.equal(f.alerts.unread(),2);});
+test('closing a batch leaves all notices unread without showing the next card',async()=>{
+ const storage=new Map(),items=[notice('one'),notice('two')],f=await fixture(items,{storage});
+ f.close();assert.equal(f.popup,null);assert.equal(f.alerts.unread(),2);
+ await f.refresh();assert.equal(f.popup,null);
+ const reload=await fixture(items,{storage});assert.equal(reload.popup,null);
+ for(const raw of storage.values())assert.doesNotMatch(raw,/عنوان|رسالة/);
+});
 test('opening the native notification details does not mark it read',async()=>{const f=await fixture([notice('one')]);f.openPopup();assert.equal(f.popup,null);assert.equal(f.alerts.unread(),1);assert.equal(f.calls.some(c=>c.route.includes('/acknowledge')),false);});
 test('server errors preserve displayed notifications without manufacturing new ones',async()=>{const f=await fixture([notice('one')]);f.setRequest(()=>{throw Error('offline');});assert.equal(await f.refresh(),false);assert.equal(f.popup.dataset.noticeId,'one');f.advance(5000);assert.equal(f.popup,null);});
 test('title, message, source and IDs are escaped before presentation',async()=>{const f=await fixture([notice('unsafe"id',{title:'<img src=x onerror=alert(1)>',body:'<script>bad()</script>',source:'<b>name</b>'})]);assert.equal(f.popup.innerHTML.includes('<img'),false);assert.equal(f.popup.innerHTML.includes('<script>'),false);assert.ok(f.popup.innerHTML.includes('&lt;script&gt;'));assert.ok(f.popup.innerHTML.includes('unsafe&quot;id'));});
 test('blocked local storage still prevents duplicate cards within a session',async()=>{const f=await fixture([notice('one')],{noStorage:true});f.advance(5000);await f.refresh();assert.equal(f.popup,null);});
 test('the real exit guard cannot mistake popup dismissal for closing a dirty form',async()=>{const f=await fixture([notice('one')]);const close=f.popup.innerHTML.match(/<button[^>]*class="r19-popup-close"[^>]*>(.*?)<\/button>/s)[1];const guard=fs.readFileSync(path.join(__dirname,'../js/61-mosh-r14-system-polish.js'),'utf8');const context=vm.createContext({text:el=>el.textContent.replace(/\s+/g,' ').trim()});vm.runInContext(guard.slice(guard.indexOf('function exitCandidate('),guard.indexOf('function performEscape(')),context);assert.equal(context.exitCandidate({hasAttribute:()=>false,closest:()=>null,textContent:close.replace(/<[^>]+>/g,'')}),false);});
-test('a queued duplicate claimed by another tab is skipped before presentation',async()=>{const storage=new Map(),f=await fixture([notice('one'),notice('two')],{storage});const first=f.popup.dataset.noticeId,queued=first==='one'?'two':'one';storage.set([...storage.keys()][0],JSON.stringify([first,queued]));f.advance(5000);assert.equal(f.popup,null);});
+test('a batch skips items presented by another tab while this tab was hidden',async()=>{
+ const storage=new Map(),f=await fixture([notice('one'),notice('two')],{storage,hidden:true});
+ await fixture([notice('two')],{storage});
+ f.document.visibilityState='visible';f.emit('visibilitychange');
+ assert.deepEqual(popupRows(f),['one']);
+ f.advance(5000);assert.equal(f.popup,null);
+});
 test('a modal popover fallback remains usable in browsers without the popover method',async()=>{const f=await fixture();const create=f.document.createElement;f.document.createElement=tag=>{const el=create(tag);delete el.showPopover;delete el.hidePopover;return el;};f.setItems([notice('one')]);assert.equal(await f.refresh(),true);assert.ok(f.popup);f.advance(5000);assert.equal(f.popup,null);});
 test('notices wait until the login boot screen has finished before starting five seconds',async()=>{const opts={booting:true},f=await fixture([notice('one')],opts);assert.equal(f.popup,null);opts.booting=false;f.alerts.mount();assert.ok(f.popup);f.advance(4999);assert.ok(f.popup);f.advance(1);assert.equal(f.popup,null);});
 
@@ -174,6 +213,20 @@ function installDistribution(f){
  };
  return {opened,pager};
 }
+
+test('a department assignment inside a mixed list keeps its own action and task number',async()=>{
+ const f=await fixture(),{opened}=installDistribution(f);
+ f.setItems([notice('newer',{createdAt:'2026-12-22T10:00:00Z'}),
+  {...distribution,customer:'زبون <تجريبي>',taskNumber:'TASK/00119'}]);
+ await f.refresh();
+ assert.deepEqual(popupRows(f),['newer','queue']);
+ assert.match(f.popup.innerHTML,/زبون &lt;تجريبي&gt;/);
+ assert.match(f.popup.innerHTML,/TASK\/00119/);
+ assert.match(f.popup.innerHTML,/فتح توزيع القسم/);
+ f.openPopup('queue');await new Promise(setImmediate);
+ assert.deepEqual(opened,['editing']);
+ assert.equal(f.popup,null);assert.equal(f.alerts.unread(),2);
+});
 
 test('a distribution notice chimes once and opens the source department queue outside the personal inbox',async()=>{
  const f=await fixture([],{audio:true}),{opened,pager}=installDistribution(f);

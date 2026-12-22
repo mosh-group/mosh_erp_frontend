@@ -105,7 +105,7 @@
 #mr49ReturnDialog [hidden]{display:none!important}
 @media(max-width:680px){#r19Alerts .r19-dialog-body{padding:15px!important}.r19-alert-filters{grid-template-columns:1fr}.r19-alert-toolbar{align-items:flex-start;gap:10px}.r19-alert-preferences{width:100%}.r19-alert-row{padding:13px}.r19-alert-row-foot{align-items:flex-start;flex-direction:column;gap:8px}.r19-alert-detail h3{font-size:20px}.r19-alert-detail-meta time{width:100%;margin:3px 0 0}.r19-alert-message{font-size:16px}.r19-alert-detail footer{flex-wrap:wrap}.r19-task-status-panel{align-items:flex-start;flex-direction:column}.r19-task-status-panel>button{align-self:flex-end}.r19-notice-feature{align-items:flex-start;flex-direction:column;gap:10px}.r19-notice-open{align-self:flex-end}.r19-notice-head{align-items:flex-start}.r19-notice-head>button{font-size:12px!important;padding:6px 8px}#moshNoticeStrip52.r19-unified-strip{padding:13px!important}}
 
-/* Five-second notification cards; the bell remains the durable inbox. */
+/* Incoming alerts are previews. The bell remains the durable inbox. */
 #r19IncomingPopup.r19-incoming-popup{position:fixed;inset:auto auto max(20px,env(safe-area-inset-bottom)) 20px;margin:0;width:min(380px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;box-sizing:border-box;padding:15px 17px 13px;border:1px solid #aa904e;border-inline-start:4px solid #dbb941;border-radius:14px;background:linear-gradient(135deg,#172329,#10191e);color:#f3ead8;box-shadow:0 10px 35px #0006;z-index:2147483001;text-align:start;font-family:inherit;font-size:14px;line-height:1.7;animation:r19-popup-enter .2s ease-out}
 #r19IncomingPopup::backdrop{background:transparent;pointer-events:none}
 #r19IncomingPopup .r19-popup-heading{display:flex;align-items:center;gap:8px;color:#e5c975;font-size:12px;font-weight:700}
@@ -132,6 +132,37 @@ html[data-mosh-theme=light] #r19IncomingPopup .r19-popup-close{color:#344c55}
 #r19IncomingPopup.r19-incoming-popup.is-task{inset:0;margin:auto;width:min(520px,calc(100vw - 24px));height:max-content}
 #r19IncomingPopup .r19-popup-task-client{margin-block:9px 0;color:#e5c975;font-weight:700;overflow-wrap:anywhere}
 html[data-mosh-theme=light] #r19IncomingPopup .r19-popup-task-client{color:#6b501b}
+#r19IncomingPopup.r19-incoming-popup.is-batch {
+ width:min(440px,calc(100vw - 32px)); max-height:min(540px,calc(100dvh - 40px));
+ overflow:hidden; padding:0; border-inline-start-width:2px; background:#111214;
+}
+#r19IncomingPopup.is-batch:popover-open {display:flex;flex-direction:column}
+#r19IncomingPopup.is-batch:not([popover]) {display:flex;flex-direction:column}
+#r19IncomingPopup.is-batch .r19-popup-heading {flex:none;padding:11px 16px;font-size:15px}
+#r19IncomingPopup .r19-popup-count {
+ min-width:1.75em;border-radius:20px;text-align:center;background:#f0c64c;color:#19150b;font-size:13px;
+}
+#r19IncomingPopup.is-batch .r19-popup-items {
+ overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-inline:16px;
+ border-block:1px solid #8884;
+}
+#r19IncomingPopup.is-batch .r19-popup-item {padding-block:11px}
+#r19IncomingPopup.is-batch .r19-popup-item+.r19-popup-item {border-top:1px solid #8884}
+#r19IncomingPopup.is-batch .r19-popup-task-client {margin:0;font-size:12px}
+#r19IncomingPopup.is-batch h3 {margin:2px 0;line-height:1.55}
+#r19IncomingPopup.is-batch p {font-size:13px;line-height:1.6;margin-bottom:6px;-webkit-line-clamp:2}
+#r19IncomingPopup.is-batch p:empty {display:none}
+#r19IncomingPopup.is-batch footer button {max-width:75%;white-space:normal;overflow-wrap:anywhere;min-width:64px}
+#r19IncomingPopup .r19-popup-urgent {color:#ffab9c;margin-inline-end:7px;font-size:12px}
+#r19IncomingPopup .r19-popup-all {
+ flex:none;width:100%;padding:12px 8px 14px;border:0;background:transparent;
+ color:#f0ce69;font:inherit;font-weight:700;cursor:pointer;outline-offset:-4px;
+}
+#r19IncomingPopup.is-batch button:hover {background:#d2b04d20}
+#r19IncomingPopup[data-paused] .r19-popup-progress {animation:none}
+html[data-mosh-theme=light] #r19IncomingPopup.is-batch {background:#fffdf6}
+html[data-mosh-theme=light] #r19IncomingPopup .r19-popup-all {color:#6b501b}
+html[data-mosh-theme=light] #r19IncomingPopup .r19-popup-urgent {color:#a53624}
 
 /* Keep circular actions visible when the form or decision needs to scroll. */
 :is(#r19CircularComposer,#r19AdministrativeCircular)[open]{

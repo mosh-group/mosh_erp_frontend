@@ -1,5 +1,6 @@
 // Playwright regression with an isolated Chrome profile and intercepted local files/API only.
 const assert = require('node:assert/strict');
+const {fixtureSignIn} = require('./fixture_signin.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
@@ -66,6 +67,7 @@ function apply(store,change) {
 async function setup(page) {
   const store = {version:0,items:structuredClone(initial)};
   const api = {store,boot:bootstrap('STAFF'),writes:[],fail:false};
+  await fixtureSignIn(page, () => api.boot);
   await page.context().route('**/*',async route=>{
     const req = route.request();
     const url = new URL(req.url());
@@ -79,9 +81,6 @@ async function setup(page) {
     const ok = data => route.fulfill({headers,json:{success:true,data}});
     const {boot} = api;
     if (req.method()==='OPTIONS') return ok({});
-    if (pathname==='/api/auth/status' || pathname==='/api/auth/session') {
-      return ok({authenticated:true,accountId:boot.user.id,setupRequired:false,csrfToken:boot.csrfToken});
-    }
     if (pathname==='/api/bootstrap') return ok(boot);
     if (pathname!==endpoint) {
       if (req.method()!=='GET') assert.doesNotMatch(pathname,/^\/api\/(transactions|tasks)(?:\/|$)/);

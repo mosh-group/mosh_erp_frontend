@@ -44,8 +44,8 @@
 
   let inbox = {items:[], _version:0}, loadPending = null, lastLoaded = 0, loaded = false, loadError = '';
   let refreshWanted = true, inboxEpoch = 0;
-  const popupHistory = new Map(), popupQueued = new Set();
-  let popupQueue = [], popupSeen = new Set(), popupNode = null, popupTimer = null;
+  const popupHistory = new Map(), popupIds = new Set();
+  let popupPending = false, popupSeen = new Set(), popupNode = null, popupTimer = null;
   const urgencyPending = new Set(), acknowledgementKeys = new Map();
   function boxFor(recipient) {
     if (str(recipient) !== owner()) return {items:[], read:{}, initialized:false};
@@ -94,7 +94,8 @@
           else queueSound(ids);
         }
         showCircular();
-        queuePopups();
+        popupPending = true;
+        showPopups();
         return true;
       } catch (error) {
         if (identity() === who && epoch === inboxEpoch) { loadError = str(error?.message || 'تعذر تحميل الإشعارات.'); lastLoaded = Date.now(); }
@@ -127,12 +128,10 @@
       return new Set(Array.isArray(saved) ? saved.filter(id => typeof id === 'string') : []);
     } catch (_) { return new Set(); }
   }
-  function rememberPopup(id) {
-    for (const saved of readPopupHistory()) popupSeen.add(saved);
-    if (popupSeen.has(id)) return false;
-    popupSeen.add(id); popupHistory.set(identity(),popupSeen);
+  function rememberPopups() {
+    for (const id of popupIds) popupSeen.add(id);
+    popupHistory.set(identity(),popupSeen);
     try { localStorage.setItem(popupStorageKey(),JSON.stringify([...popupSeen])); } catch (_) {}
-    return true;
   }
   const taskTitlePrefixes = ["مهمة جديدة:","تحديث مهمة:","مهمة مستعجلة:","مهمة بانتظار اعتمادك:","مطلوب تعديل:"];
   const taskBodyPhrases = new Set(["تم إسناد المهمة إليك.","تم تعديل تفاصيل المهمة المسندة إليك.","تم تحديد المهمة كمستعجلة","وصلتك مهمة مستعجلة","راجع ملاحظات المدير ثم أكد استلام دورة التعديل.","أعيدت المهمة للتعديل. راجع ملاحظات المدير قبل الاستلام.","أُرسلت المهمة للمراجعة. افتح تفاصيلها للاعتماد أو الإعادة للتعديل."]);
@@ -260,73 +259,117 @@
   }
   function removePopup() {
     clearTimeout(popupTimer); popupTimer = null;
+    popupIds.clear();
     if (popupNode) { try { popupNode.hidePopover?.(); } catch (_) {} popupNode.remove(); popupNode = null; }
   }
-  function clearPopups() { removePopup(); popupQueue = []; popupQueued.clear(); }
-  function dismissPopup() { removePopup(); showNextPopup(); }
+  function clearPopups() { removePopup(); popupPending = false; }
   function availablePopup(id) { return inbox.items.find(n => str(n.id) === id && belongsToCurrent(n) && !isRead(n)); }
   function activeModal() {
     const selector = window.CSS?.supports?.('selector(:modal)') ? 'dialog:modal' : 'dialog[open]';
     return document.activeElement?.closest?.(selector) || Array.from(document.querySelectorAll(selector)).pop();
   }
-  function placePopup(node, notice) {
-    // showModal makes everything outside the dialog inert, even a visible popover.
-    const host = (isDistribution(notice) && activeModal()) || document.body;
-    if (node.parentElement === host) return;
-    host.appendChild(node);
-    try { node.showPopover?.(); } catch (_) {}
-  }
-  function followDistributionPopup() {
+  function placePopup() {
     if (!popupNode) return;
-    const notice = availablePopup(popupNode.dataset.noticeId);
-    if (isDistribution(notice)) placePopup(popupNode, notice);
+    // A popover outside the active modal would be visible but inert.
+    const host = activeModal() || document.body;
+    if (popupNode.parentElement === host) return;
+    host.appendChild(popupNode);
+    try { popupNode.showPopover?.(); } catch (_) {}
   }
-  function showNextPopup() {
-    if (lastIdentity !== identity()) { syncOwner(); return; }
-    if (popupNode) return followDistributionPopup();
-    if ($('r19Alerts')?.open || !user() || user().mustChange || document.visibilityState === 'hidden' || document.documentElement.classList.contains('mosh-booting')) return;
-    while (popupQueue.length) {
-      const id = popupQueue.shift(); popupQueued.delete(id);
-      const n = availablePopup(id);
-      if (!n || !rememberPopup(id)) continue;
-      const who = identity(), epoch = inboxEpoch, node = document.createElement('article');
-      const taskInfo = noticeTaskInfo(n);
-      const actionLabel = distributionApp(n) ? distributionLabel() : canOpenPackage(n) ? packageLabel() : viewLabel('عرض الإشعار ←','View notification ←');
-      node.id = 'r19IncomingPopup'; node.className = 'r19-incoming-popup' + (taskInfo ? ' is-task' : '') + (n.urgent ? ' is-urgent' : '');
-      node.dir = 'rtl'; node.dataset.noticeId = id;
-      node.setAttribute('role','status'); node.setAttribute('aria-live','polite'); node.setAttribute('aria-atomic','true');
-      node.setAttribute('popover','manual');
-      node.innerHTML = '<div class="r19-popup-heading"><span class="r19-popup-icon">' + icon + '</span><span><span data-mosh-language-label="New Notification"><span data-mosh-arabic-source>إشعار جديد</span></span></span><button type="button" class="r19-popup-close" aria-label="إخفاء التنبيه" title="إخفاء التنبيه" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;],&quot;title&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;]}"><span aria-hidden="true">×</span><span class="r19-popup-sr"><span data-mosh-language-label="Dismiss Alert"><span data-mosh-arabic-source>إخفاء التنبيه</span></span></span></button></div><h3>' + noticeTitle(n,'إشعار جديد') + '</h3><p>' + noticeBody(n) + '</p><footer><small>' + E(n.source || typeLabels[n.type] || 'MOSH') + '</small><button type="button" class="r35-ui-navigation" data-r19-alert-open="' + E(id) + '">' + actionLabel + '</button></footer><span class="r19-popup-progress" aria-hidden="true"></span>';
-      node.querySelector('.r19-popup-close').addEventListener('click',event => {
-        event.preventDefault(); event.stopPropagation();
-        if (identity() === who && epoch === inboxEpoch) dismissPopup();
-      });
-      if (taskInfo) {
-        const label = taskInfo.customer
-          ? '<bdi data-mosh-record>' + E(taskInfo.customer) + '</bdi>'
-          : viewLabel('بدون عميل محدد', 'No client assigned');
-        const number = taskInfo.number ? ' · <bdi dir="ltr">' + E(taskInfo.number) + '</bdi>' : '';
-        node.querySelector('h3')?.insertAdjacentHTML('beforebegin','<div class="r19-popup-task-client">' + label + number + '</div>');
+  function popupItem(n, grouped) {
+    const info = noticeTaskInfo(n);
+    const action = distributionApp(n) ? distributionLabel() : canOpenPackage(n) ? packageLabel()
+      : grouped ? viewLabel('فتح ←','Open →') : viewLabel('عرض الإشعار ←','View notification ←');
+    const customer = info?.customer ? '<bdi data-mosh-record>' + E(info.customer) + '</bdi>' : viewLabel('بدون عميل محدد','No client assigned');
+    const number = info?.number ? ' · <bdi dir="ltr">' + E(info.number) + '</bdi>' : '';
+    const meta = info ? '<div class="r19-popup-task-client">' + customer + number + '</div>' : '';
+    const important = grouped && n.urgent ? '<span class="r19-popup-urgent">' + viewLabel('مهم','Important') + '</span>' : '';
+    const source = E(n.source || typeLabels[n.type] || 'MOSH');
+    const button = '<button type="button" class="r35-ui-navigation" data-r19-alert-open="' + E(n.id) + '">' + action + '</button>';
+    return '<div class="r19-popup-item">' + meta + '<h3>' + important + noticeTitle(n,'إشعار جديد') + '</h3>' +
+      '<p>' + noticeBody(n) + '</p><footer><small>' + source + '</small>' + button + '</footer></div>';
+  }
+  function makePopup() {
+    const node = document.createElement('article');
+    node.id = 'r19IncomingPopup'; node.dir = 'rtl';
+    node.setAttribute('role','status'); node.setAttribute('aria-live','polite'); node.setAttribute('aria-atomic','true');
+    if (node.showPopover) node.setAttribute('popover','manual');
+    // Keep the list available while the employee is reading or choosing an action.
+    let hovering = false, focused = false;
+    const update = () => {
+      if (popupNode !== node) return;
+      if (hovering || focused) {
+        clearTimeout(popupTimer); popupTimer = null; node.dataset.paused = 'true';
+      } else if (node.dataset.paused) {
+        delete node.dataset.paused;
+        startPopupTimer();
       }
-      popupNode = node;
-      placePopup(node, n);
-      popupTimer = setTimeout(() => {
-        if (popupNode !== node) return;
-        if (identity() !== who || epoch !== inboxEpoch) { clearPopups(); return; }
-        dismissPopup();
-      },5000);
-      return;
-    }
+    };
+    node.addEventListener('pointerenter',e => { if (e.pointerType === 'mouse') { hovering = true; update(); } });
+    node.addEventListener('pointerleave',() => { hovering = false; update(); });
+    node.addEventListener('focusin',() => { focused = true; update(); });
+    node.addEventListener('focusout',e => { focused = node.contains(e.relatedTarget); update(); });
+    // Touch scrolling doesn't activate mouse hover. Allow time to read after a swipe.
+    node.addEventListener('scroll',() => {
+      if (popupNode === node && !node.dataset.paused) startPopupTimer();
+    },true);
+    return node;
   }
-  function queuePopups() {
-    if (popupNode && !availablePopup(popupNode.dataset.noticeId)) removePopup();
-    const notices = rows().filter(n => n.type !== 'administrative-circular' && !isRead(n)).reverse();
-    for (const n of notices) {
+  function startPopupTimer() {
+    clearTimeout(popupTimer);
+    const node = popupNode;
+    if (node.dataset.paused) return;
+    popupTimer = setTimeout(() => {
+      if (popupNode === node) removePopup();
+    },5000);
+  }
+  function showPopups() {
+    if (lastIdentity !== identity()) { syncOwner(); return; }
+    if (!user() || user().mustChange) return removePopup();
+    if (!popupPending) return placePopup();
+    if ($('r19Alerts')?.open || document.visibilityState === 'hidden' || document.documentElement.classList.contains('mosh-booting')) return;
+    popupPending = false;
+    // Claim the batch once per account, including receipts from other tabs.
+    for (const saved of readPopupHistory()) popupSeen.add(saved);
+    const ids = new Set(), recipient = owner(), read = boxFor(recipient).read;
+    const notices = rows().filter(n => {
       const id = str(n.id);
-      if (!id || popupSeen.has(id) || popupQueued.has(id) || popupNode?.dataset.noticeId === id) continue;
-      popupQueued.add(id); popupQueue.push(id);
-    }
-    showNextPopup();
+      if (!id || ids.has(id) || n.type === 'administrative-circular'
+          || (!popupIds.has(id) && popupSeen.has(id)) || isRead(n, recipient, read)) return false;
+      ids.add(id);
+      return true;
+    });
+    if (!ids.size) return removePopup();
+    const added = notices.some(n => !popupIds.has(str(n.id)));
+    if (!added && ids.size === popupIds.size) return placePopup();
+    const node = popupNode || (popupNode = makePopup());
+    const listTop = node.querySelector('.r19-popup-items')?.scrollTop || 0;
+    const focused = document.activeElement;
+    const focusId = focused?.closest?.('#r19IncomingPopup') === node ? focused.dataset.r19AlertOpen : null;
+    popupIds.clear();
+    for (const id of ids) popupIds.add(id);
+    const grouped = ids.size > 1;
+    const heading = grouped ? viewLabel('إشعارات جديدة','New notifications') + ' <bdi class="r19-popup-count">' + ids.size + '</bdi>'
+      : viewLabel('إشعار جديد','New Notification');
+    const all = grouped ? '<button type="button" class="r35-ui-navigation r19-popup-all" data-r19-alert-action="all">' +
+      viewLabel('عرض كل الإشعارات','View all notifications') + '</button>' : '';
+    node.className = 'r19-incoming-popup' + (grouped ? ' is-batch' : notices[0].type === 'task' ? ' is-task' : '')
+      + (notices.some(n => n.urgent) ? ' is-urgent' : '');
+    node.dataset.noticeId = str(notices[0].id);
+    node.innerHTML = '<div class="r19-popup-heading"><span class="r19-popup-icon">' + icon + '</span>' + heading +
+      '<button type="button" class="r19-popup-close" aria-label="إخفاء التنبيه" title="إخفاء التنبيه" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;],&quot;title&quot;:[&quot;إخفاء التنبيه&quot;,&quot;Dismiss Alert&quot;]}"><span aria-hidden="true">×</span><span class="r19-popup-sr">' +
+      viewLabel('إخفاء التنبيه','Dismiss Alert') + '</span></button></div>' +
+      '<div class="r19-popup-items">' + notices.map(n => popupItem(n,grouped)).join('') + '</div>' + all +
+      '<span class="r19-popup-progress" aria-hidden="true"></span>';
+    node.querySelector('.r19-popup-close').addEventListener('click',event => {
+      event.preventDefault(); event.stopPropagation();
+      if (popupNode === node) removePopup();
+    });
+    placePopup();
+    if (added) rememberPopups();
+    if (listTop) node.querySelector('.r19-popup-items').scrollTop = listTop;
+    if (focusId) Array.from(node.querySelectorAll('[data-r19-alert-open]')).find(b => b.dataset.r19AlertOpen === focusId)?.focus();
+    if (added) startPopupTimer();
   }
 
   const circularViewer = 'r19AdministrativeCircular';
@@ -548,9 +591,9 @@
     const a = sourceAnnouncement(n), key = owner();
     return !!a && (list(a.readBy).map(String).includes(key) || !!a.readAtBy?.[key]);
   }
-  function isRead(n, recipient = owner()) {
+  function isRead(n, recipient = owner(), read = boxFor(recipient).read) {
     if (!n || !recipient) return false;
-    return !!boxFor(recipient).read[n.id] || recipient === owner() && hasSourceReceipt(n);
+    return !!read[n.id] || recipient === owner() && hasSourceReceipt(n);
   }
   function rows() {
     if (!user()) return [];
@@ -1012,6 +1055,7 @@
       if (!result?.readAt || !Array.isArray(result?.inbox?.items)) throw new Error('لم يصل تأكيد حفظ الاطلاع. أعد المحاولة.');
       inbox = {items:result.inbox.items,_version:Number(result.inbox._version)||0};
       acknowledgementKeys.delete(n.id);
+      popupPending = true;
       P.toast('تم تسجيل الاطلاع ونقل الإشعار إلى الأرشيف.');
       if (n.type !== 'administrative-circular' && n.sourceId && MoshApi.refreshAnnouncements) void MoshApi.refreshAnnouncements().catch(() => {});
       P.emit?.(); return true;
@@ -1091,7 +1135,7 @@
   function openDistribution(notice) {
     const who = identity(), epoch = inboxEpoch, app = distributionApp(notice);
     if (!app) return false;
-    const fromPopup = popupNode?.dataset.noticeId === str(notice.id);
+    const fromPopup = popupIds.has(str(notice.id));
     if (fromPopup) removePopup();
     const current = () => identity() === who && inboxEpoch === epoch
       && distributionApp(rows().find(n => n.id === notice.id)) === app;
@@ -1300,7 +1344,7 @@
   function mount() {
     if (painting) return;
     painting = true;
-    try { syncOwner(); mountDesktopActivation(); mountCircularButton(); scan(); showCircular(); showNextPopup(); mountStrip(); mountTaskFlags(); renderDialog(); flushSound(); }
+    try { syncOwner(); mountDesktopActivation(); mountCircularButton(); scan(); showCircular(); showPopups(); mountStrip(); mountTaskFlags(); renderDialog(); flushSound(); }
     finally { painting = false; }
   }
   function mountDesktopActivation() {
@@ -1352,7 +1396,10 @@
       if (action === 'distribution') void openDistribution(rows().find(n => n.id === currentId));
       if (action === 'customer-package') void openPackage(rows().find(n => n.id === currentId));
       if (action === 'client-approvals') { P.close('r19Alerts'); window.MoshKeyAccountFlow?.open('', true); }
-      if (action === 'all') open('all');
+      if (action === 'all') {
+        if (b.closest('.r19-incoming-popup')) type = 'all';
+        open('all');
+      }
       if (action === 'back') { currentId = ''; dialogSignature = ''; renderDialog(true); }
       if (action === 'previous' || action === 'next') { page += action === 'next' ? 1 : -1; renderDialog(true); }
       if (action === 'sound') { const enabled = !options().sound; saveOptions({sound:enabled}); window.MoshPushNotifications?.updatePreferences(enabled); if (enabled) unlockAudio(e); else cancelPendingSound(); renderDialog(true); }
@@ -1387,14 +1434,14 @@
   document.addEventListener('visibilitychange', () => {
     syncOwner();
     if (document.visibilityState === 'hidden') { scan(); return; }
-    showNextPopup();
+    showPopups();
     refreshVisibleInbox();
   });
   window.addEventListener('focus', refreshVisibleInbox);
   window.addEventListener('online', () => { if (document.visibilityState !== 'hidden' || desktopEnabled()) void refresh(true); });
   document.addEventListener('close', schedule, true);
   document.addEventListener('toggle', e => {
-    if (e.target.tagName === 'DIALOG') followDistributionPopup();
+    if (e.target.tagName === 'DIALOG') placePopup();
   }, true);
   async function openDesktopAlert({id,kind} = {}) {
     const accountId = desktopAccountId(), epoch = inboxEpoch;

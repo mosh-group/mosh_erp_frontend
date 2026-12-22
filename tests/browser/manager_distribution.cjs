@@ -1,5 +1,6 @@
 // Exercise both department boards in the real application, with an offline API fixture.
 const assert = require('node:assert/strict');
+const {fixtureSignIn} = require('./fixture_signin.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
@@ -49,9 +50,10 @@ function bootstrap() {
     security:{sessionMinutes:480}, csrfToken:'fixture-token', revision:1};
 }
 
-async function setup(page, prepare = () => {}) {
+async function setup(page, prepare = () => {}, options = {}) {
   const boot = bootstrap(), tasks = boot.state.salesTasks, writes = [];
   prepare(boot);
+  await fixtureSignIn(page, () => boot, options);
   await page.context().route('**/*', async route => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname;
     if (url.origin !== origin) return route.abort();
@@ -62,9 +64,6 @@ async function setup(page, prepare = () => {}) {
       return route.fulfill({path:file});
     }
     const ok = data => route.fulfill({json:{success:true,data}});
-    if (p === '/api/auth/status' || p === '/api/auth/session') {
-      return ok({authenticated:true,accountId:boot.user.id,setupRequired:false,csrfToken:boot.csrfToken});
-    }
     if (p === '/api/bootstrap') return ok(boot);
     if (p === '/api/auth/me') return ok({user:boot.user});
     if (p === '/api/task-views/mine') {

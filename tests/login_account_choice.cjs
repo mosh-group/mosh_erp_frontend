@@ -45,9 +45,10 @@ async function page(options = {}) {
           ...(options.legacyStatus ? {} : {accountId: server.accountId}),
         };
       }
-      if (route === '/auth/session') {
-        return {authenticated: !!server.accountId, accountId: server.accountId, resumeRequired: server.resumeRequired};
+      if (route === '/auth/session'||route === '/auth/session?idle=1') {
+        return {authenticated: !!server.accountId, accountId: server.accountId, idleSeconds: server.idleSeconds ?? 14400};
       }
+      if (route === '/auth/activity') return {idleSeconds:14400};
       if (route === '/auth/me') return {id: server.accountId};
       if (route === '/auth/login') {
         if (request.body.password === 'incorrect') throw Object.assign(new Error('invalid credentials'), {status: 401});
@@ -99,7 +100,9 @@ async function page(options = {}) {
   class FakeEvent {
     constructor(type, options = {}) { this.type = type; this.detail = options.detail; }
   }
+  let now=100000;
   const context = vm.createContext({
+    Date:{now:()=>now},
     window, document, navigator: {onLine: true}, performance: {mark() {}}, AbortController,
     setTimeout: (fn, ms) => ms === 2000 ? null : setTimeout(fn, ms), clearTimeout, queueMicrotask,
     requestAnimationFrame: fn => queueMicrotask(fn), CustomEvent: FakeEvent, Event: FakeEvent,
@@ -128,12 +131,23 @@ async function page(options = {}) {
       }
     },
     async focus() { await window.dispatchEvent(new FakeEvent('focus')); },
+    async interact(type, trusted=true) { await document.dispatchEvent({type,isTrusted:trusted}); },
+    hide(hidden) { document.visibilityState=hidden?'hidden':'visible'; },
+    goOffline() { context.navigator.onLine=false; },
+    advance(seconds) { now+=seconds*1000; },
   };
 }
 
-test('a valid saved server session opens the workspace and skips the login POST', async () => {
+test('a fresh open stops at login even when the browser already has a valid session', async () => {
   const manifests = [];
   const p = await page({onManifest:(url,request)=>manifests.push([url,request.cache])});
+  assert.equal(p.form.hidden,false);
+  assert.equal(p.api.user,null);
+  assert.equal(p.api.status.authenticated,false);
+  assert.equal(manifests.length,0);
+  assert.equal(p.counts.bootstrap,0);
+  assert.deepEqual(p.routes(),['/auth/status']);
+  await p.login('previous-account','correct');
   assert.equal(manifests.length,1);
   assert.match(manifests[0][0],/^api-map\.json\?mosh_boot=\d+$/);
   assert.equal(manifests[0][1],'no-store');
@@ -142,14 +156,15 @@ test('a valid saved server session opens the workspace and skips the login POST'
   assert.equal(p.counts.bootstrap, 1);
   assert.equal(p.counts.finished, 1);
   assert.deepEqual(p.expectedBootstrapIds, ['previous-account']);
-  assert.equal(p.routes().includes('/auth/login'), false);
+  assert.equal(p.routes().includes('/auth/login'), true);
 });
 
-test('an older server confirms the saved account using session status', async () => {
+test('a legacy status response also waits for manual password entry', async () => {
   const p = await page({legacyStatus: true});
-  assert.equal(p.api.user.id, 'previous-account');
-  assert.equal(p.counts.finished, 1);
-  assert.deepEqual(p.expectedBootstrapIds, ['previous-account']);
+  assert.equal(p.api.user, null);
+  assert.equal(p.form.hidden, false);
+  assert.equal(p.counts.finished, 0);
+  assert.deepEqual(p.expectedBootstrapIds, []);
   assert.equal(p.routes().includes('/auth/session'), true);
   assert.equal(p.routes().includes('/auth/login'), false);
 });
@@ -184,15 +199,17 @@ test('rejected credentials never fall back to a server account detected later', 
   assert.equal(p.counts.finished, 1);
 });
 
-test('reopening a browser workspace resumes the same account until logout', async () => {
+test('opening a new tab requires credentials again without disturbing an active tab', async () => {
   const server = {accountId: null};
   const first = await page({server});
   await first.login('another-user', 'correct');
   assert.equal(first.counts.finished, 1);
   const next = await page({server});
-  assert.equal(next.counts.finished, 1);
-  assert.equal(next.api.user.id, 'another-user');
+  assert.equal(next.counts.finished, 0);
+  assert.equal(next.form.hidden, false);
+  assert.equal(next.api.user, null);
   assert.equal(next.routes().includes('/auth/login'), false);
+  assert.equal(first.api.user.id, 'another-user');
 
   server.accountId = null;
   const loggedOut = await page({server});
@@ -248,7 +265,7 @@ test('a revision marker cannot resume a different or logged-out account', async 
 
 test('boot and retries never switch to another tab’s new account', async () => {
   for (const authenticated of [true, false]) {
-    const p = await page({authenticated, beforeBootstrap(server) { server.accountId = 'other-tab-user'; }});
+    const p = await page({authenticated, resume: authenticated ? {id:'previous-account'} : null, beforeBootstrap(server) { server.accountId = 'other-tab-user'; }});
     if (!authenticated) await p.login('explicit-user', 'correct');
     const selected = authenticated ? 'previous-account' : 'explicit-user';
     assert.equal(p.counts.finished, 0);
@@ -263,22 +280,48 @@ test('boot and retries never switch to another tab’s new account', async () =>
   }
 });
 
-test('a returning tab renews its own remembered session without replaying credentials', async () => {
-  const p = await page();
-  p.server.resumeRequired = true;
+test('only trusted interaction renews a live workspace and background activity does not', async () => {
+  const p = await page({resume:{id:'previous-account'}});
   await p.focus();
-  assert.deepEqual(p.routes().slice(-2), ['/auth/session', '/auth/status']);
+  await p.interact('pointerdown',false);
+  p.hide(true);
+  await p.interact('keydown');
+  assert.deepEqual(p.routes(), ['/auth/status', '/auth/session?idle=1']);
+  p.hide(false);
+  await p.interact('keydown');
+  await p.interact('input');
+  assert.equal(p.calls.filter(item=>item.route==='/auth/activity'&&item.method==='POST').length,1);
+  p.advance(16);
+  await p.interact('wheel');
+  assert.equal(p.routes().filter(route=>route==='/auth/activity').length,2);
   assert.equal(p.routes().includes('/auth/login'), false);
   assert.equal(p.api.user.id, 'previous-account');
   assert.equal(p.counts.bootstrap, 1);
   p.server.accountId = 'another-account';
   await p.focus();
-  assert.equal(p.routes().at(-1), '/auth/session');
+  assert.equal(p.routes().at(-1), '/auth/session?idle=1');
   assert.equal(p.api.user, null);
+  await p.interact('pointerdown');
+  assert.equal(p.routes().at(-1), '/auth/session?idle=1');
+});
+
+test('an offline workspace locks at four hours or at a shorter deadline confirmed by the server',async()=>{
+  for(const seconds of [14400,90]){
+    const p=await page({resume:{id:'previous-account'}});
+    p.server.idleSeconds=seconds;
+    await p.focus();
+    p.goOffline();p.advance(seconds-1);await p.focus();
+    assert.equal(p.api.user.id,'previous-account');
+    p.advance(1);await p.focus();
+    assert.equal(p.api.user,null);
+    assert.equal(p.shell.attributes.inert,'');
+    assert.equal(p.routes().includes('/auth/activity'),false);
+  }
 });
 
 test('a tab stops showing its old workspace when the browser account changes', async () => {
   const p = await page();
+  await p.login('previous-account','correct');
   assert.equal(p.api.user.id, 'previous-account');
   p.server.accountId = 'other-tab-user';
   await p.focus();

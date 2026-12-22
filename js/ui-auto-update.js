@@ -4,15 +4,46 @@
  const storageKey='mosh-ui-update-resume',pollMs=30000,idleMs=2500;
  const edits=new Set(),original=new WeakMap();
  let started=false,checking=false,reloading=false,pending=false,manifestBase='',lastActivity=Date.now(),notice=null;
- const pageUrl=new URL(location.href);pageUrl.searchParams.delete('mosh_update');
+ const pageUrl=new URL(location.href),rootUrl=new URL('.',pageUrl);
+ // Check the navigation marker before consumeResume removes it. Even when
+ // storage is disabled, an automatic reload must not start another loop.
+ const afterUpdate=pageUrl.searchParams.has('mosh_update');
+ let firstRevision=null,candidate='';
+ pageUrl.searchParams.delete('mosh_update');
  function assets(doc){
-  // Deferred styles are the same release assets before and after activation.
-  return JSON.stringify(Array.from(doc.querySelectorAll('link[rel="stylesheet"][href],script[src],template[data-r36-deferred-style]'))
-   .map(el=>el.tagName==='TEMPLATE'?el.content.querySelector('link[rel="stylesheet"][href]'):el)
-   .filter(Boolean).map(el=>el.getAttribute(el.tagName==='SCRIPT'?'src':'href')));
+  // Compare the ordered release files only. Extensions can inject scripts and
+  // styles into the live page that are never part of the published HTML.
+  const files=[];
+  for(const node of doc.querySelectorAll('link[rel="stylesheet"][href],script[src],template[data-r36-deferred-style]')){
+   const el=node.tagName==='TEMPLATE'?node.content.querySelector('link[rel="stylesheet"][href]'):node;
+   const raw=el?.getAttribute(el.tagName==='SCRIPT'?'src':'href');
+   if(!raw)continue;
+   let url;
+   try{url=new URL(raw,pageUrl);}catch(_){continue;}
+   if(!url.href.startsWith(rootUrl.href))continue;
+   const path=url.pathname.slice(rootUrl.pathname.length),version=url.searchParams.get('v');
+   if(path==='config.js'||(version&&/\.(css|js)$/.test(path)))files.push([path,version]);
+  }
+  return JSON.stringify(files);
  }
  let assetsBase='';
- function manifestSignature(value){if(!value||!Array.isArray(value.scripts)||!value.scripts.length||!value.resources||!value.settings)throw new Error('Invalid UI manifest');return JSON.stringify(value);}
+ function manifestSignature(value){
+  if(!value||!Array.isArray(value.scripts)||!value.scripts.length||!value.resources||!value.settings)throw new Error('Invalid UI manifest');
+  // JSON object keys may be reordered in transit. Script array order matters.
+  return JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
+   ?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
+ }
+ function needsUpdate(nextAssets,nextManifest){
+  const changed=nextAssets!==assetsBase||nextManifest!==manifestBase;
+  if(!afterUpdate)return changed;
+  // A stale page may continue to disagree with the update endpoint after a
+  // reload. Ignore that mismatch. Accept a different release after two checks.
+  const revision=nextAssets+nextManifest;
+  firstRevision??=revision;
+  if(!changed||revision===firstRevision){candidate='';return false;}
+  if(candidate!==revision){candidate=revision;return false;}
+  return true;
+ }
  function consumeResume(){
   try{const raw=sessionStorage.getItem(storageKey);sessionStorage.removeItem(storageKey);if(!raw)return null;const item=JSON.parse(raw),url=new URL(location.href),age=Date.now()-item.at;
    if(!item.id||age<0||age>120000||item.path!==url.pathname||item.nonce!==url.searchParams.get('mosh_update'))return null;
@@ -55,7 +86,7 @@
    const doc=new DOMParser().parseFromString(html,'text/html');
    if(!doc.querySelector('script[src*="api-boot.js"]')||!doc.querySelector('script[src*="api-client.js"]'))return;
    const nextManifest=manifestSignature(manifest);
-   pending=assets(doc)!==assetsBase||nextManifest!==manifestBase;
+   pending=needsUpdate(assets(doc),nextManifest);
    if(!pending){notice?.remove();notice=null;}else apply();
   }catch(_){/* A disconnected or incomplete deployment cannot trigger a reload. */}
   finally{clearTimeout(timer);checking=false;}

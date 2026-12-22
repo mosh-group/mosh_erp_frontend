@@ -1,5 +1,6 @@
 // Standalone Playwright regression. All API requests stay inside an offline context.
 const assert = require('node:assert/strict');
+const {fixtureSignIn} = require('./fixture_signin.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
@@ -43,6 +44,7 @@ async function setup(page, store, manager, generalManager = false) {
     delete boot.user.moduleOverrides.hr;
   }
   const writes = [];
+  await fixtureSignIn(page, () => boot);
   await page.context().route('**/*', async route => {
     const req = route.request();
     const {hostname,pathname} = new URL(req.url());
@@ -54,9 +56,6 @@ async function setup(page, store, manager, generalManager = false) {
     }
     const ok = data => route.fulfill({headers,json:{success:true,data}});
     if (req.method() === 'OPTIONS') return ok({});
-    if (pathname === '/api/auth/status' || pathname === '/api/auth/session') {
-      return ok({authenticated:true, accountId:boot.user.id, setupRequired:false, csrfToken:boot.csrfToken});
-    }
     if (pathname === '/api/bootstrap') return ok(boot);
     if (pathname !== '/api/handbook') return ok({items:[], employees:[], totals:{}, capabilities:{}});
     assert.equal(req.headers()['x-mosh-account'],boot.user.id);

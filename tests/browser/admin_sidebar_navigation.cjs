@@ -1,6 +1,7 @@
 // Run with Node and Playwright. All API responses are isolated fixtures.
 // The real HTML, CSS, boot loader and application scripts run in Chromium.
 const assert = require('node:assert/strict');
+const {fixtureSignIn} = require('./fixture_signin.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -168,6 +169,7 @@ async function main() {
     const reads = [];
     let testPreparation = false;
     page.on('pageerror', error => errors.push(error.message));
+    await fixtureSignIn(page, () => boot);
     await page.context().route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -181,7 +183,6 @@ async function main() {
       if (url.pathname.startsWith('/api/')) {
         if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method())) writes.push(url.pathname);
         let data = {items: [], employees: [], totals: {}, capabilities: {}};
-        if (['/api/auth/status', '/api/auth/session'].includes(url.pathname)) data = {authenticated: true, accountId: user.id, setupRequired: false, csrfToken: 'test-token'};
         if (url.pathname === '/api/bootstrap') {
           data = testPreparation ? {
             ...boot, loadedResources:Object.keys(manifest.resources),
