@@ -41,7 +41,7 @@ function activeTask(t){const st=norm(t?.status),es=norm(t?.employeeState);return
 function rowActionKey(account,id){return JSON.stringify([account,id])}
 function canOpenRow(t,app){return window.MoshAuth37?.canModule?.(app,'details')||window.MoshSocialSubtask?.marketingAssignment?.(t)}
 function rowActions(t,app,openLabel='فتح'){
- if(!canOpenRow(t,app))return '';
+ if(t.followUpWaiting||!canOpenRow(t,app))return '';
  const scoped=window.MoshSocialSubtask?.marketingAssignment?.(t)?' r35-ui-navigation':'';
  const open='<button type="button" class="auth38-open'+scoped+'" data-auth38-open="'+esc(t.id)+'">'+taskViewMarkup(openLabel)+'</button>';
  const inbox=window.MoshTaskInbox49,action=inbox?.nextReceiptAction?.(t);
@@ -94,6 +94,8 @@ function mineRows(app){
  return rows;
 }
 function rowStatus(t,app){
+ const follow=window.MoshTaskFollowUp?.label(t);
+ if(follow)return taskViewMarkup(follow);
  const flow=window.MoshSocialSubtask;
  const stage=app==='marketing'&&flow?.handoffOnly?.(t)&&flow.stage?.(t);
  return stage?taskViewMarkup(...stage):taskViewMarkup(taskStatus(t));
@@ -152,7 +154,10 @@ function renderMine(app){
  const h=hostFor(app);if(!h)return false;
  setTaskOnlyLayout(app,true);
  const heading=personalTaskHeading(u);
- const available=productiveWithParentTitles(mineRows(app));
+ const assigned=mineRows(app);
+ const ids=new Set(assigned.map(t=>String(t.id)));
+ const waiting=marketingOnly(app,u)?[]:(window.MoshTaskFollowUp?.waiting()||[]).filter(t=>!ids.has(String(t.id)));
+ const available=productiveWithParentTitles(assigned.concat(waiting));
  const filterKey=JSON.stringify([u.id,u.employeeId,app,marketingOnly(app,u)]);
  if(searchOwner!==filterKey){searchOwner=filterKey;q='';}
  let customer=customerFilters.get(filterKey)||'';
@@ -166,7 +171,7 @@ function renderMine(app){
  const rowButtons=rows.map(t=>rowActions(t,app));
  const customerCard=productiveCustomerTaskCard(customer,rows,t=>rowActions(t,app,'فتح التفاصيل'));
  const sig=[filterKey,heading,q,subtasksOnly,customer,customerOptions,customerCard,rowButtons.join('|'),
-  rows.map(x=>[x.id,x._version,x.title,x.parentTaskTitle,x.status,x.employeeState,x.socialFlow?.stage,x.managerApprovalStatus,x.dueDate,x.assignee].join(':')).join('|')].join('~');
+  rows.map(x=>[x.id,x._version,x.title,x.parentTaskTitle,x.status,x.employeeState,x.followUp?.stage,x.followUp?.at,x.socialFlow?.stage,x.managerApprovalStatus,x.dueDate,x.assignee].join(':')).join('|')].join('~');
  if(h.dataset.auth38Sig===sig&&h.innerHTML)return true;
  h.dataset.auth38Sig=sig;
  const countLabel=taskViewMarkup(rows.length>=3&&rows.length<=10?'مهام مفتوحة':'مهمة مفتوحة',rows.length===1?'Open task':'Open tasks');

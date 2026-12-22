@@ -34,7 +34,7 @@
 .wd51-sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 #employeeSpaceV11 .wd51-inbox{background:#171f24;color:#eee9df;font:13px/1.6 Arial,Tahoma,sans-serif}
 #employeeSpaceV11 .wd51-inbox .es11-card-head{margin-bottom:16px!important}#employeeSpaceV11 .wd51-inbox h3{font-size:21px!important}
-.wd51-home-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wd51-home-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 #mr49Inbox .wd51-home-tabs button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:1px solid #3a4850;border-radius:9px;background:#10191e;color:#b9c1c4;cursor:pointer;font:700 12px/1.5 Arial,Tahoma,sans-serif!important;padding:8px 5px}
 #mr49Inbox .wd51-home-tabs button b{font:700 16px/1.2 Arial,sans-serif!important}
 #mr49Inbox .wd51-home-tabs button.active{background:#302a19;border-color:#9c8447;color:#ead6a2}#mr49Inbox .wd51-home-tabs button.has-new::before{content:"";height:6px;width:6px;border-radius:50%;background:#dab45d;flex-shrink:0}

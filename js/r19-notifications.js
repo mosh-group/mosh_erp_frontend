@@ -159,6 +159,10 @@
   }
   const distributionLabel = () => viewLabel('فتح توزيع القسم ←','Open department assignments →');
   const assignmentHeadings = [
+    ['مهمة معادة للمتابعة:', 'Task returned for follow-up:'],
+    ['مطلوب مراجعتك:', 'Your review is needed:'],
+    ['مطلوب الاعتماد النهائي والتسليم:', 'Final approval and delivery needed:'],
+    ['تم تسليم العمل إليك:', 'Work delivered to you:'],
     ['مهمة بانتظار التوزيع:', 'Task awaiting assignment:'],
     ['مهمة بانتظار اعتماد النشر:', 'Task awaiting publishing approval:'],
     ['مهمة جديدة للتنفيذ:', 'New production task:'],
@@ -176,6 +180,12 @@
     'اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.',
   ]);
   const assignmentMessages = new Map([
+    ['راجع سبب الإرجاع وأكمل المطلوب أو حوّل المهمة إلى القسم المناسب.', 'Check the reason for the return and update the task or send it to the right department.'],
+    ['راجع العمل واعتمده أو اطلب تعديلاً من المنفّذ.', 'Review the work and approve it or request changes.'],
+    ['راجع ملاحظات التعديل ثم أعد إرسال العمل للمراجعة.', 'Check the requested changes and resubmit the work for review.'],
+    ['تمت الموافقة على العمل. اعتمده وسلّمه إلى المرسل.', 'The reviewer approved the work. Give final approval and deliver it to the sender.'],
+    ['اعتمد مدير القسم العمل وأعاده إليك للمتابعة.', 'The department manager approved the work and returned it for follow-up.'],
+    ['عادت المهمة إليك. راجع آخر الملاحظات.', 'This task was sent back to you. Check the latest comments.'],
     [marketingAssignment, 'Choose one or more Marketing employees for this task.'],
     ['راجع المهمة واختر مسؤول النشر عند الاعتماد.', 'Review the task and choose a publisher when approving.'],
     ['اختر موظفاً من قسمك لتنفيذ طلب التسويق.', 'Assign the Marketing request to a member of your department.'],

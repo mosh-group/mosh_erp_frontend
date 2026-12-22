@@ -29,15 +29,16 @@
  }
  function workflowActions(r){
   const t=task(r.id),auth=window.MoshAuth37,app=t&&workflowApp(t);
-  if(!t||t.status!=='in_progress'||t.pendingManagerDistribution||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
+  if(!t||window.MoshTaskFollowUp?.decision(t)||t.status!=='in_progress'||t.pendingManagerDistribution||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
   const social=window.MoshSocialSubtask,assignment=social?.marketingAssignment?.(t);
-  if(!assignment&&(!auth.canModule?.(app,'view')||(!auth.canModule?.(app,'details')&&!(window.MoshEmployeeTasks41?.isMine?.(t)&&auth.canModule?.(app,'status')))))return [];
+  const personal=window.MoshPersonalTask?.owns?.(t);
+  if(!assignment&&!personal&&(!auth.canModule?.(app,'view')||!auth.canModule?.(app,'details')))return [];
   const model=window.MoshReceiptModel49,group=model?.category(t)||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState||'new'];
   const mine=!!window.MoshEmployeeTasks41?.isMine?.(t),state=t.employeeState||'new',waiting=model?.label(t)?.includes('بانتظار البدء');
   const socialTitle=social?.entry(t),managed=social?.pending(t);
-  const canExecute=mine&&(social?.marketingAssignment?.(t,'status')||auth.canModule(app,'status'));
-  const executionKinds=managed&&(social.handoffOnly(t)||!mine||(assignment&&!canExecute))?[]:group==='new'?['receive']:group!=='active'?[]:
-   state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start'];
+  const canExecute=mine&&(personal||social?.marketingAssignment?.(t,'status')||auth.canModule(app,'status'));
+  const executionKinds=(managed&&(social.handoffOnly(t)||!mine||(assignment&&!canExecute))?[]:group==='new'?['receive']:group!=='active'?[]:
+   state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start']).filter(kind=>kind!=='finish'||t.followUp?.stage!=='changes');
   const eligible=kind=>{
    if(managed&&['finish','approve','return','follow-up'].includes(kind))return false;
    if(kind==='follow-up')return app==='tasks'&&state==='finished'&&auth.canModule(app,'approve');
@@ -65,7 +66,9 @@
    result.set(kind,{kind,source,label:labels[kind]||source.textContent.trim(),primary:kind!=='pause'&&kind!=='return',disabled});
   }
   for(const kind of executionKinds){
-   if(result.has(kind)||(managed&&kind==='finish'))continue;
+   // Ordinary tasks need a live receipt handler. Social assignments also expose
+   // the separate handoff action while receipt controls are loading.
+   if((!inbox?.perform&&!assignment)||result.has(kind)||(managed&&kind==='finish'))continue;
    const reason=!mine?(t.assignee?assignmentReason+t.assignee:'لازم تتوزّع المهمة قبل الاستلام.'):
     !canExecute?'صلاحية تنفيذ المهمة غير مفعّلة لهذا الحساب.':'';
    result.set(kind,{kind,label:labels[kind],primary:kind!=='pause',disabled:!!reason||busy||!inbox?.perform,reason});
@@ -227,9 +230,13 @@
   setUi($('summary',r.editor),editable?'تعديل التفاصيل':'عرض التفاصيل');
   const target=$('[id^="managerTransferDept_"]',card)||taskInput(card,'taskEditDepartment_',r.id);
   const transferAction=$('button[onclick*="managerTransferTask"]',card),t=task(r.id);
-  const canTransfer=!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
+  const locked=window.MoshTaskFollowUp?.decision(t)||t?.followUp?.stage==='changes';
+  const hasRoute=t?.followUpActions?.includes('reroute');
+  const canTransfer=!locked&&!hasRoute&&!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
   r.transfer.hidden=!canTransfer;r.transfer.disabled=!!transferAction?.disabled;
-  const hasManagement=all('button',management).some(b=>permitted(b))||!!manager||!!support;
+  const hasManagement=!locked&&(all('button',management).some(b=>permitted(b))||!!manager||!!support);
+  execution.hidden=!!window.MoshTaskFollowUp?.decision(t);
+  r.editor.hidden=!!window.MoshTaskFollowUp?.decision(t);
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
  }
  function refresh(r){
@@ -243,8 +250,14 @@
   const viewer=window.MoshApi?.user;
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
-  const taskSignature=signature+JSON.stringify([t.socialFlow?.stage,revision]);
+  const flow=window.MoshTaskFollowUp;
+  const taskSignature=signature+JSON.stringify([t.socialFlow?.stage,revision,t.followUp,t.followUpActions,t.followUp&&t._version]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
+  const followHtml=(flow?.summary(t)||'')+(flow?.buttons(t)||'');
+  if(followHtml){
+   if(!r.follow){r.follow=make('div','task-follow-panel');r.header.after(r.follow);}
+   r.follow.innerHTML=followHtml;
+  }else if(r.follow){r.follow.remove();r.follow=null;}
   $('.customer-package-link',r.readHead)?.remove();
   const packageLink=window.MoshCustomerPackageTasks?.taskLink(t);
   if(packageLink)r.readHead.append(packageLink);
@@ -263,6 +276,7 @@
   if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.status==='in_progress'&&!step&&!waitingForClient&&t.employeeState!=='finished'))
    setUi(r.status,'بانتظار التوزيع','Awaiting assignment');
   else if(step)setUi(r.status,...step);
+  else if(flow?.label(t))setUi(r.status,flow.label(t));
   else setUi(r.status,waitingForClient?'بانتظار موافقة العميل':typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status,waitingForClient?'Awaiting Client Approval':undefined);
   set(r.brief,t.description||'');r.brief.hidden=!t.description;
   // The employee overlay already includes this note in its receipt panel.

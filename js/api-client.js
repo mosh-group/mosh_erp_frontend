@@ -224,7 +224,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   function transportRow(resource, row) {
     const value = copy(row);
     if (resource === 'quotations') delete value.customerInfo;
-    if (resource === 'tasks') delete value.pendingManagerDistribution;
+    if (resource === 'tasks') {
+      // Computed per viewer. Only a follow-up command can change the handoff record.
+      for (const field of ['pendingManagerDistribution','followUpActions','followUpDestinations','followUp']) delete value[field];
+    }
     if (resource === 'employees') delete value.leaveAccrualCycle;
     if (resource === 'hr-requests') {
       delete value.employeeResultReady; delete value.employeeResultSeen;
@@ -290,7 +293,11 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     if (spec.mode === 'map') target[id] = value;
     else if (existing) {
       // The server only supplies this viewer-specific flag while a legacy assignment waits.
-      if (change.resource === 'tasks' && !value.pendingManagerDistribution) delete existing.pendingManagerDistribution;
+      if (change.resource === 'tasks') {
+        for (const field of ['pendingManagerDistribution','followUpActions','followUpDestinations','followUp']) {
+          if (!Object.hasOwn(value,field)) delete existing[field];
+        }
+      }
       Object.assign(existing, value);
     }
     else target.push(value);
@@ -696,11 +703,16 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     if (!equal(before, state.salesTasks)) return Promise.resolve(false);
     const request = {owner, promise: null};
     mineRequest = request;
-    request.promise = api.request('/task-views/mine', {cache: 'no-store'}).then(tasks => {
+    const endpoint = window.MoshTaskFollowUp ? '/task-views/mine?withWaiting=1' : '/task-views/mine';
+    request.promise = api.request(endpoint, {cache: 'no-store'}).then(result => {
+      const tasks = Array.isArray(result) ? result : result?.tasks;
+      const waiting = Array.isArray(result?.followUpWaiting) ? result.followUpWaiting : [];
       if (!Array.isArray(tasks)) throw new Error('استجابة مهامي غير صالحة.');
       if (mineRequest !== request || !canRefreshMine() || String(api.user.id) !== owner
         || !equal(before, baseline.salesTasks) || !equal(before, state.salesTasks)) return false;
-      if (taskDataset === 'mine' && equal(before, tasks)) return true;
+      if (taskDataset === 'mine' && equal(before, tasks) && equal(baseline.followUpWaiting || [], waiting)) return true;
+      state.followUpWaiting = copy(waiting);
+      baseline.followUpWaiting = copy(waiting);
       state.salesTasks = copy(tasks);
       baseline.salesTasks = copy(tasks);
       taskDataset = 'mine';
@@ -977,6 +989,11 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         if (wanted) set(wanted, path, copy(value));
       }
       if (applied.has('salesTasks')) {
+        // A summary is read-only. Never mix it into the editable task collection.
+        const waiting = next.state.followUpWaiting || [];
+        state.followUpWaiting = copy(waiting);
+        baseline.followUpWaiting = copy(waiting);
+        if (wanted) wanted.followUpWaiting = copy(waiting);
         taskDataset = taskMode;
         hydratedTaskIds.clear();
         if (prepared && resourcePaths.every(path => applied.has(path))) {
