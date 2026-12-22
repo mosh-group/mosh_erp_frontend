@@ -107,6 +107,11 @@ async function checkLegacyTask(browser, action, unsupported=false) {
       assert.deepEqual(operations[1],{resource:'work-presence',action:'update',id:'id:D',version:3,
         data:{mode:'active',noWork:false,pausedTaskId:''}});
       assert.equal(after.presence.noWork,false);
+      await page.locator('#wd50Status[data-kind="task"]').waitFor();
+      assert.equal(await page.locator('#wdTodayState').innerText(),'أنا أعمل على');
+      const startBreak = page.locator('#wdTodayActions [data-wd50-day="break"]');
+      assert.match(await startBreak.innerText(),/^بدء الاستراحة/);
+      assert.equal(await startBreak.evaluate(button=>button.classList.contains('wd-primary')),false);
     }
     else assert.deepEqual(after.presence,before.presence);
     await page.locator('[data-wd51-home-tab="'+(resume?'active':'review')+'"]').click();

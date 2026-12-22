@@ -73,7 +73,7 @@ async function checkMonitor(browser, own) {
     assert.deepEqual(await snapshot(),before,'no idle pause, clock reset or workday change while using other software');
     assert.equal(await page.evaluate(()=>window.idlePermissionRequests),0);
     assert.equal(await page.locator('dialog[open],#wd50EnableIdle').count(),0);
-    assert.deepEqual(writes,[]);
+    assert.deepEqual(writes,[['POST',origin+'/api/auth/login']],'only explicit sign-in may write while offline');
     assert.deepEqual(errors,[]);
   } finally { await page.close(); }
 }

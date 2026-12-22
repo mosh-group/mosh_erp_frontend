@@ -2,9 +2,79 @@
  * Authentication, CSRF, bootstrap and permissions remain server-authoritative.
  * No app data is read until the session has been authenticated. */
 (async function(){'use strict';
+ // This device can suggest names that opted in after a successful sign-in.
+ // Neither the suggestions nor a previous browser session choose an account.
+ const namesKey='mosh_login_usernames',oldNameKey='mosh_erp_remember_username_v40';
+ function savedNames(){
+  try{
+   const list=JSON.parse(localStorage.getItem(namesKey)||'[]');
+   const names=Array.isArray(list)?list:[];
+   const previous=localStorage.getItem(oldNameKey);
+   if(previous)names.push(previous);
+   return [...new Set(names.filter(value=>typeof value==='string'&&value.length<=80&&value.trim()))];
+  }catch(_){return [];}
+ }
+ function saveName(name,checked){
+  try{
+   const names=savedNames().filter(value=>value.toLowerCase()!==name.toLowerCase());
+   if(checked)names.unshift(name);
+   if(names.length)localStorage.setItem(namesKey,JSON.stringify(names));
+   else localStorage.removeItem(namesKey);
+   localStorage.removeItem(oldNameKey);
+  }catch(_){/* Storage may be disabled on a shared browser. */}
+ }
+ function attachNames({username,password,checkbox,suggestion}){
+  if(!username||!checkbox||!suggestion)return;
+  let selected='';
+  function close(){suggestion.hidden=true;suggestion.replaceChildren();}
+  function reset(){close();checkbox.checked=false;selected='';}
+  function choose(name){
+   username.value=name;password.value='';selected=name.toLowerCase();
+   checkbox.checked=true;close();password.focus();
+  }
+  username.addEventListener('input',()=>{
+   const prefix=username.value.trim().toLowerCase();
+   close();
+   if(selected&&selected!==prefix){reset();password.value='';}
+   if(!prefix||username.readOnly)return;
+   for(const name of savedNames()){
+    const key=name.toLowerCase();
+    if(!key.startsWith(prefix))continue;
+    if(key===prefix){selected=key;checkbox.checked=true;}
+    const button=document.createElement('button');
+    button.type='button';button.dir='auto';button.translate=false;button.textContent=name;
+    button.addEventListener('mousedown',event=>event.preventDefault());
+    button.addEventListener('click',()=>choose(name));
+    suggestion.append(button);
+   }
+   suggestion.hidden=!suggestion.childElementCount;
+  });
+  username.addEventListener('keydown',event=>{
+   if(event.key==='Escape')close();
+   if(event.key==='ArrowDown'&&!suggestion.hidden){
+    event.preventDefault();suggestion.firstElementChild?.focus();
+   }
+  });
+  suggestion.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){username.focus();close();}
+   if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+    event.preventDefault();
+    (event.key==='ArrowDown'?event.target.nextElementSibling:event.target.previousElementSibling||username)?.focus();
+   }
+  });
+  const leave=event=>{
+   if(event.relatedTarget!==username&&!suggestion.contains(event.relatedTarget))close();
+  };
+  username.addEventListener('blur',leave);
+  suggestion.addEventListener('focusout',leave);
+  return {save:saveName,reset};
+ }
+ window.MoshLoginNames={attach:attachNames};
  const api=window.MoshApi,entry=document.getElementById('moshEntry36'),form=document.getElementById('entry36Form'),submit=document.getElementById('entry36Submit'),status=document.getElementById('entry36Status'),retry=document.getElementById('entry36Retry');
  document.getElementById('entry36Version')?.remove();
  const credentials=form?[form.elements.username,form.elements.password]:[];
+ const remember=document.getElementById('entry36Remember');
+ const loginNames=attachNames({username:credentials[0],password:credentials[1],checkbox:remember,suggestion:document.getElementById('entry36Suggestions')});
  const passwordToggle=document.getElementById('entry36TogglePassword');
  function showPassword(visible){
   if(!passwordToggle||!form)return;
@@ -20,6 +90,7 @@
  let credentialRejected=false;
  function clearCredentials(){
   showPassword(false);
+  loginNames?.reset();
   for(const input of credentials){input.value='';input.readOnly=true;}
  }
  clearCredentials();
@@ -31,9 +102,14 @@
   });
  }
  window.addEventListener('pageshow',event=>{
-  if(!event.persisted||!form?.isConnected||form.hidden)return;
+  if(!event.persisted)return;
+  if(modulesStarted){location.reload();return;}
+  if(!form?.isConnected||form.hidden)return;
   if(credentials.includes(document.activeElement))document.activeElement.blur();
   clearCredentials();
+ });
+ window.addEventListener('pagehide',event=>{
+  if(event.persisted&&modulesStarted)document.documentElement.style.visibility='hidden';
  });
  let running=false,modulesStarted=false,sessionReady=false,accountChosen=false;
  let chosenAccountId='';
@@ -276,7 +352,8 @@
    announcePageRefresh();
   },true);
   document.addEventListener('mosh:refreshed',()=>{try{if(typeof renderDashboard==='function')renderDashboard();}catch(_){}});
-  watchSession();
+  if(api.user)watchSession();
+  else document.addEventListener('mosh:login-complete',watchSession,{once:true});
  }
  function endSession(event){
   window.MoshBoot9?.waitForLogin?.();
@@ -284,13 +361,15 @@
   const changed=event.detail?.reason==='account_changed';
   api.user=null;
   document.documentElement.classList.add('mosh-booting');
-  document.getElementById('appShell')?.setAttribute('inert','');
+  const shell=document.getElementById('appShell');
+  shell?.setAttribute('inert','');
+  shell?.style?.setProperty('display','none','important');
   for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
   if(entry&&form&&retry){
    showEntryPhase('failed');
    retry.hidden=false;
-   const label=changed?'فتح الجلسة الحالية':'العودة لتسجيل الدخول';
-   if(window.MoshLanguage)window.MoshLanguage.setText(retry,label,changed?'Open current session':'Back to sign in');
+   const label='العودة لتسجيل الدخول';
+   if(window.MoshLanguage)window.MoshLanguage.setText(retry,label,'Back to sign in');
    else retry.textContent=label;
    document.body.append(entry);
    if(changed)say('تغيّر الحساب المسجّل دخوله في هذا المتصفح.',true,'The signed-in account changed in this browser.');
@@ -303,8 +382,36 @@
   if(!api.user)return;
   const lifetime=new AbortController();
   const options={signal:lifetime.signal};
-  let timer,checking=false;
+  const maxIdle=4*60*60*1000;
+  let timer,checking=false,deadline=Date.now()+maxIdle,lastSignal=0,reporting=false;
   function stop(){clearTimeout(timer);lifetime.abort();}
+  function updateDeadline(response,startedAt){
+   if(Number.isFinite(response?.idleSeconds)){
+    deadline=startedAt+Math.min(maxIdle,Math.max(0,response.idleSeconds)*1000);
+   }
+  }
+  function lockIfExpired(){
+   if(Date.now()<deadline||lifetime.signal.aborted)return false;
+   document.dispatchEvent(new CustomEvent('mosh:session-expired',{detail:{reason:'expired'}}));
+   return true;
+  }
+  // Only deliberate interactions in a visible workspace renew the server's
+  // idle deadline. Polling, timers, and programmatic clicks never count.
+  async function activity(event){
+   if(!event.isTrusted||document.visibilityState!=='visible'||navigator.onLine===false||!api.user||reporting||lifetime.signal.aborted)return;
+   if(Date.now()>=deadline){void check();return;}
+   if(Date.now()-lastSignal<15000)return;
+   const account=api.user.id,at=Date.now();
+   lastSignal=at;reporting=true;
+   try{
+    const result=await api.request('/auth/activity',{...options,method:'POST',timeoutMs:4500});
+    if(!lifetime.signal.aborted&&api.user?.id===account)updateDeadline(result,at);
+   }catch(_){lockIfExpired();}
+   finally{reporting=false;}
+  }
+  for(const name of ['pointerdown','keydown','input','wheel','touchstart']){
+   document.addEventListener(name,activity,{...options,capture:true,passive:true});
+  }
   function schedule(){
    if(!lifetime.signal.aborted&&api.user)timer=setTimeout(check,2000);
   }
@@ -312,21 +419,21 @@
    const account=api.user;
    if(lifetime.signal.aborted||!account||checking)return;
    clearTimeout(timer);
-   if(navigator.onLine===false){schedule();return;}
+   if(navigator.onLine===false){if(!lockIfExpired())schedule();return;}
    checking=true;
    try{
-    let status=await api.request('/auth/session',{...options,cache:'no-store',timeoutMs:4500});
-    // The read-only probe cannot issue the new session cookie or CSRF token.
-    if(status?.resumeRequired && status.accountId===account.id && !lifetime.signal.aborted && api.user?.id===account.id){
-     status=await api.request('/auth/status',{...options,cache:'no-store'});
-    }
+    const at=Date.now();
+    const status=await api.request('/auth/session?idle=1',{...options,cache:'no-store',timeoutMs:4500});
     if(lifetime.signal.aborted||api.user?.id!==account.id)return;
     const changed=status?.authenticated===true&&status.accountId&&String(status.accountId)!==String(account.id);
     if(status?.authenticated===false||changed){
      document.dispatchEvent(new CustomEvent('mosh:session-expired',{detail:{reason:changed?'account_changed':status.frozen?'frozen':'expired'}}));
+    }else if(status?.authenticated===true){
+     updateDeadline(status,at);
+     lockIfExpired();
     }
    }catch(_){
-    // A failed connection on its own cannot establish that the session has ended.
+    lockIfExpired();
    }finally{
     checking=false;
     schedule();
@@ -337,7 +444,6 @@
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void check();},options);
   window.addEventListener('focus',check,options);
   window.addEventListener('online',check,options);
-  window.addEventListener('pageshow',event=>{if(event.persisted)void check();},options);
   schedule();
  }
  function failed(error){
@@ -373,20 +479,32 @@
    }
    api.status=verified;sessionReady=true;
    const accountId=String(verified.accountId??'');
-   const expected=chosenAccountId||String(window.MoshUiUpdates?.resume?.id??'');
-   accountChosen=!!(verified.authenticated&&accountId&&(!expected||expected===accountId));
+   const expected=chosenAccountId||String(window.MoshUiUpdates?.resume?.id??'')||miniPanelAccount();
+   // Only a retry, an in-app update or its live mini panel can continue
+   // an authenticated workspace. A fresh open always stops at sign-in.
+   accountChosen=!!(verified.authenticated&&accountId&&expected===accountId);
    if(accountChosen){chosenAccountId=accountId;await startWorkspace();}
    else if(verified.setupRequired)await startWorkspace();
-   else{chosenAccountId='';api.user=null;showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
+   else{chosenAccountId='';api.user=null;api.status={...verified,authenticated:false,accountId:null,welcomeAccountId:null};showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
   }catch(error){failed(error);}finally{running=false;}
+ }
+ function miniPanelAccount(){
+  try{
+   // The work panel can only inherit the live workspace that opened it.
+   if(window.name==='MOSH_MINI_R18'&&new URLSearchParams(location.search).get('moshMini')==='1'
+      &&window.opener?.MoshMini18?.ownsPopup?.(window))return String(window.opener.MoshApi?.user?.id??'');
+  }catch(_){}
+  return '';
  }
  if(form)form.addEventListener('submit',async event=>{event.preventDefault();if(running||loginRetryAt>Date.now()||!sessionReady||modulesStarted)return;for(const input of credentials)if(!input.value)input.readOnly=false;if(!form.reportValidity())return;running=true;credentialRejected=false;submit.disabled=true;if(retry)retry.hidden=true;say('جارٍ تسجيل الدخول…');
   showPassword(false);
-  const username=form.elements.username.value.trim(),password=form.elements.password.value;
+  const username=form.elements.username.value.trim(),password=form.elements.password.value,rememberName=!!remember?.checked;
+  form.elements.password.value='';
   try{
    const {user}=await request('/auth/login',{method:'POST',body:{username,password}});
    if(!user?.id)throw new Error('تعذّر تأكيد الحساب بعد تسجيل الدخول.');
-   form.elements.password.value='';accountChosen=true;chosenAccountId=String(user.id);
+   loginNames?.save(username,rememberName);
+   clearCredentials();accountChosen=true;chosenAccountId=String(user.id);
    api.status={...api.status,authenticated:true,accountId:user.id,welcomeAccountId:user.welcomeAcknowledgedAt?null:user.id};
    await startWorkspace();
   }

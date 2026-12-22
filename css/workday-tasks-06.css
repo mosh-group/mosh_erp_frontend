@@ -98,10 +98,6 @@ html[data-mosh-theme="light"] #wd50Panel {
 #wd50Panel :is(#wdTodayActions,#wdTodayPrompt) .wd-primary {
  background:linear-gradient(110deg,#f6d568,#efbe36);border-color:#f6d568;color:#211906!important;font-weight:700
 }
-#wd50Panel #wdTodayActions[data-kind="task"] .wd-primary {
- background:color-mix(in srgb,var(--day-gold) 10%,var(--day-bg));
- border-color:color-mix(in srgb,var(--day-gold) 50%,var(--day-line));color:var(--day-rest)!important
-}
 #wd50Panel #wdTodayPrompt {color:var(--day-ink);text-align:start}
 #wd50Panel #wdTodayPrompt strong {font-size:19px;line-height:1.5}
 #wd50Panel #wdTodayPrompt p {font-size:14px;line-height:1.7;color:var(--day-muted);margin:7px 0 17px;overflow-wrap:anywhere}

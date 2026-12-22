@@ -105,7 +105,7 @@ if(new URLSearchParams(location.search).get("moshMini")==="1")document.documentE
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r19-common.css?v=9fc80ddc389a" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r19-home.css?v=5ff9e9b29b36" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r19-hr.css?v=c437397d0c9d" media="print" data-r36-deferred-style></template>
-<template data-r36-deferred-style><link rel="stylesheet" href="css/r19-notifications.css?v=58604b52fb35" media="print" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/r19-notifications.css?v=59af7d185fab" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/mosh-prayer-times.css?v=04764873c02f" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r19-mini.css?v=4ebd0c49acd2" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/r19-review-header.css?v=4881b5a26a22" data-mosh-review="r19-review-header" media="print" data-r36-deferred-style></template>
@@ -139,6 +139,12 @@ html.mosh-booting #moshEntry36[data-phase="boot-failed"]{display:none!important}
 #moshEntry36 label{display:block;margin-top:14px;font-size:14px}#moshEntry36 input{display:block;width:100%;min-width:0;box-sizing:border-box;height:44px;padding:8px 12px;margin-top:5px;border:1px solid #414147;border-radius:8px;background:#08080a;color:#fff;font:inherit;direction:ltr;text-align:left}
 #moshEntry36 button{font:inherit;border:1px solid #48484e;border-radius:8px;padding:8px 14px;background:#222226;color:#f5f5f5;cursor:pointer}#moshEntry36 [type=submit]{width:100%;margin-top:20px;background:#d4af37;color:#16120a;border:0;font-weight:bold}#moshEntry36 button:disabled{opacity:.6;cursor:wait}
 #moshEntry36 .entry36-password{position:relative;margin-top:5px}
+#moshEntry36 #entry36Retry{margin-top:14px;width:100%}
+#moshEntry36 .entry36-remember{display:flex;align-items:center;gap:9px;min-height:32px;cursor:pointer}
+#moshEntry36 #entry36Remember{width:18px;height:18px;margin:0;padding:0;accent-color:#d4af37;cursor:pointer;flex:none}
+.entry36-suggestions:not([hidden]){display:grid;gap:4px;margin-top:5px;max-height:140px;overflow:auto}
+#moshEntry36 .entry36-suggestions button,#auth37Login .entry36-suggestions button{font:inherit;text-align:start;padding:7px 12px;border:1px solid #d4af374f;border-radius:8px;cursor:pointer;color:inherit;background:#d4af3712;overflow-wrap:anywhere}
+#moshEntry36 .entry36-suggestions button:is(:hover,:focus-visible),#auth37Login .entry36-suggestions button:is(:hover,:focus-visible){border-color:#d4af37;background:#d4af3726}
 #moshEntry36 #entry36Password{margin-top:0;padding-right:48px}
 #entry36Password::-ms-reveal{display:none}
 #moshEntry36 #entry36TogglePassword{position:absolute;right:0;top:0;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:inherit}
@@ -179,7 +185,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <template data-r36-deferred-style><link rel="stylesheet" href="css/task-dialog-04.css?v=ce57fa10c1ce" data-mosh-review="r19-review-task04" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/dropdown-search.css?v=637057c39fb8" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/unsaved-dialog-05.css?v=d3f15b7cadf7" data-mosh-review="r19-review-exit05" media="print" data-r36-deferred-style></template>
-<template data-r36-deferred-style><link rel="stylesheet" href="css/workday-tasks-06.css?v=da56c8e5cf0b" data-mosh-review="r19-review-panels06" media="print" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/workday-tasks-06.css?v=ab8502013440" data-mosh-review="r19-review-panels06" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/merged-workspace-07.css?v=4bfcdbe6c977" data-mosh-review="r19-review-merged07" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/task-workspace-08.css?v=d1fe7bc6b073" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/ui09.css?v=c2f25566e49c" data-r36-deferred-style></template>
@@ -212,7 +218,8 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <body>
 <section id="moshEntry36" data-phase="checking" aria-label="تسجيل الدخول إلى موش" dir="rtl">
  <div class="entry36-card"><button id="moshEntryLanguageSwitch" type="button" aria-label="Switch interface to English" lang="en">English</button><h1><b class="mosh-group-brand" role="img" aria-label="موش غروب · MOSH GROUP">MOSH GROUP</b></h1><h2>تسجيل الدخول</h2>
- <form id="entry36Form" autocomplete="off" hidden><label for="entry36Username">اسم المستخدم</label><input id="entry36Username" name="username" autocomplete="off" maxlength="80" required readonly>
+ <form id="entry36Form" autocomplete="off" hidden><label for="entry36Username">اسم المستخدم</label><input id="entry36Username" name="username" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="80" aria-controls="entry36Suggestions" required readonly>
+ <div id="entry36Suggestions" class="entry36-suggestions" hidden></div>
  <label for="entry36Password">كلمة المرور</label>
  <div class="entry36-password">
   <input id="entry36Password" name="password" type="password" autocomplete="off" maxlength="128" required readonly>
@@ -223,6 +230,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
    </svg>
   </button>
  </div>
+ <label class="entry36-remember"><input id="entry36Remember" type="checkbox" autocomplete="off"><span data-mosh-language-label="Remember my username on this device"><span data-mosh-arabic-source>تذكّر اسم المستخدم على هذا الجهاز</span></span></label>
  <button id="entry36Submit" type="submit" disabled>دخول</button></form>
  <span class="entry36-spinner" aria-hidden="true"></span><p id="entry36Status" role="status" aria-atomic="true">جارٍ التحقق من الجلسة…</p><button id="entry36Retry" type="button" hidden>إعادة المحاولة</button></div>
 </section>
@@ -985,9 +993,9 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 
 <script src="js/mosh-language.js?v=bb10af1458a2"></script>
 <script src="config.js"></script>
-<script src="js/api-client.js?v=6f4188cb6e7f"></script>
-<script src="js/ui-auto-update.js?v=8f1d7b0ea259"></script>
+<script src="js/api-client.js?v=d3e9c051415a"></script>
+<script src="js/ui-auto-update.js?v=4cf584e137f1"></script>
 <script src="js/page-loader.js?v=f1ae48e67fea"></script>
-<script src="js/api-boot.js?v=cc02fa13c1de"></script>
+<script src="js/api-boot.js?v=5af60d58ae70"></script>
 </body>
 </html>

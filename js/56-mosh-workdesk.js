@@ -124,7 +124,9 @@ function dayContext(){
 }
 function dayButtons(kind,resume,ended){
  const work=(ar,en)=>['work_start','laptop','أنا أعمل','I’m working',ar,en];
- const rest=['break','cup','أنا باستراحة','I’m on a break','بدء الاستراحة','Start break'];
+ const breakHint=kind==='task'?['يتوقّف عدّاد المهمة','Pauses the task timer']:
+  kind==='no_work'?['ينتهي الانتظار','Ends waiting']:['يبدأ عدّاد الاستراحة','Starts the break timer'];
+ const rest=['break','cup','بدء الاستراحة','Start break',...breakHint];
  const wait=['no_work','hourglass','لا يوجد عمل لدي','I have no work','بدء الانتظار','Start waiting'];
  const end=['work_end','done','أنهيت عملي اليوم','I’m done for today','إنهاء يوم العمل','End workday'];
  switch(kind){
@@ -146,10 +148,11 @@ function renderDay(s,r,e){
  if(actions.dataset.layout!==layout){
   actions.dataset.layout=layout;
   for(const b of actions.children)b.hidden=true;
-  dayButtons(s.kind,paused,ended).forEach(([key,symbol,ar,en,hint,hintEn],index)=>{
+  dayButtons(s.kind,paused,ended).forEach(([key,symbol,ar,en,hint,hintEn])=>{
    const b=actions.querySelector('[data-wd50-day="'+key+'"],[data-wd-today="'+key+'"]');
    b.innerHTML=icon(symbol)+'<span class="wd-day-caption">'+labels(ar,en)+'<span class="wd-day-hint">'+labels(hint,hintEn)+'</span></span>';
-   b.className=index===0&&s.kind!=='ready'?'wd-primary':key==='work_end'?'wd-end':'';
+   const primary=key==='resume'||(key==='work_start'&&!paused);
+   b.className=primary?'wd-primary':key==='work_end'?'wd-end':'';
    b.hidden=false;actions.appendChild(b);
   });
   root.dataset.kind=s.kind;

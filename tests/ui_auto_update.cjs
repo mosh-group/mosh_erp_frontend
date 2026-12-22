@@ -28,3 +28,66 @@ test('only a fresh one-time matching reload token can request session continuati
 test('logging out cancels a deferred update and drops the continuation marker',async()=>{const f=fixture();f.start();f.context.appIsDirty=true;f.newHtml();await f.updates.check();f.emit('mosh:logout-complete');f.context.appIsDirty=false;f.tick();assert.equal(f.reloads.length,0);assert.equal(f.storage.has('mosh-ui-update-resume'),false);});
 
 test('the baseline includes entry scripts parsed after the watcher, avoiding reload loops',async()=>{const f=fixture({parsing:true});f.start();await f.updates.check();f.tick();assert.equal(f.reloads.length,0);});
+
+test('browser-injected scripts and styles do not count as a new release',async()=>{
+ const f=fixture();
+ const query=f.document.querySelectorAll;
+ f.document.querySelectorAll=selector=>{
+  const nodes=query(selector);
+  if(selector.startsWith('link[')){
+   nodes.unshift({tagName:'SCRIPT',getAttribute:()=> 'chrome-extension://example/content.js?v=1'});
+   nodes.push({tagName:'LINK',getAttribute:()=> 'https://cdn.example.org/theme.css?v=2'});
+   nodes.push({tagName:'SCRIPT',getAttribute:()=> '/injected.js'});
+   nodes.push({tagName:'SCRIPT',getAttribute:()=> 'http://['});
+  }
+  return nodes;
+ };
+ f.start();await f.updates.check();f.tick();
+ assert.equal(f.reloads.length,0);
+ assert.equal(f.controls.length,0);
+ f.newHtml();await f.updates.check();
+ assert.equal(f.reloads.length,1);
+});
+
+test('manifest key order is irrelevant but script execution order matters',async()=>{
+ const f=fixture();f.start();
+ f.updates.setManifest({scripts:['a','b'],settings:{},resources:{x:{path:'one',mode:'map'}}});
+ f.setMap({resources:{x:{mode:'map',path:'one'}},settings:{},scripts:['a','b']});
+ await f.updates.check();
+ assert.equal(f.reloads.length,0);
+ f.setMap({resources:{x:{mode:'map',path:'one'}},settings:{},scripts:['b','a']});
+ await f.updates.check();
+ assert.equal(f.reloads.length,1);
+});
+
+test('a stale response after automatic navigation cannot keep reloading the dashboard',async()=>{
+ const first=fixture();first.start();first.newHtml();await first.updates.check();
+ assert.equal(first.reloads.length,1);
+ for(const storage of [Object.fromEntries(first.storage),{}]){
+  const next=fixture({url:first.reloads[0],storage});
+  next.start();next.newHtml();
+  for(let i=0;i<50;i++){await next.updates.check();next.tick();}
+  assert.equal(next.reloads.length,0);
+  assert.equal(next.controls.length,0);
+  // A new release that stays available can still update the tab safely.
+  next.setMap({...initial,scripts:['app.js?v=3']});await next.updates.check();
+  assert.equal(next.reloads.length,0);
+  next.setBusy(true);await next.updates.check();next.tick();
+  assert.equal(next.reloads.length,0);
+  next.setBusy(false);next.tick();
+  assert.equal(next.reloads.length,1);
+ }
+});
+
+test('after a reload alternating revisions are ignored and a stable later release is applied',async()=>{
+ const f=fixture({url:'http://localhost:5500/?mosh_update=prior#tasks'});
+ const later={...initial,scripts:['app.js?v=3']};
+ f.start();
+ for(let i=0;i<8;i++){
+  f.setMap(i%2?later:initial);
+  await f.updates.check();f.tick();
+  assert.equal(f.reloads.length,0);
+ }
+ await f.updates.check();
+ assert.equal(f.reloads.length,1);
+});

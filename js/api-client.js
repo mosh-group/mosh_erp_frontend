@@ -76,7 +76,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     if(external?.aborted)abort();else external?.addEventListener('abort',abort,{once:true});
     const deadline=setTimeout(abort,timeout),write=method!=='GET'&&method!=='HEAD';
     // Chat acknowledgements update their own ledger and never invalidate prepared task data.
-    const affectsTasks = write && path !== '/r34/chat/receipts' && path !== '/r34/chat/deliveries';
+    const affectsTasks = write && path !== '/auth/activity' && path !== '/r34/chat/receipts' && path !== '/r34/chat/deliveries';
     if(affectsTasks){
       discardPreparedDepartments();
       requestWrites++;

@@ -1,5 +1,6 @@
 // Run with Node and Playwright. Chromium is offline, including for all writes.
 const assert = require('node:assert/strict');
+const {fixtureSignIn} = require('./fixture_signin.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {chromium} = require('playwright');
@@ -47,6 +48,7 @@ async function fixtures(page) {
       customerTotal:(Number(serviceFee) + Number(adFee)).toFixed(2),
       adMargin:(Number(adFee) - Number(pkg.budget)).toFixed(2), billingStatus:'pending'});
   };
+  await fixtureSignIn(page, () => boot);
   await page.context().route('**/*', async route => {
     const request = route.request();
     const {hostname, pathname} = new URL(request.url());
@@ -55,9 +57,7 @@ async function fixtures(page) {
       const body = method === 'POST' ? request.postDataJSON() : null;
       if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) writes.push({method, pathname, body});
       let data = {items: [], employees: [], totals: {}, capabilities: {}};
-      if (pathname === '/api/auth/status' || pathname === '/api/auth/session') {
-        data = {authenticated: true, accountId: user.id, setupRequired: false, csrfToken: boot.csrfToken};
-      } else if (pathname === '/api/bootstrap') data = boot;
+      if (pathname === '/api/bootstrap') data = boot;
       else if (pathname === pkgPath && method === 'POST') {
         pkg = {
           ...body, id: packageId, number: 'PKG-000001', customer: customer.name,
