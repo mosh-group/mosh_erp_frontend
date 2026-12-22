@@ -570,6 +570,14 @@ function controlAction(el){
 }
 function applyElement(el,hide){if(!el)return;if(hide){if(!el.hasAttribute('data-auth37-display')){el.setAttribute('data-auth37-display',el.style.getPropertyValue('display')||'');el.setAttribute('data-auth37-display-priority',el.style.getPropertyPriority('display')||'')}el.classList.add('mosh-auth-hidden');el.style.setProperty('display','none','important')}else{el.classList.remove('mosh-auth-hidden');if(el.hasAttribute('data-auth37-display')){const v=el.getAttribute('data-auth37-display')||'',p=el.getAttribute('data-auth37-display-priority')||'';if(v)el.style.setProperty('display',v,p);else el.style.removeProperty('display');el.removeAttribute('data-auth37-display');el.removeAttribute('data-auth37-display-priority')}}}
 function navigationApp(el){return (el.getAttribute('onclick')||'').match(/\bgoApp\(\s*['"]([^'"]+)['"]/)?.[1]||'';}
+function taskManagerControlApp(el,fallback){
+ // A manager can open their task over Dashboard or another managed department.
+ // Check the task's department, not the page underneath the task dialog.
+ const id=el.closest('.task-manager-controls')?.dataset.taskManagerId
+  ||(el.closest('#sd32Modal')?window.MoshSharedDistribution32?.assignmentTaskId?.():'');
+ const task=id&&(state.salesTasks||[]).find(row=>String(row.id)===String(id));
+ return task&&window.canManageTaskFromDetails?.(task)?deptApp(task.department):fallback;
+}
 function refreshPermissions(){
  const user=MoshApi.user;
  if(!activeUser||!user||String(user.id)!==String(activeUser.id))return;
@@ -600,7 +608,7 @@ function applyPermissions(){
  const marketing=$('#marketingApp');
  if(activeUser.marketingTasksOnly===true)marketing?.setAttribute('data-marketing-tasks-only','');
  else marketing?.removeAttribute('data-marketing-tasks-only');
- for(const [app] of APPS){const allow=canNavigate(app);$$('[onclick*="goApp(\''+app+'\'"] , [onclick*="goApp(&quot;'+app+'&quot;"] ').forEach(el=>applyElement(el,!allow));const sec=$('#'+app+'App');if(sec){$$('#'+app+'App button, #'+app+'App a, #'+app+'App [role="button"]').forEach(el=>{if(el.classList.contains('r35-ui-navigation'))return;if(el.closest('#moshAuthAdmin,#moshAccountModal,#moshAuthEditor,#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;const ac=controlAction(el),hide=ac&&!modulePerm(app,ac);if(hide)applyElement(el,true);else if(el.classList.contains('mosh-auth-hidden'))applyElement(el,false);});}
+ for(const [app] of APPS){const allow=canNavigate(app);$$('[onclick*="goApp(\''+app+'\'"] , [onclick*="goApp(&quot;'+app+'&quot;"] ').forEach(el=>applyElement(el,!allow));const sec=$('#'+app+'App');if(sec){$$('#'+app+'App button, #'+app+'App a, #'+app+'App [role="button"]').forEach(el=>{if(el.classList.contains('r35-ui-navigation'))return;if(el.closest('#moshAuthAdmin,#moshAccountModal,#moshAuthEditor,#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;const ac=controlAction(el),hide=ac&&!modulePerm(taskManagerControlApp(el,app),ac);if(hide)applyElement(el,true);else if(el.classList.contains('mosh-auth-hidden'))applyElement(el,false);});}
   const d1=$('#'+app+'DistributionTab');if(d1)applyElement(d1,!modulePerm(app,'dashboard'));const r1=$('#'+app+'RunningTab');if(r1)applyElement(r1,!modulePerm(app,'running'));$$('#m15Tabs_'+app+' [data-mode="distribution"]').forEach(x=>applyElement(x,!modulePerm(app,'dashboard')));$$('#m15Tabs_'+app+' [data-mode="running"]').forEach(x=>applyElement(x,!modulePerm(app,'running')));$$('#m15Tabs_'+app+' [data-mode="assign"]').forEach(x=>applyElement(x,!modulePerm(app,'assign')));const mg=$('#mgr28Tab_'+app);if(mg)applyElement(mg,!modulePerm(app,'approvals'));
  }
  // Route permissions are final, independent of a shortcut's label or host section.
@@ -628,7 +636,7 @@ function blockUnauthorizedClick(e){if(!activeUser)return;if(e.target.closest?.('
   return;
  }
  const target=navigationApp(el);if(target&&!canNavigate(target)){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية الدخول إلى هذا القسم.',true);return}if(el.classList.contains('r35-ui-navigation'))return;const oc=el.getAttribute('onclick')||'';if(el.closest('#moshNoticeDialog52,#moshNoticeStrip52')||oc.includes('openEmployeeAnnouncements(')||el.matches('[data-es11-notices],[data-m15="notice-read"]'))return;
- const app=currentApp();if(!app)return;const ac=controlAction(el);if(ac&&!modulePerm(app,ac)){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية تنفيذ هذا الإجراء.',true)}}
+ const app=currentApp();if(!app)return;const ac=controlAction(el);if(ac&&!modulePerm(taskManagerControlApp(el,app),ac)){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية تنفيذ هذا الإجراء.',true)}}
 // api-boot checks the server session, including remembered sign-ins.
 function startObserver(){if(observer)return;document.addEventListener('click',blockUnauthorizedClick,true);observer=new MutationObserver(()=>{clearTimeout(observer._t);observer._t=setTimeout(applyPermissions,60)});observer.observe(document.body,{childList:true,subtree:true});}
 function wrapNavigation(){try{const old=window.goApp;if(typeof old==='function'&&!old.__auth37){const fn=function(app){if(!activeUser)return false;if(!canNavigate(app)&&!(app==='tasks'&&modulePerm('tasks','view'))){safeToast('لا تملك صلاحية الدخول إلى هذا القسم.',true);return false}const r=old.apply(this,arguments);setTimeout(applyPermissions,0);return r};fn.__auth37=true;window.goApp=fn;}}catch(e){}}

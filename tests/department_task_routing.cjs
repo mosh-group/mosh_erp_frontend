@@ -258,7 +258,7 @@ test('social handoffs and team production cannot be changed through ordinary ass
     c.task.socialFlow={stage,pendingProductionIds:stage==='production'?['p','x']:[]};
     assert.equal(c.canDistributeDepartmentTask(c.task,'design'),false);
     assert.equal(await c.saveDepartmentTaskAssignment('design',c.task,'d'),false);
-    c.managerAssignTask('T','box',design);
+    await c.managerAssignTask('T','box',design);
     assert.equal(c.writes.length,0);
   }
   c.task.socialFlow={stage:'production'};
@@ -281,12 +281,12 @@ test('one manager has independent rosters that track the effective HR mapping', 
 test('both assignment controls reject a different department and resolve duplicate names by ID', async () => {
   const c=fixture();
   c.fields.managerAssignee_T={value:'p'};
-  c.managerAssignTask('T','box',design);
+  await c.managerAssignTask('T','box',design);
   assert.equal(await c.saveDepartmentTaskAssignment('design',c.task,'p'),false);
   assert.equal(c.writes.length,0);
   assert.equal(c.task.department,design);
   c.fields.managerAssignee_T.value='d';
-  c.managerAssignTask('T','box',design);
+  await c.managerAssignTask('T','box',design);
   assert.equal(c.task.assigneeId,'d');
   assert.equal(c.task.assignmentMode,'manager_assigned');
   assert.equal(c.writes.length,1);
@@ -306,7 +306,7 @@ test('transfer goes to the receiving queue before the same manager assigns, keep
   assert.equal(t.assignee,'');
   assert.equal(t.employeeState,'new');
   assert.equal(t.reviewManager,'');
-  assert.equal(t.approvalRoute,undefined);
+  assert.equal(t.approvalRoute,null);
   assert.equal(t.returnedForRevision,false);
   assert.deepEqual(c.closed,['transferred']);
   assert.equal(c.canDistributeDepartmentTask(t,'design'),false);

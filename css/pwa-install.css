@@ -1,0 +1,12 @@
+[data-mosh-install]{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px 18px;border:1px solid #d5ae48;border-radius:12px;background:#d5ae48;color:#171407;font:inherit;font-weight:700;cursor:pointer}
+.mosh-install-bar{display:flex;justify-content:flex-end;margin-bottom:12px}
+.mosh-install-bar[hidden],[data-mosh-install][hidden]{display:none!important}
+[data-mosh-install]:disabled{opacity:.65;cursor:wait}
+[data-mosh-install]:focus-visible,.mosh-install-help button:focus-visible{outline:2px solid #d5ae48;outline-offset:4px}
+.mosh-install-help{width:min(440px,calc(100vw - 32px));box-sizing:border-box;padding:24px;border:1px solid #78673e;border-radius:18px;background:#101112;color:#f1eee5;font:16px/1.8 Arial,Tahoma,sans-serif;direction:rtl}
+html[lang=en] .mosh-install-help{direction:ltr}
+.mosh-install-help::backdrop{background:#0009}
+.mosh-install-help h2{margin:0 0 12px;font-size:21px}
+.mosh-install-help p{margin:0 0 20px;white-space:normal}
+.mosh-install-help button{min-height:42px;padding:8px 20px}
+@media(max-width:480px){#dashboardApp>.toolbar{flex-wrap:wrap;gap:12px}[data-mosh-install]{min-height:44px}}

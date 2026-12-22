@@ -186,8 +186,13 @@
   all('button',toolbar).forEach(b=>{if(b===nativeBack)return;if(b.matches('.save-btn,.cancel-edit-btn'))saveActions.append(b);else nativeActions.append(b);});
   toolbar.classList.add('mw08-original-toolbar');root.append(toolbar);
   const transfer=button('تحويل المهمة',()=>{const select=$('[id^="managerTransferDept_"]',card);if(select&&permitted(select)){management.open=true;select.scrollIntoView({block:'center',behavior:'auto'});select.focus({preventScroll:true});return;}const field=taskInput(card,'taskEditDepartment_',id);if(field&&!field.disabled&&permitted(field)){editor.open=true;const pv=$('.pv-task-info',editor);if(pv)pv.open=true;field.scrollIntoView({block:'center',behavior:'auto'});field.focus({preventScroll:true});}});
-  transfer.hidden=true;actions.append(transfer,button('إجراءات المهمة',()=>{management.open=!management.open;if(management.open)management.scrollIntoView({block:'nearest',behavior:'auto'});}));
-  r={id,card,stage,root,chrome,header,title,parentTitle,subtaskTitle,taskNumber,meta,status,actions,workflowActions,workflowFeedback,transfer,top,info,readHead,brief,facts,editor,editorBody,saveActions,management,nativeActions,execution,overlay,signature:''};records.set(card,r);
+  const assign=button('توزيع داخل القسم',()=>{
+   const field=document.getElementById('managerAssignee_'+id);
+   if(!field||field.disabled||!permitted(field)||!window.canManageTaskFromDetails?.(task(id)))return;
+   management.open=true;field.scrollIntoView({block:'center',behavior:'auto'});field.focus({preventScroll:true});
+  });
+  assign.hidden=true;transfer.hidden=true;actions.append(assign,transfer,button('إجراءات المهمة',()=>{management.open=!management.open;if(management.open)management.scrollIntoView({block:'nearest',behavior:'auto'});}));
+  r={id,card,stage,root,chrome,header,title,parentTitle,subtaskTitle,taskNumber,meta,status,actions,workflowActions,workflowFeedback,transfer,assign,top,info,readHead,brief,facts,editor,editorBody,saveActions,management,nativeActions,execution,overlay,signature:''};records.set(card,r);
   if(overlay)window.MoshEmployeeTaskOverlay47?.enforce?.(id);
   root.addEventListener('input',e=>{if(e.target.closest('.mw08-editor'))schedule();});
   return r;
@@ -202,6 +207,7 @@
   const flags=$('.r19-task-status-panel',card);if(flags&&flags.parentElement!==info)info.insertBefore(flags,r.editor);
   const employee=$('.emp48-workflow',r.stage);if(employee&&employee.parentElement!==execution)execution.append(employee);
   const manager=$('.task-manager-controls',card);if(manager&&manager.parentElement!==management)management.append(manager);
+  if(manager)manager.dataset.taskManagerId=r.id;
   const support=$('.task-support-panel',card);if(support&&support.parentElement!==management)management.append(support);
   const shared=$('.sd32-root-panel,.sd32-child-context',card);if(shared&&shared.parentElement!==top){shared.classList.add('mw08-children');top.append(shared);}
   const childPanel=all('.panel',card).find(p=>!p.closest('.mw08-management')&&($('button[onclick*="openSubTaskModal"]',p)||$('h3',p)?.textContent.trim()==='المهام الفرعية'));
@@ -229,6 +235,20 @@
   const transferAction=$('button[onclick*="managerTransferTask"]',card),t=task(r.id);
   const canTransfer=!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
   r.transfer.hidden=!canTransfer;r.transfer.disabled=!!transferAction?.disabled;
+  const managerCanAssign=!!manager&&!!window.canManageTaskFromDetails?.(t);
+  const assignment=$('[id^="managerAssignee_"]',card);
+  r.assign.hidden=!managerCanAssign||!assignment||!permitted(assignment);
+  setUi(r.transfer,managerCanAssign?'تحويل / إرجاع إلى قسم':'تحويل المهمة',managerCanAssign?'Transfer / return to a department':'Transfer Task');
+  const teamAllowed=managerCanAssign&&typeof canShareDepartmentTask==='function'&&canShareDepartmentTask(t,workflowApp(t))&&!!window.MoshSharedDistribution32;
+  if(teamAllowed&&!r.team){
+   r.team=button('توزيع على أكثر من موظف',()=>window.MoshSharedDistribution32.openTeam(r.id));
+   r.team.dataset.taskTeamAssignment='';
+  }
+  if(r.team){
+   r.team.hidden=!teamAllowed;
+   const block=assignment?.closest('.time-assignment-block');
+   if(block&&r.team.parentElement!==block)block.append(r.team);
+  }
   const hasManagement=all('button',management).some(b=>permitted(b))||!!manager||!!support;
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
  }
