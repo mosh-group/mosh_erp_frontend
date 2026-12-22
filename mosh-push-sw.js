@@ -69,17 +69,6 @@ async function show(data, fromPush = false) {
 
 self.addEventListener('install', event => { event.waitUntil(self.skipWaiting()); });
 
-// Reuse the notification worker for the installed app. Never cache pages, APIs,
-// files, login responses or account data; a disconnected launch gets a public notice.
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || event.request.mode !== 'navigate' || !appWindow(event.request.url)) return;
-  event.respondWith(fetch(event.request).catch(() => new Response(`<!doctype html>
-<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MOSH ERP — لا يوجد اتصال</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0e10;color:#eee;font:18px/1.8 Arial;text-align:center}main{padding:24px;max-width:440px}button{padding:12px 24px;border:0;border-radius:10px;background:#d5ae48;font:inherit;cursor:pointer}</style>
-<main><h1>MOSH ERP</h1><p>لا يوجد اتصال بالإنترنت. اتصل بالشبكة ثم أعد المحاولة لعرض بياناتك الحالية.</p><p lang="en" dir="ltr">You are offline. Reconnect to load your current data.</p><button onclick="location.reload()">إعادة المحاولة · Retry</button></main></html>`,
-    {status:503,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}})));
-});
-
 self.addEventListener('message', event => {
   const channel = event.ports?.[0];
   if (!channel || !appWindow(event.source?.url)) return;

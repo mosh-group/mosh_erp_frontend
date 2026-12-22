@@ -5,7 +5,7 @@ from pathlib import Path, PurePosixPath
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
-FRONT_ROOTS = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js', 'manifest.webmanifest', 'pwa/icon-192.png', 'pwa/icon-512.png'}
+FRONT_ROOTS = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js'}
 FRONT_DIRS = {'css', 'js', 'pages', 'vendor'}
 BACK_ROOTS = {'artisan', 'composer.json', 'composer.lock'}
 BACK_DIRS = {'app', 'bootstrap', 'config', 'database', 'lang', 'public', 'resources', 'routes', 'vendor'}
@@ -63,9 +63,6 @@ def frontend_checks(files):
             for item in value: walk(item)
         elif isinstance(value, str) and re.match(r'^(?:\./)?(?:js|css|pages|vendor)/', value): reference(value, 'index.html')
     walk(json.loads(files['api-map.json']))
-    manifest = json.loads(files['manifest.webmanifest'])
-    require(manifest.get('scope') == '/' and manifest.get('start_url') == '/' and manifest.get('display') == 'standalone', 'Invalid PWA scope or display mode.')
-    for icon in manifest.get('icons', []): reference(icon.get('src'), 'manifest.webmanifest')
     require(not missing, 'Frontend has missing referenced files.')
 
 def build(component, source, commit, output):
