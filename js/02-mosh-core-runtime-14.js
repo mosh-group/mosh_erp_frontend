@@ -4026,11 +4026,13 @@ const assigned=all.filter(t=>!t.pendingManagerDistribution&&!needsSocialDistribu
     <thead><tr><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th><th><span data-mosh-language-label="Assign to"><span data-mosh-arabic-source>توزيع على</span></span></th><th></th></tr></thead>
     <tbody>
      ${result.items.map(t=>`<tr>
-      <td class="mt54-reference" hidden aria-hidden="true"><button class="link-btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'distribution')">${esc(t.taskNo||t.number)}</button></td>
-      <td class="mt54-task-name">${MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}</td>
+      <td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
+      <td class="mt54-task-name">${window.MoshAuth37?.canModule?.(key,'details')
+       ? `<button type="button" class="mt54-task-name r35-ui-navigation" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'distribution')">${MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}</button>`
+       : MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
       <td>${esc(t.dueDate||'-')}</td>
-      ${needsSocialDistribution(t)?`<td colspan="2">${window.MoshSocialSubtask.button(t,'btn primary')}</td>`:`
+      ${needsSocialDistribution(t)?`<td colspan="2"><div class="social-distribution-actions">${window.MoshSocialSubtask.button(t,'btn primary')}</div></td>`:`
       <td><select id="${key}Assign_${t.id}" aria-label="تحديد منفذ ${esc(t.title||t.taskNo||'')}">${productiveAssigneeOptions(key)}</select></td>
       <td><button type="button" class="btn primary" onclick="assignProductiveTaskFromBoard('${key}',${MoshTaskUI.arg(t.id)})">${taskViewMarkup("توزيع")}</button>
        ${departmentAssignmentButtons(key,t)}

@@ -13,6 +13,9 @@
 @media(max-width:700px){.r34-grid{grid-template-columns:1fr}.r34-chat .task-chat-media-actions{width:100%}.r34-chat .task-chat-send{width:100%}.r34 table{min-width:500px}.r34-message .task-chat-bubble{max-width:80vw}.r34-dialog{max-width:96vw!important}}
 
 /* Social subtask handoff */
+.design-distribution-table .social-distribution-actions {
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+}
 html body #moshSocialHandoff.r34-dialog {
   width:min(580px,calc(100vw - 24px))!important;
   max-height:calc(100dvh - 24px);

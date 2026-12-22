@@ -57,6 +57,8 @@
   }
   function label(task) {
     const group = category(task), st = text(task?.employeeState);
+    if (group==='new' && task.socialFlow?.stage==='key_account' && task.socialFlow.returnedForInfo)
+      return 'معادة للمتابعة · بانتظار الاستلام';
     if (group==='new') return task?.returnedForRevision ? 'معادة من المدير · بانتظار الاستلام' : 'جديدة · بانتظار الاستلام';
     if (group==='review') return 'بانتظار مراجعة المدير';
     if (group==='closed') return 'منتهية / مؤرشفة';
