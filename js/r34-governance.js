@@ -82,6 +82,7 @@ function cancellationCard(request){
  ].join('');
  return card(request.taskTitle,`<div>${localized(request.department)} · ${E(request.customer)} · <b>${currentStatus}</b></div>
   <p><span data-mosh-language-label="Cancellation requested by:"><span data-mosh-arabic-source>طالب الإلغاء:</span></span> ${E(request.requestedBy)} — ${E(request.reason)}</p>
+  ${cancellationSummary(request.cascadeChildren)}
   ${expiry}`,actions);
 }
 function renderInbox(d){if(!inbox)return;const a=inbox.approval;const nav=`<nav>${B('مصادقات إلغاء المهام','inbox-cancel')}${B('إجازات وطلبات الموظفين','inbox-hr')}${B('طلبات إتلاف المخزن','inbox-damage')}${B('طلبات واعتمادات الشراء','purchases')}${B('تحديث','inbox-refresh')}</nav>`;let html='';
@@ -122,35 +123,67 @@ async function openCancellationTaskDetails(id){
   <dl class="r34-grid" style="margin:0">${summary}</dl>
   ${descriptionBlock}
   ${cancellationReason}
+  ${cancellationSummary(request.cascadeChildren)}
   ${window.MoshChat34.readOnlyHtml(task.workChat || [])}`);
 }
-function acceptCancellationTask(result,session){
- if(result.task?.title!==undefined)U.accept('tasks',result.task,session);
- if(document.querySelector('#tasksApp.active'))void window.renderAllTasks?.();
+function acceptCancellationTask(result,session,returnToParent=false){
+ U.guard(session);
+ // Remove only the IDs confirmed by the server, including nested assignments.
+ // The archive reads their full records separately.
+ if(Array.isArray(result.cancelledIds)&&result.cancelledIds.length){
+  const changes=result.cancelledIds.map(id=>({resource:'tasks',id:String(id),data:null}));
+  window.MoshApi.acceptServerChanges(changes,session.owner);
+ }else if(result.task?.title!==undefined)U.accept('tasks',result.task,session);
+ if(!returnToParent&&document.querySelector('#tasksApp.active'))void window.renderAllTasks?.();
 }
-// Use the latest readable family rather than the current page or the billing
-// subset. A shared department can itself have assignments to review first.
-function showBlockingChildren(task,children){
- const label=(ar,en)=>window.MoshLanguage?.markup(ar,en)??E(ar);
- const locked=children.some(row=>!['new','in_progress','shared_container'].includes(row.status)
-   || ['finished','submitted'].includes(row.employeeState));
- U.dialog('r34CancelRequest',caption('المهام الفرعية المرتبطة','Linked subtasks'),
-  '<h3 data-mosh-record>'+MoshTaskUI.titleHtml(task)+'</h3>'+
-  U.note(caption('ألغِ المهام الفرعية أولاً، ثم ارجع لإلغاء المهمة الرئيسية.','Cancel the subtasks first, then return to cancel the parent task.'))+
-  (locked?U.note(caption('بعض المهام لا تسمح حالتها الحالية بالإلغاء. افتحها لمراجعة حالتها.','Some subtasks cannot be canceled in their current state. Open them to review their status.')):'')+
-  '<h4>'+label('المهام الفرعية','Subtasks')+' ('+children.length+')</h4>'+
-  taskBoardChildList(children)+'<footer class="r34-actions">'+
-  U.B(caption('رجوع','Back'),'close','r34CancelRequest')+'</footer>');
+function cancellationRows(children,boardRoot){
+ const parents=new Map(children.map(row=>[String(row.id),row]));
+ return '<div class="task-board-children r34-cascade-list" tabindex="0">'+children.map(row=>{
+  const department=row.sharedDepartment||row.department;
+  const parent=parents.get(String(row.parentTaskId));
+  const state=row.status==='shared_container'?taskViewMarkup('موزّعة على فريق','Distributed to a team')
+   :companyTaskStatusMarkup(row)||taskViewMarkup(workflowEmployeeLabel(row));
+  const link=boardRoot?`<button type="button" class="btn r35-ui-navigation" data-board-child="${E(row.id)}"
+   data-board-parent="${E(row.parentTaskId)}" data-cascade-root="${E(boardRoot)}">${taskViewMarkup('فتح المهمة','Open task')}</button>`:'';
+  return `<div class="task-board-child" data-cascade-child="${E(row.id)}" data-depth="${E(row.depth||1)}">
+   <div>
+    ${parent?`<small class="r34-muted">${taskViewMarkup('فرعية من','Subtask of')} <bdi data-mosh-record>${E(parent.taskNo||parent.number||parent.title)}</bdi></small>`:''}
+    <div class="mt54-task-name">${MoshTaskUI.titleHtml(row)}</div>
+    <div class="task-board-child-meta">
+     <span class="r34-cascade-status">${state}</span>
+     <span>${taskViewMarkup('القسم','Department')} <bdi>${localized(department||'—')}</bdi></span>
+     <span>${taskViewMarkup('المسؤول','Assigned to')} <bdi data-mosh-record>${E(row.assignee||'—')}</bdi></span>
+     <span>${taskViewMarkup('التسليم','Due')} <bdi dir="ltr" data-mosh-record>${E(row.dueDate||'—')}</bdi></span>
+    </div>
+   </div>${link}
+  </div>`;
+ }).join('')+'</div>';
+}
+function cancellationSummary(children){
+ if(!children?.length)return '';
+ return `<details class="r34-cascade"><summary>${taskViewMarkup('المهام الفرعية المشمولة بالإلغاء','Subtasks included in this cancellation')} (${children.length})</summary>
+  ${cancellationRows(children)}</details>`;
+}
+function cascadeWarning(children,boardRoot,blocked=false){
+ if(!children?.length)return '';
+ return `<section class="r34-cascade">
+   <strong>${taskViewMarkup('المهام الفرعية المرتبطة','Linked subtasks')} (${children.length})</strong>
+   ${blocked?'':`<div>${taskViewMarkup('يشمل الإلغاء هذه المهمة وجميع المهام أدناه. تُنقل كلّها إلى الأرشيف بنفس السبب مع حفظ السجلات والمرفقات.','Cancellation archives this task and every subtask below with the same reason. Their history and attachments are kept.')}</div>`}
+   ${cancellationRows(children,boardRoot)}
+  </section>
+  ${blocked?'':`<label class="r34-cascade-confirm"><input type="checkbox" name="confirmCascade" required>
+   <span>${taskViewMarkup('أوافق على إلغاء المهمة وجميع مهامها الفرعية','I agree to cancel the task and all its subtasks')} (${children.length})</span></label>`}`;
 }
 document.addEventListener('click',async event=>{
  const button=event.target.closest?.('.task-board-child')?.querySelector('[data-board-child]');
  if(!button||button.disabled)return;
  const {boardChild:id,boardParent:parentId}=button.dataset;
- const parent=window.taskBoardWorkspace?.(parentId);
+ const rootId=button.dataset.cascadeRoot||parentId;
+ const parent=window.taskBoardWorkspace?.(rootId);
  const dialog=button.closest('#r34CancelRequest[open]');
  if(!parent||(!parent.contains(button)&&!dialog))return;
  const report=message=>dialog?U.error(dialog,new Error(message)):window.MoshUI19.toast(message,true);
- if(window.MoshTaskWorkspace08.hasTaskDraft(parentId,parent)){
+ if(window.MoshTaskWorkspace08.hasTaskDraft(rootId,parent)){
   report('احفظ أو ألغِ التعديلات والمسودات المفتوحة قبل فتح المهمة الفرعية.');
   return;
  }
@@ -165,80 +198,152 @@ document.addEventListener('click',async event=>{
  }catch(error){if(button.isConnected&&session.owner===U.owner())report(error.message);}
  finally{button.disabled=false;}
 });
+async function readCancellationPreview(taskId,session){
+ const out=await U.request('/r34/chat?taskId='+encodeURIComponent(taskId)+'&cancellationPreview=1',{showLoading:true,cache:'no-store'},session);
+ const direct=out.canCancelDirectly===true;
+ let preview=out.cancellationPreview;
+ if(!out.canCancel&&!direct&&!preview?.blockedReason)throw new Error('لا تملك صلاحية إلغاء هذه المهمة أو أن حالتها لا تسمح.');
+ if(String(out.task?.id)!==String(taskId))throw new Error('تعذّر التحقق من تفاصيل المهمة.');
+ // During a rolling upgrade the older server can only cancel one task at a time.
+ // Keep child navigation usable, but never treat a missing token as consent.
+ if(preview==null){
+  const family=await MoshApi.readTaskFamily(taskId);
+  U.guard(session);
+  const selected=family.find(row=>String(row.id)===String(taskId));
+  if(!selected)throw new Error('تعذّر التحقق من تفاصيل المهمة.');
+  preview={children:taskBoardChildren(taskId,family),parentTaskId:selected.parentTaskId};
+ }
+ if(!Array.isArray(preview.children)||(preview.rootTaskId!=null&&String(preview.rootTaskId)!==String(taskId))){
+  throw new Error('تعذّر التحقق من المهام الفرعية. أعد فتح المهمة.');
+ }
+ const {children,token,parentTaskId}=preview;
+ const blockedReason=preview.blockedReason||(children.length&&!(typeof token==='string'&&token.trim())
+  ? 'تعذّر التحقق من إلغاء المهام معاً. حدّث الصفحة وأعد المحاولة.':'');
+ const parentId=Object.hasOwn(preview,'parentTaskId')?parentTaskId:out.task.parentTaskId;
+ return {task:out.task,direct,children,token,blockedReason,parentId:String(parentId)===String(taskId)?null:parentId};
+}
+function cancellationButton(direct,children){
+ if(children.length)return direct
+  ? caption('إلغاء الكل والأرشفة','Cancel and Archive All')
+  : caption('إرسال طلب إلغاء الكل','Request Cancellation of All Tasks');
+ return direct?caption('إلغاء ونقل للأرشيف','Cancel and Archive'):caption('إرسال طلب الإلغاء','Send Cancellation Request');
+}
+function cancellationPreviewHtml(preview,board,refreshed=false){
+ const {task,direct,children,blockedReason}=preview;
+ const instructions=direct
+  ? caption('تنتقل المهمة إلى «مهمات ملغية» مع سجلها ومرفقاتها.','The task moves to Canceled Tasks with its history and attachments.')
+  : caption('يبقى العمل فعّالاً حتى يعتمد الإلغاء المدير العام أو المدير التنفيذي.','Work stays active until the General Manager or Executive Director approves cancellation.');
+ let message='';
+ if(blockedReason){
+  if(!refreshed)message='<div role="alert" class="r34-error">'+localized(blockedReason)+'</div>';
+ }else if(!direct||!children.length)message=U.note(instructions);
+ return '<h3 data-mosh-record>'+MoshTaskUI.titleHtml(task)+'</h3>'+message+
+   cascadeWarning(children,board?task.id:null,!!blockedReason);
+}
+function cancellationForm(...args){
+ const dialog=U.form(...args);
+ $('footer [data-r34=close]',dialog).innerHTML=taskViewMarkup('رجوع','Back');
+}
 async function requestCancel(taskId){
  const s=U.snapshot();
  const board=window.taskBoardWorkspace?.(taskId);
- const out=await U.request('/r34/chat?taskId='+encodeURIComponent(taskId),{showLoading:true},s);
- const direct=out.canCancelDirectly===true;
- if(!out.canCancel&&!direct)throw new Error('لا تملك صلاحية إلغاء هذه المهمة أو أن حالتها لا تسمح.');
- let parentId;
- const readChildren=async()=>{
-  const family=await MoshApi.readTaskFamily(taskId);
-  U.guard(s);
-  const selected=family.find(row=>String(row.id)===String(taskId));
-  parentId=selected.parentTaskId;
-  return taskBoardChildren(taskId,family);
- };
- if(board){
-  const children=await readChildren();
-  if(board!==window.taskBoardWorkspace(taskId))return;
-  if(children.length)return showBlockingChildren(out.task,children);
- }
+ const onBoard=()=>board&&board===window.taskBoardWorkspace(taskId);
+ let preview=await readCancellationPreview(taskId,s);
+ U.guard(s);
+ if(board&&!onBoard())return;
+ const {direct}=preview;
  const title=direct?caption('إلغاء المهمة ونقلها للأرشيف','Cancel and Archive Task'):caption('طلب إلغاء المهمة','Request Task Cancellation');
- const instructions=direct
-  ? caption('تنتقل المهمة إلى «مهمات ملغية» مع سجلها ومرفقاتها.','The task moves to Canceled Tasks with its history and attachments.')
-  : caption('تبقى المهمة فعّالة حتى يعتمد الإلغاء المدير العام أو المدير التنفيذي.','The task stays active until the General Manager or Executive Director approves cancellation.');
- const button=direct?caption('إلغاء ونقل للأرشيف','Cancel and Archive'):caption('إرسال طلب الإلغاء','Send Cancellation Request');
- U.form('r34CancelRequest',title,
-  (board?'<h3 data-mosh-record>'+MoshTaskUI.titleHtml(out.task)+'</h3>':U.note(out.task.title||'—'))+
-  U.note(instructions)+U.area(caption('سبب الإلغاء','Cancellation Reason'),'reason','','required minlength="3" maxlength="3000"'),
+ const html=cancellationPreviewHtml(preview,board);
+ if(preview.blockedReason)return U.dialog('r34CancelRequest',title,html+
+  '<footer class="r34-actions">'+U.B(caption('رجوع','Back'),'close','r34CancelRequest')+'</footer>');
+ cancellationForm('r34CancelRequest',title,
+  '<div data-cancel-preview>'+html+'</div>'+U.area(caption('سبب الإلغاء','Cancellation Reason'),'reason','','required minlength="3" maxlength="3000"'),
   async(fd,f,holder,session)=>{
+   if(!preview||preview.blockedReason||(board&&!onBoard()))throw new Error('أعد فتح المهمة للتحقق من حالتها قبل الإلغاء.');
    const data={taskId:String(taskId),reason:fd.get('reason')};
+   if(preview.children.length){
+    if(!fd.has('confirmCascade'))throw new Error('أكّد إلغاء المهام الفرعية أولاً.');
+    data.cascadeToken=preview.token;
+   }
    try{
     if(!direct)return await U.commit(holder,'/r34/cancellations',{...data,approvalMode:'account'},'POST',session);
-    const result=await U.commit(holder,'/r34/cancelled-tasks/cancel',{...data,_version:out.task._version},'POST',session);
-    if(board&&parentId&&board===window.taskBoardWorkspace(taskId))U.accept('tasks',result.task,session);
-    else acceptCancellationTask(result,session);
+    const result=await U.commit(holder,'/r34/cancelled-tasks/cancel',{...data,_version:preview.task._version},'POST',session);
+    acceptCancellationTask(result,session,preview.parentId&&onBoard());
     return result;
    }catch(error){
-    // A subtask may have been added after the form opened. Keep the reason
-    // and the original server error while making the new child reachable.
-    if(board&&error.status===409){
-     const children=await readChildren().catch(()=>[]);
-     if(children.length&&f.isConnected&&board===window.taskBoardWorkspace(taskId)){
-      f.querySelector('.task-board-children')?.remove();
-      f.querySelector('footer').insertAdjacentHTML('beforebegin',taskBoardChildList(children));
-     }
+    if(error.status===409&&f.isConnected){
+     // Invalidate consent before reloading. The reason is outside this region.
+     preview=null;
+     const submit=$('button[type=submit]',f);
+     submit.hidden=true;
+     const check=$('[name=confirmCascade]',f);
+     if(check)check.checked=false;
+     const fresh=await readCancellationPreview(taskId,session);
+     U.guard(session);
+     if(!f.isConnected||fresh.direct!==direct||(board&&!onBoard()))throw new Error('تغيّرت حالة المهمة. أعد فتحها للتحقق من صلاحية الإلغاء.');
+     $('[data-cancel-preview]',f).innerHTML=cancellationPreviewHtml(fresh,board,true);
+     if(fresh.blockedReason)throw new Error(fresh.blockedReason);
+     const label=cancellationButton(direct,fresh.children);
+     submit.innerHTML=window.MoshLanguage?.uiHtml(label)??E(label);
+     submit.hidden=false;
+     preview=fresh;
     }
     throw error;
    }
   },
   async()=>{
    if(!direct)return openInbox('cancel');
-   if(board&&parentId&&board===window.taskBoardWorkspace(taskId)){
-    if(!await openTaskDetailsFromAll(parentId,{boardPath:true})&&board===window.taskBoardWorkspace(taskId)){
+   if(preview.parentId&&onBoard()){
+    if(!await openTaskDetailsFromAll(preview.parentId,{boardPath:true})&&onBoard()){
      closeSubTaskWorkspace();
      await window.renderAllTasks();
     }
     return;
    }
    return cancelled();
-  },button);
+  },cancellationButton(direct,preview.children));
 }
-async function code(id){const s=U.snapshot(),r=await U.request('/r34/cancellations/'+encodeURIComponent(id)+'/code',{},s);const d=U.dialog('r34CancelCode',(window.MoshLanguage?window.MoshLanguage.uiCaption('رمز مصادقة المدير التنفيذي',"Executive director authentication code"):('رمز مصادقة المدير التنفيذي')),U.note(r.request.taskTitle+' — '+r.request.reason)+`<div class="r34-code" aria-label="رمز المصادقة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;رمز المصادقة&quot;,&quot;Authentication code&quot;]}">${E(r.code)}</div>`+U.note((window.MoshLanguage?window.MoshLanguage.uiTemplate(["أعطِ الرمز لمدير القسم بعد مراجعة السبب فقط. الرمز لهذه المهمة ولمرة واحدة. ينتهي: ",""],"Review the reason before sharing the code with the department manager. It is valid once for this task and expires at [MOSH0].",[(U.stamp(r.expiresAt))]):('أعطِ الرمز لمدير القسم بعد مراجعة السبب فقط. الرمز لهذه المهمة ولمرة واحدة. ينتهي: '+U.stamp(r.expiresAt)))));if(codeTimer)clearTimeout(codeTimer);codeTimer=setTimeout(()=>{const box=$('.r34-code',d);if(box)window.MoshLanguage ? window.MoshLanguage.setText(box,'انتهت الصلاحية') : (box.textContent='انتهت الصلاحية');},Math.max(1,Date.parse(r.expiresAt)-Date.now()));}
-function confirmCancel(id){const r=inbox?.cancel.items.find(r=>r.id===id);if(!r?.canConfirm)return;
- U.form('r34CancelConfirm',(window.MoshLanguage?window.MoshLanguage.uiCaption('تأكيد إلغاء المهمة',"Confirm Task Cancellation"):('تأكيد إلغاء المهمة')),U.note(r.taskTitle+' — '+r.reason)+U.field((window.MoshLanguage?window.MoshLanguage.uiCaption('رمز التنفيذي — ٥ أرقام',"Executive Director Code — 5 Digits"):('رمز التنفيذي — ٥ أرقام')),'code','','text','required inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" autocomplete="off"')+U.note((window.MoshLanguage?window.MoshLanguage.uiCaption('عند التأكيد تتوقف ساعة المهمة وتنتقل إلى «مهمات ملغية»، مع حفظ الوقت والمحادثة والمرفقات.',"Confirmation stops the task timer and moves the task to Canceled Tasks. Recorded time, conversations, and attachments remain available."):('عند التأكيد تتوقف ساعة المهمة وتنتقل إلى «مهمات ملغية»، مع حفظ الوقت والمحادثة والمرفقات.'))),async(fd,f,h,s)=>{const out=await U.commit(h,'/r34/cancellations/'+encodeURIComponent(id)+'/confirm',{code:fd.get('code')},'POST',s);U.accept('tasks',out.task,s);return out;},()=>openInbox('cancel'),(window.MoshLanguage?window.MoshLanguage.uiCaption('تأكيد الإلغاء',"Confirm cancellation"):('تأكيد الإلغاء')));
-}
-function approveCancel(id){
+async function code(id){const s=U.snapshot(),r=await U.request('/r34/cancellations/'+encodeURIComponent(id)+'/code',{},s);const d=U.dialog('r34CancelCode',(window.MoshLanguage?window.MoshLanguage.uiCaption('رمز مصادقة المدير التنفيذي',"Executive director authentication code"):('رمز مصادقة المدير التنفيذي')),U.note(r.request.taskTitle+' — '+r.request.reason)+cancellationSummary(r.request.cascadeChildren)+`<div class="r34-code" aria-label="رمز المصادقة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;رمز المصادقة&quot;,&quot;Authentication code&quot;]}">${E(r.code)}</div>`+U.note((window.MoshLanguage?window.MoshLanguage.uiTemplate(["أعطِ الرمز لمدير القسم بعد مراجعة السبب فقط. الرمز لهذه المهمة ولمرة واحدة. ينتهي: ",""],"Review the reason before sharing the code with the department manager. It is valid once for this task and expires at [MOSH0].",[(U.stamp(r.expiresAt))]):('أعطِ الرمز لمدير القسم بعد مراجعة السبب فقط. الرمز لهذه المهمة ولمرة واحدة. ينتهي: '+U.stamp(r.expiresAt)))));if(codeTimer)clearTimeout(codeTimer);codeTimer=setTimeout(()=>{const box=$('.r34-code',d);if(box)window.MoshLanguage ? window.MoshLanguage.setText(box,'انتهت الصلاحية') : (box.textContent='انتهت الصلاحية');},Math.max(1,Date.parse(r.expiresAt)-Date.now()));}
+function confirmCancel(id){openCancellationApproval(id,true);}
+function approveCancel(id){openCancellationApproval(id,false);}
+function openCancellationApproval(id,withCode){
  const request=approvalOwner===U.owner()?inbox?.cancel.items.find(row=>row.id===id):null;
- if(!request?.canApprove)return;
- U.form('r34CancelApprove',caption('اعتماد إلغاء المهمة','Approve Task Cancellation'),
-  U.note(request.taskTitle+' — '+request.reason)+U.note(caption('بتأكيد الاعتماد تتوقف ساعة المهمة وتنتقل إلى الأرشيف.','Approval stops the task timer and moves the task to the archive.')),
+ if(!(withCode?request?.canConfirm:request?.canApprove))return;
+ const children=request.cascadeChildren||[];
+ const title=withCode?caption('تأكيد إلغاء المهمة','Confirm Task Cancellation'):caption('اعتماد إلغاء المهمة','Approve Task Cancellation');
+ const field=withCode?U.field(caption('رمز التنفيذي — ٥ أرقام','Executive Director Code — 5 Digits'),'code','','text',
+  'required inputmode="numeric" pattern="[0-9]{5}" minlength="5" maxlength="5" autocomplete="off"'):'';
+ const instructions=children.length?cascadeWarning(children):U.note(caption('عند التأكيد تتوقف ساعة المهمة وتنتقل إلى «مهمات ملغية»، مع حفظ الوقت والمحادثة والمرفقات.','Confirmation stops the task timer and moves the task to Canceled Tasks. Recorded time, conversations, and attachments remain available.'));
+ const button=children.length?caption('تأكيد إلغاء الكل','Confirm Cancellation of All Tasks')
+  :withCode?caption('تأكيد الإلغاء','Confirm Cancellation'):caption('اعتماد الإلغاء','Approve Cancellation');
+ let invalidated=false;
+ cancellationForm(withCode?'r34CancelConfirm':'r34CancelApprove',title,
+  U.note(request.taskTitle+' — '+request.reason)+instructions+field,
   async(fd,f,holder,session)=>{
-   const result=await U.commit(holder,'/r34/cancellations/'+encodeURIComponent(id)+'/approve',{},'POST',session);
-   acceptCancellationTask(result,session);
-   return result;
-  },()=>openInbox('cancel'),caption('اعتماد الإلغاء','Approve Cancellation'));
+   if(invalidated)throw new Error('الطلب لم يعد قيد المراجعة.');
+   if(children.length&&!fd.has('confirmCascade'))throw new Error('أكّد إلغاء المهام الفرعية أولاً.');
+   const action=withCode?'confirm':'approve';
+   const data=withCode?{code:fd.get('code')}:{};
+   if(children.length)data.confirmCascade=true;
+   try{
+    const result=await U.commit(holder,'/r34/cancellations/'+encodeURIComponent(id)+'/'+action,data,'POST',session);
+    acceptCancellationTask(result,session);
+    return result;
+   }catch(error){
+    const check=$('[name=confirmCascade]',f);
+    if(check)check.checked=false;
+    if(error.status===409&&f.isConnected){
+     // An approval is tied to its original list. A changed scope requires a new request.
+     invalidated=true;
+     $('button[type=submit]',f).hidden=true;
+     const dialog=$('#r34Inbox[open]');
+     void poll().then(()=>{
+      if(dialog?.open&&dialog.isConnected&&approvalOwner===session.owner)renderInbox(dialog);
+     }).catch(()=>{});
+    }
+    throw error;
+   }
+  },()=>openInbox('cancel'),button);
 }
 function rejectCancel(id){
  const request=approvalOwner===U.owner()?inbox?.cancel.items.find(row=>row.id===id):null;
