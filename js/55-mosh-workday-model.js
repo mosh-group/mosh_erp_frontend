@@ -157,7 +157,6 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
  }else if(kind==='start'){
   check(target);if(receiptModel.category(target)==='new')throw new Error('اضغط «تم استلام المهمة» أولاً.');
   if(receiptModel.category(target)!=='active'||!['received','paused','working'].includes(target.employeeState))throw new Error('المهمة ليست قابلة للبدء.');
-  if(target.workTiming?.activity?.pendingIdle)throw new Error('صنّف فترة الخمول من تفاصيل المهمة قبل استئنافها.');
   if(target.employeeState==='working'&&running.length===1&&presence?.mode==='active'&&!presence.noWork)return [];
   stopAll('انتقال إلى مهمة أخرى من لوحة عملي.',str(target.id));
   if(target.employeeState!=='working')patchTask(target,'start',{employeeState:'working'});
@@ -165,7 +164,6 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
  }else if(kind==='repair_timer'){
   check(target);
   if(target.employeeState!=='working'||receiptModel.category(target)!=='active')throw new Error('استئناف التوقيت متاح للمهمة الجاري تنفيذها فقط.');
-  if(target.workTiming?.activity?.pendingIdle)throw new Error('صنّف فترة الخمول من تفاصيل المهمة أولاً.');
   // Explicit command only; timestamps/totals are never supplied by the browser.
   stopAll('انتقال إلى جلسة توقيت مصححة.',str(target.id));
   patchTask(target,'start',{employeeState:'working',workTiming:{_command:'repair_missing'}},'استئناف التوقيت بتأكيد الموظف؛ السجل القديم المفقود يبقى للمراجعة.');
@@ -174,7 +172,6 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
   check(target);if(target.employeeState!=='working')throw new Error('المهمة ليست قيد التنفيذ.');patchTask(target,'pause',{employeeState:'paused'},'إيقاف مؤقت من لوحة عملي.');
  }else if(kind==='finish'||kind==='submit'){
   check(target);if(receiptModel.category(target)!=='active'||!['working','paused'].includes(target.employeeState)||receiptModel.label(target).includes('بانتظار البدء'))throw new Error('ابدأ تنفيذ المهمة قبل إرسالها للمراجعة.');
-  if(target.workTiming?.activity?.pendingIdle)throw new Error('صنّف فترة الخمول من تفاصيل المهمة قبل الإنهاء.');
   patchTask(target,'submit',{employeeState:'submitted',returnedForRevision:false});
  }else if(kind==='work_start'){
   // Resuming the workday is NOT resuming a task and doesn't count as execution.

@@ -2583,7 +2583,7 @@ function getDirectManagerName(employeeName,department){return normalizeStaffName
 function resetTaskReviewWorkflow(t){t.reviewManager='';t.returnedForRevision=false;if('approvalRoute' in t)delete t.approvalRoute;if('approvalIndex' in t)delete t.approvalIndex;if('reviewState' in t)delete t.reviewState;if('managerFinalPending' in t)delete t.managerFinalPending;}
 function resetTaskApprovalWorkflow(t){resetTaskReviewWorkflow(t)}
 function ensureTaskWorkTiming(t){if(!t)return null;if(!t.workTiming || typeof t.workTiming!=='object' || Array.isArray(t.workTiming)){t.workTiming={totalMs:0,activeStartedAt:0,activeWorker:'',receivedAt:0,finishedAt:0,sessions:[]};}
-const w=t.workTiming&&typeof t.workTiming==='object'&&!Array.isArray(t.workTiming)?t.workTiming:t.work_timing;if(!Array.isArray(w.sessions))w.sessions=[];if(w.totalMs!=null&&w.totalMs!==''&&Number.isFinite(Number(w.totalMs))&&Number(w.totalMs)>=0)w.totalMs=Number(w.totalMs);if(w.activeStartedAt===undefined)w.activeStartedAt=0;w.activeWorker=String(w.activeWorker||'');if(w.receivedAt===undefined)w.receivedAt=0;if(w.finishedAt===undefined)w.finishedAt=0;if(!w.activity || typeof w.activity!=='object' || Array.isArray(w.activity))w.activity={};const a=w.activity;a.lastActivityAt=Number(a.lastActivityAt)||0;a.warningAt=Number(a.warningAt)||0;a.idleMs=Number(a.idleMs)||0;a.awayWorkMs=Number(a.awayWorkMs)||0;a.manualPauseCount=Number(a.manualPauseCount)||0;a.autoIdleCount=Number(a.autoIdleCount)||0;a.returnCount=Number(a.returnCount)||0;if(!Array.isArray(a.pauseLog))a.pauseLog=[];if(!a.pendingIdle || typeof a.pendingIdle!=='object' || Array.isArray(a.pendingIdle))a.pendingIdle=null;return w;}
+const w=t.workTiming&&typeof t.workTiming==='object'&&!Array.isArray(t.workTiming)?t.workTiming:t.work_timing;if(!Array.isArray(w.sessions))w.sessions=[];if(w.totalMs!=null&&w.totalMs!==''&&Number.isFinite(Number(w.totalMs))&&Number(w.totalMs)>=0)w.totalMs=Number(w.totalMs);if(w.activeStartedAt===undefined)w.activeStartedAt=0;w.activeWorker=String(w.activeWorker||'');if(w.receivedAt===undefined)w.receivedAt=0;if(w.finishedAt===undefined)w.finishedAt=0;if(!w.activity || typeof w.activity!=='object' || Array.isArray(w.activity))w.activity={};const a=w.activity;a.lastActivityAt=Number(a.lastActivityAt)||0;a.warningAt=Number(a.warningAt)||0;a.idleMs=Number(a.idleMs)||0;a.awayWorkMs=Number(a.awayWorkMs)||0;a.manualPauseCount=Number(a.manualPauseCount)||0;a.autoIdleCount=Number(a.autoIdleCount)||0;a.returnCount=Number(a.returnCount)||0;if(!Array.isArray(a.pauseLog))a.pauseLog=[];return w;}
 function taskActualWorkMs(t,now=window.MoshApi?.serverNow?.()||Date.now()){return t?MoshWorkdayModel50.taskTiming(t,now).totalElapsedMs:0;}
 function formatTaskWorkDuration(ms){if(ms==null||ms===''||!Number.isFinite(Number(ms))||Number(ms)<0)return '—';const total=Math.max(0,Math.floor(Number(ms)/1000));const h=Math.floor(total/3600);const m=Math.floor((total%3600)/60);const s=total%60;return[h,m,s].map(v=>String(v).padStart(2,'0')).join(':');}
 function startTaskWorkSession(t,worker,now=Date.now()){const w=ensureTaskWorkTiming(t);if(!w||w.activeStartedAt)return false;w.activeStartedAt=Number(now);w.activeWorker=normalizeStaffName(worker||t.assignee||currentUserDisplayName());w.activity.lastActivityAt=Number(now);w.activity.warningAt=0;return true;}
@@ -2597,60 +2597,12 @@ function taskEmployeeTimeBreakdownHtml(t){const rows=taskEmployeeWorkTotals(t);i
 function taskWorkTimingSummaryHtml(t){return `<span class="task-manager-chip"><span data-mosh-language-label="Actual working time"><span data-mosh-arabic-source>وقت العمل الفعلي</span></span> <b data-task-work-time="${esc(t.id)}">${formatTaskWorkDuration(taskActualWorkMs(t))}</b></span>${taskEmployeeTimeBreakdownHtml(t)}`;}
 function refreshVisibleTaskWorkTimers(){document.querySelectorAll('[data-task-work-time]').forEach(el=>{const id=el.getAttribute('data-task-work-time');const task=(state.salesTasks||[]).find(t=>String(t.id)===String(id));if(task)el.textContent=formatTaskWorkDuration(taskActualWorkMs(task));});document.querySelectorAll('[data-task-employee-time]').forEach(el=>{const taskId=el.getAttribute('data-task-employee-time');const employeeId=String(el.getAttribute('data-employee-id')||'');const employeeName=normalizeStaffName(el.getAttribute('data-employee-name')||'');const task=(state.salesTasks||[]).find(t=>String(t.id)===String(taskId));if(!task)return;const rows=taskEmployeeWorkTotals(task);const row=rows.find(r=>employeeId&&String(r.employeeId||'')===employeeId)
 ||rows.find(r=>normalizeStaffName(r.employeeName||'')===employeeName);if(row)el.textContent=formatTaskWorkDuration(row.workedMs);});}
-const TASK_IDLE_WARNING_MS=5*60*1000;const TASK_IDLE_AUTO_PAUSE_MS=10*60*1000;let lastTaskActivitySignalAt=0;function taskActivityStats(t){const a=t?.workTiming?.activity||{};const pending=a.pendingIdle;return{idleMs:Number(a.idleMs)||0,awayWorkMs:Number(a.awayWorkMs)||0,manualPauseCount:Number(a.manualPauseCount)||0,autoIdleCount:Number(a.autoIdleCount)||0,returnCount:Number(a.returnCount)||0,pendingIdle:pending&&typeof pending==='object'&&!Array.isArray(pending)?pending:null
-};}
-function taskActivitySummaryHtml(t){const w=t?.workTiming;const a=taskActivityStats(t);const pending=a.pendingIdle?'<span class="workflow-status returned"><span data-mosh-language-label="Unclassified idle time"><span data-mosh-arabic-source>خمول غير مصنّف</span></span></span>':'';const warning=(Number(w?.activity?.warningAt)&&w.activeStartedAt)?'<span class="workflow-status review"><span data-mosh-language-label="No activity has been recorded for more than 5 minutes"><span data-mosh-arabic-source>تنبيه: لا يوجد نشاط منذ أكثر من 5 دقائق</span></span></span>':'';return `<span class="task-manager-chip"><span data-mosh-language-label="Manually stopped"><span data-mosh-arabic-source>توقف يدوي</span></span> <b>${a.manualPauseCount}</b></span>
-  <span class="task-manager-chip"><span data-mosh-language-label="Automatically idle"><span data-mosh-arabic-source>خمول تلقائي</span></span> <b>${a.autoIdleCount}</b></span>
-  <span class="task-manager-chip"><span data-mosh-language-label="Returns for revision"><span data-mosh-arabic-source>مرات الرجوع</span></span> <b>${a.returnCount}</b></span>
-  <span class="task-manager-chip"><span data-mosh-language-label="Idle time"><span data-mosh-arabic-source>وقت خمول</span></span> <b>${formatTaskWorkDuration(a.idleMs)}</b></span>
-  <span class="task-manager-chip"><span data-mosh-language-label="Work away from the computer"><span data-mosh-arabic-source>عمل خارج الكمبيوتر</span></span> <b>${formatTaskWorkDuration(a.awayWorkMs)}</b></span>${warning}${pending}`;}
-function registerTaskUserActivity(now=Date.now()){
- if(Number(now)-lastTaskActivitySignalAt<1500)return;
- lastTaskActivitySignalAt=Number(now);
- for(const task of state.salesTasks||[]){
-  if(task.employeeState!=='working'||!task.workTiming?.activeStartedAt)continue;
-  const {activity}=ensureTaskWorkTiming(task);
-  activity.lastActivityAt=Number(now);
-  activity.warningAt=0;
- }
+// Keep historical counters, but never infer employee inactivity from this page.
+function taskActivityStats(t){
+ const a=t?.workTiming?.activity||{};
+ return {idleMs:Number(a.idleMs)||0,awayWorkMs:Number(a.awayWorkMs)||0,
+  manualPauseCount:Number(a.manualPauseCount)||0,autoIdleCount:Number(a.autoIdleCount)||0,returnCount:Number(a.returnCount)||0};
 }
-function taskIdleCheck(now=Date.now()){
- let changed=false;
- for(const task of state.salesTasks||[]){
-  const timing=task.workTiming;
-  if(task.employeeState!=='working'||!timing?.activeStartedAt)continue;
-  const last=MoshWorkdayModel50.epoch(timing.activity?.lastActivityAt)||MoshWorkdayModel50.epoch(timing.activeStartedAt)||Number(now);
-  const idleFor=Math.max(0,Number(now)-last);
-  const shouldWarn=idleFor>=TASK_IDLE_WARNING_MS&&!Number(timing.activity?.warningAt);
-  const shouldPause=idleFor>=TASK_IDLE_AUTO_PAUSE_MS;
-  if(!shouldWarn&&!shouldPause)continue;
-  const {activity}=ensureTaskWorkTiming(task);
-  if(shouldWarn)activity.warningAt=Number(now);
-  if(shouldPause){
-   const cutoff=last+TASK_IDLE_AUTO_PAUSE_MS;
-   closeTaskWorkSession(task,'auto_idle',cutoff);
-   task.employeeState='paused';
-   activity.autoIdleCount+=1;
-   activity.pendingIdle={fromAt:cutoff,detectedAt:Number(now),employeeName:normalizeStaffName(task.assignee||'')};
-   task.history=task.history||[];
-   task.history.push({text:`تم إيقاف الوقت تلقائياً بعد 10 دقائق بدون نشاط على الكمبيوتر للموظف ${task.assignee||''}.`,time:activityTimestamp(),by:'النظام'});
-  }
-  changed=true;
- }
- if(changed){save();refreshVisibleTaskWorkTimers();}
-}
-function resolveTaskIdleReturn(id,containerId,department,workedAway){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t)return;const w=ensureTaskWorkTiming(t);const a=w.activity;const pending=a.pendingIdle;if(!pending)return;pushAppUndo();const now=Date.now();const idleDuration=Math.max(0,now-Number(pending.fromAt||now));if(workedAway){const reason=(prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('اكتب سبب العمل بعيداً عن الكمبيوتر (مثال: اتصال عميل، اجتماع، تصوير):'))??(window.MoshLanguage.uiCaption('اكتب سبب العمل بعيداً عن الكمبيوتر (مثال: اتصال عميل، اجتماع، تصوير):',"Write the reason for work away from the computer (e.g., Agent Call, Meeting, photography):")))):(window.MoshLanguage?.english('اكتب سبب العمل بعيداً عن الكمبيوتر (مثال: اتصال عميل، اجتماع، تصوير):') ?? 'اكتب سبب العمل بعيداً عن الكمبيوتر (مثال: اتصال عميل، اجتماع، تصوير):'))),'عمل خارج الكمبيوتر')||'عمل خارج الكمبيوتر').trim();const worker=normalizeStaffName(t.assignee||pending.employeeName||'');const workerProfile=getStaffProfileByName(worker);w.sessions.push({startAt:Number(pending.fromAt)||now,endAt:now,durationMs:idleDuration,worker,workerId:workerProfile?.id||'',reason:'away_work',note:reason
-});w.totalMs+=idleDuration;a.awayWorkMs+=idleDuration;t.history=t.history||[];t.history.push({text:`سجّل ${worker} ${formatTaskWorkDuration(idleDuration)} كعمل بعيد عن الكمبيوتر — ${reason}.`,time:activityTimestamp(),by:worker});}else{a.idleMs+=idleDuration;t.history=t.history||[];t.history.push({text:`تم اعتماد ${formatTaskWorkDuration(idleDuration)} كوقت خمول غير محتسب ضمن العمل.`,time:activityTimestamp(),by:t.assignee||currentUserDisplayName()});}
-a.pendingIdle=null;a.returnCount+=1;a.lastActivityAt=now;a.warningAt=0;t.employeeState='working';startTaskWorkSession(t,t.assignee,now);save();openDepartmentTaskDetails(t.id,containerId,department);}
-function taskIdleReturnControlsHtml(t,containerId,department){if(!taskActivityStats(t).pendingIdle)return '';return `<div class="task-manager-section">
-  <div class="task-manager-section-title"><span data-mosh-language-label="Return from idle"><span data-mosh-arabic-source>رجوع بعد خمول</span></span></div>
-  <div class="task-manager-row actions-only">
-   <button type="button" class="btn primary" onclick="resolveTaskIdleReturn(${MoshTaskUI.arg(t.id)},'${containerId}','${department}',false)"><span data-mosh-language-label="Return to work"><span data-mosh-arabic-source>رجعت للعمل</span></span></button>
-   <button type="button" class="btn" onclick="resolveTaskIdleReturn(${MoshTaskUI.arg(t.id)},'${containerId}','${department}',true)"><span data-mosh-language-label="I was working away from the computer"><span data-mosh-arabic-source>كنت أعمل بعيداً عن الكمبيوتر</span></span></button>
-   <span class="workflow-status returned"><span data-mosh-language-label="Time tracking is paused until you classify the period away."><span data-mosh-arabic-source>الوقت متوقف تلقائياً حتى تصنّف فترة الغياب</span></span></span>
-  </div>
- </div>`;}
-['mousemove','keydown','click','scroll','touchstart'].forEach(evt=>{document.addEventListener(evt,()=>registerTaskUserActivity(),{passive:true});});setInterval(taskIdleCheck,30000);
 function workflowEmployeeLabel(t) {
   if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';
   if (window.MoshReceiptModel49 && (t?.returnedForRevision || ['new', 'received'].includes(t?.employeeState))) {
@@ -4813,10 +4765,9 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
 ?`<span class="workflow-status review"><span data-mosh-language-label="Close packages and send them for billing from Accounting."><span data-mosh-arabic-source>إغلاق الباقة وإرسالها للفوترة يتم من المحاسبة</span></span></span>`
 :`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${t.canApproveForPublishing===true?taskViewMarkup('اعتماد وإرسال للنشر','Approve and send for publishing'):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):window.MoshPersonalTask?.isPersonal(t)?(window.MoshLanguage?.markup('اعتماد وإنهاء المهمة','Approve and Complete Task')??'اعتماد وإنهاء المهمة'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
   </div>
- </div>`;const idleReturnControls=taskIdleReturnControlsHtml(t,containerId,department);const activity=taskActivityStats(t);const employeeRows=taskEmployeeWorkTotals(t);return `<div class="task-manager-controls time-dashboard">
+ </div>`;const activity=taskActivityStats(t);const employeeRows=taskEmployeeWorkTotals(t);return `<div class="task-manager-controls time-dashboard">
   <div class="time-head"><div><div class="time-head-title"><span data-mosh-language-label="Manage and execute task"><span data-mosh-arabic-source>إدارة وتنفيذ المهمة</span></span></div><div class="time-head-sub"><span data-mosh-language-label="Track time, assignments, and status in one place."><span data-mosh-arabic-source>متابعة الوقت، توزيع العمل، وحالة التنفيذ بشكل واضح</span></span></div></div>${taskManagerStatusBannerHtml(t)}</div>
   ${socialPending?'':execution}
-  ${idleReturnControls}
   <details class="r371-task-time-details">
    <summary><span data-mosh-language-label="Task calculations and time"><span data-mosh-arabic-source>حسابات ووقت المهمة</span></span> <span aria-hidden="true">⌄</span></summary>
    <div class="time-overview">

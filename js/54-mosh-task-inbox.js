@@ -161,7 +161,6 @@
         }else if(action==='start'){
           if(category==='new')throw new Error('اضغط «تم استلام المهمة» قبل بدء التنفيذ.');
           if(category!=='active'||!['received','paused'].includes(st))throw new Error('المهمة ليست بانتظار البدء.');
-          if(fresh.workTiming?.activity?.pendingIdle)throw new Error('صنّف فترة الخمول من تفاصيل المهمة أولاً.');
           patch.employeeState='working';
         }else if(action==='pause'){
           if(category!=='active'||st!=='working')throw new Error('المهمة ليست قيد التنفيذ.');

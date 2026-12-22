@@ -12,7 +12,11 @@ test('Explicit repair sends command, never a browser start or forged total',()=>
 test('A paused task uses normal resume, not recovery',()=>assert.throws(()=>plan({...t(),employeeState:'paused'}),/الجاري/));
 test('Repair remains subject to status permission',()=>assert.throws(()=>plan(t(),{canTask:()=>false}),/صلاحية/));
 test('No recovery command for another employee',()=>assert.throws(()=>plan({...t(),assigneeId:'E2'}),/صلاحية/));
-test('Repair never bypasses unresolved idle classification',()=>assert.throws(()=>plan({...t(),workTiming:{activity:{pendingIdle:{startAt:1}}}}),/الخمول/));
+test('A retired idle flag never blocks explicit server repair or credits unverified time',()=>{
+ const row={...t(),workTiming:{activity:{pendingIdle:{startAt:1}}}};
+ assert.deepEqual(plan(row)[0].data.workTiming,{_command:'repair_missing'});
+ assert.throws(()=>plan(row,{canTask:()=>false}),/صلاحية/);
+});
 test('Closed tasks cannot be repaired',()=>assert.throws(()=>plan({...t(),status:'completed'}),/تنفيذ/));
 test('Another active task is paused before a repair in same transaction',()=>{
  const ops=plan(t(),{tasks:[t(),{...t(),id:'T2'}]});assert.equal(ops[0].id,'T2');assert.equal(ops[0].data.employeeState,'paused');assert.equal(ops[1].data.workTiming._command,'repair_missing');
