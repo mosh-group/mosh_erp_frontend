@@ -27,6 +27,11 @@ async function checkAllBoards(browser,errors) {
       state.salesTasks.push({...row,department,id:key,title:department,taskNo:key,
         followUp:{senderId:'C',senderName:'موظف الاختبار',senderDepartment,productionDepartment:department,stage:'routed'},
         followUpActions:['return_sender','reroute'],followUpDestinations:[senderDepartment]});
+      // Social publishing requires approval, never a department redirect.
+      if (key!=='social') state.salesTasks.push({...row,department,id:key+'-social',title:'طلب تنفيذ '+department,
+        assigneeId:user.employeeId,assignee:user.name,taskNo:key+'-social',
+        socialFlow:{stage:key==='marketing'?'distribution':'production_assignment',keyAccountId:'C',
+          keyAccountIds:['C'],senderId:'D',senderDepartment}});
     }
   });
   await page.goto(origin);
@@ -47,6 +52,11 @@ async function checkAllBoards(browser,errors) {
     const row=sender.locator('xpath=ancestor::tr[1]');
     assert.equal(await row.locator('[data-follow-command="reroute"]:visible').count(),1, key);
     assert.equal(await row.locator('button[onclick*="assignProductiveTaskFromBoard"]:visible').count(),1,key);
+    if (key!=='social') {
+      const actions=app.locator('[data-social-open="'+key+'-social"]:visible');
+      assert.deepEqual(await actions.evaluateAll(nodes=>nodes.map(n=>n.dataset.socialInitialCommand||'assign')),
+        ['assign','return_for_info','reroute'],key);
+    }
   }
   await page.close();
 }
@@ -154,7 +164,7 @@ function prepare({state, user}) {
     const incoming=page.locator('#editingApp [data-follow-task="incoming"]');
     assert.equal(await incoming.count(),1);
     assert.equal(await incoming.getAttribute('data-follow-command'),'reroute','Unknown sender cannot receive a return');
-    await page.evaluate(()=>openProductiveTaskDetails('editing','incoming','distribution'));
+    await incoming.locator('xpath=ancestor::tr[1]').locator('button.mt54-task-name').click();
     const workspace=page.locator('#editingApp .mw08-workspace[data-task-id="incoming"]');
     const reroute=workspace.locator('[data-follow-command="reroute"]');
     await reroute.waitFor();

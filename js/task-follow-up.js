@@ -27,6 +27,7 @@
   };
   const find = id => (state.salesTasks || []).find(t => String(t.id) === String(id));
   const decision = t => ['review','final'].includes(t?.followUp?.stage) && !t.followUpWaiting;
+  const missingInfo = t => t?.socialFlow?.stage === 'key_account' && t.socialFlow.returnedForInfo === true;
   const actions = t => !t?.followUpWaiting && Array.isArray(t?.followUpActions)
     ? t.followUpActions.filter(a => Object.hasOwn(names, a)) : [];
   // Incoming work may have no recorded sender. Only the server decides which options exist.
@@ -41,7 +42,7 @@
     if (decision(t)) return 'returned';
     if (['submitted','approved','finished','working'].includes(t.employeeState)) return '';
     if ((!t.employeeState || t.employeeState === 'new') &&
-        (t.followUp?.repeat || ['returned','changes','delivered'].includes(t.followUp?.stage))) return 'returned';
+        (missingInfo(t) || t.followUp?.repeat || ['returned','changes','delivered'].includes(t.followUp?.stage))) return 'returned';
     if (t.returnedForRevision && t.employeeState !== 'received' && !window.MoshReceiptModel49?.receipt?.(t)) return 'returned';
     return '';
   }
@@ -50,6 +51,7 @@
     if (t?.followUpWaiting) return f?.stage === 'final' ? 'بانتظار الاعتماد النهائي' :
       'بانتظار موافقة ' + (f?.senderName || 'المرسل');
     if (category(t) !== 'returned') return '';
+    if (missingInfo(t)) return 'معادة للمتابعة · معلومات ناقصة';
     return ({
       returned:'مطلوب متابعة الطلب', review:'مطلوب منك مراجعة العمل', changes:'تعديل مطلوب',
       final:'مطلوب الاعتماد النهائي والتسليم', delivered:'تم التسليم لك للمتابعة'
@@ -57,6 +59,10 @@
   }
   function summary(t) {
     const f = t?.followUp;
+    if (t?.socialFlow?.handoffNote && (missingInfo(t) ||
+        (t.socialFlow.senderId && ['production_assignment','distribution'].includes(t.socialFlow.stage)))) {
+      return '<div class="task-follow-note" data-mosh-record><span dir="auto">'+esc(t.socialFlow.handoffNote)+'</span></div>';
+    }
     // Keep the requested changes visible after the worker accepts or starts this round.
     if (t?.followUpWaiting || (category(t) !== 'returned' &&
         !(f?.stage === 'changes' && ['received','working','paused'].includes(t.employeeState)))) return '';

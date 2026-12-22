@@ -47,6 +47,8 @@
   };
   const inbox=window.MoshTaskInbox49,result=new Map(),busy=!!inbox?.isBusy?.(r.id);
   if(socialTitle)result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:true,disabled:busy});
+  if(socialTitle)for(const [kind,[label,english]] of social.queueActions?.(t)||[])
+   result.set(kind,{kind,label,english,primary:false,disabled:busy,socialCommand:kind});
   const labels={receive:'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:'إنهاء المهمة',return:'إعادة للتعديل'};
   // Employee-overlay controls use delegated listeners. Clicking their native button preserves them.
   const sources=[...all('[data-emp48-action]',r.execution),...all('button[onclick]',r.card)];
@@ -90,6 +92,7 @@
      const current=workflowActions(r).find(action=>action.kind===item.kind);
      if(!current||current.disabled){syncWorkflowActions(r);return;}
      if(current.kind==='social')void window.MoshSocialSubtask.open(r.id,r.root);
+     else if(current.socialCommand)void window.MoshSocialSubtask.open(r.id,r.root,current.socialCommand);
      else if(current.source)current.source.click();
      else window.MoshTaskInbox49?.perform?.(current.kind,r.id);
      schedule();
@@ -367,7 +370,7 @@
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
   const flow=window.MoshTaskFollowUp;
-  const taskSignature=signature+JSON.stringify([t.socialFlow?.stage,revision,t.followUp,t.followUpActions,
+  const taskSignature=signature+JSON.stringify([t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
     (t.followUp||t.followUpActions?.length)&&t._version]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
   const followHtml=(flow?.summary(t)||'')+(flow?.buttons(t)||'');

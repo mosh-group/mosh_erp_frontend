@@ -754,6 +754,85 @@ test('production manager steps follow current HR coverage, including old unassig
   }
 });
 
+test('manager shortcuts follow the sending person and current department until distribution only',()=>{
+  const {flow,task,actor,managers}=load();
+  const t=task('production_assignment','photo-manager');
+  t.department='التصوير';
+  t.socialFlow.keyAccountId='first';
+  const buttons=()=>flow.button(t,'btn primary');
+  actor('photo-manager');
+  assert.match(buttons(),/data-social-initial-command="return_for_info"/);
+  assert.match(buttons(),/data-social-initial-command="reroute"/);
+  assert.equal(buttons().match(/primary/g).length,1);
+  t.socialFlow.senderId='photo-manager';
+  assert.doesNotMatch(buttons(),/return_for_info/);
+  assert.match(buttons(),/reroute/);
+  t.socialFlow.senderId='another-manager';
+  managers[t.department]='new-manager';
+  assert.equal(buttons(),'');
+  actor('new-manager');
+  assert.match(buttons(),/return_for_info/);
+  t.socialFlow.stage='production';
+  t.assigneeId='';
+  assert.match(buttons(),/return_for_info/);
+  t.assigneeId='worker';
+  assert.doesNotMatch(buttons(),/return_for_info|reroute/);
+  for (const stage of ['production_review','production_approval','publishing']) {
+    t.socialFlow.stage=stage;
+    assert.doesNotMatch(buttons(),/return_for_info|reroute/);
+  }
+});
+
+test('return for information uses the sender and keeps the reason separate from assignment notes',async()=>{
+  const f=handoffDialog();
+  f.item.department='التصوير';
+  f.window.MoshApi.user={employeeId:'photo-manager'};
+  f.item.assigneeId='photo-manager';
+  f.item.socialFlow={stage:'production_assignment',keyAccountId:'original'};
+  await f.open({...f.item.socialFlow,requesterName:'صاحبة الطلب',actions:['assign','return_for_info','reroute'],
+    employees:[],canAssignTeam:true},'return_for_info');
+  assert.match(f.fields.innerHTML,/صاحبة الطلب/);
+  const note=f.form.elements.note;
+  note.value=' \u200b ';
+  note.oninput();
+  await f.submit();
+  assert.deepEqual(f.writes,[]);
+  note.value=' نحتاج القياس ';
+  f.change('assign');
+  assert.equal(note.value,'');
+  note.value='ملاحظة للمنفذ';
+  f.change('return_for_info');
+  assert.equal(note.value,' نحتاج القياس ');
+  await f.submit();
+  assert.deepEqual({...f.writes[0]},{version:3,command:'return_for_info',note:'نحتاج القياس'});
+});
+
+test('missing information appears under follow-up until receipt, with escaped reason and no review lock',()=>{
+  const {ctx,window,task,flow}=load();
+  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../js/task-follow-up.js'),'utf8'),ctx);
+  const follow=window.MoshTaskFollowUp;
+  const t=task('key_account','requester');
+  Object.assign(t.socialFlow,{returnedForInfo:true,handoffNote:'مقاس <صورة>'});
+  assert.equal(follow.category(t),'returned');
+  assert.equal(follow.decision(t),false);
+  assert.equal(flow.handoffOnly(t),false);
+  assert.match(receipts.label(t),/معادة للمتابعة/);
+  assert.match(flow.stage(t)[0],/معادة للمتابعة/);
+  assert.equal(follow.label(t),flow.stage(t)[0]);
+  for(const state of ['received','working','paused']){
+    t.employeeState=state;
+    assert.equal(follow.category(t),'');
+    assert.equal(receipts.category(t),'active');
+    assert.match(follow.summary(t),/مقاس &lt;صورة&gt;/);
+  }
+  t.employeeState='new';
+  t.socialFlow={stage:'production_assignment',returnedForInfo:true,senderId:'mgr',handoffNote:'معلومة'};
+  assert.equal(follow.category(t),'');
+  assert.match(follow.summary(t),/معلومة/);
+  t.socialFlow={stage:'production'};
+  assert.equal(follow.summary(t),'');
+});
+
 test('only the original Marketing employee sees acceptance and revision, never a publishing action',()=>{
   const {flow,task,actor} = load();
   const t=task('requester_review','one',['one']);
