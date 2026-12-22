@@ -12,7 +12,7 @@
     publish_return: ['إرجاع للتعديل في التسويق', 'Return to Marketing for revision'],
     request_review: ['إرسال للمراجعة', 'Send for review'],
     request_changes: ['طلب تعديل', 'Request changes'],
-    approve_review: ['اعتماد وإرسال للمدير', 'Approve and send to manager'],
+    approve_review: ['موافقة وإرسال للاعتماد النهائي', 'Accept and request final approval'],
     deliver: ['اعتماد نهائي وتسليم', 'Approve and deliver'],
     reroute: ['تحويل لقسم آخر', 'Send to another department']
   };
@@ -26,10 +26,18 @@
     reroute: ['أُرسلت المهمة للقسم للتوزيع.', 'Sent to the department for assignment.']
   };
   const find = id => (state.salesTasks || []).find(t => String(t.id) === String(id));
-  const decision = t => ['review','final'].includes(t?.followUp?.stage) && !t.followUpWaiting;
+  const requiresReview = t => !t?.pendingManagerDistribution &&
+    (t?.followUp?.stage === 'changes' || (t?.followUp?.requiresReview === true && !!(t.assigneeId || t.assignee)));
+  // Older submissions can still be handed to their requester, never closed by generic manager approval.
+  const decision = t => (['review','final'].includes(t?.followUp?.stage) ||
+    (t?.employeeState === 'submitted' && requiresReview(t))) && !t.followUpWaiting;
+  const blocksCompletion = t => requiresReview(t) || decision(t);
   const missingInfo = t => t?.socialFlow?.stage === 'key_account' && t.socialFlow.returnedForInfo === true;
   const actions = t => !t?.followUpWaiting && Array.isArray(t?.followUpActions)
     ? t.followUpActions.filter(a => Object.hasOwn(names, a)) : [];
+  const deliveredRevision = (t,command) => command === 'request_changes' && t.followUp?.stage === 'delivered';
+  const commandTitle = (t,command) => deliveredRevision(t,command)
+    ? ['طلب تعديل من القسم المنفّذ','Request changes from the production department'] : names[command];
   // Incoming work may have no recorded sender. Only the server decides which options exist.
   const queueRoute = t => actions(t).includes('reroute') && (t.pendingManagerDistribution ||
     (!t.assigneeId && !t.assignee && (!t.employeeState || t.employeeState === 'new')));
@@ -52,6 +60,7 @@
       'بانتظار موافقة ' + (f?.senderName || 'المرسل');
     if (category(t) !== 'returned') return '';
     if (missingInfo(t)) return 'معادة للمتابعة · معلومات ناقصة';
+    if (requiresReview(t) && t.employeeState === 'submitted') return 'بانتظار الإرسال إلى طالب التنفيذ';
     return ({
       returned:'مطلوب متابعة الطلب', review:'مطلوب منك مراجعة العمل', changes:'تعديل مطلوب',
       final:'مطلوب الاعتماد النهائي والتسليم', delivered:'تم التسليم لك للمتابعة'
@@ -83,7 +92,7 @@
     return actions(t).map(command => '<button type="button" class="btn r35-ui-navigation task-follow-button' +
       (['approve_review','deliver','request_review'].includes(command) ? ' primary' : '') +
       '" data-follow-command="' + command + '" data-follow-task="' + esc(t.id) +
-      '" data-follow-version="' + esc(t._version) + '">' + markup(...names[command]) + '</button>').join('');
+      '" data-follow-version="' + esc(t._version) + '">' + markup(...commandTitle(t,command)) + '</button>').join('');
   }
   function recipient(t, command) {
     const f = t.followUp || {};
@@ -95,6 +104,17 @@
     const to = recipient(t,command);
     const route = command === 'reroute';
     const publishing = command === 'publish_return';
+    const afterDelivery = deliveredRevision(t,command);
+    const guidance = command === 'request_review' && requiresReview(t)
+      ? markup('يراجع طالب التنفيذ العمل أولاً، ثم يعود لمدير القسم المنفّذ للاعتماد النهائي.',
+          'The requester reviews the work first. The production manager then gives final approval.')
+      : command === 'request_changes' && t.followUp?.stage === 'final'
+      ? markup('تعود المهمة إلى المنفّذ. بعد التعديل يراجع طالب التنفيذ العمل مجدداً قبل اعتمادك النهائي.',
+          'The employee makes the changes. The requester reviews the work again before your final approval.')
+      : afterDelivery
+      ? markup('تعود المهمة إلى المنفّذ السابق، أو إلى مدير القسم لإعادة توزيعها إذا لم يعد المنفّذ متاحاً. تراجع التعديل مجدداً قبل الاعتماد النهائي.',
+          'The previous employee receives your request. If unavailable, their manager reassigns it. You review the changes again before final approval.')
+      : '';
     const noteLabel = publishing ? markup('سبب الإرجاع (إلزامي)','Reason for return (required)')
       : ['return_sender','request_changes'].includes(command)
       ? markup('ما التعديل المطلوب؟', 'What needs to change?')
@@ -112,14 +132,19 @@
         '</option>' + destinations + '</select></label><small>' +
         markup('ستصل المهمة لمدير القسم المختار للتوزيع، وتُحفظ الملاحظة في محادثة المهمة.',
           'The receiving manager will assign the task. Your note will appear in the task chat.') + '</small>'
-        : to ? '<p>' + markup('إلى','To') + ' <b data-mosh-record>' + to + '</b></p>' : '') +
+        : to ? '<p>' + (afterDelivery ? markup('المنفّذ السابق','Previous assignee') : markup('إلى','To')) +
+          ' <b data-mosh-record>' + to + '</b></p>' : '') +
+      (guidance ? '<small>'+guidance+'</small>' : '') +
       '<label>' + noteLabel + '<textarea name="note" dir="auto" rows="3" ' +
       (publishing ? 'required maxlength="1000"' : 'maxlength="2000"') + '></textarea></label>' +
-      (['return_sender','request_changes'].includes(command)
+      (afterDelivery
+        ? '<small>'+markup('اكتب التعديل هنا، أو اترك الحقل فارغاً لاستخدام آخر تعليق نصّي كتبته بعد التسليم.',
+            'Describe the changes here or leave this blank to use your last text comment after delivery.')+'</small>'
+        : ['return_sender','request_changes'].includes(command)
         ? '<small>' + markup('إذا كتبت المطلوب في المحادثة، يمكنك ترك هذا الحقل فارغاً.',
             'You can leave this blank if you already explained it in the conversation.') + '</small>' : '') +
       '<footer class="r34-actions"><button type="submit" class="r34-btn primary">' +
-      markup(...names[command]) + '</button><button type="button" class="r34-btn" data-follow-cancel>' +
+      markup(...commandTitle(t,command)) + '</button><button type="button" class="r34-btn" data-follow-cancel>' +
       markup('إلغاء','Cancel') + '</button></footer></form>';
   }
   async function loadMarketing(v,form) {
@@ -178,7 +203,8 @@
     if (String(overlay?.current()?.id) === v.id) overlay.close();
     else if (v.workspace?.isConnected) v.workspace.querySelector('.mw08-chrome > button:last-child')?.click();
     repaint(v);
-    window.MoshUI19?.toast?.(...success[v.command]);
+    window.MoshUI19?.toast?.(...(v.afterDelivery
+      ? ['أُرسل طلب التعديل إلى القسم المنفّذ.','Revision requested from the production department.'] : success[v.command]));
     void window.MoshAlerts19?.refresh?.(true);
     try {
       await window.MoshApi.refresh();
@@ -190,9 +216,10 @@
   }
   function open(t,command,workspace) {
     if (!ui() || document.getElementById(dialogId)?.open || !actions(t).includes(command)) return;
-    const v = {id:String(t.id),version:t._version,command,department:t.department,workspace,
+    const v = {id:String(t.id),version:t._version,command,department:t.department,workspace,afterDelivery:deliveredRevision(t,command),
       session:ui().snapshot(),request:{},busy:false};
-    v.dialog = ui().dialog(dialogId,window.MoshLanguage?.uiCaption(...names[command]) ?? names[command][0],
+    const title = commandTitle(t,command);
+    v.dialog = ui().dialog(dialogId,window.MoshLanguage?.uiCaption(...title) ?? title[0],
       formHtml(t,command),true);
     const form = v.dialog.querySelector('[data-follow-form]');
     form.querySelector('[data-follow-cancel]').onclick = () => ui().close(dialogId);
@@ -249,5 +276,5 @@
     }
     open(t,b.dataset.followCommand,b.closest('.mw08-workspace'));
   },true);
-  window.MoshTaskFollowUp = {category,summary,label,waiting,buttons,decision,actions,queueRoute};
+  window.MoshTaskFollowUp = {category,summary,label,waiting,buttons,decision,requiresReview,blocksCompletion,actions,queueRoute};
 })();

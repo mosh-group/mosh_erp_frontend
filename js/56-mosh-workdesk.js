@@ -334,7 +334,7 @@ function actionButtons(t){
  if(cat==='new')return b('receive','استلام المهمة',transfer?'':'primary')+transfer;
  if(cat==='review')return '<p class="wd50-empty"><span data-mosh-language-label="Awaiting manager review. Work on the task is paused."><span data-mosh-arabic-source>بانتظار مراجعة المدير؛ التنفيذ متوقف.</span></span></p>';
  if(cat!=='active')return '<p class="wd50-empty"><span data-mosh-language-label="This task is complete."><span data-mosh-arabic-source>المهمة منتهية.</span></span></p>';
- const reviewOnly=social?.pending(t)||t.followUp?.stage==='changes';
+ const reviewOnly=social?.pending(t)||followUp?.requiresReview?.(t);
  if(st==='working')return (!M.taskTiming(t,now()).valid?b('repair_timer','استئناف التوقيت من الآن','primary'):'')+b('pause','إيقاف مؤقت')+
   (reviewOnly?transfer:followActions+b('finish','إنهاء المهمة',!followActions&&M.taskTiming(t,now()).valid?'primary':''));
  return b('start',R.label(t).includes('بانتظار البدء')?'بدء المهمة':'استئناف المهمة',transfer?'':'primary')+
@@ -463,7 +463,7 @@ async function perform(kind,id,confirmation){
  if(busy)return false;resetOwner();const e=employee();if(!user()||!e){lastError='اربط الحساب بملف الموظف أولاً، دون تغيير صلاحياته.';render();return false;}
  if(A.workdeskUncertain()){lastError='نتيجة الحفظ السابق غير مؤكدة. اضغط «التحقق من الحفظ».';render();return false;}
  const target=find(id),sourceDepartment=target?.department,isFinish=kind==='finish'||kind==='submit',others=running().filter(t=>String(t.id)!==String(id));
- if(target&&(target.followUpWaiting||window.MoshTaskFollowUp?.decision?.(target)||(isFinish&&target.followUp?.stage==='changes')))return false;
+ if(target&&(target.followUpWaiting||window.MoshTaskFollowUp?.decision?.(target)||(isFinish&&window.MoshTaskFollowUp?.requiresReview?.(target))))return false;
  if(window.MoshSocialSubtask?.pending(target)&&(isFinish||window.MoshSocialSubtask.handoffOnly(target))){
   void window.MoshSocialSubtask.open(id);
   return false;
@@ -476,6 +476,8 @@ async function perform(kind,id,confirmation){
  try{
   const result=await A.commitWorkdesk(snapshot=>{
    const p=presence(snapshot),ownTasks=arr(snapshot.salesTasks).filter(own);
+   if(isFinish&&window.MoshTaskFollowUp?.requiresReview?.(ownTasks.find(t=>String(t.id)===String(id))))
+    throw new Error('أرسل العمل لطالب التنفيذ للمراجعة أولاً.');
    const operations=M.plan({kind,taskId:id,tasks:ownTasks,presence:p.record,presenceId:p.id,employee:e,actor:user()?.name||user()?.username,receiptModel:R,canTask:allowed});
    if(kind==='finish'||kind==='submit'){const t=ownTasks.find(t=>String(t.id)===String(id));const op=operations.find(op=>op.resource==='tasks'&&op.id===String(id));if(t&&op&&t.socialFlow?.stage!=='publishing'&&typeof getDirectManagerName==='function')op.data.reviewManager=getDirectManagerName(t.assignee,t.department)||'';}
    return operations;

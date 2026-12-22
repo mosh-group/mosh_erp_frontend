@@ -106,7 +106,7 @@
     else if(group==='new')html='<button type="button" class="emp48-btn primary" data-emp48-action="receive"><span data-mosh-language-label="✓ Task Received"><span data-mosh-arabic-source>✓ تم استلام المهمة</span></span></button>';
     else if(group==='review')html='<p class="emp48-wait"><span data-mosh-language-label="This task is awaiting approval. If returned it will appear under Returned for follow-up."><span data-mosh-arabic-source>المهمة قيد الموافقة. إذا أُعيدت لك ستظهر ضمن «معادة للمتابعة».</span></span></p>';
     else if(group==='active') {
-      const reviewOnly=t.followUp?.stage==='changes'||social?.pending(t);
+      const reviewOnly=window.MoshTaskFollowUp?.requiresReview?.(t)||social?.pending(t);
       if(st==='working')html='<button type="button" class="emp48-btn pause" data-emp48-action="pause"><span data-mosh-language-label="Pause"><span data-mosh-arabic-source>إيقاف مؤقت</span></span></button>'+(reviewOnly?'':'<button type="button" class="emp48-btn finish" data-emp48-action="finish"><span data-mosh-language-label="Finish Task"><span data-mosh-arabic-source>إنهاء المهمة</span></span></button>');
       else {
         const first=model.label(t).includes('بانتظار البدء');
@@ -138,7 +138,7 @@
     const t=task(id);if(!t)return false;
     const sourceDepartment=t.department;
     const action=kind==='finish'?'submit':kind;
-    if(action==='submit'&&t.followUp?.stage==='changes')return false;
+    if(action==='submit'&&window.MoshTaskFollowUp?.requiresReview?.(t))return false;
     if(window.MoshSocialSubtask?.pending(t)&&(action==='submit'||window.MoshSocialSubtask.handoffOnly(t))){
       void window.MoshSocialSubtask.open(id);
       return false;
@@ -166,6 +166,7 @@
           if(category!=='active'||st!=='working')throw new Error('المهمة ليست قيد التنفيذ.');
           patch.employeeState='paused';
         }else if(action==='submit'){
+          if(window.MoshTaskFollowUp?.requiresReview?.(fresh))throw new Error('أرسل العمل لطالب التنفيذ للمراجعة أولاً.');
           if(category!=='active'||!['working','paused'].includes(st))throw new Error('ابدأ تنفيذ المهمة قبل إرسالها للمراجعة.');
           if(model.label(fresh).includes('بانتظار البدء'))throw new Error('هذه الدورة مستلمة ولم يبدأ تنفيذها بعد.');
           patch.employeeState='submitted';patch.returnedForRevision=false;
@@ -190,6 +191,7 @@
   }
   function canReturn(t){
     if(!t||!user()||t.status!=='in_progress'||t.employeeState!=='submitted'||!text(t.assignee))return false;
+    if(window.MoshTaskFollowUp?.requiresReview?.(t))return false;
     if(t.purchaseExecutiveReview)return t.canReviewPurchaseTask===true;
     return allowed(t,'approve')&&allowed(t,'view');
   }

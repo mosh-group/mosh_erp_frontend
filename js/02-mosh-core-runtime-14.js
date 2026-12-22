@@ -2725,6 +2725,7 @@ let pendingManagerFinishAction=null;function showManagerFinishMessage(title,text
 if(action)action.style.display=canConfirm?'inline-flex':'none';if(icon)icon.textContent=canConfirm||title==='تم الاعتماد والإرسال للمتابعة'?'✓':'!';modal.classList.add('show');modal.setAttribute('aria-hidden','false');}
 function closeManagerFinishConfirm(){const modal=document.getElementById('managerFinishConfirmModal');modal?.classList.remove('show');modal?.setAttribute('aria-hidden','true');pendingManagerFinishAction=null;}
 function managerFinishAndInvoice(id,containerId,department){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t){showManagerFinishMessage('تعذر تنفيذ الإجراء','لم أجد المهمة المطلوبة. أعد فتح المهمة وحاول مرة ثانية.');return false;}
+if(window.MoshTaskFollowUp?.blocksCompletion?.(t)||window.MoshSocialSubtask?.pending?.(t))return false;
 if(t.status!=='in_progress'){showManagerFinishMessage('المهمة ليست قيد التنفيذ',`الحالة الحالية للمهمة هي: ${t.status||'غير محددة'}. لا يمكن إرسالها للفوترة مرة ثانية.`);return false;}
 const subs=approvalSubTasks(t);const isPackage=isLegacyAccountingPackage(t,subs);const incomplete=subs.filter(st=>!isPackageSubTaskDone(st));if(incomplete.length){showManagerFinishMessage('المهام الفرعية غير مكتملة',`لا يمكن الإنهاء قبل اكتمال كل المهام الفرعية. المتبقي حالياً ${incomplete.length} من أصل ${subs.length}.`,incomplete.slice(0,5).map(st=>st.title||'خدمة فرعية').join(' · ')
 );return false;}
@@ -2793,6 +2794,8 @@ async function saveTaskCompletion(t,withoutPublishingVersion){
  try{
   const saved=await MoshApi.commitTask(t.id,fresh=>{
    // A stale finish button cannot approve a publication candidate via the old path.
+   if(window.MoshTaskFollowUp?.blocksCompletion?.(fresh)||window.MoshSocialSubtask?.pending?.(fresh))
+    throw new Error('المهمة بانتظار المراجعة. أكمل مسار الاعتماد من تفاصيلها.');
    if((fresh.canApproveForPublishing===true||t.canApproveForPublishing===true||withoutPublishingVersion!==undefined)
      &&(fresh.canApproveForPublishing!==true||fresh._version!==withoutPublishingVersion||fresh.employeeState!=='submitted'))
      throw new Error('تغيّرت المهمة. أعد فتحها وحدّد قرار النشر.');
@@ -4686,6 +4689,7 @@ async function confirmSubTaskCompletion(id,parentId,message){
  try{
   await MoshApi.commitTask(id,t=>{
    if(String(t.parentTaskId)!==String(parentId)||t.status!=='in_progress')throw new Error('تغيّرت حالة المهمة. حدّث القائمة.');
+   if(window.MoshTaskFollowUp?.blocksCompletion?.(t)||window.MoshSocialSubtask?.pending?.(t))throw new Error('أكمل مسار المراجعة والاعتماد أولاً.');
    const time=activityTimestamp(),by=currentUserDisplayName();
    closeTaskWorkSession(t,'subtask_completed');
    return {status:'completed',employeeState:'finished',reviewManager:'',returnedForRevision:false,completedAt:time,completedBy:by,workTiming:t.workTiming,history:[...(t.history||[]),{text:message,time,by}]};
@@ -4708,6 +4712,7 @@ function taskManagerEmployeeCardsHtml(t){const rows=taskEmployeeWorkTotals(t);if
 function taskManagerControlsHtml(t,containerId){
 if(t.pendingManagerDistribution)t={...t,assignee:'',assigneeId:'',employeeState:'new'};
 const socialPending=window.MoshSocialSubtask?.pending(t);
+const reviewOnly=window.MoshTaskFollowUp?.blocksCompletion?.(t);
 const department=t.department||'',manager=getDepartmentManager(department);
 const isManagerSelf=t.assignmentMode==='manager_self',waitingManager=t.employeeState==='submitted';
 const employeeOptions=departmentAssigneeOptions(department,t.assigneeId,t.assignee);
@@ -4725,14 +4730,14 @@ let execution='';if(t.assignee&&(window.MoshReceiptModel49?MoshReceiptModel49.ca
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
    <div class="task-manager-row actions-only">
     <button type="button" class="btn" onclick="employeePauseTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Pause"><span data-mosh-arabic-source>إيقاف مؤقت</span></span></button>
-    <button type="button" class="btn primary" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span></button>
+    ${reviewOnly?'':`<button type="button" class="btn primary" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span></button>`}
     ${t.returnedForRevision?'<span class="workflow-status returned"><span data-mosh-language-label="Returned for revision"><span data-mosh-arabic-source>مُعادة للتعديل</span></span></span>':''}
    </div>
   </div>`;}else if(t.assignee&&t.employeeState==='paused'){execution=`<div class="task-manager-section">
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
    <div class="task-manager-row actions-only">
     <button type="button" class="btn primary" onclick="employeeStartTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="In progress"><span data-mosh-arabic-source>جارٍ العمل</span></span></button>
-    <button type="button" class="btn" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span></button>
+    ${reviewOnly?'':`<button type="button" class="btn" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span></button>`}
     ${t.returnedForRevision?'<span class="workflow-status returned"><span data-mosh-language-label="Returned for revision"><span data-mosh-arabic-source>مُعادة للتعديل</span></span></span>':''}
    </div>
   </div>`;}else if(waitingManager){execution=`<div class="task-manager-section">
@@ -4769,7 +4774,7 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
   </div>
  </div>`;const activity=taskActivityStats(t);const employeeRows=taskEmployeeWorkTotals(t);return `<div class="task-manager-controls time-dashboard">
   <div class="time-head"><div><div class="time-head-title"><span data-mosh-language-label="Manage and execute task"><span data-mosh-arabic-source>إدارة وتنفيذ المهمة</span></span></div><div class="time-head-sub"><span data-mosh-language-label="Track time, assignments, and status in one place."><span data-mosh-arabic-source>متابعة الوقت، توزيع العمل، وحالة التنفيذ بشكل واضح</span></span></div></div>${taskManagerStatusBannerHtml(t)}</div>
-  ${socialPending?'':execution}
+  ${socialPending||window.MoshTaskFollowUp?.decision?.(t)?'':execution}
   <details class="r371-task-time-details">
    <summary><span data-mosh-language-label="Task calculations and time"><span data-mosh-arabic-source>حسابات ووقت المهمة</span></span> <span aria-hidden="true">⌄</span></summary>
    <div class="time-overview">
@@ -4787,7 +4792,7 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
   <div class="time-employees"><div class="time-section-head"><div><b><span data-mosh-language-label="Task time by employee"><span data-mosh-arabic-source>توزيع وقت المهمة على الموظفين</span></span></b><div><span><span data-mosh-language-label="Each employee’s time is recorded separately within the same task."><span data-mosh-arabic-source>وقت كل موظف محفوظ بشكل مستقل داخل نفس المهمة</span></span></span></div></div></div>${taskManagerEmployeeCardsHtml(t)}</div>
   </details>
   ${socialAssignmentLocked(t)?'':`<div class="time-assignment-block"><div class="time-section-head"><div><b><span data-mosh-language-label="Assignment"><span data-mosh-arabic-source>توزيع المهمة</span></span></b><div><span><span data-mosh-language-label="Select the employee responsible for completing the task"><span data-mosh-arabic-source>حدد الموظف المسؤول الحالي عن التنفيذ</span></span></span></div></div></div><div class="task-manager-row" style="grid-template-columns:minmax(220px,1fr) auto"><div class="task-manager-field"><label><span data-mosh-language-label="Assignee"><span data-mosh-arabic-source>الموظف المنفذ</span></span></label><select id="managerAssignee_${t.id}">${employeeOptions}</select></div><button type="button" class="btn" onclick="managerAssignTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Assignment"><span data-mosh-arabic-source>توزيع</span></span></button></div></div>`}
-  ${socialPending||window.MoshTaskFollowUp?.queueRoute?.(t)?'':decision}
+  ${socialPending||reviewOnly||window.MoshTaskFollowUp?.queueRoute?.(t)?'':decision}
  </div>`;}
 function supportRequestTypeLabel(type){return type==='logistics'?'طلب لوجستي':'طلب شراء'}
 function supportRequestDestination(type){return type==='logistics'?'اللوجستيات':'المشتريات'}
@@ -4960,7 +4965,7 @@ function canEditTaskAssignment(task) {
 
 function taskDepartmentLocked(task) {
   return !!(task.socialFlow || task.sharedDistributionRoot || task.sharedTeamContainer || task.sharedDistributionChild
-    || window.MoshTaskFollowUp?.queueRoute?.(task));
+    || window.MoshTaskFollowUp?.queueRoute?.(task) || window.MoshTaskFollowUp?.blocksCompletion?.(task));
 }
 
 function taskEditorAssignees(department) {
@@ -5174,7 +5179,7 @@ box.innerHTML=`
    <div class="field" style="grid-template-columns:1fr;margin-top:12px"><label><span data-mosh-language-label="Full Task Details"><span data-mosh-arabic-source>تفاصيل المهمة بشكل كامل</span></span></label><textarea id="taskEditDescription_${t.id}" rows="5">${esc(t.description||'')}</textarea></div>
    <div class="field" style="grid-template-columns:1fr;margin-top:12px"><label><span data-mosh-language-label="Notes to read before starting"><span data-mosh-arabic-source>ملاحظات يجب الاطلاع عليها قبل تنفيذ المهمة</span></span></label><textarea id="taskEditNotes_${t.id}" rows="4">${esc(t.notes||'')}</textarea></div>
 
-   ${t.status==='in_progress'&&!window.MoshSocialSubtask?.pending(t)?`<div style="margin-top:14px"><button class="btn primary" onclick="finishSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Complete Subtask"><span data-mosh-arabic-source>إنهاء المهمة الفرعية</span></span></button></div>`:''}
+   ${t.status==='in_progress'&&!window.MoshSocialSubtask?.pending(t)&&!window.MoshTaskFollowUp?.blocksCompletion?.(t)?`<div style="margin-top:14px"><button class="btn primary" onclick="finishSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Complete Subtask"><span data-mosh-arabic-source>إنهاء المهمة الفرعية</span></span></button></div>`:''}
 
    ${window.MoshTaskServices?.panelMarkup(t)??""}
     <details class="task-activities">
@@ -5229,7 +5234,7 @@ save();setDirtyState(false);if(source==='department'){activeTaskViewContext={sou
 function transferAllTask(id){const t=state.salesTasks.find(x=>x.id===id);if(!t || t.status!=='in_progress')return;const sel=document.getElementById('allTaskDept_'+id);if(!sel)return;const next=sel.value;if(next===t.department)return;pushAppUndo();const prev=t.department;closeTaskWorkSession(t,'transferred');t.department=next;t.assignee='';t.assigneeId='';t.assignmentMode='manager';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:`تم تحويل المهمة من ${prev} إلى ${next}`,time:activityTimestamp()});save();renderAllTasks();}
 async function finishAllTask(id){
  const t=state.salesTasks.find(x=>String(x.id)===String(id));if(!t||t.status!=='in_progress'||t.parentTaskId)return;
- if(t.pricingStatus==='pending')return;
+ if(t.pricingStatus==='pending'||window.MoshTaskFollowUp?.blocksCompletion?.(t))return;
  if(t.canApproveForPublishing===true||taskNeedsPricing(t))return managerFinishAndInvoice(id,'allTasksContainer',t.department);
  if(isLegacyAccountingPackage(t)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.'))??(window.MoshLanguage.uiCaption('هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.',"This is a package. Complete the package and send it for billing from Packages in Accounting.")))):(window.MoshLanguage?.english('هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.') ?? 'هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.'))));return;}
  if(!confirm((window.MoshLanguage?window.MoshLanguage.uiPlain(((taskFinishesToFollowUp(t))?(((window.MoshLanguage?.english('إنهاء المهمة وإرسالها للمتابعة؟'))??(window.MoshLanguage.uiCaption('إنهاء المهمة وإرسالها للمتابعة؟',"End the mission and send it to follow up?")))):(((window.MoshLanguage?.english('اعتماد المتابعة وإرسال المهمة للمحاسبة؟'))??(window.MoshLanguage.uiCaption('اعتماد المتابعة وإرسال المهمة للمحاسبة؟',"Approval of follow-up and tasking of accounting?")))))):(taskFinishesToFollowUp(t)?(window.MoshLanguage?.english('إنهاء المهمة وإرسالها للمتابعة؟') ?? 'إنهاء المهمة وإرسالها للمتابعة؟'):(window.MoshLanguage?.english('اعتماد المتابعة وإرسال المهمة للمحاسبة؟') ?? 'اعتماد المتابعة وإرسال المهمة للمحاسبة؟')))))return;
@@ -5254,17 +5259,17 @@ function renderSalesTasks(){const box=document.getElementById('salesTasksContain
     <div><span data-mosh-language-label="Due:"><span data-mosh-arabic-source>الموعد:</span></span> <b>${esc(t.dueDate||'-')}</b></div>
    </div>
    ${t.notes?`<div class="muted" style="margin-bottom:10px"><span data-mosh-language-label="Notes:"><span data-mosh-arabic-source>ملاحظات:</span></span> ${esc(t.notes)}</div>`:''}
-   ${t.status==='in_progress'&&t.pricingStatus!=='pending'?`<div class="sales-task-actions">
+   ${t.status==='in_progress'&&t.pricingStatus!=='pending'&&!window.MoshTaskFollowUp?.blocksCompletion?.(t)&&!window.MoshSocialSubtask?.pending?.(t)?`<div class="sales-task-actions">
      <select id="taskDept_${t.id}">${salesTaskDepartments.map(d=>`<option value="${d}" ${d===t.department?'selected':''}${window.MoshLanguage?.translatedAttributes("label",departmentDisplayName(d),null)??""}>${departmentDisplayName(d)}</option>`).join('')}</select>
      <button class="btn" onclick="transferSalesTask(${MoshTaskUI.arg(t.id)})"><span data-mosh-language-label="Transfer to department"><span data-mosh-arabic-source>تحويل للقسم</span></span></button>
      <button class="btn primary" onclick="finishSalesTask(${MoshTaskUI.arg(t.id)})">${t.canApproveForPublishing===true?taskViewMarkup('اعتماد وإرسال للنشر','Approve and send for publishing'):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('إنهاء وإرسال للمتابعة',"Finish and send for follow-up")):(window.MoshLanguage.uiCaption('إنهاء وإرسال للفوترة',"Finish and send for billing")))):(taskFinishesToFollowUp(t)?'إنهاء وإرسال للمتابعة':'إنهاء وإرسال للفوترة'))}</button>
    </div>`:''}
    <div style="margin-top:10px">${(t.history||[]).slice().reverse().map(h=>`<div class="message"><div class="meta">${esc(h.time)}</div>${MoshTaskUI.historyMarkup(h.text)}</div>`).join('')}</div>
   </div>`).join(''):'<div class="empty"><span data-mosh-language-label="There are no tasks yet."><span data-mosh-arabic-source>لا يوجد مهام حتى الآن.</span></span></div>';}
-function transferSalesTask(id){const t=state.salesTasks.find(x=>x.id===id);if(!t || t.status!=='in_progress')return;const sel=document.getElementById('taskDept_'+id);if(!sel)return;const next=sel.value;if(next===t.department)return;pushAppUndo();const prev=t.department;closeTaskWorkSession(t,'transferred');t.department=next;t.assignee='';t.assigneeId='';t.assignmentMode='manager';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:`تم تحويل المهمة من ${prev} إلى ${next}`,time:activityTimestamp()});save();renderSalesTasks();}
+function transferSalesTask(id){const t=state.salesTasks.find(x=>x.id===id);if(!t || t.status!=='in_progress'||taskDepartmentLocked(t))return;const sel=document.getElementById('taskDept_'+id);if(!sel)return;const next=sel.value;if(next===t.department)return;pushAppUndo();const prev=t.department;closeTaskWorkSession(t,'transferred');t.department=next;t.assignee='';t.assigneeId='';t.assignmentMode='manager';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:`تم تحويل المهمة من ${prev} إلى ${next}`,time:activityTimestamp()});save();renderSalesTasks();}
 async function finishSalesTask(id){
  const t=state.salesTasks.find(x=>String(x.id)===String(id));if(!t||t.status!=='in_progress'||t.parentTaskId)return;
- if(t.pricingStatus==='pending')return;
+ if(t.pricingStatus==='pending'||window.MoshTaskFollowUp?.blocksCompletion?.(t))return;
  if(t.canApproveForPublishing===true||taskNeedsPricing(t))return managerFinishAndInvoice(id,'salesTasksContainer',t.department);
  if(isLegacyAccountingPackage(t)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.'))??(window.MoshLanguage.uiCaption('هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.',"This is a package. Complete the package and send it for billing from Packages in Accounting.")))):(window.MoshLanguage?.english('هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.') ?? 'هذه باقة. إنهاء الباقة وإرسالها للفوترة يتم من «قائمة الباقات» في قسم المحاسبة.'))));return;}
  if(!confirm((window.MoshLanguage?window.MoshLanguage.uiPlain(((taskFinishesToFollowUp(t))?(((window.MoshLanguage?.english('إنهاء المهمة وإرسالها للمتابعة؟'))??(window.MoshLanguage.uiCaption('إنهاء المهمة وإرسالها للمتابعة؟',"End the mission and send it to follow up?")))):(((window.MoshLanguage?.english('إنهاء المهمة وإرسالها للفوترة؟'))??(window.MoshLanguage.uiCaption('إنهاء المهمة وإرسالها للفوترة؟',"Finish the mission and send it to the pass?")))))):(taskFinishesToFollowUp(t)?(window.MoshLanguage?.english('إنهاء المهمة وإرسالها للمتابعة؟') ?? 'إنهاء المهمة وإرسالها للمتابعة؟'):(window.MoshLanguage?.english('إنهاء المهمة وإرسالها للفوترة؟') ?? 'إنهاء المهمة وإرسالها للفوترة؟')))))return;

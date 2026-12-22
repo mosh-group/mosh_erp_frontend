@@ -1,0 +1,98 @@
+// End-to-end UI against an offline fixture after the production manager has delivered the work.
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { setup, origin } = require('./manager_distribution.cjs');
+
+function prepare({user,state}) {
+  Object.assign(user,{employeeId:'C',name:'موظف التسويق',department:'التسويق',
+    canReceiveSocialTasks:true,canExecuteMarketingAssignment:true});
+  user.moduleOverrides.marketing=user.moduleOverrides.design;
+  state.departmentManagers['التسويق']='M';
+  const template=state.salesTasks.find(t=>t.id==='queue');
+  state.salesTasks.length=0;
+  for (const id of ['direct','team','redistribute','legacy']) {
+    const deliveredProduction={productionDepartment:'التصميم',directProduction:true,
+      ...(id==='direct'?{producerId:'D'}:{productionIds:['D','E']})};
+    state.salesTasks.push({...template,id,title:'طلب تصميم '+id,taskNo:id,department:'التسويق',
+      employeeState:'new',assigneeId:'C',assignee:user.name,assignmentMode:'direct',
+      socialFlow:{stage:'key_account',keyAccountId:'C',keyAccountIds:['C'],
+        ...(id==='legacy'?{}:{deliveredProduction})}});
+  }
+}
+
+(async () => {
+  const browser=await chromium.launch({channel:process.env.MOSH_TEST_BROWSER || 'chrome',headless:true,
+    args:['--disable-background-networking','--disable-component-update','--disable-sync']});
+  try {
+    const page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width:1480,height:900}});
+    const errors=[],sent=[];
+    page.setDefaultTimeout(7000);
+    page.on('pageerror',e=>errors.push(e.message));
+    const {tasks,writes}=await setup(page,prepare);
+    await page.route('**/api/r34/social-subtasks/*',async route=>{
+      const req=route.request(), id=new URL(req.url()).pathname.split('/').at(-1);
+      const ok=data=>route.fulfill({json:{success:true,data}});
+      if (req.method()==='GET') return ok({id,stage:'key_account',version:1,productionDepartment:'التصميم',
+        actions:['route','review','revise'],producerName:'موظف التصميم',requesterName:'موظف التسويق',
+        departments:[{name:'المونتاج',manager:{name:'مدير المونتاج'}}],
+        ...(id==='team'?{revisionEmployees:[{id:'D',name:'موظف التصميم'}]}:{}),
+        ...(id==='redistribute'?{reassignRevision:true}:{})});
+      assert.equal(req.method(),'POST');
+      sent.push({id,...req.postDataJSON()});
+      tasks.splice(tasks.findIndex(t=>t.id===id),1);
+      return ok({id,task:null});
+    });
+    const dialog=page.locator('#moshSocialHandoff[open]');
+    const note=dialog.locator('textarea[name="note"]');
+    const submit=dialog.locator('button[type="submit"]');
+    const fields=dialog.locator('[data-social-fields]');
+    const revise=dialog.locator('[data-social-command="revise"]');
+    for (const id of ['direct','team','redistribute','legacy']) {
+      await page.goto(origin);
+      await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+      await page.evaluate(id=>window.MoshEmployeeTaskOverlay47.open(id),id);
+      const details=page.locator('#emp47TaskStage');
+      const shortcut=details.locator('[data-workflow-action="revise"]');
+      const main=details.locator('[data-workflow-action="social"]');
+      assert.match(await main.innerText(),/تحويل أو طلب اعتماد/);
+      const before=sent.length;
+      if (id==='legacy') {
+        assert.equal(await shortcut.count(),0);
+        await main.click();
+        await revise.click();
+      } else await shortcut.click();
+      assert.equal(await revise.getAttribute('aria-pressed'),'true');
+      assert.equal(await note.evaluate(el=>el.required),true);
+      if (id==='team') {
+        assert.equal(await submit.isDisabled(),true);
+        assert.equal(await fields.locator('input[name="employeeIds"]').count(),1);
+        await fields.locator('input[value="D"]').check();
+      } else if (id==='redistribute') {
+        assert.match(await submit.innerText(),/مدير القسم/);
+        assert.match(await fields.innerText(),/إعادة التوزيع/);
+        assert.doesNotMatch(await dialog.innerText(),/موظف التصميم/);
+      } else assert.match(await fields.innerText(),/مباشرة إلى.*موظف التصميم/);
+      assert.equal(await submit.isEnabled(),true);
+      await note.fill('   ');
+      await submit.click();
+      assert.equal(await note.evaluate(el=>el.checkValidity()),false);
+      await note.fill('  عدّل القياس  ');
+      if (id==='legacy') {
+        await dialog.locator('[data-social-command="review"]').click();
+        assert.equal(await note.inputValue(),'');
+        assert.match(await fields.innerText(),/مدير التسويق/);
+      }
+      assert.equal(sent.length,before);
+      await submit.click();
+      await dialog.waitFor({state:'hidden'});
+      assert.equal(sent.length,before+1);
+      const {requestId,...body}=sent.at(-1);
+      assert.ok(requestId);
+      assert.deepEqual(body,id==='legacy'?{id,version:1,command:'review'}:
+        {id,version:1,command:'revise',note:'عدّل القياس',...(id==='team'?{employeeIds:['D']}:{})});
+    }
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: direct and team revision after final delivery, reassignment fallback and legacy Marketing approval');
+  } finally { await browser.close(); }
+})().catch(error=>{console.error(error);process.exitCode=1;});

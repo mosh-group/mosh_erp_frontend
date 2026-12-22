@@ -80,12 +80,15 @@ function prepare({state, user}) {
   state.salesTasks.push({...row,id:'photo',title:'تصوير',taskNo:'photo',
     department:'التصوير',followUp:{...routed,productionDepartment:'التصوير'},followUpDestinations:['التصميم']});
   for (const [id,stage,actions] of [
-    ['work','routed',['request_review']], ['delivery','final',['deliver']],
+    ['work','routed',['request_review']], ['delivery','final',['deliver','request_changes']],
+    ['submitted','routed',['request_review']],
+    ['after-delivery','delivered',['reroute','request_changes']],
     ['revisit','review',['request_changes','approve_review']],['return','returned',['reroute']]
   ]) {
-    state.salesTasks.push({...row,id,title:id,taskNo:id,employeeState:id==='work'?'working':'new',
+    state.salesTasks.push({...row,id,title:id,taskNo:id,employeeState:id==='work'?'working':id==='submitted'?'submitted':'new',
       assigneeId:user.employeeId,assignee:user.name,assignmentMode:'follow_up',
-      followUp:{...routed,stage,actorName:'اسم <اختبار>',note:'القياس <b>كبير</b>'},
+      followUp:{...routed,stage,requiresReview:stage==='routed',actorName:'اسم <اختبار>',note:'القياس <b>كبير</b>',
+        ...(stage==='delivered'?{senderId:user.employeeId,senderName:user.name,senderDepartment:'التصميم',productionDepartment:'المونتاج'}:{})},
       followUpActions:actions,followUpDestinations:['المونتاج','التصوير']});
   }
   state.followUpWaiting = [{id:'out',title:'خارج القسم للمراجعة',assigneeId:'D',assignee:'مصمم الاختبار',
@@ -184,7 +187,8 @@ function prepare({state, user}) {
     assert.equal(sent.at(-1).body.department,'النشر');
     assert.equal(sent.at(-1).body.note,'الملف جاهز للنشر');
     assert.deepEqual(writes,[],'Handoffs never send ordinary edits or assign a worker');
-    for (const [id,cmd] of [['revisit','approve_review'],['delivery','deliver'],['return','reroute'],['work','request_review']]) {
+    for (const [id,cmd] of [['revisit','approve_review'],['delivery','deliver'],['return','reroute'],
+        ['after-delivery','request_changes'],['work','request_review'],['submitted','request_review']]) {
       await page.goto(origin);
       await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
       await page.evaluate(id=>window.MoshEmployeeTaskOverlay47.open(id),id);
@@ -194,16 +198,37 @@ function prepare({state, user}) {
         assert.equal(await panel.locator('.task-follow-note b').count(),0);
         assert.match(await panel.innerText(),/<b>كبير<\/b>/);
         assert.equal(await page.locator('#emp47TaskStage [data-workflow-action]:visible').count(),0);
-        if(id==='revisit') {
-          await panel.locator('[data-follow-command="request_changes"]').click();
-          assert.match(await dialog.innerText(),/مصمم الاختبار/);
-          await dialog.locator('[data-follow-cancel]').click();
-        }
+        await panel.locator('[data-follow-command="request_changes"]').click();
+        assert.match(await dialog.innerText(),/مصمم الاختبار/);
+        if (id==='delivery') assert.match(await dialog.innerText(),/يراجع طالب التنفيذ العمل مجدداً/);
+        await dialog.locator('[data-follow-cancel]').click();
+      }
+      if (cmd==='request_review') {
+        const invalid=page.locator('#emp47TaskStage [data-workflow-action="finish"],#emp47TaskStage [data-workflow-action="approve"],#emp47TaskStage [data-manager-review-transfer]');
+        assert.equal(await invalid.count(),0);
+        const blocked=await page.evaluate(async id => [
+          await MoshWorkdesk50.perform('finish',id),await MoshTaskInbox49.perform('submit',id),
+          await managerFinishAndInvoice(id,'designTaskWorkspace','التصميم')
+        ],id);
+        assert.deepEqual(blocked,[false,false,false]);
       }
       await panel.locator('[data-follow-command="'+cmd+'"]').click();
+      if (id==='after-delivery') {
+        assert.equal(await panel.locator('[data-follow-command="reroute"]').count(),1);
+        assert.match(await dialog.innerText(),/طلب تعديل من القسم المنفّذ/);
+        assert.match(await dialog.innerText(),/المنفّذ السابق.*مصمم الاختبار/);
+        assert.match(await dialog.innerText(),/مدير القسم لإعادة توزيعها/);
+        assert.equal(await dialog.locator('select').count(),0);
+        await dialog.locator('textarea').fill('  يرجى تعديل القياس بعد التسليم  ');
+      }
+      if (cmd==='request_review') assert.match(await dialog.innerText(),/يراجع طالب التنفيذ العمل أولاً/);
       if(cmd==='reroute') await dialog.locator('select').selectOption('المونتاج');
       await submit(id,cmd);
       if(cmd==='reroute') assert.equal(sent.at(-1).body.department,'المونتاج');
+      if (id==='after-delivery') {
+        const {requestId,...body}=sent.at(-1).body;
+        assert.deepEqual(body,{command:'request_changes',version:1,note:'يرجى تعديل القياس بعد التسليم'});
+      }
     }
     await page.close();
     await checkAllBoards(browser,errors);
