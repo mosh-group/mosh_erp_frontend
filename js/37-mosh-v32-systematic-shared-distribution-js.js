@@ -512,8 +512,6 @@ async function distributeFromBoard(t,mode,selected,lead){
   await createDistributed(payload,mode,ordered,owner,t);
   if(String(MoshApi.user?.id||'')!==owner)return;
   closeModal();
-  if(window.MoshEmployeeTaskOverlay47?.current?.().id===String(t.id))window.MoshEmployeeTaskOverlay47.close();
-  else if(activeTaskViewContext?.source==='department')refreshProductiveDepartmentAfterAction(activeTaskViewContext.containerId,department);
   refreshBoards(department,owner);
   if(names.length)window.MoshUI19?.toast('تم التوزيع على '+names.join('، '),'Assigned to '+names.join(', '));
   else window.MoshUI19?.toast('تم التوزيع','Assignment saved');
@@ -601,5 +599,5 @@ async function createDistributed(payload,mode,selected,owner,existing=null,teams
  if(!existing)refreshMarketingTaskList();
  return root;
 }
-window.MoshSharedDistribution32={canApproveLinkedRoot,isCreationDraft:()=>modalState?.type==='createDraft',assignmentTaskId:()=>modalState?.type==='team'?modalState.taskId:'',createDistributionUI,createDistributed,creationSelection:()=>createDraft?.ids.slice()||[],creationTeams:()=>canChooseTaskAssignees()?createDraft?.teams||{}:{},version:VERSION,openTeam:openTeamModal,openDepartments:function(id){openDepartmentsModal(id,'create')},openAddDepartments:function(id){openDepartmentsModal(id,'add')},closeModal:closeModal,openRoot:openRoot,sync:function(){syncStatuses(true);enhanceBoard()},inspect:function(id){var r=task(id);if(!r)return null;return {root:isRoot(r),mode:r.sharedDistributionMode,ready:r.sharedReady,departments:deptUnits(r.id).map(function(u){return {department:deptOfUnit(u),status:unitStatus(u),assignee:u.assignee,team:members(u.id).map(function(m){return {name:m.assignee,status:m.status,state:m.employeeState}})}})}}};
+window.MoshSharedDistribution32={canApproveLinkedRoot,isCreationDraft:()=>modalState?.type==='createDraft',createDistributionUI,createDistributed,creationSelection:()=>createDraft?.ids.slice()||[],creationTeams:()=>canChooseTaskAssignees()?createDraft?.teams||{}:{},version:VERSION,openTeam:openTeamModal,openDepartments:function(id){openDepartmentsModal(id,'create')},openAddDepartments:function(id){openDepartmentsModal(id,'add')},closeModal:closeModal,openRoot:openRoot,sync:function(){syncStatuses(true);enhanceBoard()},inspect:function(id){var r=task(id);if(!r)return null;return {root:isRoot(r),mode:r.sharedDistributionMode,ready:r.sharedReady,departments:deptUnits(r.id).map(function(u){return {department:deptOfUnit(u),status:unitStatus(u),assignee:u.assignee,team:members(u.id).map(function(m){return {name:m.assignee,status:m.status,state:m.employeeState}})}})}}};
 })();
