@@ -282,7 +282,7 @@
   const execution=make('div','mw08-execution');
   toolbar.before(root);root.append(chrome,header,workflowFeedback,execution,card);card.prepend(top);card.append(management);
   if(overlay){overlay.closest('#emp47TaskOverlay').classList.add('mw08-overlay');const originalClose=document.getElementById('emp47TaskClose');const close=button('إغلاق',()=>originalClose?.click());attrUi(close,'aria-label','إغلاق صفحة المهمة');if(/openTaskDetails\(/.test(nativeBack.getAttribute('onclick')||'')){nativeBack.dataset.closeModal='';chrome.append(nativeBack,close);}else{chrome.append(crumb,close);nativeBack.classList.add('mw08-native-back');}}
-  else{const isParent=/openTaskDetails\(/.test(nativeBack.getAttribute('onclick')||'');if(isParent){chrome.append(nativeBack);const close=button('إغلاق',()=>{nativeBack.click();});attrUi(close,'aria-label','إغلاق المهمة الفرعية والرجوع للرئيسية');chrome.append(close);}else{window.MoshLanguage ? window.MoshLanguage.setText(nativeBack,'إغلاق') : (nativeBack.textContent='إغلاق');attrUi(nativeBack,'aria-label','إغلاق صفحة المهمة والرجوع للقائمة');chrome.append(crumb,nativeBack);}}
+  else{const isParent=nativeBack.hasAttribute('data-subtask-back')||/openTaskDetails\(/.test(nativeBack.getAttribute('onclick')||'');if(isParent){chrome.append(nativeBack);const close=button('إغلاق',()=>{nativeBack.click();});attrUi(close,'aria-label','إغلاق المهمة الفرعية والرجوع للرئيسية');chrome.append(close);}else{window.MoshLanguage ? window.MoshLanguage.setText(nativeBack,'إغلاق') : (nativeBack.textContent='إغلاق');attrUi(nativeBack,'aria-label','إغلاق صفحة المهمة والرجوع للقائمة');chrome.append(crumb,nativeBack);}}
   chrome.insertBefore(workflowActions,chrome.lastElementChild);
   all('button',toolbar).forEach(b=>{if(b===nativeBack)return;if(b.matches('.save-btn,.cancel-edit-btn'))saveActions.append(b);else nativeActions.append(b);});
   toolbar.classList.add('mw08-original-toolbar');root.append(toolbar);
@@ -319,7 +319,7 @@
   const manager=$('.task-manager-controls',card);if(manager&&manager.parentElement!==management)management.append(manager);
   const support=$('.task-support-panel',card);if(support&&support.parentElement!==management)management.append(support);
   const shared=$('.sd32-root-panel,.sd32-child-context',card);if(shared&&shared.parentElement!==top){shared.classList.add('mw08-children');top.append(shared);}
-  const childPanel=all('.panel',card).find(p=>!p.closest('.mw08-management')&&($('button[onclick*="openSubTaskModal"]',p)||$('h3',p)?.textContent.trim()==='المهام الفرعية'));
+  const childPanel=all('.panel',card).find(p=>!p.closest('.mw08-management')&&(p.hasAttribute('data-board-children')||$('button[onclick*="openSubTaskModal"]',p)||$('h3',p)?.textContent.trim()==='المهام الفرعية'));
   if(childPanel&&childPanel.parentElement!==top){childPanel.classList.add('mw08-children');top.append(childPanel);}
   if(childPanel){const packageInfo=all(':scope>div',card).find(n=>n!==top&&n.textContent.trim().startsWith('تقدم الباقة:'));if(packageInfo){packageInfo.classList.add('mw08-package-info');childPanel.append(packageInfo);}const table=$('table',childPanel),headers=table?all('th',table).map(n=>n.textContent.trim()):[];if(table)all('tr.data',table).forEach(row=>all('td',row).forEach((cell,i)=>{if(headers[i])attrUi(cell,'data-mw08-label',headers[i]);}));}
   let chat=$('.r34-chat',card);const sourceTask=task(r.id);

@@ -3775,6 +3775,7 @@ async function saveSubTask() {
     }
     if (!currentSubTaskEditor(editor)) return;
     cancelSubTask();
+    if (window.isTaskBoardDetail?.()) activeTaskViewContext.familyIds?.add(String(identity.id));
     openTaskDetails(parent.id);
   } catch (error) {
     if (error.status && error.status < 500 && ![408,429].includes(error.status)) editor.pendingSocialCreate = null;
@@ -4524,7 +4525,51 @@ function allTasksFeedback(box, message) {
   else if (window.MoshLanguage) window.MoshLanguage.setText(feedback, message);
   else feedback.textContent = message;
 }
-async function openTaskDetailsFromAll(id, context = {}) {
+// A shared assignment is a child for navigation and cancellation, but is not
+// a billable package item. Keep the accounting getSubTasks filter separate.
+function taskBoardChildren(parentId, family) {
+  return family.filter(row => row.parentTaskId != null && String(row.parentTaskId) === String(parentId)
+    && String(row.id) !== String(parentId) && !row.deletedAt && !['cancelled','canceled'].includes(row.status));
+}
+function isTaskBoardDetail() {
+  return activeTaskViewContext?.source === 'all' && activeTaskViewContext.containerId === 'allTasksContainer'
+    && canOpenGeneralTaskList() && MoshApi.user?.canTrackCompanyTasks !== true
+    && document.getElementById('tasksApp')?.classList.contains('active');
+}
+function taskBoardWorkspace(id) {
+  if (!isTaskBoardDetail()) return null;
+  const box = document.getElementById('allTasksContainer');
+  if (box?.dataset.taskPageView !== 'detail' || box.dataset.taskPageDetailId !== String(id)) return null;
+  const detail = document.getElementById('subTaskDetailsWorkspace');
+  const scope = detail?.nextElementSibling === box ? detail : box;
+  return [...scope.querySelectorAll('.mw08-workspace')].find(row => row.dataset.taskId === String(id));
+}
+function taskBoardChildList(children) {
+  return '<div class="task-board-children">'+children.map(child=>{
+    const status = companyTaskStatusMarkup(child) || taskViewMarkup(workflowEmployeeLabel(child));
+    const info = [child.sharedDepartment || child.department,child.assignee].filter(Boolean).map(esc).join(' · ');
+    return `<div class="task-board-child">
+      <div><div class="mt54-task-name">${MoshTaskUI.titleHtml(child)}</div>
+       <div class="task-board-child-meta"><span data-mosh-record>${info}</span>${status}</div></div>
+      <button type="button" class="btn r35-ui-navigation" data-board-child="${esc(child.id)}" data-board-parent="${esc(child.parentTaskId)}">
+       ${taskViewMarkup('فتح المهمة','Open task')}</button>
+    </div>`;
+  }).join('')+'</div>';
+}
+function taskBoardChildrenPanel(task) {
+  if (!isTaskBoardDetail()) return '';
+  const ids = activeTaskViewContext.familyIds;
+  const rows = taskBoardChildren(task.id,(state.salesTasks || []).filter(t=>!ids || ids.has(String(t.id))));
+  if (task.parentTaskId && !rows.length) return '';
+  const progress = getSubTaskProgress(task.id,rows);
+  return `<section class="panel" data-board-children>
+    <div class="toolbar"><h3>${taskViewMarkup('المهام الفرعية','Subtasks')} (${rows.length})</h3>
+    ${task.parentTaskId ? '' : `<button type="button" class="btn primary" onclick="openSubTaskModal(${MoshTaskUI.arg(task.id)})">${taskViewMarkup('+ إضافة مهمة فرعية')}</button>`}</div>
+    ${rows.length ? taskBoardChildList(rows) : `<div class="empty">${taskViewMarkup('لا توجد مهام فرعية حالياً.','No current subtasks.')}</div>`}
+    ${progress.total ? `<div class="mw08-package-info">${taskViewMarkup('المهام الفرعية المكتملة','Completed subtasks')} <bdi dir="ltr">${progress.done} / ${progress.total}</bdi></div>` : ''}
+  </section>`;
+}
+async function openTaskDetailsFromAll(id, context = {}, expectedParent = null) {
   const box = document.getElementById('allTasksContainer');
   if (!box || !document.getElementById('tasksApp')?.classList.contains('active')) return false;
   const priorView = box.dataset.taskPageView;
@@ -4534,18 +4579,33 @@ async function openTaskDetailsFromAll(id, context = {}) {
   box.setAttribute('aria-busy', 'true');
   allTasksFeedback(box, 'جارٍ تحميل تفاصيل المهمة…');
   try {
-    const loaded = await MoshApi.hydrateTaskFamily(id, {signal});
+    const loaded = await MoshApi.hydrateTaskFamily(id, {signal, returnFamily:true});
     if (!allTasksActive(signal)) return false;
     if (!loaded) throw new Error('احفظ التعديلات المفتوحة ثم أعد فتح المهمة.');
-    activeTaskViewContext = {source:'all', containerId:'allTasksContainer', department:'', ...context};
+    const familyIds = Array.isArray(loaded) ? new Set(loaded.map(t=>String(t.id))) : null;
+    const selected = familyIds && loaded.find(t=>String(t.id)===String(id));
+    if (expectedParent != null && (!isTaskBoardDetail() || !familyIds?.has(String(expectedParent))
+        || !taskBoardChildren(expectedParent,loaded).includes(selected))) {
+      throw new Error('تغيّر ارتباط المهمة الفرعية أو لم تعد متاحة. حدّث المهمة الرئيسية.');
+    }
+    activeTaskViewContext = {source:'all', containerId:'allTasksContainer', department:'', ...context, familyIds};
     box.dataset.taskPageView = 'detail';
     allTasksFeedback(box, '');
-    if (openTaskDetails(id) === false) {
+    const childView = context.boardPath && isTaskBoardDetail() && selected?.parentTaskId
+      && familyIds.has(String(selected.parentTaskId));
+    if ((childView ? openSubTaskDetails(id,selected.parentTaskId) : openTaskDetails(id)) === false) {
       box.dataset.taskPageView = priorView === 'detail' ? 'detail' : 'list';
       if (priorView !== 'detail') renderAllTasks();
       return false;
     }
     box.dataset.taskPageDetailId = String(id);
+    if (context.boardPath) {
+      const stage = childView ? document.getElementById('subTaskDetailsWorkspace') : box;
+      if (stage) {
+        stage.style.scrollMarginTop = ((document.querySelector('.topbar')?.offsetHeight || 0) + 12)+'px';
+        stage.scrollIntoView({block:'start'});
+      }
+    }
     return true;
   } catch (error) {
     if (allTasksActive(signal)) {
@@ -4833,6 +4893,7 @@ async function renderAllTasks() {
   const box = document.getElementById('allTasksContainer');
   const view = document.getElementById('tasksApp');
   if (!box || !view?.classList.contains('active')) return false;
+  if (document.getElementById('subTaskDetailsWorkspace')?.nextElementSibling === box) closeSubTaskWorkspace();
   if (!canOpenGeneralTaskList()) {
     goApp('dashboard',null,false);
     return false;
@@ -5046,7 +5107,9 @@ function readTaskEditorAssignment(task, department, field) {
 }
 
 function openTaskDetails(id){setDirtyState(false);const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t)return;closeSubTaskWorkspace();const ctx=activeTaskViewContext||{source:'all',containerId:'allTasksContainer',department:''};const containerId=ctx.containerId||'allTasksContainer';const box=document.getElementById(containerId);if(!box)return;const backAction=fullTaskBackAction();const isWorkProofView=ctx.source==='workproof';const isDepartmentView=ctx.source==='department'||isWorkProofView;const assignmentEditable=!isDepartmentView&&canEditTaskAssignment(t);const departmentLocked=assignmentEditable&&!taskDepartmentLocked(t)?'':'disabled';const basicReadonly=isDepartmentView?'readonly':'';
-const subTaskProgress=getSubTaskProgress(t.id,approvalSubTasks(t));
+// Local redraws after discarding edits or finishing a subtask skip the page loader.
+if (isTaskBoardDetail()) box.dataset.taskPageDetailId = String(id);
+const subTaskProgress=isTaskBoardDetail()?null:getSubTaskProgress(t.id,approvalSubTasks(t));
 box.innerHTML=`
   <div class="toolbar">
    <div class="toolbar-left">
@@ -5098,7 +5161,7 @@ box.innerHTML=`
 
    ${isDepartmentView?'':taskAttachmentsSection(t,'taskAttachmentsAll')}
 
-   ${!t.parentTaskId?`
+   ${isTaskBoardDetail()?taskBoardChildrenPanel(t):!t.parentTaskId?`
    <div class="panel" style="margin-top:16px">
     <div class="toolbar" style="padding:0 0 12px 0;margin:0">
      <div class="toolbar-left"><h3 style="margin:0"><span data-mosh-language-label="Subtasks"><span data-mosh-arabic-source>المهام الفرعية</span></span></h3></div>
@@ -5120,7 +5183,7 @@ box.innerHTML=`
      </table>`:'<div class="empty"><span data-mosh-language-label="There are no subtasks yet."><span data-mosh-arabic-source>لا يوجد مهام فرعية حتى الآن.</span></span></div>'}
    </div>`:''}
 
-   ${subTaskProgress.total?`
+   ${subTaskProgress?.total?`
     <div class="panel" style="margin-top:14px">
      <b>${t.customerPackageId?taskViewMarkup('تقدم المهام الفرعية','Subtask progress'):taskViewMarkup('تقدم الباقة:','Package progress:')}</b> ${subTaskProgress.done} <span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> ${subTaskProgress.total} ${t.customerPackageId?taskViewMarkup('مهام فرعية مكتملة','Completed subtasks'):taskViewMarkup('خدمات منتهية','Completed services')}
      <div class="muted" style="margin-top:6px">
@@ -5145,6 +5208,7 @@ if(isDepartmentView){setTimeout(async()=>{await hydrateTaskChatMedia();const thr
 }
 function openSubTaskDetails(id,parentId){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id) && String(x.parentTaskId)===String(parentId));const parent=(state.salesTasks||[]).find(x=>String(x.id)===String(parentId));const containerId=activeTaskViewContext?.containerId||'allTasksContainer';const parentView=document.getElementById(containerId);if(!t||!parent||!parentView)return;setDirtyState(false);
 let box=document.getElementById('subTaskDetailsWorkspace');
+if (window.isTaskBoardDetail?.()) parentView.dataset.taskPageDetailId = String(id);
 const opening=box?.nextElementSibling!==parentView;
 if(opening){
  closeSubTaskWorkspace();
@@ -5155,7 +5219,7 @@ const assignmentEditable=activeTaskViewContext?.source!=='workproof'&&canEditTas
 box.innerHTML=`
   <div class="toolbar">
    <div class="toolbar-left">
-    <button class="btn" onclick="openTaskDetails(${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Back to parent task"><span data-mosh-arabic-source>رجوع للمهمة الرئيسية</span></span></button>
+    <button type="button" class="btn" data-subtask-back onclick="${window.isTaskBoardDetail?.()?`openTaskDetailsFromAll(${MoshTaskUI.arg(parent.id)},{boardPath:true})`:`openTaskDetails(${MoshTaskUI.arg(parent.id)})`}"><span data-mosh-language-label="Back to parent task"><span data-mosh-arabic-source>رجوع للمهمة الرئيسية</span></span></button>
     <button class="btn save-btn" onclick="saveSubTaskChanges(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Save"><span data-mosh-arabic-source>حفظ</span></span></button>
     <button class="btn cancel-edit-btn" onclick="cancelTaskChanges(${MoshTaskUI.arg(t.id)},'allTasksContainer','subtask',${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء الأمر</span></span></button>
     <button type="button" class="btn delete-task-btn" onclick="deleteSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Delete subtask"><span data-mosh-arabic-source>حذف المهمة الفرعية</span></span></button>
@@ -5185,6 +5249,7 @@ box.innerHTML=`
 
    ${t.status==='in_progress'&&!window.MoshSocialSubtask?.pending(t)&&!window.MoshTaskFollowUp?.blocksCompletion?.(t)?`<div style="margin-top:14px"><button class="btn primary" onclick="finishSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Complete Subtask"><span data-mosh-arabic-source>إنهاء المهمة الفرعية</span></span></button></div>`:''}
 
+   ${window.taskBoardChildrenPanel?.(t)??''}
    ${window.MoshTaskServices?.panelMarkup(t)??""}
     <details class="task-activities">
     <summary><span data-mosh-language-label="Activities"><span data-mosh-arabic-source>النشاطات</span></span> <span class="task-activities-count">${(t.history||[]).length}</span></summary>

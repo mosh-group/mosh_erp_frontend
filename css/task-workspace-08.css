@@ -1,5 +1,20 @@
 /* Shared task workspace. No global dashboard/navigation layout changes. */
 .subtask-parent-view-hidden{display:none!important}
+.task-board-children{display:grid;min-width:0;gap:0}
+.task-board-child{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 0;cursor:pointer}
+.mw08-top>.mw08-children~[data-board-children]{grid-column:1/-1}
+.task-board-child+.task-board-child{border-top:1px solid var(--mw08-line,#383839)}
+.task-board-child>div{min-width:0;overflow-wrap:anywhere}
+.task-board-child .mt54-task-name{font-weight:700;font-size:15px;line-height:1.55}
+.task-board-child-meta{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap;margin-top:5px;color:var(--mw08-muted,#bcb9b3);font-size:13px}
+.task-board-child-meta>span:empty{display:none}
+.task-board-child [data-board-child]{flex:none;min-height:38px;border:1px solid #7e6938!important;border-radius:9px;color:#f5d686!important;background:#282315!important;white-space:nowrap}
+.task-board-child:hover [data-board-child],.task-board-child [data-board-child]:focus-visible{color:#161209!important;background:#edc75e!important}
+#r34CancelRequest .task-board-children{margin-bottom:12px}
+@media(max-width:480px){
+ .task-board-child{align-items:stretch;flex-direction:column;gap:8px}
+ .task-board-child [data-board-child]{min-height:42px}
+}
 .mw08-workspace{--mw08-gap:20px;--mw08-panel:#101a1e;--mw08-field:#0c1418;--mw08-line:#34474f;--mw08-muted:#b0bdc1;direction:rtl;color:#eef1ed;font-size:14px;min-width:0}
 .mw08-workspace *{box-sizing:border-box}
 .mw08-workspace [hidden]{display:none!important}
