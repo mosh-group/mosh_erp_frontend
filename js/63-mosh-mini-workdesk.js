@@ -131,7 +131,7 @@
   finally{uiBusy=false;render();}
  }
  function show(){ensure();shown=true;compact=false;render();if(!popupMode)clamp();if(needsSync&&!dirty())sync();}
- function hide(){if(popupMode){setCompact(true);return;}shown=false;picker=false;render();$('moshMiniToggle18')?.focus();}
+ function hide(){if(popupMode){setCompact(true);return;}shown=false;picker=false;render();($('topMoreBtn')||$('moshMiniToggle18'))?.focus();}
  function toggle(){if(popupMode){setCompact(!compact);return;}if(!shown||compact)show();else hide();}
  function popupUrl(){const url=new URL(location.href);url.searchParams.set('moshMini','1');url.hash='';return url.href;}
  function openPopup(){

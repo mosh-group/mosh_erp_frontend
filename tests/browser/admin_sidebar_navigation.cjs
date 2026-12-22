@@ -80,12 +80,13 @@ async function checkSidebar(page) {
 }
 
 async function checkToolbar(page) {
-  const groups = page.locator('.top-actions > [role="group"]');
+  const groups = page.locator('.top-actions > .top-action-group[role="group"]');
+  const more = groups.locator('#topMoreBtn[popovertarget="topAccount"]');
+  const menu = page.locator('.top-actions > #topAccount[popover]');
+  const undo = menu.locator('[onclick*="undoLastEdit"]');
   const expected = [
-    ['#moshLanguageSwitch', '#moshClosePage', '#moshRefreshPage', '[onclick*="undoLastEdit"]'],
     ['.new-task', '[data-o18="new"][data-value="purchase"]', '[data-o18="new"][data-value="logistics"]'],
-    ['#systemSettingsBtn', '[onclick*="openEmployeeAnnouncements"]', '#r34ApprovalsTop'],
-    ['#moshMiniToggle18', '#c09Shortcut', '#auth37LogoutBtn']
+    ['#personalRemindersBtn', '[onclick*="openEmployeeAnnouncements"]', '#r34ApprovalsTop', '#c09Shortcut', '#topMoreBtn']
   ];
   await Promise.all(['#c09Shortcut', '#r34ApprovalsTop', '#o18QuickNew button'].map(selector =>
     groups.locator(selector).first().waitFor({state: 'visible', timeout: 5000})
@@ -99,27 +100,51 @@ async function checkToolbar(page) {
       assert.equal(await group.locator(selector).count(), 1, 'Missing or repeated toolbar action ' + selector);
     }
   }
+  assert.equal(await menu.count(), 1);
+  assert.equal(await menu.isVisible(), false, 'More starts closed');
 
   // The account renderer rebuilds the bar on identity changes or missing controls.
-  const chat = await page.locator('#c09Shortcut').elementHandle();
-  await page.locator('#moshMiniToggle18').evaluate(button => {
+  const chat = await groups.locator('#c09Shortcut').elementHandle();
+  const mini = menu.locator('#auth37UserBar #moshMiniToggle18');
+  await mini.evaluate(button => {
     button.remove();
     document.dispatchEvent(new CustomEvent('mosh:page-mounted', {detail: {app:'marketing'}}));
   });
-  await page.waitForFunction(() => document.querySelector('#moshMiniToggle18') &&
-    document.querySelector('#c09Shortcut')?.nextElementSibling?.id === 'auth37LogoutBtn', null, {timeout: 5000});
-  assert.ok(await chat.evaluate(button => button === document.querySelector('#c09Shortcut')),
+  await mini.waitFor({state: 'attached', timeout: 5000});
+  assert.ok(await chat.evaluate(button => button === document.querySelector('#topActivity #c09Shortcut')),
     'Keep the original chat shortcut and its listeners on remount');
-  await page.locator('#moshMiniToggle18').focus();
-  const sequence = ['c09Shortcut', 'auth37LogoutBtn'];
-  if (await page.locator('#r19EnableDesktop').isVisible()) sequence.unshift('r19EnableDesktop');
-  for (const id of sequence) {
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), id);
+  await chat.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'topMoreBtn');
+  await page.keyboard.press('Enter');
+  await menu.waitFor();
+  assert.equal(await more.getAttribute('aria-expanded'), 'true');
+  for (const id of ['moshRefreshPage', 'systemSettingsBtn', 'moshLanguageSwitch', 'moshMiniToggle18', 'auth37LogoutBtn']) {
+    assert.equal(await menu.locator('#' + id).isVisible(), true, 'Missing action in More: ' + id);
   }
+  assert.equal(await page.locator('#moshClosePage,#r19EnableDesktop').count(), 0, 'No duplicate shortcuts in the toolbar');
+  assert.ok(await page.locator('.topbar #backBtn').isVisible(), 'Keep the previous page arrow');
+  assert.equal(await undo.count(), 1);
+  assert.equal(await undo.isVisible(), false, 'No undo action before an edit');
+  await mini.focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'auth37LogoutBtn');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'moshMiniToggle18');
+  await page.keyboard.press('Escape');
+  await menu.waitFor({state: 'hidden'});
+  assert.equal(await more.getAttribute('aria-expanded'), 'false');
+  await groups.locator('[onclick*="openEmployeeAnnouncements"]').click();
+  await page.locator('#r19Alerts [data-r19-alert-action="desktop"]').waitFor({state:'visible', timeout:5000});
+  await page.keyboard.press('Escape');
+  await page.locator('#r19Alerts').waitFor({state:'hidden', timeout:5000});
+  await page.evaluate(() => pushAppUndo());
+  await more.click();
+  await undo.waitFor({state: 'visible', timeout: 5000});
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { appUndoStack.pop(); });
 
-  // Desktop notifications are offered only when the browser permits activation.
-  const controls = groups.locator([...expected.flat(), '#r19EnableDesktop'].join(', '));
+  const controls = groups.locator(expected.flat().join(', '));
   for (const width of [1800, 1440, 1280, 768, 390, 320]) {
     await page.setViewportSize({width, height: 900});
     await groups.locator('.new-task').click({trial: true});
@@ -138,20 +163,34 @@ async function checkToolbar(page) {
       assert.equal(await groups.locator('#o18QuickNew button[title]:not([title=""])').count(), 2,
         'Compact request actions need descriptive titles');
     }
+    await more.click();
+    await menu.waitFor();
+    const bounds = await menu.boundingBox();
+    assert.ok(bounds.x >= -1 && bounds.x + bounds.width <= width + 1 &&
+      bounds.y >= -1 && bounds.y + bounds.height <= 901, 'More clipped at ' + width + 'px');
+    assert.equal(await undo.isVisible(), false, 'Hide undo again once history is empty');
     // Permission checks hide settings with an inline display rule.
-    assert.ok(await groups.locator('#systemSettingsBtn').evaluate(button => {
+    assert.ok(await menu.locator('#systemSettingsBtn').evaluate(button => {
       const previous = button.style.display;
       button.style.display = 'none';
       const hidden = !button.getClientRects().length;
       button.style.display = previous;
       return hidden;
     }), 'Toolbar styling must respect hidden settings');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({state: 'hidden'});
   }
-  await groups.locator('#moshLanguageSwitch').click();
+  await more.click();
+  await menu.locator('#moshLanguageSwitch').click();
+  await menu.waitFor({state: 'hidden'});
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
-  assert.equal(await groups.locator('#systemSettingsBtn').getAttribute('title'), 'System settings');
+  assert.equal(await menu.locator('#systemSettingsBtn').getAttribute('title'), 'System settings');
   assert.equal(await groups.locator('[data-value="purchase"]').getAttribute('aria-label'), 'Purchase request');
-  console.log('PASS: grouped desktop and mobile toolbar, settings visibility and language switch.');
+  if (await page.locator('#marketingApp.active').count()) {
+    await page.locator('#backBtn').click();
+    await page.locator('#salesApp.active').waitFor({timeout:5000});
+  }
+  console.log('PASS: desktop and mobile toolbar, notification preferences, settings visibility, language and back navigation.');
 }
 
 async function main() {
@@ -322,7 +361,17 @@ async function main() {
       assert.equal(await root.getAttribute('data-department-task-kind'), 'main');
       await assertFlat();
     }
-    assert.equal(await page.locator('#m15Tabs_sales [data-department-action="billing"]').isVisible(), true);
+    // The header now takes this capability from the server, independently of the role.
+    const billing = page.locator('#m15Tabs_sales [data-department-action="billing"]');
+    assert.equal(await billing.isVisible(), false);
+    const simulateBillingGrant = enabled => page.evaluate(granted => {
+      MoshApi.user.canBillSalesTasks = granted;
+      document.dispatchEvent(new Event('mosh:permissions-applied'));
+    }, enabled);
+    await simulateBillingGrant(true);
+    await billing.waitFor({state:'visible', timeout:5000});
+    await simulateBillingGrant(false);
+    await billing.waitFor({state:'hidden', timeout:5000});
     await section('social').click();
     const menu = page.locator('#ui09SocialMenu');
     await page.locator('#m15Tabs_social [data-department-action="social-menu"]').click();
@@ -365,4 +414,5 @@ async function main() {
     await browser.close();
   }
 }
-main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = {checkToolbar};
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -12,8 +12,10 @@ async def appearance_permission():
     s=Server();s.user['globalOverrides']={'appearanceSettings':True}
     h=await launch(s);p=h[3]
     try:
-        check('appearance permission shows settings button',await p.locator('#systemSettingsBtn').is_visible())
-        await p.locator('#systemSettingsBtn').click()
+        await p.locator('#topMoreBtn').click()
+        check('appearance permission shows settings button',await p.locator('#topAccount #systemSettingsBtn').is_visible())
+        await p.locator('#topAccount #systemSettingsBtn').click()
+        check('opening settings closes More',not await p.locator('#topAccount').is_visible())
         check('appearance-only settings mode',await p.locator('#systemSettingsModal').get_attribute('data-settings-mode')=='appearance')
         check('font controls visible',await p.locator('#systemSettingFontFamily').is_visible())
         check('system identity hidden',not await p.locator('#systemSettingAppName').is_visible())
@@ -35,7 +37,8 @@ async def permission_clarity():
     s.boot=boot
     h=await launch(s);p=h[3]
     try:
-        await p.locator('#systemSettingsBtn').click()
+        await p.locator('#topMoreBtn').click()
+        await p.locator('#topAccount #systemSettingsBtn').click()
         check('accounts-only mode opens without appearance rights',await p.locator('#systemSettingsModal').get_attribute('data-settings-mode')=='accounts')
         check('accounts panel visible',await p.locator('#auth37SettingsPanel').is_visible())
         check('appearance controls hidden for accounts-only',not await p.locator('#systemSettingFontFamily').is_visible())
@@ -104,7 +107,8 @@ async def login_without_reload():
         check('login does not repeat auth status after submit',len(statuses)==1,statuses)
         check('dashboard visible after in-place login',await p.locator('#dashboardApp').is_visible())
         check('no JS errors after in-place login',not errors,errors)
-        await p.locator('#auth37LogoutBtn').click()
+        await p.locator('#topMoreBtn').click()
+        await p.locator('#topAccount #auth37LogoutBtn').click()
         await p.locator('.r14-farewell').wait_for(state='visible',timeout=1000)
         check('logout gives immediate visual feedback',await p.locator('.r14-farewell').is_visible())
         await p.wait_for_timeout(80)

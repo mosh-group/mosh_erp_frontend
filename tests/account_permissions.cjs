@@ -108,10 +108,27 @@ test('handbook titles do not trigger unrelated action checks and printing keeps 
  button.setAttribute('data-hb-print','all');
  assert.equal(context.controlAction(button),'print');
 });
+test('the new task button follows the server grant, ignoring legacy role and individual grants',()=>{
+ const f=fixture(),header=new Element('+ مهمة جديدة','openStandaloneTaskModal()');
+ f.ids.set('.top-actions .btn.primary[onclick*="openStandaloneTaskModal"]',header);
+ f.context.MoshApi.auth.roles[0].globals.createTasks=true;
+ f.user.globalOverrides.createTasks=true;
+ const visible=()=>{f.refresh();return !header.classList.contains('mosh-auth-hidden')};
+ assert.equal(visible(),false);
+ f.user.canCreateGeneralTask=false;
+ assert.equal(visible(),false);
+ f.user.globalOverrides.createTasks=false;
+ f.user.canCreateGeneralTask=true;
+ assert.equal(visible(),true);
+ f.user.canCreateGeneralTask=false;
+ assert.equal(visible(),false);
+ assert.equal(f.context.modulePerm('tasks','create'),true);
+});
 test('a task creator can distribute a new draft in Sales without editing existing assignments',()=>{
  const {context,user}=fixture();
  user.department='المبيعات';
- user.globalOverrides.createTasks=true;
+ user.canCreateGeneralTask=true;
+ user.globalOverrides.createTasks=false;
  user.moduleOverrides.sales={view:true,create:false,assign:false,edit:false};
  context.currentApp=()=> 'sales';
  context.$=selector=>selector==='#standaloneTaskModal.show'?{}:selector==='#standaloneTaskDepartment'?{value:'التصوير'}:null;
@@ -131,9 +148,16 @@ test('a task creator can distribute a new draft in Sales without editing existin
  draft=false;
  assert.equal(blocked(save),true);
  draft=true;
- user.globalOverrides.createTasks=false;
+ user.canCreateGeneralTask=false;
+ user.globalOverrides.createTasks=true;
+ user.moduleOverrides.photo={view:true,create:true};
  assert.equal(blocked(header),true);
  assert.equal(blocked(save),true);
+ context.standaloneTaskSourceOrderId='ORDER';
+ assert.equal(blocked(save),false);
+ context.standaloneTaskSourceOrderId=null;
+ context.MoshCustomerPackageTasks={draft:{customerPackageId:'P1'}};
+ assert.equal(blocked(save),false);
 });
 test('social subtask grant allows the parent shortcut and social save only',()=>{
  const {context,user,ids,controls,refresh}=fixture({tabs:true});
@@ -252,12 +276,12 @@ test('permission updates leave an open warehouse screen in place',()=>{
  assert.deepEqual(calls,['warehouses']);
  assert.deepEqual(timers,[]);
 });
-test('personal task actions are separate account toggles and follow the effective grants',()=>{
+test('completed-task access remains configurable and legacy creation grants are ignored',()=>{
  const f=fixture();
  const labels=vm.runInContext('ACCOUNT_GLOBALS.filter(([key])=>key.startsWith("personalTask")).map(([,label])=>label).join(" | ")',f.context);
- assert.equal(labels,'مهمة لنفسي | مهامي المنجزة');
+ assert.equal(labels,'مهامي المنجزة');
  f.context.MoshApi.user={...f.user,personalTaskCreate:true,personalTaskCompleted:false};f.refresh();
- assert.equal(f.context.globalPerm('personalTaskCreate'),true);
+ assert.equal(f.context.globalPerm('personalTaskCreate'),false);
  assert.equal(f.context.globalPerm('personalTaskCompleted'),false);
  f.context.MoshApi.user={...f.user,personalTaskCreate:false,personalTaskCompleted:true};f.refresh();
  assert.equal(f.context.globalPerm('personalTaskCreate'),false);

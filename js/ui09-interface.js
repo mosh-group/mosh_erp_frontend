@@ -48,26 +48,57 @@ function closeIcons(){for(const b of all('button')){if(b.dataset.ui09Close||!['�
 const toolbarActions = [
  ['[onclick*="undoLastEdit"]','التراجع عن آخر خطوة','Undo last action','<path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 4 10"/>'],
  ['#systemSettingsBtn','إعدادات النظام','System settings','<path d="m9.5 4 .5-2h4l.5 2 2 1.2 2.2-.5 2 3.5-1.6 1.6v4.4l1.6 1.6-2 3.5-2.2-.5-2 1.2-.5 2h-4l-.5-2-2-1.2-2.2.5-2-3.5 1.6-1.6V9.8L3.3 8.2l2-3.5 2.2.5z"/><circle cx="12" cy="12" r="3.3"/>'],
- ['#r19EnableDesktop','تفعيل إشعارات سطح المكتب','Enable desktop notifications','<path d="M11 16H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1v2M9 16v4m-3 0h6M14 17h8l-1-2v-3a3 3 0 0 0-6 0v3zM17.5 20h1"/>'],
  ['#moshMiniToggle18','لوحة عملي المصغّرة','My work mini panel','<rect x="2" y="7" width="16" height="14" rx="2"/><path d="M6 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-2"/>'],
  ['#c09Shortcut','الدردشة','Chat','<path d="M21.5 11c0 4.5-4.2 8-9.5 8a11 11 0 0 1-4-.7L3 21l1.4-5.1A7.4 7.4 0 0 1 2.5 11c0-4.5 4.2-8 9.5-8s9.5 3.5 9.5 8Z"/><path d="M8 11h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.4"/>'],
+ ['#auth37LogoutBtn','تسجيل الخروج','Sign out','<path d="M9 4H4v16h5M9 12h12m-4-4 4 4-4 4"/>'],
  ['#o18QuickNew [data-value="purchase"]','طلب شراء','Purchase request'],
  ['#o18QuickNew [data-value="logistics"]','طلب لوجستي','Logistics request']
 ];
+function setupToolbarMenu(menu,toggle){
+ const position=()=>{
+  const rect=toggle.getBoundingClientRect();
+  const width=Math.min(286,innerWidth-16);
+  const x=rect.left<innerWidth/2?rect.left:rect.right-width;
+  const y=Math.min(rect.bottom+10,innerHeight*.45);
+  menu.style.width=width+'px';
+  menu.style.left=Math.max(8,Math.min(x,innerWidth-width-8))+'px';
+  menu.style.top=y+'px';
+  menu.style.maxHeight=Math.max(0,innerHeight-y-10)+'px';
+ };
+ menu.addEventListener('beforetoggle',event=>{
+  const opening=event.newState==='open';
+  toggle.setAttribute('aria-expanded',String(opening));
+  if(!opening)return;
+  const undo=$('[onclick*="undoLastEdit"]',menu);
+  undo.hidden=typeof appUndoStack==='undefined'||!appUndoStack.length;
+  position();
+ });
+ menu.addEventListener('click',event=>{
+  if(event.target.closest('button')&&menu.matches(':popover-open'))menu.hidePopover();
+ });
+ menu.addEventListener('keydown',event=>{
+  if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+  const buttons=all('button:enabled',menu).filter(b=>b.getClientRects().length);
+  const i=buttons.indexOf(document.activeElement);
+  const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:i+(event.key==='ArrowDown'?1:-1);
+  event.preventDefault();
+  buttons[(next+buttons.length)%buttons.length]?.focus();
+ });
+ window.addEventListener('resize',()=>{if(menu.matches(':popover-open'))position();});
+ for(const type of ['mosh:logout-complete','mosh:session-expired','mosh:section-enter']){
+  document.addEventListener(type,()=>{if(menu.matches(':popover-open'))menu.hidePopover();});
+ }
+ toggle.dataset.toolbarReady='1';
+}
 function groupToolbar(top) {
- const account=$('#topAccount',top),activity=$('#topActivity',top);
- if(!account||!activity)return;
- for(const node of all(':scope > :is(#auth37UserBar,#r34ApprovalsTop)',top)){
-   (node.id==='r34ApprovalsTop'?activity:account).append(node);
- }
- // Match the tab order to the visual order, including late notification opt-in.
- const logout=$('#auth37LogoutBtn',account);
- if(logout){
-   const chat=$('#c09Shortcut',top),desktop=$('#r19EnableDesktop',top);
-   if(chat&&chat.nextElementSibling!==logout)logout.before(chat);
-   const next=chat||logout;
-   if(desktop&&desktop.nextElementSibling!==next)next.before(desktop);
- }
+ const menu=$('#topAccount',top),activity=$('#topActivity',top),more=$('#topMoreBtn',top);
+ if(!menu||!activity||!more)return;
+ if(!more.dataset.toolbarReady)setupToolbarMenu(menu,more);
+ // The account and messaging modules may mount in either order. Move their actual controls only once.
+ const bar=$('#auth37UserBar',top),chat=$('#c09Shortcut',top),approval=$('#r34ApprovalsTop',top);
+ if(bar&&bar.parentElement!==menu)menu.append(bar);
+ if(chat&&chat.parentElement!==activity)more.before(chat);
+ if(approval&&approval.parentElement!==activity)(chat||more).before(approval);
  for(const [selector,ar,en,path] of toolbarActions){
    const b=$(selector,top);
    if(!b||b.dataset.ui09Icon)continue;
@@ -80,6 +111,7 @@ function groupToolbar(top) {
    const icon=$('svg',b);
    if(icon)icon.innerHTML=path;
    else b.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+   b.append(window.MoshLanguage?.label(ar,en)??ar);
  }
 }
 function header(){
@@ -88,13 +120,6 @@ function header(){
  const approval=$('#r34ApprovalsTop');if(approval){approval.classList.add('ui09-approval-icon');(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(approval,'aria-label',window.MoshLanguage.uiTemplate(["اعتماداتي",""],"My Approvals [MOSH0]",[(Number(approval.dataset.count)>0?'، '+approval.dataset.count+' طلب':'')])):(approval.setAttribute('aria-label','اعتماداتي'+(Number(approval.dataset.count)>0?'، '+approval.dataset.count+' طلب':''))));}
 const crumb=$('#crumb');if(crumb){let name=$('#ui09CurrentName');if(!name){name=make('small','ui09-current-name');name.id='ui09CurrentName';crumb.after(name);}const value=auth()?.current()?.name||'';if(name.textContent!==value)name.textContent=value;crumb.parentElement.classList.add('ui09-page-heading');}
  const create=$('.top-actions [onclick*="openStandaloneTaskModal"]');if(create&&!create.dataset.ui09Compact){create.dataset.ui09Compact='1';if(window.MoshLanguage)window.MoshLanguage.setText(create,'+ مهمة جديدة');else window.MoshLanguage ? window.MoshLanguage.setText(create,'+ مهمة جديدة') : (create.textContent='+ مهمة جديدة');(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(create,"title",window.MoshLanguage.uiCaption('إنشاء مهمة جديدة',"New Task")):(create.title='إنشاء مهمة جديدة'));}
- const logout=$('#auth37LogoutBtn');if(logout&&!logout.dataset.ui09Compact){logout.dataset.ui09Compact='1';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(logout,"title",window.MoshLanguage.uiCaption('تسجيل الخروج',"Sign Out")):(logout.title='تسجيل الخروج'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(logout,'aria-label',window.MoshLanguage.uiCaption('تسجيل الخروج',"Sign Out")):(logout.setAttribute('aria-label','تسجيل الخروج')));logout.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4H4v16h5M9 12h12m-4-4 4 4-4 4"/></svg>';}
- const closePage=$('#moshClosePage');
- if(closePage){
-   const view=$('.view.active');
-   closePage.disabled=!view||(view.id==='dashboardApp'&&trail.length===0);
-   closePage.onclick=()=>previous();
- }
   const back=$('#backBtn');if(back&&!back.dataset.ui09Back){back.dataset.ui09Back='1';back.textContent='→';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(back,"title",window.MoshLanguage.uiCaption('الصفحة السابقة',"Previous Page")):(back.title='الصفحة السابقة'));back.setAttribute('aria-label',back.title);back.onclick=previous;}
 }
 // Remember actual navigation actions so returning restores the previous list/subpage.
@@ -434,7 +459,7 @@ function departmentAssignmentEntry(){
 }
 let frame=0;function decorate(){frame=0;if(!auth()?.current())return;passwordEyes();closeIcons();header();sidebar();departmentHeaderActions();attendanceControls();archiveControls();departmentAssignmentEntry();rememberHrPage();hrBackControls();}function schedule(){if(!frame)frame=requestAnimationFrame(decorate);}
 new MutationObserver(ms=>{if(ms.some(m=>[...m.addedNodes].some(n=>n.nodeType===1)))schedule();}).observe(document.body,{childList:true,subtree:true});
-for(const ev of ['mosh:ui-ready','mosh:section-enter','mosh:refreshed','mosh:permissions-applied'])document.addEventListener(ev,schedule);
+for(const ev of ['mosh:ui-ready','mosh:section-enter','mosh:refreshed','mosh:permissions-applied','mosh:approvals-refreshed'])document.addEventListener(ev,schedule);
 for(const ev of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(ev,()=>{trail=[];lastNavigation=null;hrDialogReturn=null;all('.ui09-password input').forEach(f=>f.type='password');});
 schedule();
 })();

@@ -97,6 +97,8 @@ document.addEventListener('click',e=>{
 },true);
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
+   // Escape dismisses the toolbar popover without touching the page or its draft.
+   if(q('#topMoreBtn[aria-expanded="true"]'))return;
    if(q('#taskImageLightbox[open]')){
      e.preventDefault();e.stopImmediatePropagation();window.closeTaskChatImage();return;
    }
