@@ -24,7 +24,8 @@
 
   function button(task, className = '') {
     if (!available() || !ui()) return '';
-    if (task?.followUp?.requiresReview || ['changes','review','final'].includes(task?.followUp?.stage)) return '';
+    if (task?.socialFlow?.needsExecution || task?.followUp?.requiresReview || window.MoshTaskFollowUp?.awaitingPublication?.(task)
+      || ['changes','review','final','published'].includes(task?.followUp?.stage)) return '';
     if (task && (task.origin === 'personal-task' || task.parentTaskId || task.sharedDistributionRoot
       || task.sharedTeamContainer || String(task.assigneeId) !== String(account().employeeId)
       || !['new', 'in_progress'].includes(task.status))) return '';

@@ -71,6 +71,8 @@ function prepare({state, user}) {
   const incoming = state.salesTasks.find(t => t.id === 'incoming');
   incoming.followUpActions = ['reroute'];
   incoming.followUpDestinations = ['التصميم','النشر'];
+  // A stale requester roster must not show on the unassigned manager queue.
+  incoming.followUpEmployees = [{id:'D',name:'مصمم',department:'التصميم'}];
   Object.assign(state.salesTasks.find(t => t.id === 'single'), {
     followUp:{...routed, productionDepartment:'المونتاج'},
     followUpActions:['return_sender','reroute'], followUpDestinations:['التصميم','النشر']
@@ -82,12 +84,15 @@ function prepare({state, user}) {
   for (const [id,stage,actions] of [
     ['work','routed',['request_review']], ['delivery','final',['deliver','request_changes']],
     ['submitted','routed',['request_review']],
+    ['info','routed',['request_review','request_info']], ['direct','returned',['reroute']],
     ['after-delivery','delivered',['reroute','request_changes']],
     ['revisit','review',['request_changes','approve_review']],['return','returned',['reroute']]
   ]) {
     state.salesTasks.push({...row,id,title:id,taskNo:id,employeeState:id==='work'?'working':id==='submitted'?'submitted':'new',
       assigneeId:user.employeeId,assignee:user.name,assignmentMode:'follow_up',
+      ...(id==='direct'?{followUpEmployees:[{id:'P',name:'أحمد',department:'التصوير'},{id:'E',name:'أحمد',department:'المونتاج'}]}:{}),
       followUp:{...routed,stage,requiresReview:stage==='routed',actorName:'اسم <اختبار>',note:'القياس <b>كبير</b>',
+        ...(id==='direct'?{returnedForInfo:true,needsExecution:true,requiresReview:true}:{}),
         ...(stage==='delivered'?{senderId:user.employeeId,senderName:user.name,senderDepartment:'التصميم',productionDepartment:'المونتاج'}:{})},
       followUpActions:actions,followUpDestinations:['المونتاج','التصوير']});
   }
@@ -188,6 +193,7 @@ function prepare({state, user}) {
     assert.equal(sent.at(-1).body.note,'الملف جاهز للنشر');
     assert.deepEqual(writes,[],'Handoffs never send ordinary edits or assign a worker');
     for (const [id,cmd] of [['revisit','approve_review'],['delivery','deliver'],['return','reroute'],
+        ['info','request_info'],['direct','reroute'],
         ['after-delivery','request_changes'],['work','request_review'],['submitted','request_review']]) {
       await page.goto(origin);
       await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
@@ -222,9 +228,30 @@ function prepare({state, user}) {
         await dialog.locator('textarea').fill('  يرجى تعديل القياس بعد التسليم  ');
       }
       if (cmd==='request_review') assert.match(await dialog.innerText(),/يراجع طالب التنفيذ العمل أولاً/);
-      if(cmd==='reroute') await dialog.locator('select').selectOption('المونتاج');
+      if (cmd==='request_info') {
+        assert.match(await dialog.innerText(),/مرسل الاختبار/);
+        const note=dialog.locator('textarea');
+        assert.equal(await note.getAttribute('maxlength'),'1000');
+        await note.fill(' \u200b ');
+        assert.equal(await note.evaluate(el=>el.checkValidity()),false);
+        await note.fill('  ما القياس؟  ');
+      }
+      if(id==='direct') {
+        assert.match(await panel.innerText(),/تحويل المهمة/);
+        assert.equal(await page.locator('#emp47TaskStage [data-workflow-action="finish"]').count(),0);
+        assert.deepEqual(await dialog.locator('select optgroup').evaluateAll(groups=>groups.map(group=>Array.from(group.children,o=>o.text))),
+          [['أحمد — التصوير','أحمد — المونتاج'],['المونتاج','التصوير']]);
+        await dialog.locator('select').selectOption({label:'أحمد — التصوير'});
+      } else if(cmd==='reroute') await dialog.locator('select').selectOption('المونتاج');
       await submit(id,cmd);
-      if(cmd==='reroute') assert.equal(sent.at(-1).body.department,'المونتاج');
+      if (cmd==='request_info') {
+        const {requestId,...body}=sent.at(-1).body;
+        assert.deepEqual(body,{command:cmd,version:1,note:'ما القياس؟'});
+      }
+      if(cmd==='reroute') {
+        assert.equal(sent.at(-1).body.department,id==='direct'?'التصوير':'المونتاج');
+        assert.equal(sent.at(-1).body.employeeId,id==='direct'?'P':undefined);
+      }
       if (id==='after-delivery') {
         const {requestId,...body}=sent.at(-1).body;
         assert.deepEqual(body,{command:'request_changes',version:1,note:'يرجى تعديل القياس بعد التسليم'});

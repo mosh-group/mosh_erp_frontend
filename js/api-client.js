@@ -222,7 +222,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     return spec.mode === 'map' ? Object.entries(value || {}).map(([id, row]) => ({...row, id})) : (Array.isArray(value) ? value : []);
   }
   // Server projections are viewer-specific. Never submit them with an ordinary edit.
-  const taskProjections = ['pendingManagerDistribution','followUpActions','followUpDestinations','followUp',
+  const taskProjections = ['pendingManagerDistribution','followUpActions','followUpDestinations','followUpEmployees','followUp',
     'followUpFromDepartment','adminTransferDestinations','canApproveForPublishing','pricingStatus','approvedInvoiceId'];
   function transportRow(resource, row) {
     const value = copy(row);

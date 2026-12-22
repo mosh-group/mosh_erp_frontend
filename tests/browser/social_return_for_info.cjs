@@ -48,6 +48,9 @@ async function assertFits(buttons) {
       Object.assign(task,{title:'تصميم بوست',taskNo:'TASK/00392',_version:7,customerPackageId:'package',
         socialFlow:{stage:'production_assignment',productionDepartment:'التصميم',senderId:'S',keyAccountId:'C',keyAccountIds:['C']}});
       state.salesTasks.splice(0,state.salesTasks.length,task,
+        {...task,id:'worker',taskNo:'TASK/00401',title:'تصميم بحاجة قياس',_version:10,
+          assigneeId:'M',assignee:'مدير الاختبار',assignmentMode:'direct',
+          socialFlow:{...task.socialFlow,stage:'production',producerId:'M',directProduction:true}},
         {...task,id:'move',taskNo:'TASK/00393',title:'إعداد فيديو',_version:9});
     });
     await page.route('**/api/r34/social-subtasks/*',async route => {
@@ -56,9 +59,12 @@ async function assertFits(buttons) {
       const task = tasks.find(t => t.id === id);
       if (!task) return route.fulfill({status:404});
       const ok = data => route.fulfill({json:{success:true,data}});
+      if (req.method() === 'GET' && id==='worker') return ok({id,version:10,stage:'production',requesterName:'تقى',
+        actions:['send_requester','send_manager','request_info']});
       if (req.method() === 'GET') return ok({id,version:task._version,stage:task.socialFlow.stage,
         productionDepartment:task.department,requesterName:'موظف التسويق',senderName:'مرسل الطلب',senderId:'S',keyAccountId:'C',
         actions:['assign','return_for_info','reroute'],canAssignTeam:true,employees:[{id:'D',name:'موظف التصميم'}],
+        transferEmployees:[{id:'D',name:'مصمم',department:'التصميم'}],
         departments:[{name:'التصوير',manager:null},{name:'المونتاج',manager:{id:'A',name:'مدير المونتاج'}}]});
       sent.push({id,method:req.method(),body:req.postDataJSON()});
       tasks.splice(tasks.indexOf(task),1); // Design loses access to the task after handoff.
@@ -114,6 +120,7 @@ async function assertFits(buttons) {
     assert.equal(await reroute.getAttribute('aria-pressed'),'true');
     assert.equal(await note.evaluate(el => el.required),false);
     assert.ok(await send.isDisabled());
+    assert.equal(await department.locator('optgroup').count(),0);
     await department.selectOption('التصوير');
     assert.ok(await send.isDisabled(),'A department without a manager cannot receive a task');
     await department.selectOption('المونتاج');
@@ -152,6 +159,16 @@ async function assertFits(buttons) {
     await note.fill('  هذا الطلب فيديو  ');
     assert.equal(sent.length,1);
     await submit('move',{command:'reroute',note:'هذا الطلب فيديو',department:'المونتاج',version:9});
+    await page.goto(origin);
+    await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+    await page.evaluate(()=>window.MoshEmployeeTaskOverlay47.open('worker'));
+    await page.locator('#emp47TaskStage [data-workflow-action="request_info"]').click();
+    assert.equal(await dialog.locator('[data-social-command="request_info"]').getAttribute('aria-pressed'),'true');
+    assert.match(await dialog.innerText(),/تقى/);
+    assert.equal(await note.getAttribute('maxlength'),'1000');
+    assert.equal(await note.evaluate(el=>el.checkValidity()),false);
+    await note.fill('  '+reason+'  ');
+    await submit('worker',{command:'request_info',note:reason,version:10});
     assert.deepEqual(otherWrites,[],'No normal assignment or implicit task save');
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);

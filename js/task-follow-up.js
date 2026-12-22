@@ -6,9 +6,13 @@
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   })[ch]);
   const markup = (ar, en) => window.MoshLanguage?.markup(ar, en) ?? esc(ar);
+  const plain = (ar, en) => window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(ar, en)) ?? ar;
   const ui = () => window.Mosh34;
   const names = {
     return_sender: ['إعادة للمرسل', 'Return to sender'],
+    request_info: ['طلب استكمال المعلومات', 'Request missing information'],
+    publish: ['تم النشر', 'Published'],
+    confirm_published: ['تم الإنهاء والنشر', 'Confirm completion and publishing'],
     publish_return: ['إرجاع للتعديل في التسويق', 'Return to Marketing for revision'],
     request_review: ['إرسال للمراجعة', 'Send for review'],
     request_changes: ['طلب تعديل', 'Request changes'],
@@ -18,6 +22,9 @@
   };
   const success = {
     return_sender: ['أُعيدت المهمة للمرسل للمتابعة.', 'Returned to the sender for follow-up.'],
+    request_info: ['أُعيدت المهمة لطالب التنفيذ لاستكمال المعلومات.', 'Returned to the requester for missing information.'],
+    publish: ['سُجّل النشر ومبلغ التمويل. عادت المهمة لموظف التسويق لتأكيد الإنهاء.', 'Publication and spend recorded. Marketing can now confirm completion.'],
+    confirm_published: ['تم تأكيد النشر وإنهاء المهمة.', 'Publication confirmed and task completed.'],
     publish_return: ['أُعيدت المهمة إلى موظف التسويق للتعديل.', 'Returned to Marketing for revision.'],
     request_review: ['أُرسلت المهمة للمراجعة.', 'Sent for review.'],
     request_changes: ['أُعيدت المهمة للمنفّذ للتعديل.', 'Returned to the assignee for changes.'],
@@ -26,27 +33,53 @@
     reroute: ['أُرسلت المهمة للقسم للتوزيع.', 'Sent to the department for assignment.']
   };
   const find = id => (state.salesTasks || []).find(t => String(t.id) === String(id));
+  // Keep the publisher's timer, but replace generic finish with the approved handoff.
+  const awaitingPublication = t => !t?.pendingManagerDistribution && (t?.followUpActions?.includes('publish') ||
+    (t?.department === 'النشر' && !!t.assigneeId && t.followUp?.stage === 'routed' && t.followUp.publishingApproved === true));
   const requiresReview = t => !t?.pendingManagerDistribution &&
-    (t?.followUp?.stage === 'changes' || (t?.followUp?.requiresReview === true && !!(t.assigneeId || t.assignee)));
+    (awaitingPublication(t) || t?.followUp?.stage === 'changes' || (t?.followUp?.requiresReview === true && !!(t.assigneeId || t.assignee)));
   // Older submissions can still be handed to their requester, never closed by generic manager approval.
-  const decision = t => (['review','final'].includes(t?.followUp?.stage) ||
+  const decision = t => (['review','final','published'].includes(t?.followUp?.stage) ||
     (t?.employeeState === 'submitted' && requiresReview(t))) && !t.followUpWaiting;
   const blocksCompletion = t => requiresReview(t) || decision(t);
-  const missingInfo = t => t?.socialFlow?.stage === 'key_account' && t.socialFlow.returnedForInfo === true;
+  const missingInfo = t => (t?.socialFlow?.stage === 'key_account' && t.socialFlow.returnedForInfo === true) ||
+    (t?.followUp?.stage === 'returned' && t.followUp.returnedForInfo === true);
   const actions = t => !t?.followUpWaiting && Array.isArray(t?.followUpActions)
     ? t.followUpActions.filter(a => Object.hasOwn(names, a)) : [];
   const deliveredRevision = (t,command) => command === 'request_changes' && t.followUp?.stage === 'delivered';
   const commandTitle = (t,command) => deliveredRevision(t,command)
-    ? ['طلب تعديل من القسم المنفّذ','Request changes from the production department'] : names[command];
+    ? ['طلب تعديل من القسم المنفّذ','Request changes from the production department']
+    : command === 'reroute' && !queueRoute(t) ? ['تحويل المهمة','Transfer task'] : names[command];
   // Incoming work may have no recorded sender. Only the server decides which options exist.
   const queueRoute = t => actions(t).includes('reroute') && (t.pendingManagerDistribution ||
     (!t.assigneeId && !t.assignee && (!t.employeeState || t.employeeState === 'new')));
+
+  // Both workflows use the same selector. Resolve employee choices against
+  // this task's server-issued roster, never a global staff list or display name.
+  function transferMenu(employees, departments) {
+    const people = new Map();
+    for (const person of Array.isArray(employees) ? employees : []) {
+      if (![person?.id,person?.department,person?.name].every(v => typeof v === 'string' && v.trim())) continue;
+      if (person.department === 'النشر') continue;
+      people.set('employee:'+JSON.stringify([person.department,person.id]),person);
+    }
+    const option = (value,title) => '<option data-mosh-record value="'+esc(value)+'">'+esc(title)+'</option>';
+    const depts = departments.map(name => option(name,name)).join('');
+    if (!people.size) return {people,html:depts};
+    const group = (ar,en,content) => content ? '<optgroup label="'+
+      esc(plain(ar,en))+'">'+content+'</optgroup>' : '';
+    const direct = Array.from(people,([key,p]) => option(key,p.name+' — '+p.department)).join('');
+    return {people,html:group('الموظفون المكلّفون بهذه المهمة','Assigned employees',direct) +
+      group('الأقسام · للتوزيع من المدير','Departments · manager assignment',depts)};
+  }
 
   // Category is a view concern. Do not change the receipt state or start a timer on review.
   function category(t) {
     if (t?.followUpWaiting) return 'review';
     if (!t || t.pendingManagerDistribution || t.deletedAt || t.archivedAt ||
         (t.status && !['new','in_progress'].includes(t.status))) return '';
+    // The publication notice is a new, confirmation-only item in Marketing.
+    if (t.followUp?.stage === 'published') return 'new';
     if (decision(t)) return 'returned';
     if (['submitted','approved','finished','working'].includes(t.employeeState)) return '';
     if ((!t.employeeState || t.employeeState === 'new') &&
@@ -58,8 +91,10 @@
     const f = t?.followUp;
     if (t?.followUpWaiting) return f?.stage === 'final' ? 'بانتظار الاعتماد النهائي' :
       'بانتظار موافقة ' + (f?.senderName || 'المرسل');
+    if (f?.stage === 'published') return 'تم النشر · بانتظار تأكيد الإنهاء';
     if (category(t) !== 'returned') return '';
     if (missingInfo(t)) return 'معادة للمتابعة · معلومات ناقصة';
+    if (awaitingPublication(t)) return 'بانتظار تأكيد النشر';
     if (requiresReview(t) && t.employeeState === 'submitted') return 'بانتظار الإرسال إلى طالب التنفيذ';
     return ({
       returned:'مطلوب متابعة الطلب', review:'مطلوب منك مراجعة العمل', changes:'تعديل مطلوب',
@@ -68,13 +103,14 @@
   }
   function summary(t) {
     const f = t?.followUp;
+    if (['published','completed'].includes(f?.stage) && !t.followUpWaiting) return publicationSummary(f);
     if (t?.socialFlow?.handoffNote && (missingInfo(t) ||
         (t.socialFlow.senderId && ['production_assignment','distribution'].includes(t.socialFlow.stage)))) {
       return '<div class="task-follow-note" data-mosh-record><span dir="auto">'+esc(t.socialFlow.handoffNote)+'</span></div>';
     }
     // Keep the requested changes visible after the worker accepts or starts this round.
     if (t?.followUpWaiting || (category(t) !== 'returned' &&
-        !(f?.stage === 'changes' && ['received','working','paused'].includes(t.employeeState)))) return '';
+        !((f?.stage === 'changes' || missingInfo(t)) && ['received','working','paused'].includes(t.employeeState)))) return '';
     const note = f?.note || (t.returnedForRevision && window.MoshReceiptModel49?.reason?.(t));
     if (!note && !f?.actorName) return '';
     return '<div class="task-follow-note" data-mosh-record>' +
@@ -90,7 +126,7 @@
   }
   function buttons(t) {
     return actions(t).map(command => '<button type="button" class="btn r35-ui-navigation task-follow-button' +
-      (['approve_review','deliver','request_review'].includes(command) ? ' primary' : '') +
+      (['approve_review','deliver','request_review','publish','confirm_published'].includes(command) ? ' primary' : '') +
       '" data-follow-command="' + command + '" data-follow-task="' + esc(t.id) +
       '" data-follow-version="' + esc(t._version) + '">' + markup(...commandTitle(t,command)) + '</button>').join('');
   }
@@ -100,10 +136,41 @@
     if (command === 'approve_review') return markup('مدير القسم', 'Department manager') + ' · ' + esc(f.productionDepartment);
     return esc(f.senderName || t.followUpSenderName || '');
   }
-  function formHtml(t, command) {
+  // Keep entered ad spend as decimal text. Zero means the post was organic.
+  function spend(raw) {
+    const amount = String(raw ?? '').trim().replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0) & 15)).replace(/٫/g,'.');
+    return /^\d{1,12}(?:\.\d{1,2})?$/.test(amount) ? amount : '';
+  }
+  function publicationSummary(f = {}) {
+    const amount = spend(f.spentAmount);
+    if (!amount || !SALES_CATALOG_CURRENCIES.includes(f.currency)) return '';
+    return '<div class="task-follow-note"><strong>' + markup('مبلغ التمويل المصروف','Amount spent') +
+      ' · <bdi dir="ltr" data-mosh-record>' + amount + ' ' + esc(f.currency) + '</bdi></strong>' +
+      (f.publisherName ? '<span>' + markup('نشرها','Published by') + ' · <bdi data-mosh-record>' +
+        esc(f.publisherName) + '</bdi></span>' : '') + '</div>';
+  }
+  function publishFields(to) {
+    return '<div class="task-publish-spend"><label>' + markup('مبلغ التمويل المصروف','Amount spent') +
+      '<input name="spentAmount" type="text" dir="ltr" inputmode="decimal" required autocomplete="off" placeholder="0.00"></label>' +
+      '<label>' + markup('العملة','Currency') + '<select required name="currency" dir="ltr" data-mosh-select-search="off">' +
+      SALES_CATALOG_CURRENCIES.map(code => '<option data-mosh-record>'+esc(code)+'</option>').join('') + '</select></label></div>' +
+      '<small>' + markup('أدخل 0 إذا لم يُصرف أي مبلغ. تعود المهمة لموظف التسويق لتأكيد الإنهاء.',
+        'Enter 0 if nothing was spent. The task returns to Marketing for final confirmation.') + '</small>' +
+      (to ? '<p>' + markup('المستلم','Recipient') + ' · <bdi data-mosh-record>' + to + '</bdi></p>' : '');
+  }
+  function formHtml(t, command, menu) {
     const to = recipient(t,command);
+    const header = '<form data-follow-form><h3 data-mosh-record>' + (window.MoshTaskUI?.titleHtml?.(t)??esc(t.title)) + '</h3>';
+    const footer = '<footer class="r34-actions"><button type="submit" class="r34-btn primary">' +
+      markup(...commandTitle(t,command)) + '</button><button type="button" class="r34-btn" data-follow-cancel>' +
+      markup('إلغاء','Cancel') + '</button></footer></form>';
+    if (command === 'publish') return header + publishFields(to) + footer;
+    if (command === 'confirm_published') return header + publicationSummary(t.followUp) +
+      '<small>' + markup('بعد التأكيد تنتهي المهمة وتنتقل لاعتماد السعر لدى المدير التنفيذي.',
+        'Confirmation closes the task and sends it for executive pricing approval.') + '</small>' + footer;
     const route = command === 'reroute';
     const publishing = command === 'publish_return';
+    const requestInfo = command === 'request_info';
     const afterDelivery = deliveredRevision(t,command);
     const guidance = command === 'request_review' && requiresReview(t)
       ? markup('يراجع طالب التنفيذ العمل أولاً، ثم يعود لمدير القسم المنفّذ للاعتماد النهائي.',
@@ -114,38 +181,39 @@
       : afterDelivery
       ? markup('تعود المهمة إلى المنفّذ السابق، أو إلى مدير القسم لإعادة توزيعها إذا لم يعد المنفّذ متاحاً. تراجع التعديل مجدداً قبل الاعتماد النهائي.',
           'The previous employee receives your request. If unavailable, their manager reassigns it. You review the changes again before final approval.')
-      : '';
+      : requestInfo ? markup('تعود نفس المهمة إلى طالب التنفيذ مع ملاحظتك ليستكمل المعلومات.',
+          'The task returns to the requester with your note so they can provide the missing information.') : '';
     const noteLabel = publishing ? markup('سبب الإرجاع (إلزامي)','Reason for return (required)')
+      : requestInfo ? markup('ما المعلومات الناقصة؟ (إلزامي)','What information is missing? (required)')
       : ['return_sender','request_changes'].includes(command)
       ? markup('ما التعديل المطلوب؟', 'What needs to change?')
       : markup('ملاحظة للمستلم (اختياري)', 'Note for recipient (optional)');
-    const destinations = (t.followUpDestinations || []).map(dept =>
-      '<option value="' + esc(dept) + '">' + esc(dept) + '</option>').join('');
-    return '<form data-follow-form><h3 data-mosh-record>' + (window.MoshTaskUI?.titleHtml?.(t)??esc(t.title)) + '</h3>' +
+    return header +
       (publishing ? '<label>' + markup('موظف التسويق المستلم','Marketing recipient') +
         '<select name="employeeId" required disabled data-mosh-select-search="off"></select></label>' +
         '<small role="status" data-return-status>' + markup('جارٍ تحميل الموظفين…','Loading employees…') + '</small>' +
         '<small>' + markup('تعود نفس المهمة مع سبب الإرجاع إلى الموظف المختار، وتحتاج لاعتماد مدير التسويق مجدداً قبل النشر.',
           'The selected employee receives this task and your reason. Marketing manager approval is required again before publishing.') + '</small>'
-        : route ? '<label>' + markup('القسم المستلم','Receiving department') +
-        '<select name="department" required><option value="">' + markup('اختر القسم','Choose a department') +
-        '</option>' + destinations + '</select></label><small>' +
-        markup('ستصل المهمة لمدير القسم المختار للتوزيع، وتُحفظ الملاحظة في محادثة المهمة.',
-          'The receiving manager will assign the task. Your note will appear in the task chat.') + '</small>'
+        : route ? '<label>' + (menu.people.size ? markup('المستلم','Recipient') : markup('القسم المستلم','Receiving department')) +
+        '<select name="department" required><option value="">' +
+        (menu.people.size ? markup('اختر موظفاً أو قسماً','Choose an employee or department') : markup('اختر القسم','Choose a department')) +
+        '</option>' + menu.html + '</select></label><small>' +
+        (menu.people.size ? markup('اختر اسماً للإرسال مباشرةً، أو قسماً ليوزّع مديره المهمة.',
+          'Choose an employee to send directly or a department for its manager to assign.')
+          : markup('ستصل المهمة لمدير القسم المختار للتوزيع، وتُحفظ الملاحظة في محادثة المهمة.',
+          'The receiving manager will assign the task. Your note will appear in the task chat.')) + '</small>'
         : to ? '<p>' + (afterDelivery ? markup('المنفّذ السابق','Previous assignee') : markup('إلى','To')) +
           ' <b data-mosh-record>' + to + '</b></p>' : '') +
       (guidance ? '<small>'+guidance+'</small>' : '') +
       '<label>' + noteLabel + '<textarea name="note" dir="auto" rows="3" ' +
-      (publishing ? 'required maxlength="1000"' : 'maxlength="2000"') + '></textarea></label>' +
+      (publishing || requestInfo ? 'required maxlength="1000"' : 'maxlength="2000"') + '></textarea></label>' +
       (afterDelivery
         ? '<small>'+markup('اكتب التعديل هنا، أو اترك الحقل فارغاً لاستخدام آخر تعليق نصّي كتبته بعد التسليم.',
             'Describe the changes here or leave this blank to use your last text comment after delivery.')+'</small>'
         : ['return_sender','request_changes'].includes(command)
         ? '<small>' + markup('إذا كتبت المطلوب في المحادثة، يمكنك ترك هذا الحقل فارغاً.',
             'You can leave this blank if you already explained it in the conversation.') + '</small>' : '') +
-      '<footer class="r34-actions"><button type="submit" class="r34-btn primary">' +
-      markup(...commandTitle(t,command)) + '</button><button type="button" class="r34-btn" data-follow-cancel>' +
-      markup('إلغاء','Cancel') + '</button></footer></form>';
+      footer;
   }
   async function loadMarketing(v,form) {
     const submit = form.querySelector('[type=submit]');
@@ -203,7 +271,8 @@
     if (String(overlay?.current()?.id) === v.id) overlay.close();
     else if (v.workspace?.isConnected) v.workspace.querySelector('.mw08-chrome > button:last-child')?.click();
     repaint(v);
-    window.MoshUI19?.toast?.(...(v.afterDelivery
+    window.MoshUI19?.toast?.(...(v.direct
+      ? ['أُرسلت المهمة مباشرةً إلى الموظف المختار.','Task sent directly to the selected employee.'] : v.afterDelivery
       ? ['أُرسل طلب التعديل إلى القسم المنفّذ.','Revision requested from the production department.'] : success[v.command]));
     void window.MoshAlerts19?.refresh?.(true);
     try {
@@ -216,24 +285,51 @@
   }
   function open(t,command,workspace) {
     if (!ui() || document.getElementById(dialogId)?.open || !actions(t).includes(command)) return;
+    if (command === 'confirm_published' && !publicationSummary(t.followUp)) {
+      window.MoshUI19?.toast?.('تعذّرت قراءة مبلغ التمويل. حدّث المهمة قبل تأكيد الإنهاء.',
+        'The recorded spend is missing. Refresh the task before confirming completion.');
+      window.MoshTaskInbox49?.requestRefresh?.();
+      return;
+    }
     const v = {id:String(t.id),version:t._version,command,department:t.department,workspace,afterDelivery:deliveredRevision(t,command),
       session:ui().snapshot(),request:{},busy:false};
     const title = commandTitle(t,command);
+    const menu = command === 'reroute' && transferMenu(queueRoute(t) ? [] : t.followUpEmployees, t.followUpDestinations || []);
     v.dialog = ui().dialog(dialogId,window.MoshLanguage?.uiCaption(...title) ?? title[0],
-      formHtml(t,command),true);
+      formHtml(t,command,menu),true);
     const form = v.dialog.querySelector('[data-follow-form]');
     form.querySelector('[data-follow-cancel]').onclick = () => ui().close(dialogId);
-    if (command === 'publish_return') {
+    if (command === 'publish') {
+      const amount = form.elements.spentAmount;
+      amount.oninput = () => amount.setCustomValidity(spend(amount.value) ? '' :
+        plain('أدخل مبلغاً من 0 حتى 999999999999.99 بخانتين عشريتين كحد أقصى.',
+          'Enter an amount from 0 to 999999999999.99 with up to two decimal places.'));
+    }
+    if (command === 'publish_return' || command === 'request_info') {
       const note = form.elements.note;
-      note.oninput = () => note.setCustomValidity(/[^\s\p{C}]/u.test(note.value) ? '' :
-        (window.MoshLanguage?.uiPlain('اكتب سبب الإرجاع.') || 'اكتب سبب الإرجاع.'));
-      void loadMarketing(v,form);
+      const required = command === 'request_info' ? ['اكتب المعلومات الناقصة.','Describe the missing information.']
+        : ['اكتب سبب الإرجاع.','Enter a reason for the return.'];
+      note.oninput = () => note.setCustomValidity(/[^\s\p{C}]/u.test(note.value) ? '' : plain(...required));
+      if (command === 'publish_return') void loadMarketing(v,form);
     }
     form.onsubmit = async event => {
       event.preventDefault();
+      if (command === 'publish') form.elements.spentAmount.oninput();
       if (v.busy || !form.reportValidity()) return;
-      const input = {version:v.version,command,note:form.elements.note.value.trim()};
-      if (command === 'reroute') input.department = form.elements.department.value;
+      const input = {version:v.version,command};
+      if (form.elements.note) input.note = form.elements.note.value.trim();
+      if (command === 'publish') {
+        input.spentAmount = spend(form.elements.spentAmount.value);
+        input.currency = form.elements.currency.value;
+        if (!input.spentAmount || !SALES_CATALOG_CURRENCIES.includes(input.currency)) return;
+      }
+      if (command === 'reroute') {
+        const value = form.elements.department.value;
+        const direct = menu.people.get(value);
+        input.department = direct?.department ?? value;
+        if (direct) input.employeeId = direct.id;
+        v.direct = !!direct;
+      }
       if (command === 'publish_return') {
         if (form.elements.employeeId.disabled || !input.note) return;
         input.employeeId = form.elements.employeeId.value;
@@ -245,7 +341,9 @@
         ui().guard(v.session);
         const current = find(v.id);
         if (current?._version !== v.version || !actions(current).includes(command)
-            || (command === 'reroute' && !current.followUpDestinations?.includes(input.department))) {
+            || (command === 'reroute' && (v.direct
+              ? queueRoute(current) || !current.followUpEmployees?.some(p=>p.id === input.employeeId && p.department === input.department)
+              : !current.followUpDestinations?.includes(input.department)))) {
           throw new Error('تغيّرت المهمة. حدّث القائمة وافتح المهمة مجدداً.');
         }
         const path = '/r34/tasks/'+encodeURIComponent(v.id)+'/follow-up';
@@ -276,5 +374,5 @@
     }
     open(t,b.dataset.followCommand,b.closest('.mw08-workspace'));
   },true);
-  window.MoshTaskFollowUp = {category,summary,label,waiting,buttons,decision,requiresReview,blocksCompletion,actions,queueRoute};
+  window.MoshTaskFollowUp = {category,summary,label,waiting,buttons,decision,requiresReview,blocksCompletion,actions,queueRoute,transferMenu,awaitingPublication};
 })();
