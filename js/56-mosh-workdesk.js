@@ -310,11 +310,12 @@ function select(id){
  return true;
 }
 const taskLabel=t=>window.MoshTaskFollowUp?.label?.(t)||R.label(t);
+const taskTitleHtml=t=>window.MoshTaskUI?.titleHtml?.(t)??esc(t.title||'مهمة');
 function renderPicker(force=false){
  const target=$('wd50PickerResults');if(!target||!pickerOpen)return;
- const query=txt($('wd50Search')?.value).toLowerCase();const all=rows().filter(t=>R.category(t)!=='review');const matches=all.filter(t=>[t.title,t.customer,t.taskNo,t.number].some(v=>txt(v).toLowerCase().includes(query)));
- const sig=JSON.stringify([selected,query,matches.map(t=>[t.id,t.title,t.customer,t._version,t.employeeState])]);if(!force&&sig===pickSig)return;pickSig=sig;
- target.innerHTML=matches.slice(0,25).map(t=>'<button type="button" data-wd50-pick="'+esc(t.id)+'" class="'+(String(t.id)===selected?'selected':'')+'"><b>'+esc(t.title||'مهمة')+'</b><small>'+esc([t.customer,taskLabel(t)].filter(Boolean).join(' · '))+'</small></button>').join('')||'<p class="wd50-empty"><span data-mosh-language-label="No matching tasks."><span data-mosh-arabic-source>لا توجد مهام مطابقة.</span></span></p>';
+ const query=txt($('wd50Search')?.value).toLowerCase();const all=rows().filter(t=>R.category(t)!=='review');const matches=all.filter(t=>[t.title,t.customer,t.taskNo,t.number,window.MoshTaskUI?.numberText?.(t)].some(v=>txt(v).toLowerCase().includes(query)));
+ const sig=JSON.stringify([selected,query,matches.map(t=>[t.id,t.taskNo,t.number,t.title,t.customer,t._version,t.employeeState])]);if(!force&&sig===pickSig)return;pickSig=sig;
+ target.innerHTML=matches.slice(0,25).map(t=>'<button type="button" data-wd50-pick="'+esc(t.id)+'" class="'+(String(t.id)===selected?'selected':'')+'"><b>'+taskTitleHtml(t)+'</b><small>'+esc([t.customer,taskLabel(t)].filter(Boolean).join(' · '))+'</small></button>').join('')||'<p class="wd50-empty"><span data-mosh-language-label="No matching tasks."><span data-mosh-arabic-source>لا توجد مهام مطابقة.</span></span></p>';
  if(matches.length>25)target.insertAdjacentHTML('beforeend','<small><span data-mosh-language-label="The first 25 results came from"><span data-mosh-arabic-source>ظهرت أول 25 نتيجة من</span></span> '+matches.length+'<span data-mosh-language-label="Write a part of the name to narrow the search."><span data-mosh-arabic-source>؛ اكتب جزءاً من الاسم لتضييق البحث.</span></span></small>');
 }
 function actionButtons(t){
@@ -342,13 +343,13 @@ function actionButtons(t){
 function renderTask(force=false){
  let t=find(selected);if(!t||!own(t)){selected=String(running()[0]?.id||presence().record?.pausedTaskId||'');t=find(selected);if(t&&!own(t)){t=null;selected='';}}
  const step=window.MoshSocialSubtask?.stage(t);
- const sig=JSON.stringify([selected,t?.title,t?.customer,t?.status,t?.work_timing,t?.workTiming,t?._version,t?.employeeState,t?.returnedForRevision,t?.workChat?.at(-1)?.id,t?.workTiming?.activeStartedAt,t?.followUp,t?.followUpActions,busy,A.workdeskUncertain(),t&&allowed(t)]);
+ const sig=JSON.stringify([selected,t?.taskNo,t?.number,t?.title,t?.customer,t?.status,t?.work_timing,t?.workTiming,t?._version,t?.employeeState,t?.returnedForRevision,t?.workChat?.at(-1)?.id,t?.workTiming?.activeStartedAt,t?.followUp,t?.followUpActions,busy,A.workdeskUncertain(),t&&allowed(t)]);
  if(!force&&sig===taskSig)return;taskSig=sig;
  $('wd50Task').dataset.empty=String(!t);
  $('wd50Task').dataset.taskId=t?String(t.id):'';
  const followUpNote=t&&window.MoshTaskFollowUp?.summary?.(t);
  $('wd50Task').innerHTML=t?
-  '<div class="wd50-task-head"><div><button type="button" class="wd51-task-title" data-mr49-open="'+esc(t.id)+'"><b>'+esc(t.title||'مهمة')+'</b></button>'+
+  '<div class="wd50-task-head"><div><button type="button" class="wd51-task-title" data-mr49-open="'+esc(t.id)+'"><b>'+taskTitleHtml(t)+'</b></button>'+
   '<div class="wd51-row-info"><small class="wd53-task-client">'+(t.customer?esc(t.customer):labels('لم يُحدَّد عميل','No customer specified'))+'</small>'+
   '<span class="wd50-task-state">'+(step?labels(...step)+(t.employeeState==='new'?'':' · '+labels(R.label(t))):labels(taskLabel(t)))+'</span></div></div>'+
   '<button type="button" class="wd50-details" data-wd50-details="'+esc(t.id)+'">'+labels('التفاصيل ←','Details →')+'</button></div>'+

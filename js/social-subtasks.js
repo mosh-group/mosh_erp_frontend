@@ -85,7 +85,7 @@
     approve:['اعتماد وإرسال للنشر','Approve and assign publishing'],
     publish:['تم النشر','Published'],
     publish_transfer:['تحويل لموظف نشر','Transfer to another publisher'],
-    publish_return:['إرجاع للتعديل','Return for revision'],
+    publish_return:['إرجاع للتعديل في التسويق','Return to Marketing for revision'],
     complete:['تم إنهاء والنشر','Confirm completion and publishing'],
     claim:['استلام المهمة','Claim task']
   };
@@ -165,6 +165,13 @@
   const select = (name,html) => '<select required name="'+name+'" data-mosh-select-search="off">'+html+'</select>';
   const hint = (ar,en) => '<p class="social-hint">'+label(ar,en)+'</p>';
   const selectedIds = form => Array.from(form.querySelectorAll('input[name=employeeIds]:checked'), el => el.value);
+  // Older servers return to the original requester automatically. An explicit empty roster forbids a return.
+  function returnRecipients(data) {
+    if (!Object.hasOwn(data,'marketingEmployees')) return null;
+    return Array.isArray(data.marketingEmployees)
+      ? data.marketingEmployees.filter(p => typeof p?.id === 'string' && p.id.trim() && typeof p.name === 'string' && p.name.trim())
+      : [];
+  }
   const currencies = ['USD','SYP','EUR','AED','SAR','LBP','JOD','TRY','EGP'];
   // Keep money as decimal text, including an explicit zero. Support Arabic keyboards.
   const decimal = value => String(value ?? '').trim().replace(/[٠-٩۰-۹]/g, digit => String(digit.charCodeAt(0) & 15)).replace(/٫/g,'.');
@@ -327,8 +334,24 @@
           'The same approved task and attachments go to the selected employee, who can publish it or transfer it to another publisher.')
         : hint('لا يوجد موظف نشر آخر متاح حالياً.','No other publisher is currently available.');
     } else if (command === 'publish_return') {
-      fields.innerHTML = hint('وضّح ما يمنع النشر ليتمكن موظف التسويق من تعديله وإرساله للاعتماد مجدداً.',
-        'Explain what prevents publishing so Marketing can revise the task and resubmit it for approval.');
+      const choices = returnRecipients(data);
+      const explanation = hint('وضّح سبب الإرجاع. تحتاج المهمة لاعتماد مدير التسويق مجدداً بعد التعديل. لن يُسجّل نشر أو مبلغ تمويل.',
+        'Explain what needs revision. Marketing manager approval will be required again. No publication or spend will be recorded.');
+      if (!choices) {
+        fields.innerHTML = explanation;
+      } else if (!choices.length) {
+        confirm.disabled = true;
+        fields.innerHTML = hint('لا يوجد موظف تسويق متاح لاستلام المهمة حالياً.','No Marketing employee is available to receive this task.') +
+          '<button type="button" class="r34-btn r35-ui-navigation" data-refresh-marketing>'+
+          label('تحديث قائمة الموظفين','Refresh staff list')+'</button>';
+      } else {
+        const original = choices.find(p => p.id === data.keyAccountId);
+        fields.innerHTML = field(['موظف التسويق المستلم','Marketing recipient'],
+          select('employeeId',placeholder('اختر موظف التسويق','Select a Marketing employee')+people(choices))) +
+          (original ? '' : hint('المرسل الأصلي غير متاح. اختر موظفاً آخر من التسويق.',
+            'The original requester is unavailable. Select another Marketing employee.')) + explanation;
+        form.elements.employeeId.value = original?.id ?? '';
+      }
     } else if (command === 'complete') {
       fields.innerHTML = '<div class="social-hint">'+label('مبلغ التمويل المصروف','Amount spent')+
         ' · <strong><bdi dir="ltr" data-mosh-record>'+E(data.spentAmount)+' '+E(data.currency)+'</bdi></strong></div>'+
@@ -372,7 +395,7 @@
       : label('ملاحظة للمستلم (اختياري)','Note for the recipient (optional)');
     const reason = command === 'publish_return' ? caption('اكتب سبب الإرجاع.','Enter a reason for the return.')
       : caption('اكتب التعديل المطلوب.','Describe the requested changes.');
-    note.oninput = () => note.setCustomValidity(note.required && !note.value.trim()
+    note.oninput = () => note.setCustomValidity(note.required && !/[^\s\p{C}]/u.test(note.value)
       ? (window.MoshLanguage?.uiPlain(reason) ?? reason) : '');
     note.oninput();
   }
@@ -389,6 +412,13 @@
       input.employeeIds = selectedIds(form);
     } else if (command === 'approve' || command === 'assign' || command === 'publish_transfer') {
       input.employeeId = form.elements.employeeId.value;
+    } else if (command === 'publish_return') {
+      const choices = returnRecipients(data);
+      if (choices) {
+        const id = form.elements.employeeId?.value;
+        if (!choices.some(p => p.id === id)) return null;
+        if (id !== data.keyAccountId) input.employeeId = id;
+      }
     } else if (command === 'publish') {
       input.spentAmount = decimal(form.elements.spentAmount.value);
       input.currency = data.currency || form.elements.currency.value;
@@ -432,7 +462,7 @@
     if (!form.reportValidity()) return;
     if (find(v.id)?._version !== v.data.version) return stale(v);
     const input = payload(v.data,form,command);
-    if (input.employeeIds?.length === 0) return;
+    if (!input || input.employeeIds?.length === 0) return;
     v.busy = true;
     ui.busy(v.dialog,true);
     try {
@@ -476,7 +506,7 @@
         '<button type="button" class="r35-ui-navigation" data-social-command="'+command+'">'+label(...commandLabel(data,command))+'</button>'
       ).join('')+'</div>';
     const heading = data.stage === 'published' ? stages.published : stage(t);
-    v.body.innerHTML = '<header><small>'+label(...heading)+'</small><h3 dir="auto" data-mosh-record>'+E(t.title)+'</h3>'+
+    v.body.innerHTML = '<header><small>'+label(...heading)+'</small><h3 data-mosh-record>'+(window.MoshTaskUI?.titleHtml?.(t)??E(t.title))+'</h3>'+
       (t.customer ? '<span data-mosh-record>'+E(t.customer)+'</span>' : '')+productionDetails(data,t)+'</header>' +
       '<form>'+choices+'<div data-social-fields></div><div data-social-note>'+
       field(['ملاحظة للمستلم (اختياري)','Note for the recipient (optional)'],'<textarea name="note" rows="2" maxlength="1000"></textarea>')+
@@ -484,12 +514,20 @@
       '<button class="r34-btn r35-ui-navigation" type="button" data-r34="close" data-id="'+dialogId+'">'+label('إلغاء','Cancel')+'</button></footer></form>';
     const form = v.body.querySelector('form');
     if (previous) form.elements.note.value = previous.note;
+    const drafts = new Map();
     let command;
     const change = action => {
       if (command === action || v.busy || !commands.includes(action)) return;
+      // A handoff to another publisher and a revision request are addressed to different people.
+      if (data.stage === 'publishing' && command) {
+        drafts.set(command,{note:form.elements.note.value,recipient:form.elements.employeeId?.value});
+        form.elements.note.value = drafts.get(action)?.note ?? '';
+      }
       command = action;
       form.querySelectorAll('[data-social-command]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.socialCommand === action)));
       recipients(form,data,action);
+      const draft = drafts.get(action);
+      if (draft?.recipient && form.elements.employeeId) form.elements.employeeId.value = draft.recipient;
       const retry = form.querySelector('[data-refresh-marketing]');
       if (retry) retry.onclick = () => load(v,{command,note:form.elements.note.value});
       v.dialog.querySelector('[data-r34-error]')?.remove();

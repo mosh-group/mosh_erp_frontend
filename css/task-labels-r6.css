@@ -1,5 +1,53 @@
 /* R6: identity only, deliberately no global font-size overrides. */
 .mt54-reference,.field:has(>input[id^="taskEditTaskNo_"]){display:none!important}
+/* The number and the entire wrapping title occupy separate columns. */
+html body .mt54-numbered-title {
+  display:grid;
+  grid-template-columns:86px minmax(0,1fr);
+  column-gap:12px;
+  align-items:baseline;
+  min-width:0;
+  width:100%;
+  text-align:start;
+  font:inherit;
+}
+html body .mt54-numbered-title > .mt54-title-text {
+  min-width:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  text-wrap:pretty;
+  font:inherit;
+  color:inherit;
+}
+html body bdi.mt54-task-number {
+  box-sizing:border-box;
+  font:500 13px/17px -apple-system,Arial,sans-serif!important;
+  font-variant-numeric:tabular-nums!important;
+  color:#e7c577!important;
+  text-align:start;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  padding-right:12px;
+  border-right:1px solid #59534a;
+}
+html body :dir(rtl) > bdi.mt54-task-number {
+  padding:0 0 0 12px;
+  border-right:0;
+  border-left:1px solid #59534a;
+}
+html[data-mosh-theme="light"] body bdi.mt54-task-number { color:#805708!important; }
+.customer-task-entry summary > .mt54-numbered-title { display:inline-grid; width:calc(100% - 1.5em); }
+#wd51HomeRows .wd51-home-task > div:first-child:has(.mt54-numbered-title),
+#appShell #employeeSpaceV11 #wd50Task .wd50-task-head > div:has(.mt54-numbered-title) { flex:auto; min-width:0; }
+#mr49Inbox .wd51-task-title:has(.mt54-numbered-title),
+.mt54-identity > .mt54-task-name:has(.mt54-numbered-title) { width:100%; }
+@media (min-width:731px) {
+  .list-table td.mt54-task-name:has(.mt54-numbered-title) { min-width:235px; }
+  :is(#wd51HomeRows,#wd50Task) .wd51-task-title:has(.mt54-task-number) + .wd51-row-info,
+  #mr49ListRows .mr49-task-copy > b:has(.mt54-task-number) + small {
+    padding-inline-start:98px;
+  }
+}
 .mt54-identity{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .mt54-task-name,.db9-table .mt54-task-name,.mgr28-item .mt54-task-name,.mk33-table .mt54-task-name{font-size:20px!important;line-height:1.6!important;font-weight:700!important;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;color:var(--text,#f0eee7)!important;min-width:0}
 .mt54-client-name,.db9-table .mt54-client-name,.mgr28-item .mt54-client-name{font-size:17px!important;line-height:1.6!important;font-weight:500!important;white-space:normal!important;overflow-wrap:anywhere;color:#d0d5d5!important;min-width:0}

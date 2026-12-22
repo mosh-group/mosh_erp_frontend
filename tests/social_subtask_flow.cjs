@@ -543,12 +543,12 @@ test('the publisher sees the actual balance and a non-blocking projected overrun
   assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish',spentAmount:'700.01',currency:'USD'}]);
 });
 
-test('a technical return needs a reason and sends no amount or currency',async()=>{
+test('an older server without a Marketing roster still gets a reason and no recipient or spend',async()=>{
   const f=await publicationDialog('USD');
   f.form.elements.spentAmount.value='2.00';
   f.change('publish_return');
-  assert.equal(f.confirm.innerHTML,'إرجاع للتعديل');
-  assert.doesNotMatch(f.fields.innerHTML,/spentAmount/);
+  assert.equal(f.confirm.innerHTML,'إرجاع للتعديل في التسويق');
+  assert.doesNotMatch(f.fields.innerHTML,/spentAmount|employeeId/);
   const note=f.form.elements.note;
   assert.equal(note.required,true);
   note.value='  ';note.oninput();
@@ -557,6 +557,75 @@ test('a technical return needs a reason and sends no amount or currency',async()
   note.value='  الفيديو لا يفتح  ';note.oninput();
   await f.submit();
   assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish_return',note:'الفيديو لا يفتح'}]);
+});
+
+const marketingRoster = [{id:'alternate',name:'سارة'},{id:'requester',name:'تقى'}];
+async function marketingReturnDialog(marketingEmployees,initial='publish_return') {
+  const f=handoffDialog();
+  publishingTask(f.item);
+  f.window.MoshApi.user={employeeId:'publisher'};
+  const data={...f.item.socialFlow,actions:['publish','publish_transfer','publish_return'],currency:'USD',
+    publishers:[{id:'other',name:'موظف نشر آخر'}],marketingEmployees,requesterName:'تقى'};
+  await f.open(data,initial);
+  return {f,data};
+}
+
+test('a return preselects the original Marketing requester by id and sends only the required reason',async()=>{
+  const {f}=await marketingReturnDialog(marketingRoster);
+  assert.match(f.fields.innerHTML,/موظف التسويق المستلم/);
+  assert.match(f.fields.innerHTML,/<select required name="employeeId"/);
+  assert.match(f.fields.innerHTML,/سارة.*تقى/);
+  assert.match(f.fields.innerHTML,/اعتماد مدير التسويق/);
+  assert.doesNotMatch(f.fields.innerHTML,/multiple|checkbox|name="department"|موظف نشر آخر|spentAmount|name="currency"/);
+  assert.equal(f.form.elements.employeeId.value,'requester');
+  const note=f.form.elements.note;
+  note.value='  ';note.oninput();
+  await f.submit();
+  assert.deepEqual(f.writes,[]);
+  note.value='  عدّل القياس  ';note.oninput();
+  await f.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish_return',note:'عدّل القياس'}]);
+});
+
+test('a publisher may choose a single alternate without leaking the publishing transfer recipient, note or spend',async()=>{
+  const {f}=await marketingReturnDialog(marketingRoster,'publish_transfer');
+  const {employeeId,note,spentAmount}=f.form.elements;
+  employeeId.value='other';
+  note.value='رسالة النشر';
+  spentAmount.value='99';
+  f.change('publish_return');
+  assert.equal(note.value,'');
+  assert.equal(employeeId.value,'requester');
+  note.value='  تعديل الفيديو  ';note.oninput();
+  employeeId.value='other';
+  await f.submit();
+  assert.deepEqual(f.writes,[],'a publisher is not an eligible Marketing recipient');
+  employeeId.value='alternate';
+  f.change('publish_transfer');
+  assert.equal(note.value,'رسالة النشر');
+  assert.equal(employeeId.value,'other');
+  f.change('publish_return');
+  assert.equal(employeeId.value,'alternate');
+  await f.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish_return',employeeId:'alternate',note:'تعديل الفيديو'}]);
+});
+
+test('an explicit empty roster blocks returns, and a newly eligible alternate must be selected deliberately',async()=>{
+  const {f,data}=await marketingReturnDialog([]);
+  assert.equal(f.confirm.disabled,true);
+  assert.match(f.fields.innerHTML,/لا يوجد موظف تسويق متاح/);
+  f.form.elements.note.value='تصحيح المقاس';f.form.elements.note.oninput();
+  await f.submit();
+  assert.deepEqual(f.writes,[]);
+  await f.retry({...data,marketingEmployees:[null,marketingRoster[0]]});
+  assert.match(f.fields.innerHTML,/المرسل الأصلي غير متاح/);
+  assert.equal(f.form.elements.employeeId.value,'');
+  assert.equal(f.form.elements.note.value,'تصحيح المقاس');
+  await f.submit();
+  assert.deepEqual(f.writes,[]);
+  f.form.elements.employeeId.value='alternate';
+  await f.submit();
+  assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command:'publish_return',employeeId:'alternate',note:'تصحيح المقاس'}]);
 });
 
 test('only completion is submitted after review of returned publishing details on the same task',async()=>{

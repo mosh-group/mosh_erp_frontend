@@ -4027,7 +4027,7 @@ const assigned=all.filter(t=>!t.pendingManagerDistribution&&!needsSocialDistribu
     <tbody>
      ${result.items.map(t=>`<tr>
       <td class="mt54-reference" hidden aria-hidden="true"><button class="link-btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'distribution')">${esc(t.taskNo||t.number)}</button></td>
-      <td class="mt54-task-name">${esc(t.title||'-')}</td>
+      <td class="mt54-task-name">${MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
       <td>${esc(t.dueDate||'-')}</td>
       ${needsSocialDistribution(t)?`<td colspan="2">${window.MoshSocialSubtask.button(t,'btn primary')}</td>`:`
@@ -4094,7 +4094,7 @@ function productiveCustomerTaskCard(customer,tasks,taskAction,start=0){
     const description=String(task.caption??'').trim()||String(task.description??'').trim();
     const status=productiveTaskHasAssignment(task)?productiveTaskStateLabel(task):'بانتظار التوزيع';
     return `<details class="customer-task-entry"${task.teamMembers?` data-team-distribution="${esc(task.id)}"`:''}${index===0?' open':''}>
-     <summary>${start+index+1}. ${esc(MoshTaskUI.title(task))}${productiveParentLine(task)}</summary>
+     <summary>${MoshTaskUI.numberText?.(task)?'':(start+index+1)+'. '}${MoshTaskUI.titleHtml?.(task)??esc(MoshTaskUI.title(task))}${productiveParentLine(task)}</summary>
      ${sharedDepartmentLabel(task)}
      <p class="muted">${task.teamMembers?taskViewMarkup('تم التوزيع','Assigned to Team'):taskViewMarkup(status)}${task.dueDate?" · "+taskViewMarkup("التسليم")+" "+esc(task.dueDate):""}</p>
      ${description?`<p class="customer-task-description" dir="auto">${esc(description)}</p>`:''}
@@ -4319,7 +4319,7 @@ const selected=all.filter(task=>(!customer||productiveTaskCustomer(task)===custo
  && (employee==='all'||(manager?productiveEmployeeMatches(task,employee):(task.teamMembers||[task]).some(member=>normalizeStaffName(member.assignee)===employee)))
  && productiveTaskMatchesState(task,status));
 const pageKey=productiveRunningPage(key,kind);const result=filterAndPageAppList(pageKey,selected,t=>[t.taskNo,t.number,t.title,t.customer,t.assignee,t.dueDate,productiveTaskStateLabel(t),t.parentTaskTitle,
- ...(t.teamMembers||[]).flatMap(member=>[member.assignee,productiveTaskStateLabel(member)])
+ ...(t.teamMembers||[]).flatMap(member=>[member.taskNo,member.number,member.assignee,productiveTaskStateLabel(member)])
 ].join(' '));const counts={all:all.length,new:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'new')).length,working:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'working')).length,revision:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'revision')).length,review:all.filter(t=>productiveTaskHasAssignment(t)&&productiveTaskMatchesState(t,'review')).length
 };box.innerHTML=`
   <div class="design-board-head">
@@ -4378,7 +4378,7 @@ const pageKey=productiveRunningPage(key,kind);const result=filterAndPageAppList(
     <tbody>
      ${result.items.map((t,index)=>`<tr class="data"${t.teamMembers?` data-team-distribution="${esc(t.id)}"`:''}${!t.followUpWaiting&&window.MoshAuth37?.canModule?.(key,'details')?` onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'running')"`:''}>
       <td>${result.start+index+1}</td><td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
-      <td class="mt54-task-name">${esc(t.title||'-')}${t.teamMembers?'':sharedDepartmentLabel(t)||productiveParentLine(t)}</td>
+      <td class="mt54-task-name">${MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}${t.teamMembers?'':sharedDepartmentLabel(t)||productiveParentLine(t)}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
       ${personal?'':`<td class="productive-assignee">${t.teamMembers?productiveTeamMemberButtons(key,t):(t.assignee?esc(t.assignee):productiveTaskHasAssignment(t)?'—':taskViewMarkup("غير موزعة"))} ${departmentAssignmentButtons(key,t)}</td>`}
       <td>${t.teamMembers?`<span class="workflow-status working">${taskViewMarkup('تم التوزيع','Assigned to Team')}</span>`:`<span class="workflow-status ${workflowStatusClass(t)}"><span class="design-state-dot ${productiveTaskStateKey(t)}"></span>${taskViewMarkup(!productiveTaskHasAssignment(t)?"بانتظار التوزيع":productiveTaskStateLabel(t))}</span>`}</td>
@@ -4439,7 +4439,7 @@ function renderDepartmentTasks(department,containerId){const box=document.getEle
     <tbody>
      ${result.items.map(t=>`<tr class="data" onclick="openDepartmentTaskDetails(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">
       <td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
-      <td class="mt54-task-name">${esc(t.title)}${t.parentTaskId?` <span class="muted">— ${esc(t.parentTaskTitle||'-')}</span>`:''}</td>
+      <td class="mt54-task-name">${MoshTaskUI.titleHtml?.(t)??esc(t.title)}${t.parentTaskId?` <span class="muted">— ${esc(t.parentTaskTitle||'-')}</span>`:''}</td>
       ${customer?'':`<td class="mt54-client-name">${esc(t.customer||'-')}</td>`}
       <td>${t.assignee||manager?.name?esc(t.assignee||manager.name):taskViewMarkup("مدير القسم")}</td>
       <td><span class="workflow-status ${workflowStatusClass(t)}">${taskViewMarkup(workflowEmployeeLabel(t))}</span></td>
@@ -4924,7 +4924,7 @@ function paintAllTasks(box, result, company, packagesOnly) {
     return `<tr${!company ? ` class="data" onclick="openTaskDetailsFromAll(${MoshTaskUI.arg(task.id)})"` : ''}>
       <td>${result.start + index + 1}</td>
       <td class="mt54-reference" hidden aria-hidden="true">${esc(task.taskNo || task.number)}</td>
-      <td class="mt54-task-name">${esc(task.title)}${company&&task.canManageTaskServices===true?window.MoshTaskServices?.companyButton(task)??"":""}</td>
+      <td class="mt54-task-name">${MoshTaskUI.titleHtml?.(task)??esc(task.title)}${company&&task.canManageTaskServices===true?window.MoshTaskServices?.companyButton(task)??"":""}</td>
       ${packageCell}
       ${customer ? '' : `<td class="mt54-client-name">${esc(task.customer || '-')}</td>`}
       <td>${taskViewMarkup(departmentDisplayName(task.department) || '-')}</td>
@@ -5100,7 +5100,7 @@ box.innerHTML=`
       <tbody>
        ${getSubTasks(t.id).map(st=>`<tr class="data" onclick="openSubTaskDetails(${MoshTaskUI.arg(st.id)},${MoshTaskUI.arg(t.id)})">
         <td class="mt54-reference" hidden aria-hidden="true">${esc(st.taskNo||st.number)}</td>
-        <td class="mt54-task-name">${esc(st.title)}${st.parentTaskTitle?` <span class="muted">— ${esc(st.parentTaskTitle)}</span>`:''}</td>
+        <td class="mt54-task-name">${MoshTaskUI.titleHtml?.(st)??esc(st.title)}${st.parentTaskTitle?` <span class="muted">— ${esc(st.parentTaskTitle)}</span>`:''}</td>
         <td>${esc(st.department||'-')}</td>
         <td>${esc(st.assignee||'-')}</td>
         <td>${taskViewMarkup(workflowEmployeeLabel(st))}</td>
@@ -5237,7 +5237,7 @@ function renderSalesTasks(){const box=document.getElementById('salesTasksContain
   <div class="sales-task-card">
    <div class="task-head">
     <div>
-      <b class="mt54-task-name">${esc(t.title)}</b>
+      <b class="mt54-task-name">${MoshTaskUI.titleHtml?.(t)??esc(t.title)}</b>
       ${MoshTaskUI.clientHtml(t)}
       <div class="muted"><span data-mosh-language-label="Sales order reference:"><span data-mosh-arabic-source>مرجع أمر المبيعات:</span></span> ${esc(t.salesOrderNo||'-')}</div>
     </div>

@@ -520,12 +520,13 @@
     }
     return '';
   }
+  const taskTitleHtml=t=>window.MoshTaskUI?.titleHtml?.(t)??esc(t.title||'مهمة بلا عنوان');
   function taskRow(t){
     const returned=inboxTab(t)==='returned';
     const disabled=!allowed(t,'view')||!allowed(t,'details');
     const controls=t.followUpWaiting?'':'<div class="mr49-task-actions"><button type="button" data-mr49-open="'+esc(t.id)+'" '+(disabled?'disabled title="لا توجد صلاحية فتح التفاصيل"':'aria-label="فتح '+esc(t.title||'المهمة')+'"')+'>فتح ←</button>'+
       (inboxTab(t)!=='review'?'<button type="button" data-wd50-select="'+esc(t.id)+'" '+(disabled?'disabled':'')+'>لوحة عملي</button>':'')+'</div>';
-    return '<div class="mr49-task-row'+(returned?' mr49-returned':'')+'"><div class="mr49-task-copy"><b>'+esc(t.title||'مهمة بلا عنوان')+'</b>'+
+    return '<div class="mr49-task-row'+(returned?' mr49-returned':'')+'"><div class="mr49-task-copy"><b>'+taskTitleHtml(t)+'</b>'+
       '<small class="wd53-task-client">'+esc(t.customer||'لم يُحدَّد عميل')+'</small>'+
       (t.dueDate?'<small class="wd53-task-due"><span data-mosh-language-label="Due:"><span data-mosh-arabic-source>الموعد:</span></span> '+esc(t.dueDate)+'</small>':'')+
       followUpInfo(t)+'</div>'+controls+'</div>';
@@ -547,7 +548,7 @@
     return '<button type="button" class="'+className+'" data-mr49-create-personal>'+caption+'</button>';
   }
 
-  const matchesHome=(t,q)=>!q||[t.title,t.customer,t.taskNo,t.number].some(v=>text(v).toLocaleLowerCase('ar').includes(q));
+  const matchesHome=(t,q)=>!q||[t.title,t.customer,t.taskNo,t.number,window.MoshTaskUI?.numberText?.(t)].some(v=>text(v).toLocaleLowerCase('ar').includes(q));
   const customerPicker=id=>'<div class="task-client-picker" hidden><select id="'+id+'" aria-label="تصفية حسب العميل" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;تصفية حسب العميل&quot;,&quot;Filter by customer&quot;]}"></select></div>';
   function showCustomerFilter(id,tasks,selected){
     const field=$(id);
@@ -580,7 +581,7 @@
     if(!t){slot.replaceChildren();return;}
     const label=inboxTab(t)==='returned'?mark('مهمة معادة للمتابعة','Returned for follow-up'):mark('وصلتك مهمة جديدة','New task assigned');
     slot.innerHTML='<button type="button" data-wd50-select="'+esc(t.id)+'">'+
-      '<span>'+label+'</span><b>'+esc(t.title||'مهمة بلا عنوان')+
+      '<span>'+label+'</span><b>'+taskTitleHtml(t)+
       (homeCustomer&&t.customer&&text(t.customer)!==homeCustomer?' · '+esc(t.customer):'')+'</b>'+
       (arrivals.length>1?'<span dir="ltr">+'+(arrivals.length-1)+'</span>':'')+
       '<span>'+mark('عرض المهمة ←','View task →')+'</span></button>';
@@ -703,7 +704,7 @@
     const allowPersonalTask=!!window.MoshPersonalTask?.available?.();
     const allowCompleted=canViewCompleted();
     const clientFlow=window.MoshKeyAccountFlow?.button(null,'mr49-all')||'';
-    const sig=JSON.stringify([uid,homeTab,homeQuery,homeCustomer,selectedId,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.employeeState,t.returnedForRevision,model.reason(t),t.followUpWaiting,t.followUp,t.followUpActions,allowed(t,'view'),allowed(t,'details')]),approvals,refreshError,allowPersonalTask,allowCompleted,clientFlow,distribution]);
+    const sig=JSON.stringify([uid,homeTab,homeQuery,homeCustomer,selectedId,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.number,t.employeeState,t.returnedForRevision,model.reason(t),t.followUpWaiting,t.followUp,t.followUpActions,allowed(t,'view'),allowed(t,'details')]),approvals,refreshError,allowPersonalTask,allowCompleted,clientFlow,distribution]);
     if(sig===cardSignature)return;cardSignature=sig;
     const slot=$('wd51Distribution'),expanded=slot.querySelector('details')?.open;
     slot.hidden=!distribution;
@@ -753,7 +754,7 @@
     const taskPreview=preview.map(t=>{
       const disabled=!allowed(t,'view')||!allowed(t,'details'),returned=homeTab==='returned';
       const review=homeTab==='review',id=esc(t.id);
-      const title=esc(t.title||'مهمة بلا عنوان');
+      const title=taskTitleHtml(t);
       const followUp=window.MoshTaskFollowUp;
       const decision=!disabled&&followUp?.decision?.(t);
       const action=decision&&followUp.buttons?.(t);
@@ -833,8 +834,8 @@
     const feedback=tracking.loading?'جارٍ تحديث متابعة المهام…':tracking.error;
     const cards=rows.map((t,index)=>{
       const label=labels[t.status]||(t.employeeState==='finished'?'منتهية في القسم الحالي':model.label(t));
-      const number=(numberFrom+index).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{numberingSystem:window.MoshLanguage?.locale('ar-SY')==='en-GB'?'latn':'arab'})+'. ';
-      return '<article class="mr49-list-item"><div class="mr49-task-copy"><b>'+number+esc(t.title||'مهمة بلا عنوان')+'</b><small><span data-mosh-language-label="Current department:"><span data-mosh-arabic-source>القسم الحالي:</span></span> '+esc(t.department||'غير محدد')+' · '+esc(label)+'</small></div></article>';
+      const number=window.MoshTaskUI?.numberText?.(t)?'':(numberFrom+index).toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{numberingSystem:window.MoshLanguage?.locale('ar-SY')==='en-GB'?'latn':'arab'})+'. ';
+      return '<article class="mr49-list-item"><div class="mr49-task-copy"><b>'+number+taskTitleHtml(t)+'</b><small><span data-mosh-language-label="Current department:"><span data-mosh-arabic-source>القسم الحالي:</span></span> '+esc(t.department||'غير محدد')+' · '+esc(label)+'</small></div></article>';
     }).join('');
     return (feedback?'<p role="status">'+esc(feedback)+'</p>':'')+(cards||(!feedback?'<p class="mr49-list-empty"><span data-mosh-language-label="No marketing tasks match the filters."><span data-mosh-arabic-source>لا توجد مهام تسويق مطابقة.</span></span></p>':''));
   }
@@ -891,7 +892,7 @@
         : label('بانتظار الاعتماد','Awaiting Approval');
       const details=[t.employeeName?label('الموظف','Employee')+' · '+esc(t.employeeName):'',
         t.department?label(t.department):'',t.customer?esc(t.customer):'',t.completedAt?esc(fmtDate(t.completedAt)):''].filter(Boolean).join(' · ');
-      return '<article class="mr49-list-item"><div class="mr49-task-copy"><b>'+esc(t.title||'مهمة بلا عنوان')+'</b>'+
+      return '<article class="mr49-list-item"><div class="mr49-task-copy"><b>'+taskTitleHtml(t)+'</b>'+
         (details?'<small>'+details+'</small>':'')+'</div><small class="mr49-list-state">'+status+'</small></article>';
     }).join('');
     return feedback+(cards||(!feedback?'<p class="mr49-list-empty">'+label('لا توجد مهام منجزة ضمن هذا العرض.','No completed tasks in this view.')+'</p>':''));
@@ -913,11 +914,11 @@
     let rows=trackingTab||completedTab?choices:listTab==='all'?all:g[listTab];
     if(listCustomer&&(trackingTab||completedTab))rows=rows.filter(t=>text(t.customer)===listCustomer);
     const q=text(listQuery).toLocaleLowerCase('ar');
-    if(q)rows=rows.filter(t=>[t.title,t.customer,t.taskNo,t.number,trackingTab||completedTab?t.department:'',completedTab?t.employeeName:''].some(v=>text(v).toLocaleLowerCase('ar').includes(q)));
+    if(q)rows=rows.filter(t=>[t.title,t.customer,t.taskNo,t.number,window.MoshTaskUI?.numberText?.(t),trackingTab||completedTab?t.department:'',completedTab?t.employeeName:''].some(v=>text(v).toLocaleLowerCase('ar').includes(q)));
     const pages=Math.max(1,Math.ceil(rows.length/20));listPage=Math.min(pages,Math.max(1,listPage));
     const clientFlow=window.MoshKeyAccountFlow?.button()||'';
     const signature=JSON.stringify([listTab,listQuery,listCustomer,listPage,allowTracking,allowPersonalTask,allowCompleted,clientFlow,completedView?.owner,completedView?.loaded?completedView.rows.length:null,
-      completedTab?[!!completedView?.controller,completedView?.error,choices]:trackingTab?[tracking.owner,tracking.loading,tracking.error,trackingRows]:choices.map(t=>[t.id,t._version,t.customer,t.employeeState,t.returnedForRevision,t.title,t.workChat?.at(-1)?.id,t.followUpWaiting,t.followUp])]);
+      completedTab?[!!completedView?.controller,completedView?.error,choices]:trackingTab?[tracking.owner,tracking.loading,tracking.error,trackingRows]:choices.map(t=>[t.id,t._version,t.customer,t.employeeState,t.returnedForRevision,t.taskNo,t.number,t.title,t.workChat?.at(-1)?.id,t.followUpWaiting,t.followUp])]);
     if(!force&&signature===listSignature)return;listSignature=signature;
     showCustomerFilter('mr49Customer',choices,listCustomer);
     const tabs=[['new','مهام جديدة',g.new.length],['active','مهام جارية',g.active.length],

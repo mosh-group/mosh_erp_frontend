@@ -1,4 +1,4 @@
-/* R6 presentation only. IDs stay in state and handler attributes, not human labels. */
+/* Keep the human task number separate from the title and internal record ID. */
 (function(){'use strict';
  const text=v=>String(v==null?'':v).trim(),esc=v=>text(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const title=t=>text(t?.title||t?.name)||'مهمة بدون عنوان';
@@ -6,6 +6,14 @@
  const fallbackLabel=(record,fallback)=>text(record)?esc(record):(window.MoshLanguage?.markup(fallback)??esc(fallback));
  const titleDisplay=t=>fallbackLabel(t?.title||t?.name,'مهمة بدون عنوان');
  const clientDisplay=t=>fallbackLabel(t?.customer||t?.customerName,'بدون عميل محدد');
+ const numberText=t=>text(t?.taskNo)||text(t?.number)||(/^TASK\/\d+$/i.test(text(t?.id))?text(t.id):'');
+ function titleHtml(t, fallback) {
+  const ref=numberText(t);
+  const name=fallback===undefined?titleDisplay(t):esc(t?.title||fallback);
+  if(!ref)return name;
+  return '<span class="mt54-numbered-title"><bdi class="mt54-task-number" dir="ltr" data-mosh-record>'+
+   esc(ref)+'</bdi><span class="mt54-title-text" data-mosh-record>'+name+'</span></span>';
+ }
  function customerGroupingKey(customers){
   const normalize=name=>text(name).replace(/\s+/gu,' ').toLocaleLowerCase('ar');
   const idsByName=new Map();
@@ -75,8 +83,9 @@
  }
 
  window.MoshTaskUI={title,client,customerGroupingKey,label:t=>[title(t),text(t?.customer)].filter(Boolean).join(' — '),relatedTitle,
-  nameHtml:t=>'<span class="mt54-task-name">'+titleDisplay(t)+'</span>',
+  titleHtml,numberText,
+  nameHtml:t=>'<span class="mt54-task-name">'+titleHtml(t)+'</span>',
   clientHtml:t=>'<span class="mt54-client-name">'+clientDisplay(t)+'</span>',
-  identityHtml:t=>'<div class="mt54-identity"><b class="mt54-task-name">'+titleDisplay(t)+'</b><span class="mt54-client-name">'+clientDisplay(t)+'</span></div>',
+  identityHtml:t=>'<div class="mt54-identity"><b class="mt54-task-name">'+titleHtml(t)+'</b><span class="mt54-client-name">'+clientDisplay(t)+'</span></div>',
   historyText,historyMarkup,conversationMarkup,arg:v=>esc(JSON.stringify(v)),version:'R6'};
 })();
