@@ -12,6 +12,8 @@ function prepare({state,user}) {
     assigneeId:'C',assignee:'موظف التسويق',assignmentMode:'manager_assigned',reviewManager:user.name};
   const rows=['posted','private','finish','stale','other'].map((id,index)=>({...base,id,
     title:'مهمة اختبار '+id,taskNo:'TASK/'+(500+index),...(id==='other'?{}:{canApproveForPublishing:true})}));
+  rows[0].marketingApprovalIntent='publish';
+  rows[2].marketingApprovalIntent='finish';
   state.salesTasks.splice(0,state.salesTasks.length,...rows);
 }
 
@@ -58,13 +60,48 @@ function prepare({state,user}) {
       await card.waitFor();
       return card;
     };
-    const details=async id=>{
+    const details=async (id,action='تحديد قرار النشر')=>{
       const row=await openInbox(id);
       await row.getByText('مراجعة تفاصيل المهمة').click();
-      await header.getByText(label).click();
+      await header.getByText(action).click();
       await dialog.waitFor();
     };
+    const employeeDialog=page.locator('#marketingSubmitIntent[open]');
+    for(const choice of ['cancel','publish','finish']){
+      const selected=page.evaluate(async()=>{
+        const row={...state.salesTasks.find(t=>t.id==='private'),employeeState:'working'};
+        const getChoice=await MoshTaskInbox49.chooseMarketingIntent(row);
+        return getChoice?getChoice(row):'cancel';
+      });
+      await employeeDialog.waitFor();
+      await employeeDialog.locator(choice==='cancel'?'[data-r34=close]':'[data-intent="'+choice+'"]').click();
+      assert.equal(await selected,choice);
+    }
     let card=await openInbox('posted');
+    const modal=page.locator('#mgr28Modal'), visible=modal.locator('.mgr28-task-review-item:visible');
+    assert.equal(await visible.count(),5);
+    await modal.locator('[data-intent-filter=finish]').click();
+    assert.equal(await visible.count(),1);
+    assert.match(await visible.innerText(),/بانتظار اعتماد الإنجاز/);
+    assert.match(await visible.innerText(),/اعتماد وإنهاء المهمة/);
+    assert.ok(await visible.getByText(label).isHidden());
+    await visible.getByText('تغيير قرار النشر').click();
+    await publish.waitFor();
+    assert.ok(await finish.isHidden());
+    await dialog.locator('[data-switch-decision]').click();
+    assert.ok(await finish.isVisible());
+    assert.ok(await publish.isHidden());
+    await dialog.locator('[data-r34=close]').click();
+    card=await openInbox('posted');
+    await modal.locator('[data-intent-filter=publish]').click();
+    assert.equal(await visible.count(),1);
+    assert.match(await visible.innerText(),/بانتظار اعتماد النشر/);
+    await modal.locator('[data-intent-filter=all]').click();
+    assert.equal(await visible.count(),5);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await modal.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'the filters and decisions fit a phone screen');
+    await page.setViewportSize({width:1480,height:960});
+    assert.equal(sent.length+closed.length+writes.length,0);
     assert.ok(await card.getByText('إعادة للتعديل').isVisible());
     assert.ok(await card.getByText('اعتماد وإرسال للمتابعة').isHidden());
     await card.getByText('تحويل لقسم آخر').click();
@@ -74,7 +111,8 @@ function prepare({state,user}) {
     await card.getByText(label).click();
     await dialog.waitFor();
     assert.match(await dialog.innerText(),/TASK\/500/);
-    assert.ok(await finish.getByText('إنهاء دون نشر').isVisible());
+    assert.ok(await finish.isHidden());
+    assert.ok(await publish.isVisible());
     assert.deepEqual(sent,[]);
     assert.deepEqual(writes,[]);
     await dialog.locator('[data-r34=close]').click();
@@ -83,6 +121,7 @@ function prepare({state,user}) {
     await publish.click();
     await dialog.locator('[role=alert]').waitFor();
     assert.ok(await finish.isDisabled(),'do not allow a lost response to trigger a competing completion');
+    assert.ok(await dialog.locator('[data-switch-decision]').isDisabled());
     await publish.click();
     await dialog.waitFor({state:'hidden'});
     assert.equal(sent[0].id,'posted');
@@ -95,6 +134,7 @@ function prepare({state,user}) {
       return [t.department,t.status,t.employeeState,t.assigneeId,t.workChat[0].text,'canApproveForPublishing' in t];
     }),['النشر','in_progress','new','','محادثة محفوظة',false]);
     await details('private');
+    assert.ok(await finish.getByText('إنهاء دون نشر').isVisible(),'legacy submissions keep both choices');
     await publish.click();
     await dialog.waitFor({state:'hidden'});
     assert.equal(await page.evaluate(()=>state.salesTasks.some(t=>t.id==='private')),false);
@@ -107,7 +147,8 @@ function prepare({state,user}) {
     assert.equal(sent.length,4);
     assert.equal(await page.evaluate(()=>saveTaskCompletion(state.salesTasks.find(t=>t.id==='finish'))),false);
     assert.deepEqual(closed,[],'the old generic finish cannot silently complete an eligible task');
-    await details('finish');
+    await details('finish','اعتماد وإنهاء المهمة');
+    assert.ok(await publish.isHidden());
     await finish.click();
     await dialog.waitFor({state:'hidden'});
     assert.equal(closed.length,1);

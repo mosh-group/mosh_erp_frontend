@@ -2604,6 +2604,8 @@ function taskActivityStats(t){
   manualPauseCount:Number(a.manualPauseCount)||0,autoIdleCount:Number(a.autoIdleCount)||0,returnCount:Number(a.returnCount)||0};
 }
 function workflowEmployeeLabel(t) {
+  const intentStatus=window.MoshManagerApprovals28?.intentStatus?.(t);
+  if(intentStatus)return intentStatus[0];
   if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';
   if (window.MoshReceiptModel49 && (t?.returnedForRevision || ['new', 'received'].includes(t?.employeeState))) {
     return MoshReceiptModel49.label(t);
@@ -2724,7 +2726,7 @@ return true;
 let pendingManagerFinishAction=null;function showManagerFinishMessage(title,text,meta='',canConfirm=false){const modal=document.getElementById('managerFinishConfirmModal');const titleEl=document.getElementById('managerFinishConfirmTitle');const textEl=document.getElementById('managerFinishConfirmText');const metaEl=document.getElementById('managerFinishConfirmMeta');const action=document.getElementById('managerFinishConfirmAction');const icon=document.getElementById('managerFinishConfirmIcon');if(!modal)return;if(titleEl)(window.MoshLanguage?window.MoshLanguage.writeUiText(titleEl,((title)||(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing"))),"textContent"):(titleEl.textContent=title||'اعتماد وإنهاء للفوترة'));if(textEl)textEl.textContent=text||'';if(metaEl){metaEl.textContent=meta||'';metaEl.style.display=meta?'block':'none';}
 if(action)action.style.display=canConfirm?'inline-flex':'none';if(icon)icon.textContent=canConfirm||title==='تم الاعتماد والإرسال للمتابعة'?'✓':'!';modal.classList.add('show');modal.setAttribute('aria-hidden','false');}
 function closeManagerFinishConfirm(){const modal=document.getElementById('managerFinishConfirmModal');modal?.classList.remove('show');modal?.setAttribute('aria-hidden','true');pendingManagerFinishAction=null;}
-function managerFinishAndInvoice(id,containerId,department){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t){showManagerFinishMessage('تعذر تنفيذ الإجراء','لم أجد المهمة المطلوبة. أعد فتح المهمة وحاول مرة ثانية.');return false;}
+function managerFinishAndInvoice(id,containerId,department,changeDecision=false){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t){showManagerFinishMessage('تعذر تنفيذ الإجراء','لم أجد المهمة المطلوبة. أعد فتح المهمة وحاول مرة ثانية.');return false;}
 if(window.MoshTaskFollowUp?.blocksCompletion?.(t)||window.MoshSocialSubtask?.pending?.(t))return false;
 if(t.status!=='in_progress'){showManagerFinishMessage('المهمة ليست قيد التنفيذ',`الحالة الحالية للمهمة هي: ${t.status||'غير محددة'}. لا يمكن إرسالها للفوترة مرة ثانية.`);return false;}
 const subs=approvalSubTasks(t);const isPackage=isLegacyAccountingPackage(t,subs);const incomplete=subs.filter(st=>!isPackageSubTaskDone(st));if(incomplete.length){showManagerFinishMessage('المهام الفرعية غير مكتملة',`لا يمكن الإنهاء قبل اكتمال كل المهام الفرعية. المتبقي حالياً ${incomplete.length} من أصل ${subs.length}.`,incomplete.slice(0,5).map(st=>st.title||'خدمة فرعية').join(' · ')
@@ -2733,7 +2735,7 @@ if(isPackage){showManagerFinishMessage('إغلاق الباقة من المحا�
 );return false;}
 if(t.canApproveForPublishing===true){
  pendingManagerFinishAction=null;
- window.MoshManagerApprovals28?.choosePublishing?.(t,containerId);
+ window.MoshManagerApprovals28?.choosePublishing?.(t,containerId,changeDecision);
  return false;
 }
 pendingManagerFinishAction={id:String(t.id),containerId:String(containerId||''),department:String(department||t.department||'')
@@ -3848,6 +3850,8 @@ function productiveTaskStateKey(t){if(!t)return 'new';
  if(window.MoshTaskFollowUp?.category(t)==='returned')return 'revision';
  if(t.employeeState==='finished')return 'finished';if(t.employeeState==='submitted')return 'review';if(t.returnedForRevision)return 'revision';if(['received','working','paused'].includes(t.employeeState))return 'working';return 'new';}
 function productiveTaskStateLabel(t){
+  const intentStatus=window.MoshManagerApprovals28?.intentStatus?.(t);
+  if(intentStatus)return intentStatus[0];
  const followLabel=window.MoshTaskFollowUp?.label(t);
  if(followLabel)return followLabel;
  if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';if(t?.employeeState==='received')return 'تم استلام المهمة';if(t?.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';const key=productiveTaskStateKey(t);return{new:'بانتظار الاستلام',working:'جارٍ العمل',revision:'للتعديل',review:'بانتظار مراجعة المدير',finished:'منتهية'
@@ -4730,14 +4734,14 @@ let execution='';if(t.assignee&&(window.MoshReceiptModel49?MoshReceiptModel49.ca
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
    <div class="task-manager-row actions-only">
     <button type="button" class="btn" onclick="employeePauseTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Pause"><span data-mosh-arabic-source>إيقاف مؤقت</span></span></button>
-    ${reviewOnly?'':`<button type="button" class="btn primary" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span></button>`}
+    ${reviewOnly?'':`<button type="button" class="btn primary" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')">${window.MoshTaskInbox49?.needsMarketingApproval?.(t)?taskViewMarkup('إرسال للاعتماد','Submit for approval'):'<span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span>'}</button>`}
     ${t.returnedForRevision?'<span class="workflow-status returned"><span data-mosh-language-label="Returned for revision"><span data-mosh-arabic-source>مُعادة للتعديل</span></span></span>':''}
    </div>
   </div>`;}else if(t.assignee&&t.employeeState==='paused'){execution=`<div class="task-manager-section">
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
    <div class="task-manager-row actions-only">
     <button type="button" class="btn primary" onclick="employeeStartTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="In progress"><span data-mosh-arabic-source>جارٍ العمل</span></span></button>
-    ${reviewOnly?'':`<button type="button" class="btn" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span></button>`}
+    ${reviewOnly?'':`<button type="button" class="btn" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')">${window.MoshTaskInbox49?.needsMarketingApproval?.(t)?taskViewMarkup('إرسال للاعتماد','Submit for approval'):'<span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span>'}</button>`}
     ${t.returnedForRevision?'<span class="workflow-status returned"><span data-mosh-language-label="Returned for revision"><span data-mosh-arabic-source>مُعادة للتعديل</span></span></span>':''}
    </div>
   </div>`;}else if(waitingManager){execution=`<div class="task-manager-section">
@@ -4770,7 +4774,7 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
 ?`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishPackageSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(t.parentTaskId)},'${containerId}','${department}')"><span data-mosh-language-label="Approve and Complete Subservice"><span data-mosh-arabic-source>اعتماد وإنهاء الخدمة الفرعية</span></span></button>`
 :isPackageParent
 ?`<span class="workflow-status review"><span data-mosh-language-label="Close packages and send them for billing from Accounting."><span data-mosh-arabic-source>إغلاق الباقة وإرسالها للفوترة يتم من المحاسبة</span></span></span>`
-:`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${t.canApproveForPublishing===true?taskViewMarkup('اعتماد وإرسال للنشر','Approve and send for publishing'):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):window.MoshPersonalTask?.isPersonal(t)?(window.MoshLanguage?.markup('اعتماد وإنهاء المهمة','Approve and Complete Task')??'اعتماد وإنهاء المهمة'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
+:`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${t.canApproveForPublishing===true?(window.MoshManagerApprovals28?.approvalCaption?.(t)??taskViewMarkup('تحديد قرار النشر','Choose publishing decision')):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):window.MoshPersonalTask?.isPersonal(t)?(window.MoshLanguage?.markup('اعتماد وإنهاء المهمة','Approve and Complete Task')??'اعتماد وإنهاء المهمة'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
   </div>
  </div>`;const activity=taskActivityStats(t);const employeeRows=taskEmployeeWorkTotals(t);return `<div class="task-manager-controls time-dashboard">
   <div class="time-head"><div><div class="time-head-title"><span data-mosh-language-label="Manage and execute task"><span data-mosh-arabic-source>إدارة وتنفيذ المهمة</span></span></div><div class="time-head-sub"><span data-mosh-language-label="Track time, assignments, and status in one place."><span data-mosh-arabic-source>متابعة الوقت، توزيع العمل، وحالة التنفيذ بشكل واضح</span></span></div></div>${taskManagerStatusBannerHtml(t)}</div>
@@ -5262,7 +5266,7 @@ function renderSalesTasks(){const box=document.getElementById('salesTasksContain
    ${t.status==='in_progress'&&t.pricingStatus!=='pending'&&!window.MoshTaskFollowUp?.blocksCompletion?.(t)&&!window.MoshSocialSubtask?.pending?.(t)?`<div class="sales-task-actions">
      <select id="taskDept_${t.id}">${salesTaskDepartments.map(d=>`<option value="${d}" ${d===t.department?'selected':''}${window.MoshLanguage?.translatedAttributes("label",departmentDisplayName(d),null)??""}>${departmentDisplayName(d)}</option>`).join('')}</select>
      <button class="btn" onclick="transferSalesTask(${MoshTaskUI.arg(t.id)})"><span data-mosh-language-label="Transfer to department"><span data-mosh-arabic-source>تحويل للقسم</span></span></button>
-     <button class="btn primary" onclick="finishSalesTask(${MoshTaskUI.arg(t.id)})">${t.canApproveForPublishing===true?taskViewMarkup('اعتماد وإرسال للنشر','Approve and send for publishing'):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('إنهاء وإرسال للمتابعة',"Finish and send for follow-up")):(window.MoshLanguage.uiCaption('إنهاء وإرسال للفوترة',"Finish and send for billing")))):(taskFinishesToFollowUp(t)?'إنهاء وإرسال للمتابعة':'إنهاء وإرسال للفوترة'))}</button>
+     <button class="btn primary" onclick="finishSalesTask(${MoshTaskUI.arg(t.id)})">${t.canApproveForPublishing===true?(window.MoshManagerApprovals28?.approvalCaption?.(t)??taskViewMarkup('تحديد قرار النشر','Choose publishing decision')):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('إنهاء وإرسال للمتابعة',"Finish and send for follow-up")):(window.MoshLanguage.uiCaption('إنهاء وإرسال للفوترة',"Finish and send for billing")))):(taskFinishesToFollowUp(t)?'إنهاء وإرسال للمتابعة':'إنهاء وإرسال للفوترة'))}</button>
    </div>`:''}
    <div style="margin-top:10px">${(t.history||[]).slice().reverse().map(h=>`<div class="message"><div class="meta">${esc(h.time)}</div>${MoshTaskUI.historyMarkup(h.text)}</div>`).join('')}</div>
   </div>`).join(''):'<div class="empty"><span data-mosh-language-label="There are no tasks yet."><span data-mosh-arabic-source>لا يوجد مهام حتى الآن.</span></span></div>';}

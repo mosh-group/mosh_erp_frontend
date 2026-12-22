@@ -24,8 +24,33 @@ test('ordinary manager submissions offer revision and transfer in every departme
   const html=f.nodes.get('mgr28Modal').innerHTML;
   assert.match(html,/إعادة للتعديل/,key);
   assert.match(html,/تحويل لقسم آخر/,key);
-  assert.equal(html.includes('اعتماد وإرسال للنشر'),key==='marketing',key);
+  assert.equal(html.includes('تحديد قرار النشر'),key==='marketing',key);
+  assert.doesNotMatch(html,/بانتظار اعتماد النشر|بانتظار اعتماد الإنجاز/,'legacy rows do not imply a request');
  }
+});
+test('ordinary Marketing review cards distinguish requests without granting approval rights',()=>{
+ const f=setup();
+ f.task.canApproveForPublishing=true;
+ f.task.marketingApprovalIntent='publish';
+ f.task.taskNo='TASK/401';
+ f.context.state.salesTasks.push({...f.task,id:'other',taskNo:'TASK/402',marketingApprovalIntent:'finish'});
+ f.api.open('marketing');
+ const html=f.nodes.get('mgr28Modal').innerHTML;
+ assert.match(html,/بانتظار اعتماد النشر/);
+ assert.match(html,/بانتظار اعتماد الإنجاز/);
+ assert.match(html,/اعتماد وإرسال للنشر/);
+ assert.match(html,/اعتماد وإنهاء المهمة/);
+ assert.match(html,/TASK\/402/);
+ assert.match(html,/تغيير قرار النشر/);
+ assert.equal(f.api.countFor('التسويق'),2);
+ f.perms.approve=false;
+ f.api.open('marketing');
+ assert.doesNotMatch(f.nodes.get('mgr28Modal').innerHTML,/تغيير قرار النشر|اعتماد وإرسال للنشر|اعتماد وإنهاء المهمة/);
+ assert.equal(f.api.reviewTask('marketing',f.task.id,'change'),false);
+ assert.equal(f.count(),0);
+ for(const attrs of [{status:'completed'},{employeeState:'working'},{department:'التصميم'},
+    {parentTaskId:'p'},{socialFlow:{}},{customerPackageId:'c'},{marketingApprovalIntent:'unknown'}])
+   assert.equal(f.api.intentStatus({...f.task,...attrs}),undefined);
 });
 test('a personal task displays a manager approval without a billing action',()=>{
  const f=setup();

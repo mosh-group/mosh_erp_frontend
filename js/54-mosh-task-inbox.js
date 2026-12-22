@@ -107,11 +107,13 @@
     else if(group==='review')html='<p class="emp48-wait"><span data-mosh-language-label="This task is awaiting approval. If returned it will appear under Returned for follow-up."><span data-mosh-arabic-source>المهمة قيد الموافقة. إذا أُعيدت لك ستظهر ضمن «معادة للمتابعة».</span></span></p>';
     else if(group==='active') {
       const reviewOnly=window.MoshTaskFollowUp?.requiresReview?.(t)||social?.pending(t);
-      if(st==='working')html='<button type="button" class="emp48-btn pause" data-emp48-action="pause"><span data-mosh-language-label="Pause"><span data-mosh-arabic-source>إيقاف مؤقت</span></span></button>'+(reviewOnly?'':'<button type="button" class="emp48-btn finish" data-emp48-action="finish"><span data-mosh-language-label="Finish Task"><span data-mosh-arabic-source>إنهاء المهمة</span></span></button>');
+      const finishLabel=reviewOnly?'':needsMarketingApproval(t)?mark('إرسال للاعتماد','Submit for approval'):mark('إنهاء المهمة','Finish Task');
+      const finish='<button type="button" class="emp48-btn finish" data-emp48-action="finish">'+finishLabel+'</button>';
+      if(st==='working')html='<button type="button" class="emp48-btn pause" data-emp48-action="pause"><span data-mosh-language-label="Pause"><span data-mosh-arabic-source>إيقاف مؤقت</span></span></button>'+(reviewOnly?'':finish);
       else {
         const first=model.label(t).includes('بانتظار البدء');
         html='<button type="button" class="emp48-btn primary" data-emp48-action="start">'+(first?'بدء المهمة':'استئناف المهمة')+'</button>';
-        if(!reviewOnly&&st==='paused'&&!first)html+='<button type="button" class="emp48-btn finish" data-emp48-action="finish"><span data-mosh-language-label="Finish Task"><span data-mosh-arabic-source>إنهاء المهمة</span></span></button>';
+        if(!reviewOnly&&st==='paused'&&!first)html+=finish;
       }
     } else html='<p class="emp48-note"><span data-mosh-language-label="This task&#39;s work phase has ended."><span data-mosh-arabic-source>انتهت مرحلة تنفيذ هذه المهمة.</span></span></p>';
     const error=errors.get(id);
@@ -133,6 +135,50 @@
       (t.employeeState==='paused'&&model.label(t).includes('بانتظار البدء'));
     return category==='active'&&awaitingStart?'start':'';
   }
+  // Request a destination only for standalone Marketing work. The department
+  // manager still owns the actual publishing / completion decision.
+  function needsMarketingApproval(t){
+    return !!(t?.department==='التسويق'&&t.status==='in_progress'&&['working','paused'].includes(t.employeeState)
+      &&t.assigneeId&&!t.deletedAt&&!t.archivedAt&&!t.pendingManagerDistribution
+      &&!t.sharedDistributionRoot&&!t.sharedDistributionChild&&!t.sharedTeamContainer&&!t.sharedRootTaskId
+      &&!t.parentTaskId&&!t.customerPackageId&&!t.socialFlow&&!t.socialMediaTask&&!t.legacySocialStage
+      &&!['pending','approved'].includes(t.keyAccountFlow?.status)&&t.origin!=='personal-task'&&!t.purchaseExecutiveReview
+      &&!['shared','shared_team'].includes(t.assignmentMode)&&t.sharedNodeType!=='team'
+      &&!t.followUpWaiting&&!t.followUp?.requiresReview&&!['review','final','changes','published'].includes(t.followUp?.stage)
+      &&!(typeof isLegacyAccountingPackage==='function'&&isLegacyAccountingPackage(t)));
+  }
+  async function chooseMarketingIntent(t){
+    const U=window.Mosh34,id='marketingSubmitIntent';
+    if(!U||$(id)?.open||!needsMarketingApproval(t))return null;
+    const session=U.snapshot(),version=t._version,taskId=t.id,assignee=t.assigneeId;
+    const caption=(ar,en)=>window.MoshLanguage?.uiCaption(ar,en)??ar;
+    const d=U.dialog(id,caption('إرسال لمدير التسويق','Submit to the Marketing manager'),
+      '<h3 data-mosh-record dir="auto">'+esc(t.title)+'</h3><bdi dir="ltr">'+esc(t.taskNo||t.number||taskId)+'</bdi>'+
+      '<p>'+mark('هل تحتاج المهمة إلى نشر بعد اعتمادها؟','Does this task need publishing after approval?')+'</p>'+
+      '<div class="r34-grid"><button type="button" class="r34-btn primary" data-intent="publish">'+
+      mark('إرسال للاعتماد والنشر','Submit for approval and publishing')+'</button>'+
+      '<button type="button" class="r34-btn" data-intent="finish">'+
+      mark('إرسال للاعتماد والإنهاء دون نشر','Submit for approval and completion without publishing')+'</button></div>'+
+      '<footer class="r34-actions">'+U.B(caption('إلغاء','Cancel'),'close',id)+'</footer>');
+    const intent=await new Promise(resolve=>{
+      let choice=null;
+      d.addEventListener('close',()=>resolve(choice),{once:true});
+      for(const button of d.querySelectorAll('[data-intent]'))button.addEventListener('click',()=>{
+        if(!d.open)return;
+        choice=button.dataset.intent;
+        U.close(id);
+      });
+    });
+    if(!intent)return null;
+    // The timer keeps running while the dialog is open. Check its recipient
+    // and version at the moment the queued transaction is built.
+    return fresh=>{
+      U.guard(session);
+      if(!needsMarketingApproval(fresh)||fresh.id!==taskId||fresh.assigneeId!==assignee||fresh._version!==version)
+        throw new Error('تغيّرت المهمة. حدّث قائمة المهام وأعد الإرسال.');
+      return intent;
+    };
+  }
   async function perform(kind,id){
     id=String(id);if(busy.has(id))return false;
     const t=task(id);if(!t)return false;
@@ -147,7 +193,11 @@
     let saved;
     try{
       validateOwn(t);
-      if(action==='submit'&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟'))??(window.MoshLanguage.uiCaption('تأكيد إنهاء تنفيذ المهمة؟',"Finish this task?")))):(window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟') ?? 'تأكيد إنهاء تنفيذ المهمة؟')))))return false;
+      let intent;
+      if(action==='submit'&&needsMarketingApproval(t)){
+        intent=await chooseMarketingIntent(t);
+        if(!intent||busy.has(id))return false;
+      }else if(action==='submit'&&!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟'))??(window.MoshLanguage.uiCaption('تأكيد إنهاء تنفيذ المهمة؟',"Finish this task?")))):(window.MoshLanguage?.english('تأكيد إنهاء تنفيذ المهمة؟') ?? 'تأكيد إنهاء تنفيذ المهمة؟')))))return false;
       if(action==='pause'){const answer=prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('سبب الإيقاف المؤقت (اختياري):'))??(window.MoshLanguage.uiCaption('سبب الإيقاف المؤقت (اختياري):',"Reason for pausing (optional):")))):(window.MoshLanguage?.english('سبب الإيقاف المؤقت (اختياري):') ?? 'سبب الإيقاف المؤقت (اختياري):'))),'');if(answer===null)return false;detail=text(answer);}
       busy.add(id);setStatusError(id,'');window.MoshTaskWorkspace08?.schedule();window.MoshEmployeeTaskWorkflow48?.render?.(true);
       saved=await MoshApi.commitTask(id, fresh=>{
@@ -170,6 +220,7 @@
           if(category!=='active'||!['working','paused'].includes(st))throw new Error('ابدأ تنفيذ المهمة قبل إرسالها للمراجعة.');
           if(model.label(fresh).includes('بانتظار البدء'))throw new Error('هذه الدورة مستلمة ولم يبدأ تنفيذها بعد.');
           patch.employeeState='submitted';patch.returnedForRevision=false;
+          if(intent)patch.marketingApprovalIntent=intent(fresh);
           patch.reviewManager=fresh.socialFlow?.stage!=='publishing'&&typeof getDirectManagerName==='function'?getDirectManagerName(fresh.assignee,fresh.department):'';
         }else throw new Error('إجراء غير معروف.');
         patch.workChat=[...list(fresh.workChat),model.message(action,fresh,user()?.name||user()?.username,detail)];
@@ -1071,7 +1122,7 @@
   });
   installDepartmentFollowUp();
   window.addEventListener('focus',catchUp);
-  window.MoshTaskInbox49={version:'task-inbox-r1',model,renderHome,revealTask,showList,renderList,openTask,perform,nextReceiptAction,requestReturn,actionHtml,cyclePanel,finishMessage,canTrackMarketing,isBusy:id=>busy.has(String(id)),error:id=>errors.get(String(id))||'',refreshTasks,requestRefresh};
+  window.MoshTaskInbox49={version:'task-inbox-r1',model,renderHome,revealTask,showList,renderList,openTask,perform,needsMarketingApproval,chooseMarketingIntent,nextReceiptAction,requestReturn,actionHtml,cyclePanel,finishMessage,canTrackMarketing,isBusy:id=>busy.has(String(id)),error:id=>errors.get(String(id))||'',refreshTasks,requestRefresh};
   renderHome();
   setInterval(()=>{if(pendingRead)void refreshTasks();renderHome();renderList();},1500);
   setInterval(()=>refreshTasks(false),30000);
