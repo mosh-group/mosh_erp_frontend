@@ -5,13 +5,7 @@ from pathlib import Path, PurePosixPath
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
-FRONT_ROOTS = {
-    'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js',
-    'favicon.ico', 'mosh-shortcut.webmanifest',
-    'icons/mosh-bronze-192.png', 'icons/mosh-bronze-512.png',
-    'icons/mosh-bronze-touch-180.png', 'icons/mosh-bronze-favicon-32.png',
-    'icons/mosh-bronze-favicon-48.png',
-}
+FRONT_ROOTS = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js'}
 FRONT_DIRS = {'css', 'js', 'pages', 'vendor'}
 BACK_ROOTS = {'artisan', 'composer.json', 'composer.lock'}
 BACK_DIRS = {'app', 'bootstrap', 'config', 'database', 'lang', 'public', 'resources', 'routes', 'vendor'}
@@ -68,8 +62,6 @@ def frontend_checks(files):
         elif isinstance(value, list):
             for item in value: walk(item)
         elif isinstance(value, str) and re.match(r'^(?:\./)?(?:js|css|pages|vendor)/', value): reference(value, 'index.html')
-    for icon in json.loads(files['mosh-shortcut.webmanifest'])['icons']:
-        reference(icon['src'], 'mosh-shortcut.webmanifest')
     walk(json.loads(files['api-map.json']))
     require(not missing, 'Frontend has missing referenced files.')
 
