@@ -78,6 +78,8 @@ function prepare({state, user}) {
     followUpActions:['return_sender','reroute'], followUpDestinations:['التصميم','النشر']
   });
   state.departmentManagers['التصوير'] = user.employeeId;
+  state.departmentManagers['التسويق'] = user.employeeId;
+  user.moduleOverrides.marketing = user.moduleOverrides.design;
   user.moduleOverrides.photo = user.moduleOverrides.design;
   state.salesTasks.push({...row,id:'photo',title:'تصوير',taskNo:'photo',
     department:'التصوير',followUp:{...routed,productionDepartment:'التصوير'},followUpDestinations:['التصميم']});
@@ -85,15 +87,18 @@ function prepare({state, user}) {
     ['work','routed',['request_review']], ['delivery','final',['deliver','request_changes']],
     ['submitted','routed',['request_review']],
     ['info','routed',['request_review','request_info']], ['direct','returned',['reroute']],
+    ...['manager_publish','manager_finish'].map(id=>[id,'delivered',['reroute','manager_publish','manager_finish']]),
     ['after-delivery','delivered',['reroute','request_changes']],
     ['revisit','review',['request_changes','supplement','approve_review']],['return','returned',['reroute']]
   ]) {
     state.salesTasks.push({...row,id,title:id,taskNo:id,employeeState:id==='work'?'working':id==='submitted'?'submitted':'new',
       assigneeId:user.employeeId,assignee:user.name,assignmentMode:'follow_up',
+      ...(id.startsWith('manager_')?{department:'التسويق',followUpEmployees:[{id:'P',name:'تقى',department:'التسويق'},{id:'D',name:'أحمد',department:'التصميم'}]}:{}),
       ...(id==='direct'?{followUpEmployees:[{id:'P',name:'أحمد',department:'التصوير'},{id:'E',name:'أحمد',department:'المونتاج'}]}:{}),
       followUp:{...routed,stage,requiresReview:stage==='routed',actorName:'اسم <اختبار>',note:'القياس <b>كبير</b>',
-        ...(id==='direct'?{returnedForInfo:true,needsExecution:true,requiresReview:true}:{}),
-        ...(stage==='delivered'?{senderId:user.employeeId,senderName:user.name,senderDepartment:'التصميم',productionDepartment:'المونتاج'}:{})},
+        ...(id.startsWith('manager_')?{department:'التسويق',followUpEmployees:[{id:'P',name:'تقى',department:'التسويق'},{id:'D',name:'أحمد',department:'التصميم'}]}:{}),
+      ...(id==='direct'?{returnedForInfo:true,needsExecution:true,requiresReview:true}:{}),
+        ...(stage==='delivered'?{senderId:user.employeeId,senderName:user.name,senderDepartment:id.startsWith('manager_')?'التسويق':'التصميم',productionDepartment:'المونتاج'}:{})},
       followUpActions:actions,followUpDestinations:['المونتاج','التصوير']});
   }
   state.followUpWaiting = [{id:'out',title:'خارج القسم للمراجعة',assigneeId:'D',assignee:'مصمم الاختبار',
@@ -262,6 +267,28 @@ function prepare({state, user}) {
       if (id==='after-delivery') {
         const {requestId,...body}=sent.at(-1).body;
         assert.deepEqual(body,{command:'request_changes',version:1,note:'يرجى تعديل القياس بعد التسليم'});
+      }
+    }
+    const approvals=[];
+    await page.route('**/api/r34/tasks/manager_publish/approve-publishing',route=>{
+      approvals.push(route.request().postDataJSON());
+      return route.fulfill({json:{success:true,data:{id:'manager_publish',task:null}}});
+    });
+    for(const id of ['manager_finish','manager_publish']){
+      await page.goto(origin);
+      await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+      await page.evaluate(id=>window.MoshEmployeeTaskOverlay47.open(id),id);
+      const panel=page.locator('#emp47TaskStage .task-follow-panel');
+      await panel.locator('[data-follow-command="reroute"]').click();
+      assert.deepEqual(await dialog.locator('select optgroup').evaluateAll(gs=>gs.map(g=>Array.from(g.children,o=>o.text))),
+        [['تقى'],['أحمد — التصميم'],['المونتاج','التصوير']]);
+      await dialog.locator('[data-follow-cancel]').click();
+      await panel.locator('[data-follow-command="'+id+'"]').click();
+      if(id==='manager_finish') await submit(id,id);
+      else {
+        await send.click();
+        await dialog.waitFor({state:'hidden'});
+        assert.deepEqual(Object.keys(approvals[0]).sort(),['requestId','version']);
       }
     }
     await page.close();

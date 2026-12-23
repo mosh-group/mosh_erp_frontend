@@ -32,7 +32,7 @@
     if (task?.socialFlow && (task.socialFlow.stage !== 'key_account' || task.socialFlow.keyAccountIds?.length !== 1)) return '';
     const social = !!task?.socialFlow || !!task?.socialMediaTask || (task?.department === 'التسويق' && !!task.customerPackageId) || task?.legacySocialStage === 'key_account';
     if (social && (task.employeeState === 'submitted' || task.keyAccountFlow?.status === 'approved')) return '';
-    const label = social ? ['موافقة العميل', 'Client Approval']
+    const label = social || task?.followUpActions?.includes('reroute') ? ['موافقة العميل', 'Client Approval']
       : task ? ['تحويل وموافقة العميل', 'Transfer and Client Approval'] : title;
     return '<button type="button" class="r35-ui-navigation ' + ui().E(className) + '" data-key-account-open="' +
       ui().E(task?.id) + '">' + markup(...label) + '</button>';

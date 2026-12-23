@@ -9,6 +9,8 @@
   const plain = (ar, en) => window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(ar, en)) ?? ar;
   const ui = () => window.Mosh34;
   const names = {
+    manager_publish: ['اعتماد وإرسال للنشر','Approve and send for publishing'],
+    manager_finish: ['إنهاء دون نشر','Finish without publishing'],
     return_sender: ['إعادة للمرسل', 'Return to sender'],
     request_info: ['طلب استكمال المعلومات', 'Request missing information'],
     publish: ['تم النشر', 'Published'],
@@ -22,6 +24,8 @@
     reroute: ['تحويل لقسم آخر', 'Send to another department']
   };
   const success = {
+    manager_publish: ['أُرسلت المهمة لقسم النشر للتوزيع.','Sent to Publishing for assignment.'],
+    manager_finish: ['أُرسلت المهمة للمدير التنفيذي لاعتماد السعر.','Sent for executive pricing approval.'],
     return_sender: ['أُعيدت المهمة للمرسل للمتابعة.', 'Returned to the sender for follow-up.'],
     request_info: ['أُعيدت المهمة لطالب التنفيذ لاستكمال المعلومات.', 'Returned to the requester for missing information.'],
     publish: ['سُجّل النشر ومبلغ التمويل. عادت المهمة لموظف التسويق لتأكيد الإنهاء.', 'Publication and spend recorded. Marketing can now confirm completion.'],
@@ -59,7 +63,7 @@
 
   // Both workflows use the same selector. Resolve employee choices against
   // this task's server-issued roster, never a global staff list or display name.
-  function transferMenu(employees, departments) {
+  function transferMenu(employees, departments, marketingTeam = false) {
     const people = new Map();
     for (const person of Array.isArray(employees) ? employees : []) {
       if (![person?.id,person?.department,person?.name].every(v => typeof v === 'string' && v.trim())) continue;
@@ -71,8 +75,13 @@
     if (!people.size) return {people,html:depts};
     const group = (ar,en,content) => content ? '<optgroup label="'+
       esc(plain(ar,en))+'">'+content+'</optgroup>' : '';
-    const direct = Array.from(people,([key,p]) => option(key,p.name+' — '+p.department)).join('');
-    return {people,html:group('الموظفون المكلّفون بهذه المهمة','Assigned employees',direct) +
+    let team = '', direct = '';
+    for (const [key,p] of people) {
+      if (marketingTeam && p.department === 'التسويق') team += option(key,p.name);
+      else direct += option(key,p.name+' — '+p.department);
+    }
+    return {people,html:group('موظفو التسويق','Marketing team',team) +
+      group('الموظفون المكلّفون بهذه المهمة','Assigned employees',direct) +
       group('الأقسام · للتوزيع من المدير','Departments · manager assignment',depts)};
   }
 
@@ -167,6 +176,10 @@
     const footer = '<footer class="r34-actions"><button type="submit" class="r34-btn primary">' +
       markup(...commandTitle(t,command)) + '</button><button type="button" class="r34-btn" data-follow-cancel>' +
       markup('إلغاء','Cancel') + '</button></footer></form>';
+    if (command === 'manager_publish') return header + '<p>' +
+      markup('سيستلم مدير قسم النشر المهمة لتوزيعها على موظفيه.', 'The publishing manager will receive this task for assignment.') + '</p>' + footer;
+    if (command === 'manager_finish') return header + '<p>' +
+      markup('ستُغلق المهمة وتُرسل للمدير التنفيذي لاعتماد السعر دون نشر.', 'Close this task and send it for executive pricing approval without publishing.') + '</p>' + footer;
     if (command === 'publish') return header + publishFields(to) + footer;
     if (command === 'confirm_published') return header + publicationSummary(t.followUp) +
       '<small>' + markup('بعد التأكيد تنتهي المهمة وتنتقل لاعتماد السعر لدى المدير التنفيذي.',
@@ -301,7 +314,7 @@
     const v = {id:String(t.id),version:t._version,command,department:t.department,workspace,afterDelivery:deliveredRevision(t,command),
       session:ui().snapshot(),request:{},busy:false};
     const title = commandTitle(t,command);
-    const menu = transfer(command) && transferMenu(queueRoute(t) ? [] : t.followUpEmployees, t.followUpDestinations || []);
+    const menu = transfer(command) && transferMenu(queueRoute(t) ? [] : t.followUpEmployees, t.followUpDestinations || [], actions(t).includes('manager_finish'));
     v.dialog = ui().dialog(dialogId,window.MoshLanguage?.uiCaption(...title) ?? title[0],
       formHtml(t,command,menu),true);
     const form = v.dialog.querySelector('[data-follow-form]');
@@ -353,8 +366,9 @@
               : !current.followUpDestinations?.includes(input.department)))) {
           throw new Error('تغيّرت المهمة. حدّث القائمة وافتح المهمة مجدداً.');
         }
-        const path = '/r34/tasks/'+encodeURIComponent(v.id)+'/follow-up';
-        const result = await ui().commit(v.request,path,input,'POST',v.session);
+        const publish = command === 'manager_publish';
+        const path = '/r34/tasks/'+encodeURIComponent(v.id)+(publish ? '/approve-publishing' : '/follow-up');
+        const result = await ui().commit(v.request,path,publish ? {version:v.version} : input,'POST',v.session);
         if (String(result?.id) !== v.id || (result.task !== null &&
             (String(result.task?.id) !== v.id || !Number.isInteger(result.task?._version)))) {
           throw new Error('تعذّر تأكيد حالة المهمة. حدّث القائمة.');

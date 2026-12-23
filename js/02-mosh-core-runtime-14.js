@@ -4859,7 +4859,7 @@ let execution='';if(t.assignee&&(window.MoshReceiptModel49?MoshReceiptModel49.ca
 const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="task-manager-section">
   <div class="task-manager-section-title">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((department==='الإدارة')?(window.MoshLanguage.uiCaption('قرار المسؤول الإداري',"Administrative officer decision")):(window.MoshLanguage.uiCaption('قرار مدير القسم',"Department manager decision")))):(department==='الإدارة'?'قرار المسؤول الإداري':'قرار مدير القسم'))}</div>
   <div class="task-manager-row">
-   ${window.MoshPersonalTask?.isPersonal(t)||taskDepartmentLocked(t)?'':`
+   ${window.MoshPersonalTask?.isPersonal(t)||taskDepartmentLocked(t)||t.followUpActions?.some(a=>['reroute','supplement'].includes(a))?'':`
    <div class="task-manager-field">
     <label><span data-mosh-language-label="Next department"><span data-mosh-arabic-source>القسم التالي</span></span></label>
     <select id="managerTransferDept_${t.id}" onchange="refreshManagerTransferTarget(${MoshTaskUI.arg(t.id)})">
@@ -4875,7 +4875,7 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
    </div>
    <button type="button" class="btn" onclick="managerTransferTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Transfer to another department"><span data-mosh-arabic-source>ترحيل لقسم آخر</span></span></button>
 `}
-   ${t.employeeState==='finished'?'':t.parentTaskId
+   ${t.employeeState==='finished'||t.followUpActions?.includes('manager_finish')?'':t.parentTaskId
 ?`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishPackageSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(t.parentTaskId)},'${containerId}','${department}')"><span data-mosh-language-label="Approve and Complete Subservice"><span data-mosh-arabic-source>اعتماد وإنهاء الخدمة الفرعية</span></span></button>`
 :isPackageParent
 ?`<span class="workflow-status review"><span data-mosh-language-label="Close packages and send them for billing from Accounting."><span data-mosh-arabic-source>إغلاق الباقة وإرسالها للفوترة يتم من المحاسبة</span></span></span>`
