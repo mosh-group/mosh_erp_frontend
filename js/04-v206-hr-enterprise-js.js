@@ -374,7 +374,7 @@ document.addEventListener('click',async event=>{
 });
 function hrProMedicalReportButton(request){
  const key=request.type==='sick_leave'?request.data?.medicalReportKey:null;
- return key?'<button type="button" class="btn" data-hr-medical-download="'+esc(key)+'">'+hrProSystemCaption('تنزيل التقرير الطبي')+'</button>':'';
+ return key?'<button type="button" class="btn" data-mp-open="'+esc(key)+'">معاينة</button><button type="button" class="btn" data-hr-medical-download="'+esc(key)+'">'+hrProSystemCaption('تنزيل التقرير الطبي')+'</button>':'';
 }
 document.addEventListener('click',async event=>{
  const button=event.target.closest?.('[data-hr-medical-download]');
