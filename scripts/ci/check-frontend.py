@@ -12,7 +12,13 @@ from urllib.parse import unquote, urlsplit
 def main():
     repo = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
     names = set(filter(None, subprocess.check_output(['git', 'ls-files', '-z'], cwd=repo).decode().split('\0')))
-    required = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js'}
+    required = {
+        'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js',
+        'favicon.ico', 'mosh-shortcut.webmanifest',
+        'icons/mosh-bronze-192.png', 'icons/mosh-bronze-512.png',
+        'icons/mosh-bronze-touch-180.png', 'icons/mosh-bronze-favicon-32.png',
+        'icons/mosh-bronze-favicon-48.png',
+    }
     public_roots = {'css', 'js', 'pages', 'vendor'}
     for name in names:
         path = PurePosixPath(name)
@@ -60,6 +66,9 @@ def main():
                     reference(attrs[key], self.base)
             if tag == 'link' and attrs.get('href'):
                 reference(attrs['href'], self.base)
+
+    for icon in json.loads((repo / 'mosh-shortcut.webmanifest').read_text())['icons']:
+        reference(icon['src'], 'mosh-shortcut.webmanifest')
 
     checked = 0
     for name in sorted(public):

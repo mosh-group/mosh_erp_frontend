@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "MOSH ERP",
+  "short_name": "MOSH ERP",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#0b0e10",
+  "theme_color": "#0b0e10",
+  "icons": [
+    {
+      "src": "/icons/mosh-bronze-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/mosh-bronze-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
