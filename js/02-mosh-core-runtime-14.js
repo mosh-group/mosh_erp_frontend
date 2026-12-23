@@ -2978,7 +2978,7 @@ function hrDepartmentManagersHtml(){const candidates=departmentManagerCandidates
   <div class="hr-manager-table-wrap">
    <table class="list-table hr-manager-table">
     <thead>
-     <tr><th><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span></th><th><span data-mosh-language-label="Current Manager"><span data-mosh-arabic-source>المدير الحالي</span></span></th><th><span data-mosh-language-label="Acting Manager"><span data-mosh-arabic-source>المدير البديل</span></span></th><th><span data-mosh-language-label="Select manager"><span data-mosh-arabic-source>اختيار المدير</span></span></th><th></th></tr>
+     <tr><th><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span></th><th><span data-mosh-language-label="Current Manager"><span data-mosh-arabic-source>المدير الحالي</span></span></th><th><span data-mosh-language-label="Manager Cover During Leave"><span data-mosh-arabic-source>بديل المدير أثناء الإجازة</span></span></th><th><span data-mosh-language-label="Select manager"><span data-mosh-arabic-source>اختيار المدير</span></span></th><th></th></tr>
     </thead>
     <tbody>
      ${managerAssignmentDepartments().map(department=>{const manager=getStaffProfileById(state.departmentManagers?.[department]);const backupId=String(coverage?.backups?.[department]||'');return `<tr>
@@ -2989,7 +2989,7 @@ function hrDepartmentManagersHtml(){const candidates=departmentManagerCandidates
         </span>
        </td>
        <td>
-        <select data-hr-backup-department="${esc(department)}" aria-label="المدير البديل لقسم ${esc(departmentDisplayName(department))}">
+        <select data-hr-backup-department="${esc(department)}" aria-label="بديل المدير أثناء الإجازة لقسم ${esc(departmentDisplayName(department))}">
          <option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No substitute&quot;]}">بدون بديل</option>
          ${candidates.filter(p=>String(p.id)!==String(manager?.id||'')).map(p=>`<option value="${esc(p.id)}" ${backupId===String(p.id)?'selected':''}>${esc(hrManagerDisplayName(p,department))} · ${esc(departmentDisplayName(p.department||''))}</option>`).join('')}
         </select>
@@ -3001,7 +3001,7 @@ function hrDepartmentManagersHtml(){const candidates=departmentManagerCandidates
          ${candidates.map(p=>`<option value="${esc(p.id)}" ${String(manager?.id||'')===String(p.id)?'selected':''}>${esc(hrManagerDisplayName(p,department))} · ${esc(departmentDisplayName(p.department||''))}${p.jobTitle?` · ${esc(p.jobTitle)}`:''}</option>`).join('')}
         </select>
        </td>
-       <td><button type="button" class="btn" onclick="assignDepartmentManagerFromHR('${department}')"><span data-mosh-language-label="Assign Manager"><span data-mosh-arabic-source>تعيين المدير</span></span></button> <button type="button" class="btn" onclick="assignDepartmentManagerBackupFromHR('${department}')"><span data-mosh-language-label="Save Acting Manager"><span data-mosh-arabic-source>حفظ البديل</span></span></button></td>
+       <td><button type="button" class="btn" onclick="assignDepartmentManagerFromHR('${department}')"><span data-mosh-language-label="Assign Manager"><span data-mosh-arabic-source>تعيين المدير</span></span></button> <button type="button" class="btn" onclick="assignDepartmentManagerBackupFromHR('${department}')"><span data-mosh-language-label="Save Leave Cover"><span data-mosh-arabic-source>حفظ بديل الإجازة</span></span></button></td>
       </tr>`;}).join('')}
     </tbody>
    </table>
