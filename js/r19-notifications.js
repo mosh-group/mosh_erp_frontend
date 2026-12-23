@@ -69,6 +69,7 @@
           return false;
         }
         if (!response || !Array.isArray(response.items)) throw new Error('رد الإشعارات غير مكتمل.');
+        window.MoshWorkDelegations?.checkStamp(response.workDelegationStamp);
         inbox = {items:response.items, _version:Number(response._version)||0};
         loaded = true; loadError = ''; lastLoaded = Date.now();
         const arriving = inbox.items.filter(n => n.id && !prior.has(n.id) && belongsToCurrent(n) && !isRead(n)
@@ -154,7 +155,7 @@
     if (!isDistribution(n) || !n.taskId || !n.source || !belongsToCurrent(n)) return '';
     const auth = window.MoshAuth37, app = auth?.departmentApp?.(n.source);
     return app && window.getProductiveConfig?.(app)?.department === n.source
-      && ['view','list','details','assign'].every(action => auth.canModule(app,action)) ? app : '';
+      && ['view','list','details','assign'].every(action => auth.canModule(app,action,'work')) ? app : '';
   }
   const distributionLabel = () => viewLabel('فتح توزيع القسم ←','Open department assignments →');
   const assignmentHeadings = [
@@ -197,6 +198,11 @@
   ]);
   function noticeTitle(notice, fallback = '', plain = false) {
     const title = str(notice.title);
+    if (notice.type === 'work-delegation-ending') {
+      const dept = title.replace(/^اقترب انتهاء تفويض إدارة العمل في قسم /,'');
+      const english = 'Work delegation ending soon · ' + (window.MoshLanguage?.translation(dept) || dept);
+      return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title,english)) ?? title : viewLabel(title,english);
+    }
     if (notice.type === 'key-account-client-approval') {
       const english = 'Tasks awaiting client approval';
       return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title, english)) ?? title : viewLabel(title, english);
@@ -219,6 +225,14 @@
   }
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
+    if (notice.type === 'work-delegation-ending') {
+      const grant = window.MoshApi?.departmentManagerCoverage?.workDelegation?.departments?.find(row=>row.active?.id===notice.sourceId)?.active;
+      if (grant) {
+        const time = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',timeStyle:'short'}).format(new Date(grant.endsAt));
+        const english = 'Management will return from '+grant.delegateName+' to '+grant.managerName+' at '+time+'.';
+        return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message,english)) ?? message : viewLabel(message,english);
+      }
+    }
     if (notice.taskEvent === 'assignment') {
       const published = message.match(/^مبلغ التمويل: (\d{1,12}(?:\.\d{1,2})? [A-Z]{3})\. أكّد الإنهاء لإغلاق المهمة\.$/);
       if (published) {
@@ -835,9 +849,11 @@
     if (window.MoshSocialSubtask?.marketingAssignment?.(t)) return true;
     const app = deptMap[t.sharedDepartment || t.department] || '';
     const auth = window.MoshAuth37;
-    if (app && auth?.canModule && (!auth.canModule(app,'view') || !auth.canModule(app,'details'))) return false;
+    if (app && auth?.canModule && (!auth.canModule(app,'view','work') || !auth.canModule(app,'details','work'))) return false;
     if (role() === 'admin') return true;
-    if (role() === 'employee') return taskMine(t);
+    const scoped = window.MoshApi?.user?.workPermissions?.[app];
+    if (scoped?.assign === true) return true;
+    if (scoped?.assign === false || role() === 'employee') return taskMine(t);
     const department = str(u.department);
     return taskMine(t) || !!department && [str(t.department),str(t.sharedDepartment)].includes(department);
   }
@@ -855,7 +871,8 @@
     if ($('r19Alerts')?.open) P.close('r19Alerts');
   }
   function badge(n) {
-    const label = isPendingPackage(n) ? viewLabel('باقة سوشال ميديا','Social media package') : viewLabel(typeLabels[n.type]);
+    const label = n.type === 'work-delegation-ending' ? viewLabel('تفويض إدارة العمل','Work delegation')
+      : isPendingPackage(n) ? viewLabel('باقة سوشال ميديا','Social media package') : viewLabel(typeLabels[n.type]);
     return '<span class="r19-alert-type ' + E(n.type) + '">' + label + '</span>' + (n.urgent ? '<span class="r19-urgent-badge"><span data-mosh-language-label="Important"><span data-mosh-arabic-source>مهم</span></span></span>' : '');
   }
   function centerFrame() {
@@ -1057,7 +1074,7 @@
       acknowledgementKeys.delete(n.id);
       popupPending = true;
       P.toast('تم تسجيل الاطلاع ونقل الإشعار إلى الأرشيف.');
-      if (n.type !== 'administrative-circular' && n.sourceId && MoshApi.refreshAnnouncements) void MoshApi.refreshAnnouncements().catch(() => {});
+      if (!['administrative-circular','work-delegation-ending'].includes(n.type) && n.sourceId && MoshApi.refreshAnnouncements) void MoshApi.refreshAnnouncements().catch(() => {});
       P.emit?.(); return true;
     } catch (error) {
       P.toast('لم يُسجل الاطلاع. ' + str(error?.message || 'أعد المحاولة.')); return false;
@@ -1203,7 +1220,7 @@
       const app=t&&(deptMap[t.department]||window.MoshAuth37?.departmentApp?.(t.department));
       const auth=window.MoshAuth37;
       if(!t||t.status!=='in_progress'||t.employeeState!=='submitted'||!app||
-        !auth?.canModule?.(app,'details')||!auth.canModule(app,'approve')) {
+        !auth?.canModule?.(app,'details','work')||!auth.canModule(app,'approve','work')) {
         P.toast('المهمة لم تعد متاحة للمراجعة.');return;
       }
       P.close('r19Alerts');
@@ -1242,7 +1259,7 @@
   function canManageUrgency(t) {
     if (!canViewTask(t) || t.deletedAt || /^(archived|invoiced|cancelled)/.test(str(t.status))) return false;
     if (role() === 'admin' || user()?.isRoot) return true;
-    const ref = stateNow().departmentManagers?.[t.department];
+    const ref = (window.MoshApi?.departmentManagerCoverage?.workEffective ?? stateNow().departmentManagers)?.[t.department];
     const managerId = str(typeof ref === 'object' ? ref?.employeeId || ref?.id : ref);
     return !!managerId && !!user()?.employeeId && managerId === str(user().employeeId);
   }

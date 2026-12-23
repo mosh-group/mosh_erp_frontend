@@ -22,8 +22,8 @@
   const canViewCompleted=()=>window.MoshPersonalTask?.completedAvailable?.()===true;
   function canTrackMarketing(){
     const account=user(),auth=window.MoshAuth37;
-    if(!account?.employeeId||account.marketingTasksOnly===true||!auth?.canModule?.('marketing','view'))return false;
-    const manager=typeof getDepartmentManager==='function'?getDepartmentManager('التسويق'):null;
+    if(!account?.employeeId||account.marketingTasksOnly===true||!auth?.canModule?.('marketing','view','work'))return false;
+    const manager=typeof getDepartmentManager==='function'?getDepartmentManager('التسويق','work'):null;
     return auth.departmentApp?.(account.department)==='marketing'||String(manager?.id||'')===String(account.employeeId);
   }
   const task=id=>list(state.salesTasks).find(t=>String(t.id)===String(id))||null;
@@ -34,7 +34,7 @@
     if(window.MoshSocialSubtask?.marketingAssignment?.(t,action))return true;
     if(['view','details','status'].includes(action)&&window.MoshPersonalTask?.owns?.(t))return true;
     const module=app(t);
-    return !!module&&!!window.MoshAuth37?.canModule?.(module,action);
+    return !!module&&!!window.MoshAuth37?.canModule?.(module,action,'work');
   }
   function myRows(){
     if(!user())return [];
@@ -1080,6 +1080,12 @@
     else if(b.hasAttribute('data-mr49-page')){listPage+=Number(b.dataset.mr49Page);renderList();}
   },true);
   document.addEventListener('input',e=>{if(e.target.id==='mr49ReturnReason')e.target.setCustomValidity('');});
+  document.addEventListener('mosh:work-manager-changed',event=>{
+    if(!event.detail.changed.includes('marketing'))return;
+    tracking={owner:'',rows:[],loading:false,error:''};
+    renderList();
+    if(listTab==='tracking'&&$('mr49ListDialog')?.open)void loadTracking();
+  });
   document.addEventListener('mosh:permissions-applied',()=>{renderHome();renderList();});
   window.addEventListener('mosh-follow-up-changed',()=>{renderHome();renderList();});
   ['mosh:saved','mosh:refreshed','mosh:tasks-refreshed'].forEach(name=>document.addEventListener(name,()=>{if(name==='mosh:refreshed')refreshError='';renderHome();renderList();window.MoshEmployeeTaskWorkflow48?.render?.(true);}));
@@ -1129,7 +1135,7 @@
     document.addEventListener('mosh:page-follow-up',renderFollowUpTable);
     async function showDepartmentFollowUp(){
       const request=++requestNumber,actor=user();
-      const manager=typeof getDepartmentManager==='function'&&getDepartmentManager('التسويق');
+      const manager=typeof getDepartmentManager==='function'&&getDepartmentManager('التسويق','work');
       const visible=tasksView.classList.contains('active')&&window.MoshAuth37?.canOpenTasksSection?.()===true&&canTrackMarketing()&&String(manager?.id)===String(actor?.employeeId);
       followUpPanel.hidden=!visible;
       if(!visible)toggle.setAttribute('aria-expanded','false');

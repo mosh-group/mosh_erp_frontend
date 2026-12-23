@@ -201,6 +201,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <link rel="stylesheet" href="css/customer-packages.css?v=62300f4d3e1d">
 <link rel="stylesheet" href="css/form-dialogs.css?v=d13b3118b488">
 <link rel="stylesheet" href="css/system-changes.css?v=4b32332ecede">
+<link rel="stylesheet" href="css/work-delegations.css?v=35543be9adb5">
 <link rel="stylesheet" href="css/personal-reminders.css?v=9c6e6e2bb0d3">
 <script id="moshEntryStyles36">
 // Keep workspace styles inert on narrow screens until sign-in intent or startup.
@@ -331,6 +332,10 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <button class="btn ghost" hidden onmousedown="event.preventDefault()" onclick="undoLastEdit()" title="تراجع عن آخر خطوة">↶</button>
 </div>
 <div id="topPreferences">
+<button type="button" class="btn ghost r35-ui-navigation" hidden id="wdgShortcut" aria-haspopup="dialog">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 20v-1a7 7 0 0 1 11-5.7M14 17h8m-3-3 3 3-3 3"/></svg>
+  <span data-mosh-language-label="Work delegation"><span data-mosh-arabic-source>تفويض إدارة العمل</span></span>
+</button>
 <button class="btn ghost" id="systemSettingsBtn" style="display:none" onclick="openSystemSettings()" title="إعدادات النظام">⚙️</button>
 <button type="button" class="btn ghost" id="moshLanguageSwitch" aria-label="Switch interface to English" lang="en">English</button>
 </div>
@@ -999,7 +1004,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 
 <script src="js/mosh-language.js?v=bb10af1458a2"></script>
 <script src="config.js"></script>
-<script src="js/api-client.js?v=0283d0b574b7"></script>
+<script src="js/api-client.js?v=b8a92e56c53f"></script>
 <script src="js/ui-auto-update.js?v=4cf584e137f1"></script>
 <script src="js/page-loader.js?v=f1ae48e67fea"></script>
 <script src="js/api-boot.js?v=5af60d58ae70"></script>

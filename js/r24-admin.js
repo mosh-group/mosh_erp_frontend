@@ -171,7 +171,7 @@ function enter(){
 function openTasks(mode){
  const app=$('adminApp'),root=content();
  if(!app?.classList.contains('active')||!root||!roleCan())return false;
- if(!['running','assign'].includes(mode)||!window.MoshAuth37?.canModule('admin',mode))return false;
+ if(!['running','assign'].includes(mode)||!window.MoshAuth37?.canModule('admin',mode,'work'))return false;
  // The R24 shell hides all legacy children while its dashboard is active.
  // Cancel dashboard reads before revealing the existing task workspace.
  ++viewGeneration;cancelReads();close();S.open=true;S.taskView=mode;

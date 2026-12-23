@@ -101,6 +101,13 @@ function canNavigate(app){
  return app==='tasks'?canOpenTasksSection():modulePerm(app,'view');
 }
 function modulePerm(app,action,u=activeUser){
+ // Task commands opt into the server's scoped grant. Ordinary department
+ // permissions (HR, invoices, plans, settings) always use the original role.
+ if(u==='work'){
+  u=activeUser;
+  const grant=u?.workPermissions?.[app]?.[action];
+  if(typeof grant==='boolean')return u.active!==false&&!u.mustChange&&grant;
+ }
  // The assigned-work entry is a route, never a saved department permission.
  if(app==='marketing'&&u?.marketingTasksOnly===true&&!isRoot(u)){
   return u.active!==false&&!u.mustChange&&!!u.employeeId&&(action==='view'||action==='running');
@@ -656,6 +663,24 @@ function controlAction(el){
  if(el.closest('#hbEditor'))return ''; // The editor and its API use canManageHandbook.
  return specialAction(el)||semanticAction(el);
 }
+function controlPermission(app,action,el){
+ if(!Object.keys(activeUser?.workPermissions||{}).length)return modulePerm(app,action);
+ if(el.id==='managerFinishConfirmAction'){
+  const department=typeof pendingManagerFinishAction==='undefined'?'':pendingManagerFinishAction?.department;
+  return modulePerm(deptApp(department)||app,'approve','work');
+ }
+ if(el.id==='mgr28Tab_'+app)
+  return modulePerm(app,'approvals')||modulePerm(app,'approvals','work');
+ const workspace=el.closest('.mw08-workspace');
+ if(workspace){
+  const task=state.salesTasks?.find(row=>String(row.id)===workspace.dataset.taskId);
+  app=deptApp(task?.department)||app;
+ }
+ if(workspace||el.closest('.design-distribution-table,.task-manager-controls,.mgr28-task-review-item,#sd32Modal,#subTaskModal,#marketingPublishingDecision,#mr49ReturnDialog,#moshSocialHandoff,#taskFollowUpDialog,[data-manager-tasks]')||
+   el.matches('[data-action="assignment"],[data-department-assignment-entry],[data-m15="dept"][data-mode="assign"]'))
+  return modulePerm(app,action,'work');
+ return modulePerm(app,action);
+}
 function applyElement(el,hide){if(!el)return;if(hide){if(!el.hasAttribute('data-auth37-display')){el.setAttribute('data-auth37-display',el.style.getPropertyValue('display')||'');el.setAttribute('data-auth37-display-priority',el.style.getPropertyPriority('display')||'')}el.classList.add('mosh-auth-hidden');el.style.setProperty('display','none','important')}else{el.classList.remove('mosh-auth-hidden');if(el.hasAttribute('data-auth37-display')){const v=el.getAttribute('data-auth37-display')||'',p=el.getAttribute('data-auth37-display-priority')||'';if(v)el.style.setProperty('display',v,p);else el.style.removeProperty('display');el.removeAttribute('data-auth37-display');el.removeAttribute('data-auth37-display-priority')}}}
 function navigationApp(el){return (el.getAttribute('onclick')||'').match(/\bgoApp\(\s*['"]([^'"]+)['"]/)?.[1]||'';}
 function refreshPermissions(){
@@ -666,7 +691,7 @@ function refreshPermissions(){
 }
 function applyRunningLanding(){
  const app=currentApp();
- const required=app&&modulePerm(app,'view')&&!modulePerm(app,'dashboard')&&modulePerm(app,'running');
+ const required=app&&modulePerm(app,'view')&&!modulePerm(app,'dashboard')&&modulePerm(app,'running','work');
  const next=required?JSON.stringify([activeUser.id,app]):'';
  if(next===runningLanding)return;
  runningLanding=next;
@@ -674,10 +699,10 @@ function applyRunningLanding(){
  const user=activeUser.id;
  setTimeout(()=>{
   if(activeUser?.id!==user||currentApp()!==app||runningLanding!==next)return;
-  if(!modulePerm(app,'view')||modulePerm(app,'dashboard')||!modulePerm(app,'running'))return;
+  if(!modulePerm(app,'view')||modulePerm(app,'dashboard')||!modulePerm(app,'running','work'))return;
   const section=$('#'+app+'App');
   if(section?.classList.contains('auth38-task-only')||section?.dataset.r36EmployeeTask)return;
-  if(section?.dataset.taskView==='assign'&&modulePerm(app,'assign'))return;
+  if(section?.dataset.taskView==='assign'&&modulePerm(app,'assign','work'))return;
   if(window.MoshOps18?.isOperationPageOpen?.(app))return;
   if(typeof productiveTaskViewModes!=='undefined'&&productiveTaskViewModes[app]==='running')return;
   window.openProductiveRunningTasksPage?.(app);
@@ -688,8 +713,8 @@ function applyPermissions(){
  const marketing=$('#marketingApp');
  if(activeUser.marketingTasksOnly===true)marketing?.setAttribute('data-marketing-tasks-only','');
  else marketing?.removeAttribute('data-marketing-tasks-only');
- for(const [app] of APPS){const allow=canNavigate(app);$$('[onclick*="goApp(\''+app+'\'"] , [onclick*="goApp(&quot;'+app+'&quot;"] ').forEach(el=>applyElement(el,!allow));const sec=$('#'+app+'App');if(sec){$$('#'+app+'App button, #'+app+'App a, #'+app+'App [role="button"]').forEach(el=>{if(el.classList.contains('r35-ui-navigation'))return;if(el.closest('#moshAuthAdmin,#moshAccountModal,#moshAuthEditor,#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;const ac=controlAction(el),hide=ac&&!modulePerm(app,ac);if(hide)applyElement(el,true);else if(el.classList.contains('mosh-auth-hidden'))applyElement(el,false);});}
-  const d1=$('#'+app+'DistributionTab');if(d1)applyElement(d1,!modulePerm(app,'dashboard'));const r1=$('#'+app+'RunningTab');if(r1)applyElement(r1,!modulePerm(app,'running'));$$('#m15Tabs_'+app+' [data-mode="distribution"]').forEach(x=>applyElement(x,!modulePerm(app,'dashboard')));$$('#m15Tabs_'+app+' [data-mode="running"]').forEach(x=>applyElement(x,!modulePerm(app,'running')));$$('#m15Tabs_'+app+' [data-mode="assign"]').forEach(x=>applyElement(x,!modulePerm(app,'assign')));const mg=$('#mgr28Tab_'+app);if(mg)applyElement(mg,!modulePerm(app,'approvals'));
+ for(const [app] of APPS){const allow=canNavigate(app);$$('[onclick*="goApp(\''+app+'\'"] , [onclick*="goApp(&quot;'+app+'&quot;"] ').forEach(el=>applyElement(el,!allow));const sec=$('#'+app+'App');if(sec){$$('#'+app+'App button, #'+app+'App a, #'+app+'App [role="button"]').forEach(el=>{if(el.classList.contains('r35-ui-navigation'))return;if(el.closest('#moshAuthAdmin,#moshAccountModal,#moshAuthEditor,#marketingSocialHubContent .ig28,.ig28-dialog,#it31Body,#it31Tabs,.it31-dialog'))return;const ac=controlAction(el),hide=ac&&!controlPermission(app,ac,el);if(hide)applyElement(el,true);else if(el.classList.contains('mosh-auth-hidden'))applyElement(el,false);});}
+  const d1=$('#'+app+'DistributionTab');if(d1)applyElement(d1,!modulePerm(app,'dashboard'));const r1=$('#'+app+'RunningTab');if(r1)applyElement(r1,!modulePerm(app,'running','work'));$$('#m15Tabs_'+app+' [data-mode="distribution"]').forEach(x=>applyElement(x,!modulePerm(app,'dashboard')));$$('#m15Tabs_'+app+' [data-mode="running"]').forEach(x=>applyElement(x,!modulePerm(app,'running','work')));$$('#m15Tabs_'+app+' [data-mode="assign"]').forEach(x=>applyElement(x,!modulePerm(app,'assign','work')));const mg=$('#mgr28Tab_'+app);if(mg)applyElement(mg,!controlPermission(app,'approvals',mg));
  }
  // Route permissions are final, independent of a shortcut's label or host section.
  $$('[onclick]').forEach(el=>{const target=navigationApp(el);if(target)applyElement(el,!canNavigate(target));});
@@ -713,20 +738,20 @@ function blockUnauthorizedClick(e){if(!activeUser)return;if(e.target.closest?.('
  if(el.id==='standaloneTaskCreateBtn'||draftSelection){
   const linked=window.MoshCustomerPackageTasks?.draft||(typeof standaloneTaskSourceOrderId!=='undefined'&&standaloneTaskSourceOrderId!=null);
   const allowed=linked
-   ? isRoot()||tri(activeUser.globalOverrides?.createTasks,roleOf()?.globals?.createTasks)||modulePerm(deptApp($('#standaloneTaskDepartment')?.value||''),'create')
+   ? isRoot()||tri(activeUser.globalOverrides?.createTasks,roleOf()?.globals?.createTasks)||modulePerm(deptApp($('#standaloneTaskDepartment')?.value||''),'create',window.MoshCustomerPackageTasks?.draft?'work':activeUser)
    : globalPerm('createTasks');
   if(!allowed){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية إنشاء مهمة لهذا القسم.',true);}
   return;
  }
  const target=navigationApp(el);if(target&&!canNavigate(target)){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية الدخول إلى هذا القسم.',true);return}if(el.classList.contains('r35-ui-navigation'))return;const oc=el.getAttribute('onclick')||'';if(el.closest('#moshNoticeDialog52,#moshNoticeStrip52')||oc.includes('openEmployeeAnnouncements(')||el.matches('[data-es11-notices],[data-m15="notice-read"]'))return;
- const app=currentApp();if(!app)return;const ac=controlAction(el);if(ac&&!modulePerm(app,ac)){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية تنفيذ هذا الإجراء.',true)}}
+ const app=currentApp();if(!app)return;const ac=controlAction(el);if(ac&&!controlPermission(app,ac,el)){e.preventDefault();e.stopImmediatePropagation();safeToast('لا تملك صلاحية تنفيذ هذا الإجراء.',true)}}
 // The entry script checks the server session.
 function startObserver(){if(observer)return;document.addEventListener('click',blockUnauthorizedClick,true);observer=new MutationObserver(()=>{clearTimeout(observer._t);observer._t=setTimeout(applyPermissions,60)});observer.observe(document.body,{childList:true,subtree:true});}
 function wrapNavigation(){try{const old=window.goApp;if(typeof old==='function'&&!old.__auth37){const fn=function(app){if(!activeUser)return false;if(!canNavigate(app)&&!(app==='tasks'&&modulePerm('tasks','view'))){safeToast('لا تملك صلاحية الدخول إلى هذا القسم.',true);return false}const r=old.apply(this,arguments);setTimeout(applyPermissions,0);return r};fn.__auth37=true;window.goApp=fn;}}catch(e){}}
 function autoLinkEmployeeAccounts(){return false;}
 function init(){buildGate();wrapNavigation();document.documentElement.classList.remove('mosh-auth-pending');if(MoshApi.bootError){renderLogin(MoshApi.bootError.message);return;}if(MoshApi.status?.setupRequired){renderSetup();return;}if(MoshApi.user){activeUser=MoshApi.user;activate(activeUser,false);}else{renderLogin();}}
 function publicUser(u){if(!u)return null;const x=clone(u);delete x.password;delete x.failed;delete x.lockUntil;return x}
-window.MoshAuth37={openAdmin,openMyAccount,openPasswordReset,logout,can:globalPerm,canModule:modulePerm,canOpenTasksSection,current:()=>publicUser(activeUser),taskScope:()=>{const scope=taskScopeOf(activeUser);return scope==='mine'&&Object.values(window.MoshApi?.departmentManagerCoverage?.acting||{}).some(id=>String(id)===String(activeUser?.employeeId))?'department':scope;},landing:()=>landingOf(activeUser),departmentApp:(department=activeUser?.department||'')=>deptApp(department),db:()=>{const d=clone(loadDb());if(!isRoot())d.users=d.users.map(publicUser);return d}};
+window.MoshAuth37={openAdmin,openMyAccount,openPasswordReset,logout,can:globalPerm,canModule:modulePerm,canOpenTasksSection,current:()=>publicUser(activeUser),taskScope:()=>{const scope=taskScopeOf(activeUser);return scope==='mine'&&Object.values(window.MoshApi?.departmentManagerCoverage?.workActing||window.MoshApi?.departmentManagerCoverage?.acting||{}).some(id=>String(id)===String(activeUser?.employeeId))?'department':scope;},landing:()=>landingOf(activeUser),departmentApp:(department=activeUser?.department||'')=>deptApp(department),db:()=>{const d=clone(loadDb());if(!isRoot())d.users=d.users.map(publicUser);return d}};
 document.addEventListener('mosh:refreshed',refreshPermissions);
 document.addEventListener('mosh:page-mounted',()=>queueMicrotask(applyPermissions));
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

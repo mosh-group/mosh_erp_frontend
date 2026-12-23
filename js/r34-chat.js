@@ -99,7 +99,7 @@ function html(t,preserveView=false){
   </div>
   <div class="r34-chat-toolbar">${button('تحديث','refresh',t.id)}${!frozen(t)&&cancelRights.get(key(t.id))?button('إلغاء المهمة','cancel-task',t.id):''}</div>
   <div class="mw08-feed-area">
-   <div class="task-running-thread" id="taskChatThread_${id}" tabindex="0" aria-label="${viewLabel}"${attrs(viewLabel,['aria-label'])}>${feed(t,view)}</div>
+   <div class="task-running-thread" id="taskChatThread_${id}" tabindex="0" aria-label="${viewLabel}"${attrs(viewLabel,['aria-label'])}>${view==='events'&&t._workDelegated?'<div data-delegated-work-log></div>':''}${feed(t,view)}</div>
    <button type="button" class="r34-btn mw08-latest" data-chat34="latest" data-task="${id}" hidden>${label('آخر الرسائل ↓','Latest Messages ↓')}</button>
   </div>
   ${controls}
@@ -111,7 +111,10 @@ function root(id){const matches=$$('[data-chat34-task]').filter(e=>e.dataset.cha
 const prepared=new WeakSet();
 function atBottom(th){return !th||th.scrollHeight-th.clientHeight-th.scrollTop<48;}
 function positionFeed(r,bottom,scroll=0){const th=$('.task-running-thread',r);if(!th)return;th.scrollTop=bottom?th.scrollHeight:scroll;const latest=$('[data-chat34="latest"]',r);if(latest)latest.hidden=atBottom(th)||(current(r.dataset.chat34Task).view||'messages')!=='messages';}
-function bindFeed(r){if(!r||prepared.has(r))return;prepared.add(r);const th=$('.task-running-thread',r);th?.addEventListener('scroll',()=>{const latest=$('[data-chat34="latest"]',r);if(latest)latest.hidden=atBottom(th)||(current(r.dataset.chat34Task).view||'messages')!=='messages';},{passive:true});}
+function bindFeed(r){if(!r||prepared.has(r))return;prepared.add(r);
+ const log=$('[data-delegated-work-log]',r);
+ if(log)void window.MoshTaskWorkspace08?.showWorkActions(task(r.dataset.chat34Task),log);
+ const th=$('.task-running-thread',r);th?.addEventListener('scroll',()=>{const latest=$('[data-chat34="latest"]',r);if(latest)latest.hidden=atBottom(th)||(current(r.dataset.chat34Task).view||'messages')!=='messages';},{passive:true});}
 function repaint(id,latest=false){const t=task(id),r=root(id);if(!t||!r)return;const focus=r.contains(document.activeElement)?document.activeElement?.id:'',old=$('.task-running-thread',r),scroll=old?.scrollTop||0,bottom=latest||atBottom(old),d=current(id);if(latest)d.view='messages';r.outerHTML=html(t,true);const n=root(id);bindFeed(n);U.busy(n,d.busy);if(n&&d.pending){$$('[data-text34],[data-link34],[data-chat34="link"],[data-chat34="remove"],[data-chat34="choose"],[data-chat34="voice"]',n).forEach(x=>x.disabled=true);}const restore=()=>{if(!n?.isConnected)return;positionFeed(n,bottom,scroll);if(latest)$('[data-text34]',n)?.focus({preventScroll:true});else if(focus)document.getElementById(focus)?.focus({preventScroll:true});};restore();requestAnimationFrame(restore);}
 function progress(id){const r=root(id);if(!r)return;const d=current(id);const p=$('[data-progress34]',r);if(p)setUi(p,d.status,progressEnglish(d.status));const s=$('[data-staged34]',r);if(s)s.innerHTML=staged(id);$$('[data-chat34="remove"]',r).forEach(x=>x.disabled=d.busy||!!d.pending);const e=$('[data-chat34-error]',r);if(e)setUi(e,d.error);}
 async function stage(id,list){const t=task(id);if(!canAttach(t))throw new Error('المهمة غير متاحة للإرفاق.');const d=current(id);if(d.busy||d.pending){d.error='أكمل أو أكد الإرسال الجاري قبل تغيير المرفقات.';progress(id);return;}

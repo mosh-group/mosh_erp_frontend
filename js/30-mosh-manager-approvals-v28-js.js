@@ -35,9 +35,9 @@ function currentProfile(){
  try{if(typeof hrProCurrentProfile==='function')return hrProCurrentProfile();}catch(e){}
  const n=currentName();return arr(state.staffProfiles).find(p=>same(p.name,n)||same(p.username,n)||same(p.email,n))||null;
 }
-function managerForDepartment(dept){
- try{const m=typeof getDepartmentManager==='function'?getDepartmentManager(dept):null;if(m)return m;}catch(e){}
- const map=effectiveDepartmentManagers();const id=map[dept];
+function managerForDepartment(dept,purpose){
+ try{const m=typeof getDepartmentManager==='function'?getDepartmentManager(dept,purpose):null;if(m)return m;}catch(e){}
+ const map=effectiveDepartmentManagers(purpose);const id=map[dept];
  if(id){const p=arr(state.staffProfiles).find(x=>String(x.id)===String(id));if(p)return p;}
  return window.MoshApi?null:arr(state.staffProfiles).find(p=>p&&p.isManager&&p.active!==false&&same(p.department,dept))||null;
 }
@@ -280,7 +280,7 @@ window.hrProUpdateEmployeeServiceStatus=function(){
 function hrManagerItems(dept){return arr(state.hrProRequests).filter(r=>{if(!r||r.status!=='pending')return false;const st=requestStage(r);if(!isManagerStage(st))return false;const m=expectedManager(r,st);return same(targetDeptForRequest(r),dept)||same(m?.department,dept);});}
 function viewerHrManagerItems(dept){const all=hrManagerItems(dept);if(systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept)))return all;return all.filter(canManagerAct);}
 function taskManagerItems(dept){
- const assignedManager=isCurrentDepartmentManager(managerForDepartment(dept)),manager=systemOwner()||assignedManager;
+ const assignedManager=isCurrentDepartmentManager(managerForDepartment(dept,'work')),manager=systemOwner()||assignedManager;
  const social=window.MoshSocialSubtask;
  return arr(state.salesTasks).filter(t=>{
   if(!t||t.status!=='in_progress'||window.MoshTaskFollowUp?.requiresReview?.(t))return false;
@@ -292,7 +292,7 @@ function taskManagerItems(dept){
  });
 }
 function canViewDeptQueue(dept){
- return systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept))||
+ return systemOwner()||isCurrentDepartmentManager(managerForDepartment(dept))||isCurrentDepartmentManager(managerForDepartment(dept,'work'))||
   (dept==='المشتريات'&&window.MoshApi?.user?.purchaseExecutiveReviewer===true)||viewerHrManagerItems(dept).length>0;
 }
 function countFor(dept){return viewerHrManagerItems(dept).length+taskManagerItems(dept).length;}
@@ -327,10 +327,10 @@ function taskReviewContext(key,id,action='details'){
     t.followUp?.stage==='changes'||t.followUpActions?.includes('reroute')))return null;
  if(t.purchaseExecutiveReview)return t.canReviewPurchaseTask===true&&
   (action!=='return'||t.assignmentMode!=='manager_self')?{d,t}:null;
- const manager=managerForDepartment(d.label),auth=window.MoshAuth37;
+ const manager=managerForDepartment(d.label,'work'),auth=window.MoshAuth37;
  if(!systemOwner()&&!isCurrentDepartmentManager(manager))return null;
- if(!auth?.current?.()||!auth.canModule?.(key,'view')||!auth.canModule?.(key,'details'))return null;
- if(action!=='details'&&(!auth.canModule(key,'approve')||t.employeeState!=='submitted'))return null;
+ if(!auth?.current?.()||!auth.canModule?.(key,'view','work')||!auth.canModule?.(key,'details','work'))return null;
+ if(action!=='details'&&(!auth.canModule(key,'approve','work')||t.employeeState!=='submitted'))return null;
  if(action==='return'&&t.assignmentMode==='manager_self')return null;
  return {d,t};
 }
@@ -559,7 +559,8 @@ async function open(key){
 }
 function renderQueue(key,loadState=''){
  close();const d=deptByKey(key);if(!d)return;
- const hrs=viewerHrManagerItems(d.label),deptMgr=managerForDepartment(d.label),tasks=taskManagerItems(d.label);
+ const hrs=viewerHrManagerItems(d.label),tasks=taskManagerItems(d.label);
+ const deptMgr=managerForDepartment(d.label,hrs.length&&!tasks.length?'hr':'work');
  const mgr=deptMgr||(hrs[0]?expectedManager(hrs[0],requestStage(hrs[0])):null);
  const account=window.MoshApi?.user;
  const executive=key==='purchases'&&(account?.purchaseExecutiveSubmitter||account?.purchaseExecutiveReviewer)

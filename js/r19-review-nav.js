@@ -39,6 +39,9 @@
   const host=ensureHost(k,bar),menu=host.querySelector('.r23-manager-tools-menu'),original=specs(k);
   original.forEach(([,s])=>hideOriginal(s));
   const list=managerContext()?original:[];
+  // The permanent manager must retain this control while a delegate handles tasks.
+  const department=window.MoshWorkDelegations?.departmentFor?.(k);
+  if(department)list.unshift(['تفويض إدارة العمل',null,()=>window.MoshWorkDelegations.open(department),'Work delegation']);
   if(window.MoshHome19?.canOpenEmployeeTasks?.(k)){
    list.push(['مهام الموظفين',null,()=>window.MoshHome19?.openEmployeeTasks?.(k),'Employee Tasks']);
   }

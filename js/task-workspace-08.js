@@ -32,17 +32,17 @@
   if(!t||window.MoshTaskFollowUp?.decision(t)||t.status!=='in_progress'||t.pendingManagerDistribution||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
   const social=window.MoshSocialSubtask,assignment=social?.marketingAssignment?.(t);
   const personal=window.MoshPersonalTask?.owns?.(t);
-  if(!assignment&&!personal&&(!auth.canModule?.(app,'view')||!auth.canModule?.(app,'details')))return [];
+  if(!assignment&&!personal&&(!auth.canModule?.(app,'view','work')||!auth.canModule?.(app,'details','work')))return [];
   const model=window.MoshReceiptModel49,group=model?.category(t)||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState||'new'];
   const mine=!!window.MoshEmployeeTasks41?.isMine?.(t),state=t.employeeState||'new',waiting=model?.label(t)?.includes('بانتظار البدء');
   const socialTitle=social?.entry(t),managed=social?.pending(t),reviewOnly=window.MoshTaskFollowUp?.requiresReview?.(t);
-  const canExecute=mine&&(personal||social?.marketingAssignment?.(t,'status')||auth.canModule(app,'status'));
+  const canExecute=mine&&(personal||social?.marketingAssignment?.(t,'status')||auth.canModule(app,'status','work'));
   const executionKinds=(managed&&(social.handoffOnly(t)||!mine||(assignment&&!canExecute))?[]:group==='new'?['receive']:group!=='active'?[]:
    state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start']).filter(kind=>kind!=='finish'||!reviewOnly);
   const eligible=kind=>{
    if((managed||reviewOnly)&&['finish','approve','return','follow-up'].includes(kind))return false;
-   if(kind==='follow-up')return app==='tasks'&&state==='finished'&&auth.canModule(app,'approve');
-   if(kind==='approve'||kind==='return')return group==='review'&&auth.canModule(app,'approve');
+   if(kind==='follow-up')return app==='tasks'&&state==='finished'&&auth.canModule(app,'approve','work');
+   if(kind==='approve'||kind==='return')return group==='review'&&auth.canModule(app,'approve','work');
    return canExecute&&executionKinds.includes(kind);
   };
   const inbox=window.MoshTaskInbox49,result=new Map(),busy=!!inbox?.isBusy?.(r.id);
@@ -205,6 +205,49 @@
   setUi(note,...message);
   field.closest('.field')?.append(note);
  }
+ // Only load the activity log on demand. Manager and actor names come
+ // from the server at the time of the decision, independent of today's roster.
+ async function showWorkActions(t,container){
+  if(!t?._workDelegated||!container)return;
+  const api=window.MoshApi,owner=api?.user?.id;
+  if(!owner)return;
+  const key=JSON.stringify([owner,t.id,t._version]);
+  if(container.dataset.loadedWorkActions===key)return;
+  container.dataset.loadedWorkActions=key;
+  delete container.dataset.workLoadFailed;
+  const current=()=>container.isConnected&&api.user?.id===owner&&container.dataset.loadedWorkActions===key;
+  const notice=make('small');
+  container.replaceChildren(notice);
+  setUi(notice,'جارٍ تحميل إجراءات التفويض…','Loading delegated actions…');
+  try{
+   const result=await api.request('/work-delegations/task-actions?taskId='+encodeURIComponent(t.id),{cache:'no-store'});
+   if(!current())return;
+   const entries=result.actions.map(item=>{
+    const row=make('article','mw08-event');
+    const action=make('strong','',item.action);
+    const date=new Date(item.at);
+    const stamp=Number.isFinite(date.getTime())?date.toLocaleString(window.MoshLanguage?.locale?.('ar-SY')||'ar-SY'):'';
+    row.append(make('small','',[item.department,stamp].filter(Boolean).join(' · ')),action);
+    const actor=make('div');
+    const role=make('span');
+    setUi(role,'مدير مؤقت بتفويض من','Acting manager delegated by');
+    actor.append(make('bdi','',item.actorName),' · ',role,' ',make('bdi','',item.managerName));
+    row.append(actor);
+    if(item.selfApproval){
+     const label=make('strong');
+     setUi(label,'اعتمد مهمته بنفسه','Approved own task');
+     row.append(label);
+    }
+    return row;
+   });
+   container.replaceChildren(...entries);
+  }catch(_){
+   if(!current())return;
+   // Wait until the user reopens the log. DOM observers also refresh open tabs.
+   container.dataset.workLoadFailed='1';
+   setUi(notice,'تعذّر تحميل إجراءات التفويض. أعد فتح السجل للمحاولة مجدداً.','Unable to load delegated actions. Reopen the log to retry.');
+  }
+ }
  function updateTaskTabs(r,t,chat){
   if(!chat||!t)return;
   if(!r.taskTabs){
@@ -223,14 +266,20 @@
    }
    r.header.after(nav);r.card.append(files);r.root.dataset.taskTab=initial;
    const history=disclosure('سجل العمل','mw08-editor'),events=make('div');
-   history.append(events);r.info.append(history);
-   r.taskTabs={nav,files,history,events};
+   const delegated=make('div');
+   history.append(delegated,events);r.info.append(history);
+   history.addEventListener('toggle',()=>{
+    if(!history.open&&delegated.dataset.workLoadFailed)delete delegated.dataset.loadedWorkActions;
+    if(history.open)void showWorkActions(task(r.id),delegated);
+   });
+   r.taskTabs={nav,files,history,events,delegated};
   }
   const {nav,files}=r.taskTabs;
-  const history=t.history||[],signature=JSON.stringify(history);
+  const history=t.history||[],signature=JSON.stringify([history,t._workDelegated]);
+  if(r.taskTabs.history.open)void showWorkActions(t,r.taskTabs.delegated);
   if(r.historySignature!==signature){
    r.historySignature=signature;
-   r.taskTabs.history.hidden=!history.length;
+   r.taskTabs.history.hidden=!history.length&&!t._workDelegated;
    r.taskTabs.events.replaceChildren(...history.map(h=>{
     const entry=make('article','mw08-event');
     const caption=make('span');
@@ -426,5 +475,5 @@
  function schedule(){if(!frame)frame=requestAnimationFrame(decorate);}
  const observer=new MutationObserver(ms=>{if(ms.some(m=>m.type==='childList'||m.type==='attributes'&&m.oldValue!==m.target.getAttribute(m.attributeName)&&!m.target.closest?.('.mw08-workflow-actions')))schedule();});observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['disabled','hidden','class','style','aria-disabled']});
  ['mosh:ui-ready','mosh:saved','mosh:refreshed','mosh:r19-change','mosh:permissions-applied'].forEach(e=>document.addEventListener(e,schedule));
- window.MoshTaskWorkspace08={decorate,schedule,hasTaskDraft,version:'08'};schedule();
+ window.MoshTaskWorkspace08={decorate,schedule,hasTaskDraft,showWorkActions,version:'08'};schedule();
 })();

@@ -32,7 +32,7 @@ function taskTab(k,mode){
  if(window.MoshPages?.pending(k))return openAppWith(k,()=>taskTab(k,mode));
  if(k==='hr'){
   const permission=mode==='assign'?'assign':mode==='running'?'running':'dashboard';
-  if(window.MoshAuth37&&!window.MoshAuth37.canModule('hr',permission))return false;
+  if(window.MoshAuth37&&!window.MoshAuth37.canModule('hr',permission,mode==='distribution'?undefined:'work'))return false;
  }
  if(!Q(getProductiveConfig(k)?.appId)?.classList.contains('active'))goApp(k);
  if(k==='hr'&&mode==='distribution'){const result=MoshHR13.go('home');tabState(k,'distribution');return result;}

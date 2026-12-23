@@ -156,7 +156,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   api.hasTaskFamily = id => taskDataset === 'all' || hydratedTaskIds.has(String(id));
   const activeSection = () => document.querySelector('.view.active')?.id.replace(/App$/, '') || 'dashboard';
   api.personalTaskScope = function (account = api.user, roles = api.auth.roles, coverage = api.departmentManagerCoverage) {
-    if (!account || account.isRoot || Object.values(coverage?.acting||{}).some(id=>String(id)===String(account.employeeId))) return false;
+    if (!account || account.isRoot || Object.values(coverage?.workActing||coverage?.acting||{}).some(id=>String(id)===String(account.employeeId))) return false;
     const role = roles.find(row => row.id === account.roleId);
     const scope = account.taskScope === 'inherit' || !account.taskScope
       ? role?.taskScope || (role?.scope === 'department_limited' ? 'mine' : 'all')
@@ -896,13 +896,14 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
-      'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment',
+      'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
       'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
       'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();
     const acting=assigned(coverage?.acting);
     return [fields.map(field => user?.[field]), roles.find(role => role.id === user?.roleId),
-      assigned(coverage?.effective), acting, acting.length?coverage.actions:null];
+      assigned(coverage?.effective), acting, acting.length?coverage.actions:null,
+      assigned(coverage?.workEffective), assigned(coverage?.workActing)];
   }
 
   // One short-lived, read-only snapshot. Never install full department tasks
@@ -978,6 +979,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     assertRequestAccount(owner);
     const before = copy(baseline);
     const access = accountAccess(api.user, api.auth.roles);
+    const priorWork = api.user?.workPermissions;
     let taskMode = bootstrapTaskMode(section);
     let next = prepared?.data ?? await readBootstrap(section, {signal}, taskMode);
     signal?.throwIfAborted();
@@ -1039,6 +1041,12 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     }
     readySections.set(section, Infinity);
     document.dispatchEvent(new CustomEvent('mosh:refreshed', {detail: {section}}));
+    const permissions = api.user?.workPermissions;
+    if (owner && !equal(priorWork,permissions)) {
+      const changed = [...new Set([...Object.keys(priorWork||{}),...Object.keys(permissions||{})])]
+        .filter(app => !equal(priorWork?.[app],permissions?.[app]));
+      if (changed.length) document.dispatchEvent(new CustomEvent('mosh:work-manager-changed',{detail:{section,changed}}));
+    }
     // Do not immediately repeat a just-finished read. Older snapshots are
     // revalidated by the normal section-enter listener after the page opens.
     return prepared && Date.now() - (prepared.expires - preparationLifetime) >= 5000
@@ -1061,6 +1069,18 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     refreshTail = request.promise.catch(() => {});
     return request.promise;
   }
+
+  // The role change may arrive while a section is loading with the old grants.
+  // Read once more after that request, never install a prepared employee snapshot.
+  api.refreshWorkManagers = async function () {
+    const owner=accountId();
+    if (!owner || !ready || sessionBlocked) return;
+    discardPreparedDepartments();
+    const pending = sectionRequests.get(activeSection());
+    if (pending) await pending.promise.catch(() => {});
+    assertRequestAccount(owner);
+    return api.refresh();
+  };
 
   api.cancelSectionLoad = function (nextSection) {
     if (preparedDepartments && !preparedDepartments.targets.includes(nextSection)) discardPreparedDepartments();

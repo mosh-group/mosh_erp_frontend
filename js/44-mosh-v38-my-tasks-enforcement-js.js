@@ -30,16 +30,18 @@ function assignedToAccount(t,u){
 function canTask(t,u=user()){
  if(!u||!t||u.active===false||u.mustChange)return false;
  const s=scope();
- if(employeeRole(u)&&(s==='mine'||typeof staffManagesDepartment!=='function'||!staffManagesDepartment(u.employeeId,t.department)))
+ const rights=u.workPermissions?.[window.MoshAuth37?.departmentApp?.(t.department)];
+ if(rights?.assign===false)return assignedToAccount(t,u);
+ if(employeeRole(u)&&(s==='mine'||typeof staffManagesDepartment!=='function'||!staffManagesDepartment(u.employeeId,t.department,'work')))
   return assignedToAccount(t,u);
  if(s==='all')return true;
- if(s==='department')return sameDept(t,u)||staffManagesDepartment(u.employeeId,t.department)||isMine(t,u);
+ if(s==='department')return sameDept(t,u)||staffManagesDepartment(u.employeeId,t.department,'work')||isMine(t,u);
  return s==='mine'&&isMine(t,u);
 }
 function allTasks(){try{return arr(appState()?.salesTasks).filter(Boolean)}catch(e){return []}}
 function activeTask(t){const st=norm(t?.status),es=norm(t?.employeeState);return !['completed','cancelled','canceled','deleted','done','منتهية','ملغاة'].includes(st)&&!['completed','done','منتهية'].includes(es)}
 function rowActionKey(account,id){return JSON.stringify([account,id])}
-function canOpenRow(t,app){return window.MoshAuth37?.canModule?.(app,'details')||window.MoshSocialSubtask?.marketingAssignment?.(t)}
+function canOpenRow(t,app){return window.MoshAuth37?.canModule?.(app,'details','work')||window.MoshSocialSubtask?.marketingAssignment?.(t)}
 function rowActions(t,app,openLabel='فتح'){
  if(t.followUpWaiting||!canOpenRow(t,app))return '';
  const scoped=window.MoshSocialSubtask?.marketingAssignment?.(t)?' r35-ui-navigation':'';
@@ -201,7 +203,7 @@ function shouldMine(app,u=user()){
  if(!app||(!appDept[app]&&app!=='it'))return false;
  if(scope()==='mine'&&app===deptApp())return true;
  return employeeRole(u)&&!window.productiveTaskManager?.(app)&&
-  (app===deptApp()||!!window.MoshAuth37?.canModule?.(app,'running'));
+  (app===deptApp()||!!window.MoshAuth37?.canModule?.(app,'running','work'));
 }
 function enforce(app){
  const section=document.getElementById(app+'App');
@@ -212,7 +214,7 @@ function enforce(app){
 }
 function install(){if(installing)return;installing=true;try{
  const oldRun=window.openProductiveRunningTasksPage;if(typeof oldRun==='function'&&!oldRun.__auth38){const f=function(app){if(shouldMine(app))return renderMine(app);const r=oldRun.apply(this,arguments);setTimeout(()=>enforce(app),0);return r};f.__auth38=true;window.openProductiveRunningTasksPage=f}
- const oldDist=window.openProductiveDistributionPage;if(typeof oldDist==='function'&&!oldDist.__auth38){const f=function(app){if(shouldMine(app)){if(window.MoshPages?.pending(app))return openAppWith(app,()=>renderMine(app));try{if(typeof window.goApp==='function'&&document.getElementById(app+'App')&&!document.getElementById(app+'App').classList.contains('active'))window.goApp(app)}catch(e){}return renderMine(app)}if(window.MoshAuth37?.canModule&&!MoshAuth37.canModule(app,'dashboard')&&MoshAuth37.canModule(app,'running'))return window.openProductiveRunningTasksPage(app);return oldDist.apply(this,arguments)};f.__auth38=true;window.openProductiveDistributionPage=f}
+ const oldDist=window.openProductiveDistributionPage;if(typeof oldDist==='function'&&!oldDist.__auth38){const f=function(app){if(shouldMine(app)){if(window.MoshPages?.pending(app))return openAppWith(app,()=>renderMine(app));try{if(typeof window.goApp==='function'&&document.getElementById(app+'App')&&!document.getElementById(app+'App').classList.contains('active'))window.goApp(app)}catch(e){}return renderMine(app)}if(window.MoshAuth37?.canModule&&!MoshAuth37.canModule(app,'dashboard')&&MoshAuth37.canModule(app,'running','work'))return window.openProductiveRunningTasksPage(app);return oldDist.apply(this,arguments)};f.__auth38=true;window.openProductiveDistributionPage=f}
  const oldGo=window.goApp;
  if(typeof oldGo==='function'&&!oldGo.__auth38){
   const f=function(app){
@@ -234,6 +236,27 @@ function lockMineNavigation(){
  const app=active?.id?.replace(/App$/,'');
  if(app&&!active.dataset.r36EmployeeTask&&(shouldMine(app,u)||active.classList.contains('auth38-task-only')))enforce(app);
 }
+document.addEventListener('mosh:work-manager-changed',event=>{
+ const {section,changed}=event.detail;
+ if(typeof pendingManagerFinishAction!=='undefined'&&pendingManagerFinishAction&&
+   changed.includes(window.MoshAuth37?.departmentApp(pendingManagerFinishAction.department)))window.closeManagerFinishConfirm?.();
+ const queue=document.getElementById('mgr28Modal');
+ if(queue&&changed.includes(queue.dataset.department))window.MoshManagerApprovals28?.close();
+ const active=document.getElementById(section+'App');
+ if(!changed.includes(section)||!active?.classList.contains('active'))return;
+ // Replace a stale assignment board after expiry. Leave unrelated editors alone.
+ const onTasks=active.dataset.taskView==='assign'||active.classList.contains('auth38-task-only')||
+  active.querySelector('.design-running-filter,.design-distribution-table,.mw08-workspace');
+ if(!onTasks)return;
+ const workspace=active.querySelector('.mw08-workspace[data-task-id]');
+ const personal=workspace&&allTasks().find(task=>String(task.id)===workspace.dataset.taskId&&isMine(task));
+ if(personal&&window.MoshTaskWorkspace08?.hasTaskDraft?.(personal.id,workspace))return;
+ if(shouldMine(section))renderMine(section);
+ else{
+  if(active.classList.contains('auth38-task-only'))restore(section);
+  if(window.MoshAuth37?.canModule(section,'running','work'))window.openProductiveRunningTasksPage?.(section);
+ }
+});
 document.addEventListener('mosh:section-enter',e=>{const section=document.getElementById(e.detail?.app+'App');if(section)delete section.dataset.r36EmployeeTask;});
 for(const ev of ['mosh:tasks-refreshed','mosh:task-committed'])document.addEventListener(ev,()=>lockMineNavigation());
 function start(){install();lockMineNavigation();let timer=0;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{install();lockMineNavigation()},80)}).observe(document.body,{childList:true,subtree:true});setInterval(()=>{install();lockMineNavigation()},1500)}

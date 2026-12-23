@@ -271,7 +271,7 @@ function openSidebarDepartment(app,link){
  const finish=result=>{
   const view=$('#'+app+'App');
   if(result===false||!view?.classList.contains('active'))return;
-  if(window.MoshPermissions38?.ownTasksOnly?.(app)&&auth()?.canModule(app,'running')){
+  if(window.MoshPermissions38?.ownTasksOnly?.(app)&&auth()?.canModule(app,'running','work')){
    return openDepartmentTaskView(app,'running');
   }
   if(auth()?.canModule(app,'dashboard')){
@@ -282,7 +282,7 @@ function openSidebarDepartment(app,link){
     return;
    }
    if(!view.querySelector?.('.db9[data-department="'+app+'"]'))return window.MoshDepartmentDashboard.openDashboard(app);
-  }else if(auth()?.canModule(app,'running')){
+  }else if(auth()?.canModule(app,'running','work')){
    openDepartmentTaskView(app,'running');
   }
  };
@@ -338,7 +338,7 @@ function departmentHeaderActions(){
   bar.append(button);
   return button;
  }
- const canRun=()=>auth()?.canModule(app,'running');
+ const canRun=()=>auth()?.canModule(app,'running','work');
  const own=()=>window.MoshPermissions38?.ownTasksOnly?.(app)===true;
  const name=window.MoshPermissions38?.personalTabName?.(app);
  const label=name==null?'المهام الفرعية':name?'المهام الخاصة بـ '+name:'مهامي';
@@ -356,6 +356,13 @@ function departmentHeaderActions(){
    else title.textContent=title.dataset.teamLabel;
    delete title.dataset.teamLabel;
   }
+ }
+ // The temporary manager needs direct task controls without gaining
+ // department dashboard, personnel or financial permissions.
+ const delegation=()=>window.MoshApi?.user?.workPermissions?.[app];
+ if(delegation()||bar.querySelector?.('[data-department-action="workAssign"],[data-department-action="workApprove"]')){
+  action('workAssign','توزيع المهام','Assign tasks',()=>delegation()?.assign===true,()=>openDepartmentTaskView(app,'assign'));
+  action('workApprove','اعتماد المهام','Review tasks',()=>delegation()?.approve===true,()=>window.MoshManagerApprovals28?.open(app));
  }
  const subtasks=action('subtasks',label,english,()=>canRun()&&!own(),()=>openDepartmentTaskView(app,'running',window.productiveTaskManager?.(app)?'personal':'subtask'));
  if(subtasks&&!admin){
@@ -441,7 +448,7 @@ function departmentAssignmentEntry(){
  if(!app)return;
  const existing=view.querySelector('[data-department-assignment-entry]');
  const native=view.querySelector('.db9-heading [data-action="assignment"]');
- if(!auth()?.canModule(app,'assign')||native?.getClientRects().length){
+ if(!auth()?.canModule(app,'assign','work')||native?.getClientRects().length){
   existing?.remove();return;
  }
  // These dashboards replace the shared dashboard, which already has its own action.
@@ -453,7 +460,7 @@ function departmentAssignmentEntry(){
  if(existing?.parentElement===dashboard)return;
  const entry=existing||make('button','btn','توزيع المهام');if(window.MoshLanguage)window.MoshLanguage.setText(entry,'توزيع المهام');
  entry.type='button';entry.dataset.departmentAssignmentEntry=app;
- entry.onclick=()=>{if(auth()?.canModule(app,'assign'))openDepartmentTaskView(app,'assign');};
+ entry.onclick=()=>{if(auth()?.canModule(app,'assign','work'))openDepartmentTaskView(app,'assign');};
  if(app==='hr')dashboard.append(entry);
  else dashboard.prepend(entry);
 }
