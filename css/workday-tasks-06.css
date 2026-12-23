@@ -184,3 +184,53 @@ html.mosh-compact01 #appShell #employeeSpaceV11 .wd50-metrics { gap:var(--mosh-s
 @media(max-width:420px) {
  html.mosh-compact01 #appShell #employeeSpaceV11 .wd51-home-tabs button { font-size:11px!important; }
 }
+
+/* A direct assignment has its own timer, independent of any client task. */
+#wdDirectEnd {
+ width:min(530px,calc(100% - 24px));color:var(--dialog-text);background:var(--dialog-bg);
+ border:1px solid var(--dialog-line);overflow-wrap:anywhere;overscroll-behavior:contain
+}
+#wdDirectEnd .r19-dialog-head {background:var(--dialog-bg)}
+#wdDirectEnd .r19-dialog-body {padding:var(--dialog-padding)}
+#wdDirectEnd form,#wdDirectEnd label {display:grid;grid-template-columns:minmax(0,1fr);gap:15px;min-width:0}
+#wdDirectEnd label {gap:7px;font:var(--dialog-label);color:var(--dialog-text)}
+#wdDirectEnd :is(input[type=text],textarea) {
+ box-sizing:border-box;min-width:0;width:100%;min-height:44px;padding:10px 12px;
+ background:var(--dialog-field)!important;color:var(--dialog-text);font:var(--dialog-input);
+ border:1px solid var(--dialog-line);border-radius:var(--dialog-control-radius)
+}
+#wdDirectEnd textarea {resize:vertical;min-height:92px;max-height:33vh;line-height:1.55}
+#wdDirectEnd :is(input[type=text],textarea):focus {border-color:var(--dialog-gold);outline:1px solid var(--dialog-gold)}
+#wdDirectEnd form [hidden] {display:none!important}
+#wdDirectEnd fieldset {margin:0;padding:0;border:none;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#wdDirectEnd legend {padding:0;margin-bottom:8px;font:var(--dialog-label);color:var(--dialog-text)}
+#wdDirectEnd fieldset label {
+ display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;min-height:44px;
+ border:1px solid var(--dialog-line);background:var(--dialog-field);border-radius:var(--dialog-control-radius)
+}
+#wdDirectEnd input[type=radio] {appearance:auto;width:17px;height:17px;min-height:0;margin:0;padding:0;accent-color:var(--dialog-gold)}
+#wdDirectEnd fieldset label:has(:checked) {border-color:var(--dialog-gold);background:color-mix(in srgb,var(--dialog-gold) 12%,var(--dialog-field))}
+#wdDirectEnd fieldset label:focus-within {outline:2px solid var(--dialog-gold);outline-offset:2px}
+#wdDirectEnd .wd-direct-time {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+#wdDirectEnd .wd-direct-time svg {width:18px;height:18px;color:var(--dialog-gold)}
+#wdDirectEnd .wd-direct-time bdi {margin-inline-start:auto;font:600 19px/1.35 Arial,sans-serif;color:var(--dialog-gold)}
+#wdDirectEnd small {font-size:13px;line-height:1.65;color:var(--dialog-muted)}
+#wdDirectEnd #wdDirectHint {margin-top:-9px}
+#wdDirectEnd [role=alert] {font-size:14px;color:var(--day-stop,#ffb19b)}
+html[data-mosh-theme="light"] #wdDirectEnd [role=alert] {color:#9e281a}
+#wdDirectEnd footer {display:flex;align-items:center;flex-wrap:wrap;gap:10px;border-top:1px solid var(--dialog-line);padding-top:15px}
+#wdDirectEnd footer button {
+ padding:9px 16px;min-height:42px;border-radius:var(--dialog-control-radius);
+ border:1px solid var(--dialog-line);background:var(--dialog-panel);color:var(--dialog-text);font:var(--dialog-button);cursor:pointer
+}
+#wdDirectEnd footer .primary {background:linear-gradient(110deg,#f6d568,#efbe36);border-color:#f6d568;color:#211906!important}
+#wdDirectEnd [disabled] {opacity:.65;cursor:wait}
+#wd50LogRows .wd-direct-log {display:grid;gap:4px;white-space:normal;overflow-wrap:anywhere;min-width:130px}
+#wd50LogRows .wd-direct-log span {white-space:pre-wrap}
+#wd50LogRows .wd-direct-log small {font-size:12px}
+#employeeSpaceV11 #wd51TimeSummary .wd50-metric[hidden] {display:none!important}
+#employeeSpaceV11 #wd51TimeSummary .wd50-metrics {grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr))!important}
+@media (max-width:730px) {
+ #employeeSpaceV11 #wd51TimeSummary .wd50-metrics {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #employeeSpaceV11 #wd51TimeSummary .wd50-metrics:has([data-kind=direct]:not([hidden])) .wd50-metric:last-child {grid-column:1/-1}
+}

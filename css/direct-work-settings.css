@@ -1,0 +1,24 @@
+#directWorkSettingsDialog {width:min(580px,94vw)}
+#directWorkSettingsDialog .r34 {direction:inherit;overflow-wrap:anywhere}
+#directWorkSettingsDialog .dws-note {margin:0 0 12px;color:var(--dialog-muted);line-height:1.75}
+#directWorkSettingsDialog .dws-row {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  padding:10px 0;
+  border-top:1px solid var(--dialog-line);
+}
+#directWorkSettingsDialog [role=switch] {
+  flex-shrink:0;
+  min-height:44px;
+  min-width:106px;
+  justify-content:center;
+}
+#directWorkSettingsDialog [role=switch]::before {content:'○';margin-inline-end:6px}
+#directWorkSettingsDialog [aria-checked=true] {
+  border-color:var(--dialog-gold);
+  color:var(--dialog-gold);
+  background:color-mix(in srgb,var(--dialog-gold) 9%,var(--dialog-panel));
+}
+#directWorkSettingsDialog [aria-checked=true]::before {content:'✓'}

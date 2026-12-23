@@ -107,7 +107,7 @@ async function checkLegacyTask(browser, action, unsupported=false) {
         data:{mode:'active',noWork:false,pausedTaskId:''}});
       assert.equal(after.presence.noWork,false);
       await page.locator('#wd50Status[data-kind="task"]').waitFor();
-      assert.equal(await page.locator('#wdTodayState').innerText(),'أعمل على مهمة');
+      assert.equal(await page.locator('#wdTodayState').innerText(),'أنا أُنجز');
       const startBreak = page.locator('#wdTodayMenu [data-wd50-day="break"]');
       assert.equal(await startBreak.isVisible(),false);
       await page.locator('#wdTodayChange').click();

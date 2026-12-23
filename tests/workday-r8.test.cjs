@@ -7,7 +7,7 @@ const act=(kind,a,b,taskId='')=>({kind,taskId,startAt:ms(a),endAt:ms(b)});
 const calc=p=>M.dailyAccount({...base,...p});
 test('R8: 30 minutes task + 10 break + 5 no-work display without punches',()=>{
  const r=calc({activities:[act('task','09:00','09:30','T1'),act('break','09:30','09:40'),act('no_work','09:40','09:45')]});
- assert.deepEqual(r.totals,{task:1800000,break:600000,no_work:300000,waste:0,review:0});assert.equal(r.activityMs,2700000);assert.equal(r.presenceMs,0);assert.equal(r.presenceComplete,false);
+ assert.deepEqual(r.totals,{task:1800000,direct:0,break:600000,no_work:300000,waste:0,review:0});assert.equal(r.activityMs,2700000);assert.equal(r.presenceMs,0);assert.equal(r.presenceComplete,false);
 });
 test('R8: same report recomputed after restart has identical totals',()=>{
  const p={activities:[act('break','09:00','09:10'),act('no_work','10:00','10:05')]};assert.deepEqual(calc(p),calc(JSON.parse(JSON.stringify(p))));
@@ -52,4 +52,44 @@ test('R8: per-day DST boundary uses company elapsed time, not 24h assumption',()
 });
 test('R8: original attendance-only function remains compatible',()=>{
  const acts=[act('task','09:00','09:30','T1')];assert.equal(M.account({...base,activities:acts}).totals.task,0);assert.equal(calc({activities:acts}).totals.task,1800000);
+});
+test('direct assignments count as distinct activities, preserve notes and never become tasks',()=>{
+ const a={...act('direct','09:00','09:20'),id:'first',description:'تجهيز المكتب',assignedBy:'وليد'};
+ const b={...act('direct','09:20','09:30'),id:'second',description:'ترتيب الملفات',assignedBy:'أحمد'};
+ const r=calc({activities:[a,b,{...a}]});
+ assert.equal(r.totals.direct,1800000);
+ assert.equal(r.activityMs,1800000);
+ assert.equal(r.totals.task,0);
+ assert.equal(r.presenceMs,0);
+ assert.deepEqual(r.byTask,[]);
+ assert.deepEqual(r.segments.map(({id,description,assignedBy})=>[id,description,assignedBy]),[
+  ['first','تجهيز المكتب','وليد'],['second','ترتيب الملفات','أحمد']
+ ]);
+});
+test('direct segments show recorded billing opinions without inventing legacy answers',()=>{
+ const {segments}=calc({activities:[
+  {...act('direct','09:00','09:15'),id:'a',billable:true,customerName:'العميل',directReviewStatus:'pending'},
+  {...act('direct','09:15','09:30'),id:'b',billable:false,customerName:'stale',directReviewStatus:'reviewed'},
+  {...act('direct','09:30','09:45'),id:'c'},
+  {...act('direct','09:45','10:00'),id:'d',billable:true}
+ ]});
+ assert.deepEqual(segments.map(s=>s.billable),[true,false,undefined,true]);
+ assert.equal(Object.hasOwn(segments[1],'customerName'),false);
+ assert.equal(Object.hasOwn(segments[2],'billable'),false);
+});
+test('direct work overlaps are review time and never duplicate attendance or task time',()=>{
+ const activities=[{...act('direct','09:00','09:20'),id:'first'},{...act('direct','09:15','09:30'),id:'second'},act('task','09:25','09:45','T1')];
+ const r=calc({attendance:[{date:base.date,inTime:'09:00',outTime:'10:00'}],complete:true,activities});
+ assert.equal(r.totals.direct,1200000);
+ assert.equal(r.totals.review,600000);
+ assert.equal(r.totals.task,900000);
+ assert.equal(r.totals.waste,900000);
+ assert.equal(r.activityMs,2100000);
+ assert.equal(Object.values(r.totals).reduce((a,b)=>a+b),r.presenceMs);
+});
+test('an open direct assignment ticks from server time and splits at midnight',()=>{
+ const row={kind:'direct',id:'midnight',startAt:stamp('2026-09-28T23:50:00+03:00'),open:true};
+ assert.equal(calc({activities:[row],date:'2026-09-28'}).totals.direct,600000);
+ assert.equal(calc({activities:[row],now:ms('00:10')}).totals.direct,600000);
+ assert.equal(calc({activities:[row],now:ms('00:15')}).totals.direct,900000);
 });

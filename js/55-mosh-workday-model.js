@@ -4,7 +4,7 @@
 (function(root,factory){const value=factory();if(typeof module==='object'&&module.exports)module.exports=value;else root.MoshWorkdayModel50=value;})(typeof globalThis!=='undefined'?globalThis:this,function(){
 'use strict';
 const list=v=>Array.isArray(v)?v:[], str=v=>String(v==null?'':v).trim();
-const labels={task:'تنفيذ مهام',break:'استراحة',no_work:'لا يوجد عمل لدي',waste:'وقت مهدور — غير مسجّل',review:'بحاجة إلى مراجعة — سجل غير مكتمل'};
+const labels={task:'تنفيذ مهام',direct:'مهمة جانبية',break:'استراحة',no_work:'لا يوجد عمل لدي',waste:'وقت مهدور — غير مسجّل',review:'بحاجة إلى مراجعة — سجل غير مكتمل'};
 // R5: these are ERP activity timestamps, never durations, IDs or staff birth dates.
 // Epoch zero is a missing-start sentinel, not 1970. Read common seconds/ms/ISO
 // encodings without replacing the stored source values. Unsupported dates need review.
@@ -92,7 +92,7 @@ function attendanceWindows(records,{date,now=Date.now(),timeZone}={}){
  return {windows:union(rows),issues:[...new Set(issues)],live,start,end:cutoff};
 }
 function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),timeZone,complete=false,issues:given=[],includeOutsideAttendance=false}={}){
- const a=attendanceWindows(attendance,{date,now,timeZone});const issues=[...a.issues,...given];const totals={task:0,break:0,no_work:0,waste:0,review:0};const byTask=new Map();
+ const a=attendanceWindows(attendance,{date,now,timeZone});const issues=[...a.issues,...given];const totals={task:0,direct:0,break:0,no_work:0,waste:0,review:0};const byTask=new Map();
  let cov=complete?a.windows:union(list(coverage).map(r=>({start:epoch(r.startAt??r.start),end:epoch(r.endAt??r.end)})));
  const intervals=[],seen=new Set();let invalidHistory=false;
  for(const r of list(activities)){
@@ -102,9 +102,9 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
   // A confirmed open server session keeps ticking between report refreshes.
   if(r.open===true)end=now;
   if(!Number.isFinite(end)||end<start){issues.push('نشاط غير مكتمل أو بتوقيت نهاية غير صالح.');invalidHistory=true;continue;}
-  if(!['task','break','no_work'].includes(kind)){issues.push('حالة نشاط غير معروفة تحتاج مراجعة.');intervals.push({...r,kind:'review',start,end:Math.min(end,now)});continue;}
+  if(!['task','direct','break','no_work'].includes(kind)){issues.push('حالة نشاط غير معروفة تحتاج مراجعة.');intervals.push({...r,kind:'review',start,end:Math.min(end,now)});continue;}
   const key=[r.id||'',kind,r.taskId||'',start,end].join('|');if(seen.has(key))continue;seen.add(key);
-  if(end>start)intervals.push({...r,kind,start,end:Math.min(end,now)});
+  if(end>start)intervals.push({...r,kind,start,end:Math.min(end,now),id:kind==='direct'?(str(r.id)||'direct:'+start):r.id});
  }
  // Invalid history cannot certify uncovered gaps, even with a mistaken complete flag.
  if(invalidHistory)cov=[];
@@ -116,14 +116,26 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
   const relevant=intervals.filter(r=>r.end>w.start&&r.start<w.end),cv=cov.filter(r=>r.end>w.start&&r.start<w.end);
   const cuts=[...new Set([w.start,w.end,...relevant.flatMap(r=>[Math.max(w.start,r.start),Math.min(w.end,r.end)]),...cv.flatMap(r=>[Math.max(w.start,r.start),Math.min(w.end,r.end)])])].sort((x,y)=>x-y);
   for(let i=1;i<cuts.length;i++){
-   const start=cuts[i-1],end=cuts[i],hits=relevant.filter(r=>r.start<end&&r.end>start),keys=new Set(hits.map(r=>r.kind+':'+(r.kind==='task'?str(r.taskId):'')));
+   const start=cuts[i-1],end=cuts[i],hits=relevant.filter(r=>r.start<end&&r.end>start),keys=new Set(hits.map(r=>r.kind+':'+(r.kind==='task'?str(r.taskId):r.kind==='direct'?r.id:'')));
    let kind='waste',taskId='',title='';
    if(keys.size>1){kind='review';issues.push('تداخل بين أنشطة مسجلة؛ لم يُحتسب الوقت مرتين.');}
    else if(hits.length){kind=hits[0].kind;taskId=kind==='task'?str(hits[0].taskId):'';title=hits[0].taskTitle||'';}
    else if(!cv.some(r=>r.start<=start&&r.end>=end))kind='review';
    const ms=end-start;totals[kind]+=ms;
    if(kind==='task'){const row=byTask.get(taskId)||{taskId,title:title||'مهمة',durationMs:0};row.durationMs+=ms;byTask.set(taskId,row);}
-   const last=segments.at(-1);if(last&&last.end===start&&last.kind===kind&&last.taskId===taskId)last.end=end;else segments.push({start,end,kind,taskId,title});
+   // Each direct assignment has its own explanation, even when two touch.
+   const last=segments.at(-1),direct=kind==='direct'?hits[0]:null;
+   if(last&&last.end===start&&last.kind===kind&&last.taskId===taskId&&(!direct||last.id===direct.id))last.end=end;
+   else{
+    const segment={start,end,kind,taskId,title};
+    if(direct){
+     segment.id=direct.id;
+     segment.description=str(direct.description);
+     segment.assignedBy=str(direct.assignedBy);
+     if(typeof direct.billable==='boolean')segment.billable=direct.billable;
+    }
+    segments.push(segment);
+   }
   }
  }
  if(totals.review>0&&!issues.length)issues.push('سجل النشاط التاريخي غير مكتمل؛ الفترات غير المعروفة ليست وقتاً مهدوراً معتمداً.');
@@ -135,21 +147,41 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
 function dailyAccount(options={}){
  const attendance=account(options),day=account({...options,includeOutsideAttendance:true});
  return {...day,attendanceTotals:attendance.totals,presenceComplete:attendance.complete,
-  activityMs:day.totals.task+day.totals.break+day.totals.no_work,accountingScope:'calendar-day'};
+  activityMs:day.totals.task+day.totals.direct+day.totals.break+day.totals.no_work,accountingScope:'calendar-day'};
 }
 function ownsSession(session,employee){const id=str(session.workerId||session.employeeId),eid=str(employee?.id);if(id)return !!eid&&id===eid;return !!str(employee?.name)&&str(session.worker||session.employeeName)===str(employee.name);}
 function taskIntervals(tasks,employee,now){const out=[];for(const t of list(tasks)){
  for(const s of list(t.workTiming?.sessions)){if(ownsSession(s,employee))out.push({id:'task:'+t.id+':'+(s.id||s.startAt),kind:'task',taskId:String(t.id),taskTitle:t.title,startAt:s.startAt,endAt:s.endAt});}
  const w=t.workTiming||{};if(t.employeeState==='working'&&ownsSession({workerId:w.activeWorkerId,worker:w.activeWorker||t.assignee},employee))out.push({id:'task:'+t.id+':'+w.activeStartedAt,kind:'task',taskId:String(t.id),taskTitle:t.title,startAt:w.activeStartedAt,endAt:now,open:true});
  }return out;}
-function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel,canTask}={}){
+function directDetails(input){
+ const description=typeof input?.description==='string'?input.description.trim():'';
+ const assignedBy=typeof input?.assignedBy==='string'?input.assignedBy.trim():'';
+ if(!description||!assignedBy)throw new Error('اكتب العمل الذي أنجزته واسم من كلّفك به قبل إنهاء المهمة الجانبية.');
+ if([...description].length>1000||[...assignedBy].length>160)throw new Error('الحد الأقصى لوصف العمل 1000 حرف ولاسم من كلّفك 160 حرفاً.');
+ const billable=input.billable;
+ if(typeof billable!=='boolean')throw new Error('حدّد إذا كان العمل يحتاج إلى فوترة برأيك.');
+ return {description,assignedBy,billable};
+}
+function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel,canTask,directWorkDetails}={}){
  if(!employee?.id||!presenceId)throw new Error('يجب ربط الحساب بملف الموظف قبل تسجيل وقت العمل.');
+ const direct=!!presence?.directWork;
+ if(!direct&&(kind==='direct_end'||directWorkDetails!=null))throw new Error('لا توجد مهمة جانبية قيد التنفيذ. حدّث حالة العمل.');
  const own=list(tasks),target=own.find(t=>str(t.id)===str(taskId)),running=own.filter(t=>t.status==='in_progress'&&t.employeeState==='working'),ops=[];
  const check=t=>{if(!t||!canTask(t))throw new Error('لا تملك صلاحية تنفيذ هذه المهمة أو لم تعد مسندة إليك.');if(t.status!=='in_progress')throw new Error('المهمة ليست متاحة للتنفيذ حالياً.');};
  const patchTask=(t,action,patch,detail='')=>{check(t);ops.push({resource:'tasks',action:'update',id:str(t.id),data:{...patch,workChat:[...list(t.workChat),receiptModel.message(action,t,actor,detail)]}});};
  const patchPresence=(mode,noWork,pausedTaskId='')=>{
-  if(presence&&presence.mode===mode&&!!presence.noWork===noWork&&str(presence.pausedTaskId)===pausedTaskId)return;
-  ops.push({resource:'work-presence',action:presence?'update':'create',id:presenceId,data:{mode,noWork,pausedTaskId}});
+  const opening=kind==='direct_start';
+  if(!direct&&!opening&&presence&&presence.mode===mode&&!!presence.noWork===noWork&&str(presence.pausedTaskId)===pausedTaskId)return;
+  const data={mode,noWork,pausedTaskId};
+  if(opening)data.directWork=true;
+  if(direct){
+   data.directWork=false;
+   data.directWorkDetails=directDetails(directWorkDetails);
+  }
+  const op={resource:'work-presence',action:presence?'update':'create',id:presenceId,data};
+  // Stop direct work before starting any task in the same transaction.
+  if(direct)ops.unshift(op);else ops.push(op);
  };
  const stopAll=(reason,except='')=>{for(const t of running)if(str(t.id)!==except)patchTask(t,'pause',{employeeState:'paused'},reason);};
  if(kind==='receive'){
@@ -157,7 +189,7 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
  }else if(kind==='start'){
   check(target);if(receiptModel.category(target)==='new')throw new Error('اضغط «تم استلام المهمة» أولاً.');
   if(receiptModel.category(target)!=='active'||!['received','paused','working'].includes(target.employeeState))throw new Error('المهمة ليست قابلة للبدء.');
-  if(target.employeeState==='working'&&running.length===1&&presence?.mode==='active'&&!presence.noWork)return [];
+  if(target.employeeState==='working'&&running.length===1&&presence?.mode==='active'&&!presence.noWork&&!direct)return [];
   stopAll('انتقال إلى مهمة أخرى من لوحة عملي.',str(target.id));
   if(target.employeeState!=='working')patchTask(target,'start',{employeeState:'working'});
   patchPresence('active',false);
@@ -173,7 +205,12 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
  }else if(kind==='finish'||kind==='submit'){
   check(target);if(receiptModel.category(target)!=='active'||!['working','paused'].includes(target.employeeState)||receiptModel.label(target).includes('بانتظار البدء'))throw new Error('ابدأ تنفيذ المهمة قبل إرسالها للمراجعة.');
   patchTask(target,'submit',{employeeState:'submitted',returnedForRevision:false});
- }else if(kind==='work_start'){
+ }else if(kind==='direct_start'){
+  if(!['active','break'].includes(presence?.mode))throw new Error('ابدأ يوم العمل قبل تسجيل المهمة الجانبية.');
+  if(direct)throw new Error('توجد مهمة جانبية قيد التنفيذ. أنهِ المهمة الجانبية الحالية أولاً.');
+  stopAll('بدء مهمة جانبية.');
+  patchPresence('active',false,str(running[0]?.id||presence.pausedTaskId));
+ }else if(kind==='work_start'||kind==='direct_end'){
   // Resuming the workday is NOT resuming a task and doesn't count as execution.
   patchPresence('active',false);
  }else if(kind==='break'||kind==='no_work'||kind==='work_end'){

@@ -37,7 +37,7 @@
   let box=$('wd51Reminder');if(box)return box;
   box=document.createElement('aside');box.id='wd51Reminder';box.hidden=true;box.dir='rtl';
   box.setAttribute('role','dialog');box.setAttribute('aria-modal','false');box.setAttribute('aria-labelledby','wd51ReminderTitle');box.setAttribute('aria-describedby','wd51ReminderMessage');
-  box.innerHTML='<div class="wd51-reminder-head"><span class="wd51-reminder-symbol" aria-hidden="true">◷</span><div><small><span data-mosh-language-label="Track Your Time"><span data-mosh-arabic-source>متابعة وقتك</span></span></small><h3 id="wd51ReminderTitle"><span data-mosh-language-label="Select your current status"><span data-mosh-arabic-source>حدّد حالتك الحالية</span></span></h3></div><button type="button" data-reminder-choice="dismiss" aria-label="إغلاق التذكير وتأجيله خمس دقائق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق التذكير وتأجيله خمس دقائق&quot;,&quot;Close the reminder and snooze it for five minutes&quot;]}">×</button></div><p id="wd51ReminderMessage"></p><div class="wd51-reminder-elapsed"><span><span data-mosh-language-label="No recorded activity"><span data-mosh-arabic-source>لا يوجد نشاط مسجّل</span></span></span><bdi id="wd51ReminderElapsed" dir="ltr"></bdi></div><div id="wd51ReminderError" role="status" hidden></div><div class="wd51-reminder-actions"><button type="button" data-reminder-choice="break"><span data-mosh-language-label="I&#39;m on a break"><span data-mosh-arabic-source>أنا في استراحة</span></span></button><button type="button" data-reminder-choice="no_work"><span data-mosh-language-label="No Work Available"><span data-mosh-arabic-source>لا يوجد عمل لدي</span></span></button><button type="button" class="wd51-reminder-task" data-reminder-choice="task"><span data-mosh-language-label="I&#39;m working on a task ←"><span data-mosh-arabic-source>أنا أعمل على مهمة ←</span></span></button></div><button type="button" data-reminder-choice="verify" id="wd51ReminderVerify" hidden><span data-mosh-language-label="Check Status and Save"><span data-mosh-arabic-source>التحقق من الحالة والحفظ</span></span></button><footer><span><span data-mosh-language-label="Your status starts when your choice is saved. Earlier time stays as recorded."><span data-mosh-arabic-source>الحالة تبدأ عند حفظ اختيارك، دون تغيير الوقت السابق.</span></span></span><button type="button" data-reminder-choice="dismiss"><span data-mosh-language-label="Remind Me in 5 Minutes"><span data-mosh-arabic-source>ذكّرني بعد ٥ دقائق</span></span></button></footer>';
+  box.innerHTML='<div class="wd51-reminder-head"><span class="wd51-reminder-symbol" aria-hidden="true">◷</span><div><small><span data-mosh-language-label="Track Your Time"><span data-mosh-arabic-source>متابعة وقتك</span></span></small><h3 id="wd51ReminderTitle"><span data-mosh-language-label="Select your current status"><span data-mosh-arabic-source>حدّد حالتك الحالية</span></span></h3></div><button type="button" data-reminder-choice="dismiss" aria-label="إغلاق التذكير وتأجيله خمس دقائق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق التذكير وتأجيله خمس دقائق&quot;,&quot;Close the reminder and snooze it for five minutes&quot;]}">×</button></div><p id="wd51ReminderMessage"></p><div class="wd51-reminder-elapsed"><span><span data-mosh-language-label="No recorded activity"><span data-mosh-arabic-source>لا يوجد نشاط مسجّل</span></span></span><bdi id="wd51ReminderElapsed" dir="ltr"></bdi></div><div id="wd51ReminderError" role="status" hidden></div><div class="wd51-reminder-actions"><button type="button" data-reminder-choice="break"><span data-mosh-language-label="I&#39;m on a break"><span data-mosh-arabic-source>أنا باستراحة</span></span></button><button type="button" data-reminder-choice="no_work"><span data-mosh-language-label="No Work Available"><span data-mosh-arabic-source>لا يوجد عمل لدي</span></span></button><button type="button" class="wd51-reminder-task" id="wd51DirectStart" hidden data-reminder-choice="direct_start"><span data-mosh-language-label="I’m working on a side task"><span data-mosh-arabic-source>أُنجز مهمة جانبية</span></span></button><button type="button" class="wd51-reminder-task" data-reminder-choice="task"><span data-mosh-language-label="I&#39;m working on a task ←"><span data-mosh-arabic-source>أنا أُنجز مهمة ←</span></span></button></div><button type="button" data-reminder-choice="verify" id="wd51ReminderVerify" hidden><span data-mosh-language-label="Check Status and Save"><span data-mosh-arabic-source>التحقق من الحالة والحفظ</span></span></button><footer><span><span data-mosh-language-label="Your status starts when your choice is saved. Earlier time stays as recorded."><span data-mosh-arabic-source>الحالة تبدأ عند حفظ اختيارك، دون تغيير الوقت السابق.</span></span></span><button type="button" data-reminder-choice="dismiss"><span data-mosh-language-label="Remind Me in 5 Minutes"><span data-mosh-arabic-source>ذكّرني بعد ٥ دقائق</span></span></button></footer>';
   box.addEventListener('click',e=>{const b=e.target.closest('[data-reminder-choice]');if(!b||b.disabled)return;e.preventDefault();e.stopPropagation();choose(b.dataset.reminderChoice);});
   document.body.appendChild(box);return box;
  }
@@ -78,6 +78,7 @@
  function render(e){
   if(!prompt||!$('wd51Reminder'))return;
   const c=D.reminderContext(),blocked=c.busy||c.uncertain||c.error||!c.online;
+  $('wd51DirectStart').hidden=A.directWorkEnabled!==true||c.currentKind!=='ready';
   (window.MoshLanguage?window.MoshLanguage.writeUiText($('wd51ReminderMessage'),((blocked)?(window.MoshLanguage.uiCaption('تعذر التأكد من حالتك الآن. تحقّق من الحفظ والاتصال قبل تسجيل نشاط جديد.',"Could not verify your status. Check the save and connection before logging another activity.")):(window.MoshLanguage.uiCaption('مرّت ٥ دقائق من وقت الحضور دون نشاط مسجّل. تُحتسب هذه الفترة وقتاً مهدوراً غير مسجّل. ما حالة عملك الآن؟',"Five minutes of attendance passed without a logged activity. This period counts as unlogged idle time. What is your current work status?"))),"textContent"):($('wd51ReminderMessage').textContent=blocked?'تعذر التأكد من حالتك الآن. تحقّق من الحفظ والاتصال قبل تسجيل نشاط جديد.':'مرّت ٥ دقائق من وقت الحضور دون نشاط مسجّل. تُحتسب هذه الفترة وقتاً مهدوراً غير مسجّل. ما حالة عملك الآن؟'));
   $('wd51ReminderElapsed').textContent=blocked?'—':duration(Math.max(0,time()-prompt.gapStart));
   for(const b of $('wd51Reminder').querySelectorAll('.wd51-reminder-actions button'))b.disabled=inFlight||blocked;
@@ -101,7 +102,8 @@
    audit('task_picker_opened',prompt);
    write(local(),scopeKey,{...schedule(),...P.postpone(e,time())});hide('task_picker_opened');D.openPicker();return true;
   }
-  if(!['break','no_work'].includes(choice))return false;
+  if(!['break','no_work','direct_start'].includes(choice))return false;
+  if(choice==='direct_start'&&(A.directWorkEnabled!==true||c.currentKind!=='ready'))return false;
   const reference=prompt,owner=identity;inFlight=true;render();
   try{
    const ok=await D.perform(choice);
@@ -149,9 +151,9 @@
   }finally{checking=false;}
  }
  const eventLabels={shown:'ظهر التذكير',dismissed:'تأجيل خمس دقائق',task_picker_opened:'فتح اختيار المهمة — لم يبدأ التنفيذ بعد',response_confirmed:'سُجّل النشاط',save_failed:'تعذر تأكيد الحفظ',state_changed:'تغيّرت الحالة من مصدر آخر',tab_hidden:'أُخفي التبويب'};
- const reminderChoices={break:'استراحة',no_work:'لا يوجد عمل',start:'بدء / استئناف مهمة'};
+ const reminderChoices={break:'استراحة',no_work:'لا يوجد عمل لدي',start:'بدء / استئناف مهمة',direct_start:'مهمة جانبية'};
  const eventLabelsEnglish={shown:'Reminder shown',dismissed:'Snoozed for five minutes',task_picker_opened:'Task picker opened. Work has yet to start.',response_confirmed:'Activity recorded',save_failed:'Saving could not be confirmed',state_changed:'Status changed from another source',tab_hidden:'Tab hidden'};
- const reminderChoicesEnglish={break:'Break',no_work:'No work',start:'Start or resume a task'};
+ const reminderChoicesEnglish={break:'Break',no_work:'No work',start:'Start or resume a task',direct_start:'Side task'};
  function renderLog(){
   const dialog=$('wd50LogDialog');if(!dialog?.open)return;
   let section=$('wd51ReminderLog');if(!section){section=document.createElement('section');section.id='wd51ReminderLog';dialog.querySelector('.wd50-log-body')?.appendChild(section);}
@@ -170,9 +172,10 @@
    const at=document.createElement('bdi');at.dir='ltr';try{at.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:D.reminderContext().timeZone,hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(e.observedAt));}catch(_){at.textContent='—';}row.append(label,at);section.appendChild(row);
   }
  }
+ document.addEventListener('mosh:direct-work-setting',()=>{if(prompt)render();});
  document.addEventListener('mosh:workdesk-transition',ev=>{
   const c=synchronize(),kind=ev.detail?.kind;
-  if(!pendingResponse||pendingResponse.identity!==identity||!['start','break','no_work'].includes(kind))return;
+  if(!pendingResponse||pendingResponse.identity!==identity||!['start','direct_start','break','no_work'].includes(kind))return;
   audit('response_confirmed',pendingResponse,{choice:kind,responseMs:Math.max(0,time()-pendingResponse.shownAt),taskId:ev.detail.taskId||null});pendingResponse=null;hide('response_confirmed');
  });
  document.addEventListener('mosh:session-expired',()=>{hide('session_expired');identity='';scopeKey='';pendingResponse=null;});

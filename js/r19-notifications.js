@@ -58,6 +58,7 @@
     if (!force && !refreshWanted && Date.now() - lastLoaded < 15000) return true;
     refreshWanted = false;
     const who = identity(), epoch = inboxEpoch, startingInbox = inbox;
+    const directWorkAtStart = MoshApi.directWorkEnabled;
     const prior = new Set(inbox.items.map(n => n.id)), wasLoaded = loaded;
     const promise = (async () => {
       try {
@@ -70,6 +71,9 @@
         }
         if (!response || !Array.isArray(response.items)) throw new Error('رد الإشعارات غير مكتمل.');
         window.MoshWorkDelegations?.checkStamp(response.workDelegationStamp);
+        // A setting saved while this poll was in flight has fresher data.
+        if (MoshApi.directWorkEnabled === directWorkAtStart) MoshApi.setDirectWorkEnabled?.(response.directWorkEnabled);
+        window.MoshDirectWorkReview?.setCount(response.directWorkReviewCount);
         inbox = {items:response.items, _version:Number(response._version)||0};
         loaded = true; loadError = ''; lastLoaded = Date.now();
         const arriving = inbox.items.filter(n => n.id && !prior.has(n.id) && belongsToCurrent(n) && !isRead(n)

@@ -27,5 +27,7 @@ html[data-mosh-theme="light"] #r24AdminRoot{--r24-bg:#f6f4f0;--r24-card:#fff;--r
 #r24AdminRoot .r24-report-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 #r24AdminRoot .r24-checkbox{display:flex;flex-direction:row;align-items:center;gap:8px}#r24AdminRoot .r24-checkbox input{width:auto;min-height:0}
 #r24AdminRoot .r24-sign-canvas{width:100%;height:155px;background:#fff;border:1px solid var(--r24-line);border-radius:10px;touch-action:none;cursor:crosshair}
+@media(min-width:1101px){#r24AdminRoot .r24-staff-activity{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:681px) and (max-width:1100px){#r24AdminRoot .r24-staff-activity .r24-metric:last-child{grid-column:1/-1}}
 @media(max-width:1100px){#r24AdminRoot .r24-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#r24AdminRoot .r24-tabs{flex-wrap:wrap}}
 @media(max-width:680px){#r24AdminRoot{padding:12px;border-radius:9px}#r24AdminRoot .r24-grid,#r24AdminRoot .r24-quick,#r24AdminRoot .r24-report-controls,#r24AdminRoot .r24-form-grid{grid-template-columns:minmax(0,1fr)}#r24AdminRoot .r24-tab{font-size:12px;padding:8px}#r24AdminRoot .r24-dialog{padding:13px}#r24AdminRoot .r24-toolbar label{max-width:none}#r24AdminRoot .r24-metric{min-height:95px}}

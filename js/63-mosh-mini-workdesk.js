@@ -14,6 +14,7 @@
  let expandedSize=null,drag=null,channel=null,sessionChannel=null;
  const currentUser=()=>window.MoshAuth37?.current?.();
  const setText=(id,value)=>{const el=$(id),str=String(value??'');if(el&&el.textContent!==str)el.textContent=str;};
+ const caption=(ar,en)=>window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(ar,en))??ar;
  const modalOpen=()=>Array.from(document.querySelectorAll('dialog[open],.modal.show,.auth37-editorback,.hr-pro-modal-root:not([hidden])')).some(el=>el.getClientRects().length);
  const dirty=()=>{try{return typeof appIsDirty!=='undefined'&&!!appIsDirty;}catch(_){return document.body.dataset.r14Dirty==='1';}};
  const duration=v=>Number.isFinite(v)?M.duration(v):'—';
@@ -31,10 +32,12 @@
    <div class="mini18-person"><span id="mini18Employee"></span><span class="mini18-badge" id="mini18Status">—</span></div>
    <h2 class="mini18-title" id="mini18TaskTitle"><span data-mosh-language-label="Select a task to get started"><span data-mosh-arabic-source>اختر مهمة للبدء</span></span></h2><p class="mini18-client" id="mini18Client"></p>
    <div class="mini18-clock"><small id="mini18TimerLabel"><span data-mosh-language-label="Time Logged on Task"><span data-mosh-arabic-source>الوقت المسجّل على المهمة</span></span></small><bdi class="mini18-timer" id="mini18Timer">—</bdi></div>
-   <div class="mini18-buttons"><button type="button" class="mini18-action mini18-primary" data-mini18="primary" id="mini18Primary"><span data-mosh-language-label="Select a task"><span data-mosh-arabic-source>اختر مهمة</span></span></button><button type="button" class="mini18-action" data-mini18="picker" id="mini18Switch"><span data-mosh-language-label="Switch Task"><span data-mosh-arabic-source>تبديل المهمة</span></span></button><button type="button" class="mini18-action" data-mini18="break" id="mini18Break"><span data-mosh-language-label="Break ☕"><span data-mosh-arabic-source>استراحة ☕</span></span></button><button type="button" class="mini18-action" data-mini18="no_work" id="mini18NoWork"><span data-mosh-language-label="No Work Available"><span data-mosh-arabic-source>لا يوجد عمل لدي</span></span></button></div>
+   <div class="mini18-buttons"><button type="button" class="mini18-action mini18-primary" data-mini18="primary" id="mini18Primary"><span data-mosh-language-label="Select a task"><span data-mosh-arabic-source>اختر مهمة</span></span></button><button type="button" class="mini18-action" data-mini18="picker" id="mini18Switch"><span data-mosh-language-label="Switch Task"><span data-mosh-arabic-source>تبديل المهمة</span></span></button><button type="button" class="mini18-action" data-mini18="break" id="mini18Break"><span data-mosh-language-label="Break ☕"><span data-mosh-arabic-source>استراحة ☕</span></span></button><button type="button" class="mini18-action" data-mini18="no_work" id="mini18NoWork"><span data-mosh-language-label="No Work Available"><span data-mosh-arabic-source>لا يوجد عمل لدي</span></span></button>
+    <button type="button" class="mini18-action" data-mini18="direct_start" id="mini18Direct" hidden><span data-mosh-language-label="Start a side task"><span data-mosh-arabic-source>أُنجز مهمة جانبية</span></span></button></div>
    <div class="mini18-picker" id="mini18Picker" hidden><div class="mini18-picker-head"><b><span data-mosh-language-label="Your Available Tasks"><span data-mosh-arabic-source>مهامك المتاحة</span></span></b><button type="button" class="mini18-icon" data-mini18="picker-close" aria-label="إغلاق اختيار المهمة" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق اختيار المهمة&quot;,&quot;Close Task Picker&quot;]}">×</button></div><input type="search" class="mini18-search" id="mini18Search" placeholder="ابحث بالمهمة أو العميل…" aria-label="البحث في مهامي" autocomplete="off" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;البحث في مهامي&quot;,&quot;Search My Tasks&quot;]}"><div class="mini18-list" id="mini18TaskList"></div></div>
-   <div class="mini18-links"><button type="button" class="mini18-link" data-mini18="work_end" id="mini18End"><span data-mosh-language-label="End Work"><span data-mosh-arabic-source>إنهاء العمل</span></span></button><button type="button" class="mini18-link" data-mini18="log" id="mini18Log"><span data-mosh-language-label="Today&#39;s Log ←"><span data-mosh-arabic-source>سجل اليوم ←</span></span></button></div>
-   <div class="mini18-stats"><div><small><span data-mosh-language-label="In Progress"><span data-mosh-arabic-source>تنفيذ</span></span></small><bdi dir="ltr" id="mini18TotalTask">—</bdi></div><div><small><span data-mosh-language-label="Break"><span data-mosh-arabic-source>استراحة</span></span></small><bdi dir="ltr" id="mini18TotalBreak">—</bdi></div><div><small><span data-mosh-language-label="No Work"><span data-mosh-arabic-source>بلا عمل</span></span></small><bdi dir="ltr" id="mini18TotalNoWork">—</bdi></div></div>
+   <div class="mini18-links"><button type="button" class="mini18-link" data-mini18="work_end" id="mini18End"><span data-mosh-language-label="I’m done for today"><span data-mosh-arabic-source>انتهيت من العمل اليوم</span></span></button><button type="button" class="mini18-link" data-mini18="log" id="mini18Log"><span data-mosh-language-label="Today&#39;s Log ←"><span data-mosh-arabic-source>سجل اليوم ←</span></span></button></div>
+   <div class="mini18-stats"><div><small><span data-mosh-language-label="In Progress"><span data-mosh-arabic-source>تنفيذ</span></span></small><bdi dir="ltr" id="mini18TotalTask">—</bdi></div><div><small><span data-mosh-language-label="Break"><span data-mosh-arabic-source>استراحة</span></span></small><bdi dir="ltr" id="mini18TotalBreak">—</bdi></div><div><small><span data-mosh-language-label="No Work"><span data-mosh-arabic-source>بلا عمل</span></span></small><bdi dir="ltr" id="mini18TotalNoWork">—</bdi></div>
+    <div id="mini18DirectStat" hidden><small><span data-mosh-language-label="Side task"><span data-mosh-arabic-source>مهمة جانبية</span></span></small><bdi dir="ltr" id="mini18TotalDirect">—</bdi></div></div>
    <button type="button" class="mini18-link mini18-return" data-mini18="full"><span data-mosh-language-label="Back to Full MOSH Interface"><span data-mosh-arabic-source>العودة لواجهة MOSH الكاملة</span></span></button>
    <div class="mini18-message" id="mini18Message" role="status" aria-live="polite" hidden></div>
    <button type="button" class="mini18-action" id="mini18Resolve" data-mini18="refresh" hidden><span data-mosh-language-label="Check Save and Refresh Status"><span data-mosh-arabic-source>التحقق من الحفظ وتحديث الحالة</span></span></button>
@@ -66,7 +69,7 @@
   if(matches.length>40){const el=document.createElement('p');el.className='mini18-empty';window.MoshLanguage ? window.MoshLanguage.setText(el,'ظهرت أول 40 مهمة؛ اكتب جزءاً من الاسم لتضييق البحث.') : (el.textContent='ظهرت أول 40 مهمة؛ اكتب جزءاً من الاسم لتضييق البحث.');host.append(el);}
  }
  function clearPrivateDisplay(){
-  for(const id of ['mini18TaskTitle','mini18Client','mini18Employee','mini18CompactTask','mini18Timer','mini18CompactTimer','mini18TotalTask','mini18TotalBreak','mini18TotalNoWork'])setText(id,'');
+  for(const id of ['mini18TaskTitle','mini18Client','mini18Employee','mini18CompactTask','mini18Timer','mini18CompactTimer','mini18TotalTask','mini18TotalBreak','mini18TotalNoWork','mini18TotalDirect'])setText(id,'');
   $('mini18TaskList')?.replaceChildren();
  }
  function render(){
@@ -78,25 +81,28 @@
   const button=$('moshMiniToggle18');button?.setAttribute('aria-expanded',String(shown));
   if(!shown)return;
   document.documentElement.classList.add('mini18-session-ready');
-  const task=chosen(s),blocked=uiBusy||s.busy||s.uncertain||!online()||!s.employee;
+  const direct=s.kind==='direct',task=direct?null:chosen(s),blocked=uiBusy||s.busy||s.uncertain||!online()||!s.employee;
   setText('mini18Employee',s.employee?.name||user.name||user.username||'');
-  const modeText={task:'قيد التنفيذ',break:'استراحة',no_work:'لا يوجد عمل',off:s.label,ready:task?.label||s.label};
+  const modeText={task:caption('أنا أُنجز','I’m working on a task'),direct:caption('أُنجز مهمة جانبية','Working on a side task'),break:caption('أنا باستراحة','On a break'),no_work:caption('لا يوجد عمل لدي','No work available'),off:s.label,ready:caption('أنا أعمل','I’m working')};
   setText('mini18Status',uiBusy||s.busy?'جارٍ الحفظ…':modeText[s.kind]||s.label);
-  setText('mini18TaskTitle',task?.title||(!s.employee?'الحساب غير مربوط بموظف':'اختر مهمة للبدء'));
-  setText('mini18Client',task?.customer||'');
-  const time=task&&online()&&s.clockConfirmed?duration(task.totalMs):'—';
+  setText('mini18TaskTitle',direct?caption('مهمة جانبية','Side task'):task?.title||(!s.employee?'الحساب غير مربوط بموظف':'اختر مهمة للبدء'));
+  setText('mini18Client',direct?caption('عند الإنهاء، سجّل ما أنجزت ومن كلّفك.','When you finish, enter what you did and who assigned it.'):task?.customer||'');
+  const time=(direct||task)&&online()&&s.clockConfirmed?duration(direct?s.elapsedMs:task.totalMs):'—';
   setText('mini18Timer',time);setText('mini18CompactTimer',time);
-  setText('mini18CompactTask',task?.title||s.label||'اختر مهمة');
+  setText('mini18CompactTask',direct?modeText.direct:task?.title||s.label||'اختر مهمة');
   $('mini18CompactTask').title=[task?.title,s.label].filter(Boolean).join(' · ');
-  setText('mini18TimerLabel',s.kind==='break'?'الوقت المسجّل على المهمة · في استراحة':s.kind==='no_work'?'الوقت المسجّل على المهمة · بلا عمل':'الوقت المسجّل على المهمة');
-  let primary='اختر مهمة';
+  setText('mini18TimerLabel',direct?caption('مدة المهمة الجانبية','Side task time'):s.kind==='break'?'الوقت المسجّل على المهمة · في استراحة':s.kind==='no_work'?'الوقت المسجّل على المهمة · بلا عمل':'الوقت المسجّل على المهمة');
+  let primary=direct?caption('إنهاء المهمة الجانبية','End side task'):'اختر مهمة';
   if(task)primary=task.category==='new'?'تم استلام المهمة':task.category==='review'?'بانتظار المراجعة':task.employeeState==='working'?'إيقاف مؤقت':task.employeeState==='received'?'بدء المهمة':'استئناف المهمة';
   setText('mini18Primary',primary);$('mini18Primary').disabled=blocked||!!task&&(!task.allowed||task.category==='review');
   $('mini18Switch').disabled=blocked;
+  $('mini18Direct').hidden=A.directWorkEnabled!==true||direct||s.kind==='off';
+  $('mini18Direct').disabled=blocked||$('mini18Direct').hidden;
   setText('mini18Break',s.kind==='break'?'إنهاء الاستراحة':'استراحة ☕');$('mini18Break').setAttribute('aria-pressed',String(s.kind==='break'));$('mini18Break').disabled=blocked;
   setText('mini18NoWork',s.kind==='no_work'?'إنهاء حالة بلا عمل':'لا يوجد عمل لدي');$('mini18NoWork').setAttribute('aria-pressed',String(s.kind==='no_work'));$('mini18NoWork').disabled=blocked;
   $('mini18End').disabled=blocked||s.kind==='off';$('mini18Log').disabled=!s.employee||uiBusy||s.busy;
-  for(const [key,id] of [['task','mini18TotalTask'],['break','mini18TotalBreak'],['no_work','mini18TotalNoWork']])setText(id,s.reportLoaded?duration(s.totals[key]):'—');
+  $('mini18DirectStat').hidden=!direct&&!(s.totals.direct>0);
+  for(const [key,id] of [['task','mini18TotalTask'],['break','mini18TotalBreak'],['no_work','mini18TotalNoWork'],['direct','mini18TotalDirect']])setText(id,s.reportLoaded?duration(s.totals[key]):'—');
   $('mini18Picker').hidden=!picker;renderTasks(s);
   let msg='',err=false;
   if(!s.employee){msg='اربط هذا الحساب بملف الموظف من الموارد البشرية حتى تظهر مهامه وأوقاته.';err=true;}
@@ -169,7 +175,8 @@
   event.preventDefault();const key=button.dataset.mini18,s=snapshot(),task=chosen(s);
   if(key==='compact')setCompact(true);else if(key==='expand')setCompact(false);else if(key==='hide')hide();else if(key==='popout')openPopup();
   else if(key==='picker')setPicker(!picker);else if(key==='picker-close')setPicker(false);
-  else if(key==='primary'){if(!task)setPicker(true);else action(task.category==='new'?'receive':task.employeeState==='working'?'pause':'start',task.id);}
+  else if(key==='primary'){if(s.kind==='direct')action('direct_end');else if(!task)setPicker(true);else action(task.category==='new'?'receive':task.employeeState==='working'?'pause':'start',task.id);}
+  else if(key==='direct_start'&&A.directWorkEnabled===true&&s.kind!=='direct'&&s.kind!=='off')action('direct_start');
   else if(key==='break')action(s.kind==='break'?'work_start':'break');
   else if(key==='no_work')action(s.kind==='no_work'?'work_start':'no_work');
   else if(key==='work_end')action('work_end');
@@ -205,7 +212,7 @@
  window.addEventListener('storage',e=>{if(e.key!=='mosh-mini-r18-session-event'||!e.newValue)return;try{const p=JSON.parse(e.newValue);if(p.type==='logout'&&p.userId===owner)sessionLock();}catch(_){} });
  document.addEventListener('mosh:logout-complete',broadcastLogout);
  document.addEventListener('mosh:session-expired',()=>{locked=true;shown=false;clearPrivateDisplay();if(root())root().hidden=true;},true);
- ['mosh:saved','mosh:tasks-refreshed','mosh:workdesk-transition'].forEach(type=>document.addEventListener(type,()=>{lastListSig='';render();}));
+ ['mosh:saved','mosh:tasks-refreshed','mosh:workdesk-transition','mosh:direct-work-setting'].forEach(type=>document.addEventListener(type,()=>{lastListSig='';render();}));
  document.addEventListener('mosh:refreshed',()=>{lastSync=Date.now();needsSync=false;lastListSig='';render();});
  document.addEventListener('mosh:ui-ready',render);
  window.addEventListener('online',()=>{needsSync=true;render();if(shown&&!dirty())sync();});window.addEventListener('offline',render);

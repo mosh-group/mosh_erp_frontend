@@ -88,6 +88,8 @@ function patch(){
  if(busy)return;var root=document.getElementById('adminWorkProofContent');if(!root||root.style.display==='none'||root.hidden)return;busy=true;
  try{
   var rows=Array.prototype.slice.call(root.querySelectorAll('table tbody tr'));
+  // The card view computes its own live counters, including direct assignments.
+  if(!rows.length)return;
   rows.forEach(function(row){var p=findProfileFromRow(row);if(!p)return;var s=signal(p);if(s)patchRow(row,p,s)});
   var counts={working:0,no_task:0,no_work:0,idle:0,break:0,off:0};
   rows.forEach(function(r){var k=classifyRow(r);if(counts.hasOwnProperty(k))counts[k]++});
