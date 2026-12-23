@@ -18,6 +18,7 @@
     request_changes: ['طلب تعديل', 'Request changes'],
     approve_review: ['موافقة وإرسال للاعتماد النهائي', 'Accept and request final approval'],
     deliver: ['اعتماد نهائي وتسليم', 'Approve and deliver'],
+    supplement: ['تحويل لقسم آخر','Send to another department'],
     reroute: ['تحويل لقسم آخر', 'Send to another department']
   };
   const success = {
@@ -30,6 +31,7 @@
     request_changes: ['أُعيدت المهمة للمنفّذ للتعديل.', 'Returned to the assignee for changes.'],
     approve_review: ['أُرسلت لمدير القسم للاعتماد النهائي.', 'Sent to the department manager for final approval.'],
     deliver: ['تمّ التسليم للمرسل للمتابعة.', 'Delivered to the sender for follow-up.'],
+    supplement: ['أُرسلت المهمة للاستكمال وبقيت المراجعة محفوظة.','Sent for additional work. Your review is still pending.'],
     reroute: ['أُرسلت المهمة للقسم للتوزيع.', 'Sent to the department for assignment.']
   };
   const find = id => (state.salesTasks || []).find(t => String(t.id) === String(id));
@@ -51,6 +53,7 @@
     ? ['طلب تعديل من القسم المنفّذ','Request changes from the production department']
     : command === 'reroute' && !queueRoute(t) ? ['تحويل المهمة','Transfer task'] : names[command];
   // Incoming work may have no recorded sender. Only the server decides which options exist.
+  const transfer = command => command === 'reroute' || command === 'supplement';
   const queueRoute = t => actions(t).includes('reroute') && (t.pendingManagerDistribution ||
     (!t.assigneeId && !t.assignee && (!t.employeeState || t.employeeState === 'new')));
 
@@ -168,11 +171,14 @@
     if (command === 'confirm_published') return header + publicationSummary(t.followUp) +
       '<small>' + markup('بعد التأكيد تنتهي المهمة وتنتقل لاعتماد السعر لدى المدير التنفيذي.',
         'Confirmation closes the task and sends it for executive pricing approval.') + '</small>' + footer;
-    const route = command === 'reroute';
+    const route = transfer(command);
     const publishing = command === 'publish_return';
     const requestInfo = command === 'request_info';
     const afterDelivery = deliveredRevision(t,command);
-    const guidance = command === 'request_review' && requiresReview(t)
+    const guidance = command === 'supplement'
+      ? markup('بعد تسليم المطلوب، ترجع لك المهمة لمتابعة المراجعة. يبقى اعتماد مدير القسم الأصلي مطلوباً.',
+          'After delivery, the task returns to you for review. The original department manager still has to approve it.')
+      : command === 'request_review' && requiresReview(t)
       ? markup('يراجع طالب التنفيذ العمل أولاً، ثم يعود لمدير القسم المنفّذ للاعتماد النهائي.',
           'The requester reviews the work first. The production manager then gives final approval.')
       : command === 'request_changes' && t.followUp?.stage === 'final'
@@ -183,7 +189,8 @@
           'The previous employee receives your request. If unavailable, their manager reassigns it. You review the changes again before final approval.')
       : requestInfo ? markup('تعود نفس المهمة إلى طالب التنفيذ مع ملاحظتك ليستكمل المعلومات.',
           'The task returns to the requester with your note so they can provide the missing information.') : '';
-    const noteLabel = publishing ? markup('سبب الإرجاع (إلزامي)','Reason for return (required)')
+    const noteLabel = command === 'supplement' ? markup('ما المطلوب من القسم الآخر؟ (إلزامي)','What else is needed? (required)')
+      : publishing ? markup('سبب الإرجاع (إلزامي)','Reason for return (required)')
       : requestInfo ? markup('ما المعلومات الناقصة؟ (إلزامي)','What information is missing? (required)')
       : ['return_sender','request_changes'].includes(command)
       ? markup('ما التعديل المطلوب؟', 'What needs to change?')
@@ -206,7 +213,7 @@
           ' <b data-mosh-record>' + to + '</b></p>' : '') +
       (guidance ? '<small>'+guidance+'</small>' : '') +
       '<label>' + noteLabel + '<textarea name="note" dir="auto" rows="3" ' +
-      (publishing || requestInfo ? 'required maxlength="1000"' : 'maxlength="2000"') + '></textarea></label>' +
+      (publishing || requestInfo || command === 'supplement' ? 'required maxlength="1000"' : 'maxlength="2000"') + '></textarea></label>' +
       (afterDelivery
         ? '<small>'+markup('اكتب التعديل هنا، أو اترك الحقل فارغاً لاستخدام آخر تعليق نصّي كتبته بعد التسليم.',
             'Describe the changes here or leave this blank to use your last text comment after delivery.')+'</small>'
@@ -294,7 +301,7 @@
     const v = {id:String(t.id),version:t._version,command,department:t.department,workspace,afterDelivery:deliveredRevision(t,command),
       session:ui().snapshot(),request:{},busy:false};
     const title = commandTitle(t,command);
-    const menu = command === 'reroute' && transferMenu(queueRoute(t) ? [] : t.followUpEmployees, t.followUpDestinations || []);
+    const menu = transfer(command) && transferMenu(queueRoute(t) ? [] : t.followUpEmployees, t.followUpDestinations || []);
     v.dialog = ui().dialog(dialogId,window.MoshLanguage?.uiCaption(...title) ?? title[0],
       formHtml(t,command,menu),true);
     const form = v.dialog.querySelector('[data-follow-form]');
@@ -305,9 +312,9 @@
         plain('أدخل مبلغاً من 0 حتى 999999999999.99 بخانتين عشريتين كحد أقصى.',
           'Enter an amount from 0 to 999999999999.99 with up to two decimal places.'));
     }
-    if (command === 'publish_return' || command === 'request_info') {
+    if (command === 'publish_return' || command === 'request_info' || command === 'supplement') {
       const note = form.elements.note;
-      const required = command === 'request_info' ? ['اكتب المعلومات الناقصة.','Describe the missing information.']
+      const required = command !== 'publish_return' ? ['اكتب المعلومات الناقصة.','Describe the missing information.']
         : ['اكتب سبب الإرجاع.','Enter a reason for the return.'];
       note.oninput = () => note.setCustomValidity(/[^\s\p{C}]/u.test(note.value) ? '' : plain(...required));
       if (command === 'publish_return') void loadMarketing(v,form);
@@ -323,7 +330,7 @@
         input.currency = form.elements.currency.value;
         if (!input.spentAmount || !SALES_CATALOG_CURRENCIES.includes(input.currency)) return;
       }
-      if (command === 'reroute') {
+      if (transfer(command)) {
         const value = form.elements.department.value;
         const direct = menu.people.get(value);
         input.department = direct?.department ?? value;
@@ -341,7 +348,7 @@
         ui().guard(v.session);
         const current = find(v.id);
         if (current?._version !== v.version || !actions(current).includes(command)
-            || (command === 'reroute' && (v.direct
+            || (transfer(command) && (v.direct
               ? queueRoute(current) || !current.followUpEmployees?.some(p=>p.id === input.employeeId && p.department === input.department)
               : !current.followUpDestinations?.includes(input.department)))) {
           throw new Error('تغيّرت المهمة. حدّث القائمة وافتح المهمة مجدداً.');

@@ -86,7 +86,7 @@ function prepare({state, user}) {
     ['submitted','routed',['request_review']],
     ['info','routed',['request_review','request_info']], ['direct','returned',['reroute']],
     ['after-delivery','delivered',['reroute','request_changes']],
-    ['revisit','review',['request_changes','approve_review']],['return','returned',['reroute']]
+    ['revisit','review',['request_changes','supplement','approve_review']],['return','returned',['reroute']]
   ]) {
     state.salesTasks.push({...row,id,title:id,taskNo:id,employeeState:id==='work'?'working':id==='submitted'?'submitted':'new',
       assigneeId:user.employeeId,assignee:user.name,assignmentMode:'follow_up',
@@ -200,6 +200,13 @@ function prepare({state, user}) {
       await page.evaluate(id=>window.MoshEmployeeTaskOverlay47.open(id),id);
       const panel=page.locator('#emp47TaskStage .task-follow-panel');
       await panel.waitFor();
+      if(id==='revisit'){
+        await panel.locator('[data-follow-command="supplement"]').click();
+        assert.match(await dialog.innerText(),/يبقى اعتماد مدير القسم الأصلي مطلوباً/);
+        assert.equal(await dialog.locator('textarea').evaluate(n=>n.required),true);
+        await dialog.locator('select[name="department"]').selectOption('التصوير');
+        await dialog.locator('[data-follow-cancel]').click();
+      }
       if(id==='revisit'||id==='delivery') {
         assert.equal(await panel.locator('.task-follow-note b').count(),0);
         assert.match(await panel.innerText(),/<b>كبير<\/b>/);
