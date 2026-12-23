@@ -47,6 +47,8 @@ function handover(boot,active) {
     MoshAuth37.taskScope(),!!productiveTaskManager('design'),!!productiveTaskManager('editing'),
     MoshManagerApprovals28.countFor(dept)
   ],department),['M','D',false,true,false,false,'department',true,false,1]);
+  await page.locator('#designApp [data-department-work] [data-work-id="queue"] [data-work-assign]:visible').waitFor();
+  await page.locator('#designApp [data-department-work] [data-work-id="review"] [onclick*="approve"]:visible').first().waitFor();
   await page.locator('#designApp [data-department-action="workApprove"]:visible').click();
   await page.locator('#mgr28Modal .mgr28-task-review-item:visible').first().waitFor();
   await page.locator('#mgr28Modal .mgr28-task-review-actions [onclick*="approve"]').first().click();
@@ -73,6 +75,7 @@ function handover(boot,active) {
     getDepartmentManager(dept,'work').id,MoshAuth37.taskScope(),MoshAuth37.canModule('design','approve','work'),
     !!productiveTaskManager('design'),MoshManagerApprovals28.countFor(dept)
   ],department),['M','mine',false,false,0]);
+  assert.equal(await page.locator('#designApp [data-department-work]').count(),0);
   handover(boot,true);
   await page.evaluate(()=>MoshApi.refreshWorkManagers());
   await page.locator('#designApp [data-department-action="workAssign"]:visible').waitFor();

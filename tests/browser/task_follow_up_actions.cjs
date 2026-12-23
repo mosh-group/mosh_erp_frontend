@@ -47,7 +47,8 @@ async function checkAllBoards(browser,errors) {
       await page.evaluate(key=>key==='admin' ? window.MoshAdministration24.openTasks('assign')
         : window.MoshDepartmentDashboard.openAssignment(key),key);
     }
-    const sender=app.locator('[data-follow-task="'+key+'"][data-follow-command="return_sender"]:visible');
+    // The dashboard now has the same actions while the dedicated table is loading.
+    const sender=app.locator('tr [data-follow-task="'+key+'"][data-follow-command="return_sender"]:visible');
     await sender.waitFor();
     const row=sender.locator('xpath=ancestor::tr[1]');
     assert.equal(await row.locator('[data-follow-command="reroute"]:visible').count(),1, key);
