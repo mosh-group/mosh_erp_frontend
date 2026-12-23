@@ -198,7 +198,7 @@
     return '<div class="r19-hr-table-wrap"><table class="r19-hr-table"><thead><tr><th><span data-mosh-language-label="Employee and Department"><span data-mosh-arabic-source>الموظف والقسم</span></span></th><th><span data-mosh-language-label="Request and Reason"><span data-mosh-arabic-source>الطلب والسبب</span></span></th><th><span data-mosh-language-label="Amount"><span data-mosh-arabic-source>المبلغ</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th></th></tr></thead><tbody>'+list.map(record => '<tr><td><b>'+e(record.employeeName)+'</b><small>'+caption(record.department)+'</small></td><td><b>'+caption(TYPE[record.type] || record.type)+'</b><small>'+e(record.reason)+'</small></td><td>'+money(record)+'</td><td>'+tag(record)+'</td><td>'+btn('التفاصيل','details',record.id)+'</td></tr>').join('')+'</tbody></table></div>';
   }
   function attachmentHtml(record) {
-    return arr(record.attachments).length ? '<div class="r19-hr-file-list">'+record.attachments.map(file => btn(e(file.name || 'مرفق'),'attachment',record.id+'|'+file.key)).join('')+'</div>' : '<span class="r19-hr-muted"><span data-mosh-language-label="No attachments"><span data-mosh-arabic-source>لا توجد مرفقات</span></span></span>';
+    return arr(record.attachments).length ? '<div class="r19-hr-file-list">'+record.attachments.map(file => btn(e(file.name || 'مرفق')+' · '+caption('معاينة'),'attachment',record.id+'|'+file.key)).join('')+'</div>' : '<span class="r19-hr-muted"><span data-mosh-language-label="No attachments"><span data-mosh-arabic-source>لا توجد مرفقات</span></span></span>';
   }
   function detailsHtml(record) {
     return '<div class="r19-hr-detail-head"><div><h3>'+caption(TYPE[record.type] || record.type)+' · '+e(record.employeeName)+'</h3><p>'+caption(record.department)+' · '+e(dateLabel(record.createdAt))+'</p></div>'+tag(record)+'</div>'+
@@ -682,8 +682,7 @@
     const id = value.slice(0,separator), key = value.slice(separator+1);
     const record = rows().find(item => str(item.id) === id), file = arr(record?.attachments).find(item => str(item.key) === key);
     if (!file) { message('المرفق غير متاح لهذا الحساب.'); return; }
-    try { const blob = await apiRequest('/files/'+encodeURIComponent(key)+'/content',{binary:true}); download(file.name || 'attachment',blob,file.type || file.mime); }
-    catch (error) { message(error.message || 'تعذر تنزيل المرفق.'); }
+    MoshPreview.open(file,arr(record.attachments));
   }
 
   const PRESENCE_AWAY = ['left','waiting','off'];

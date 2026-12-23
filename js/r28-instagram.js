@@ -230,8 +230,7 @@ const display=source=>{
     };$('#ig28InsightDays',d).onchange=fetchMetrics;if(postId)$('#ig28InsightDays',d).disabled=true;await fetchMetrics();
   }
   async function file(key) {
-    const who=owner(),result=await api().file(key);sameUser(who);
-    const url=URL.createObjectURL(result.blob);const a=document.createElement('a');a.href=url;a.download=result.name||'attachment';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    return MoshPreview.open(key);
   }
   function details(id) {
     const p=model?.posts?.find(x=>x.id===id);if(!p)return;
