@@ -19,6 +19,7 @@ async function checkAllBoards(browser,errors) {
     const row=state.salesTasks.find(t=>t.id==='queue');
     // Access to inventory is independently required for the warehouses sidebar link.
     user.department=state.staffProfiles.find(p=>p.id===user.employeeId).department=boards.logistics;
+    state.supportRequests=[{id:'LOG-001',type:'logistics',title:'طلب اختبار',status:'new',department:boards.logistics,createdBy:user.name}];
     state.salesTasks.length=0;
     for(const [id,employeeState,dueDate] of [['review','submitted',''],['late','new','2020-01-01'],['active','working','']]){
       state.salesTasks.push({...row,id,employeeState,dueDate,assigneeId:'D',assignee:'موظف التصميم',assignmentMode:'manager_assigned',workTiming:{totalMs:60000,activeStartedAt:new Date().toISOString()}});
@@ -53,6 +54,25 @@ async function checkAllBoards(browser,errors) {
     assert.equal(await board.locator('.db9-follow select[data-field=employee]').count(),1,key);
     assert.equal(await panel.locator('[data-work-kind=assign] .dw-row').count(),key==='social'?1:2,key);
     if(key!=='social')await panel.locator('[data-work-id="'+key+'-social"] .dw-actions button.primary:visible').waitFor();
+    if(['logistics','purchases','warehouses'].includes(key)){
+      const tools=board.locator('.o18-home:visible');
+      const checkTools=async()=>{
+        await tools.waitFor();
+        assert.equal(await app.locator('.o18-home').count(),1,key);
+        if(key==='logistics')await tools.getByText('طلب اختبار',{exact:false}).first().waitFor();
+      };
+      await checkTools();
+      const original=await board.elementHandle();
+      await board.locator('[data-action=refresh]').click();
+      await page.waitForFunction(el=>!el.isConnected,original);
+      await checkTools();
+      if(key==='logistics'){
+        await tools.getByRole('button',{name:'جدول التنفيذ',exact:true}).click();
+        await app.locator('#o18Page_logistics:visible').waitFor();
+        await app.locator('[data-mode=distribution]:visible').first().click();
+        await checkTools();
+      }
+    }
     if(key!=='design')continue;
     assert.deepEqual(await panel.locator('[data-work-kind]').evaluateAll(nodes=>nodes.map(n=>n.dataset.workKind)),['assign','review','late','working']);
     await panel.locator('[data-work-id=review] [onclick*="approve"]:visible').first().waitFor();

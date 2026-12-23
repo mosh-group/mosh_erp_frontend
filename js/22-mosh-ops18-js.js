@@ -364,12 +364,16 @@ function approvalPage(){guard(canApprove());
  if(window.MoshPages?.pending('admin'))return openAppWith('admin',approvalPage);
  setup();if(!Q('adminApp').classList.contains('active'))goApp('admin');Q('adminApp').classList.add('o18-admin-active');Q('m16AdminRail')?.querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.id==='o18AdminPurchases'));MoshUI15.tabState('admin','');const p=Q('o18AdminPage');p.hidden=false;current={area:'admin',view:'approval',id:''};const rows=A(state.supportRequests).filter(r=>r.type==='purchase'&&(U.adminFilter==='all'?phase(r)!=='draft':phase(r)===U.adminFilter));p.innerHTML=head('القرار قبل التنفيذ','اعتماد المشتريات','كل شراء يحتاج قراراً على عرض ونسخة محددين. لا يُعتبر الاعتماد دفعاً.',btn('تحديث','approvals'))+'<div class="o18-filterbar">'+select('المرحلة','o18AdminFilter',[['review','بانتظار القرار',true],['deferred','المؤجلة',true],['approved','المعتمدة للتنفيذ',true],['all','كل الطلبات',true]],U.adminFilter)+btn('تطبيق','admin-filter')+'</div>'+paged('adminpurchase',rows,['الطلب / المستفيد','الترشيح','قيمة العرض','المرحلة',''],r=>{const m=meta(r),q=m.quotes.find(q=>q.id===m.recommendedId);return '<tr><td>'+E(r.requestNo)+'<b>'+E(r.title||r.item)+'</b><small>'+localLabel(r.sourceDepartment)+' · '+E(r.createdBy)+'</small></td><td>'+E(q?.supplierName||'لم يرشح')+'<small>'+E(m.recommendation||'')+'</small></td><td>'+ (q?cash(quoteTotal(q).total,q.currency):'—')+'</td><td>'+phaseTag(r)+'</td><td>'+btn('مراجعة الملف','detail',r.id)+(['review','deferred'].includes(m.phase)?btn('القرار','decision-form',r.id,'primary'):'')+'</td></tr>';});Q('crumb').innerHTML='<b><span data-mosh-language-label="Administration"><span data-mosh-arabic-source>الإدارة</span></span></b> / اعتماد المشتريات';}
 function settingsForm(){guard(isAdmin());modal(systemTitle('صلاحيات اعتماد الشراء'),'<p><span data-mosh-language-label="Every purchase request goes through administration. Approvers cannot approve their own requests. Senior administration can make a documented exception."><span data-mosh-arabic-source>كل طلب شراء يمر بالإدارة. مفوض الاعتماد لا يعتمد طلباً أنشأه بنفسه. حساب الإدارة العليا يتيح الاستثناء مع سبب محفوظ.</span></span></p><div class="o18-settings-people">'+staff().map(p=>'<label class="o18-check"><input type="checkbox" data-approver="'+E(p.id)+'"'+(db().approvers.includes(p.id)?' checked':'')+'>'+E(p.name)+' · '+E(p.department)+'</label>').join('')+'</div><p class="o18-note"><span data-mosh-language-label="These permissions apply locally. Enforcing them across devices requires server-managed accounts and permissions."><span data-mosh-arabic-source>هذه صلاحيات داخل النسخة المحلية؛ تطبيقها بين الأجهزة يتطلب حسابات وسيرفر بصلاحيات فعلية.</span></span></p>',btn('حفظ التفويضات','settings-save','','primary'));}
-let homeWrap=false;
-function enhanceHome(area){if(homeWrap||!['purchases','logistics','warehouses'].includes(area)||productiveTaskViewModes[area]==='running')return;const cfg=getProductiveConfig(area),box=Q(cfg.workspaceId);if(!box||box.querySelector(':scope > .o18-home')||!box.querySelector(':scope > .db9'))return;// Keep the live dashboard and its event handlers above the department tools.
+function enhanceHome(area){
+ if(!['purchases','logistics','warehouses'].includes(area)||productiveTaskViewModes[area]==='running')return;
+ const board=Q(getProductiveConfig(area).workspaceId)?.querySelector(':scope > .db9');
+ if(!board||board.querySelector(':scope > .o18-home'))return;
  const tools=document.createElement('div');
  tools.className='o18 o18-home';
  tools.innerHTML=opDashboard(area);
- box.append(tools);
+ // Keep operational requests below urgent decisions and before the report filters.
+ const anchor=board.querySelector(':scope > [data-department-work]')||board.querySelector(':scope > .db9-heading');
+ anchor.after(tools);
 }
 function showTaskMode(area,mode){setup();if(!['purchases','logistics','warehouses'].includes(area))return;const p=Q('o18Page_'+area);if(p)p.hidden=true;mark(area,'');current={area:'',view:'',id:''};if(mode==='distribution')enhanceHome(area);if(area==='warehouses')Q('crumb').innerHTML='<b><span data-mosh-language-label="General Warehouses"><span data-mosh-arabic-source>المستودعات العامة</span></span></b> / '+localLabel(mode==='running'?'مهام جارية':'لوحة التحكم');}
 document.addEventListener('mosh:page-mounted',event=>{
@@ -472,6 +476,8 @@ function openEmployeeIssue(employeeId){
   moveFormHints();
  });
 }
-window.MoshOps18={warehouseEnglishName,warehouseNameHtml,version:'18.1',open:openArea,isOperationPageOpen,openEmployeeIssue,showDetail,requestEditor,db,meta,phase,createRequest,editRequest,saveQuote,quoteTotal,submitPurchase,decidePurchase,directApproval,orderAction,receivePurchase,addItem,moveStock,balances,available,outstanding,planLogistics,logisticsAction,issueReservation,saveWarehouse,reverseMove,tx,isAdmin,isBuyer,isLog,canStock,canApprove,approvalPage,closeModal,validDate,printOrder,printMove,cleanupPrint,setup};
-db();setup();['purchases','logistics','warehouses'].forEach(k=>{const box=Q(getProductiveConfig(k).workspaceId);if(box)new MutationObserver(()=>{if(Q(k+'App')?.classList.contains('active'))enhanceHome(k);}).observe(box,{childList:true});});
+window.MoshOps18={warehouseEnglishName,warehouseNameHtml,version:'18.1',open:openArea,isOperationPageOpen,openEmployeeIssue,showDetail,requestEditor,db,meta,phase,createRequest,editRequest,saveQuote,quoteTotal,submitPurchase,decidePurchase,directApproval,orderAction,receivePurchase,addItem,moveStock,balances,available,outstanding,planLogistics,logisticsAction,issueReservation,saveWarehouse,reverseMove,tx,isAdmin,isBuyer,isLog,canStock,canApprove,approvalPage,closeModal,validDate,printOrder,printMove,cleanupPrint,setup,enhanceHome};
+db();setup();
+['purchases','logistics','warehouses'].forEach(enhanceHome);
+
 })();
