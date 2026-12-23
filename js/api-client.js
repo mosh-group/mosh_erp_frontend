@@ -20,6 +20,16 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   const api = window.MoshApi = {initialState: {}, auth: {version: 2, users: [], roles: [], security: {minLength: 8}, audit: []}, resources: {}, settingPaths: {}, settings: {}, transactions: [], status: null, retryUntil: 0};
   const publicAuthPath = path => ['/auth/status', '/auth/login', '/auth/setup'].includes(path.split('?')[0]);
   const accountId = () => String(api.user?.id ?? api.status?.accountId ?? '');
+  // The server projects this for the signed-in employee's own department.
+  // Missing support on an older server must never expose a start action.
+  api.directWorkEnabled = false;
+  api.setDirectWorkEnabled = value => {
+    const enabled = value === true;
+    if (api.directWorkEnabled === enabled) return;
+    api.directWorkEnabled = enabled;
+    discardPreparedDepartments();
+    document.dispatchEvent(new CustomEvent('mosh:direct-work-setting', {detail:{directWorkEnabled:enabled}}));
+  };
   let preparedDepartments = null;
   function discardPreparedDepartments() {
     const entry = preparedDepartments;
@@ -200,6 +210,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     api.resources = data.resources; api.settingPaths = data.settingPaths; api.settings = data.settings;
     api.auth = {version: 2, users: data.users, roles: data.roles, security: data.security, audit: api.auth.audit || []};
     api.user = data.user;
+    api.setDirectWorkEnabled(data.directWorkEnabled);
   }
   api.bootstrap = async function ({section = 'dashboard', ...options} = {}) {
     discardPreparedDepartments();
@@ -666,7 +677,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         const cur=rows(state,spec).find(r=>String(r.id)===String(op.id));
         if(op.action==='update'){
           if(!old||!cur)throw new Error('السجل غير متاح. حدّث البيانات.');
-          const fields=op.resource==='tasks'?guarded:['mode','noWork','pausedTaskId'];
+          const fields=op.resource==='tasks'?guarded:['mode','noWork','directWork','directWorkAt','pausedTaskId'];
           if(fields.some(k=>!equal(old[k],cur[k])))throw new Error('توجد تعديلات غير محفوظة على المهمة أو حالة العمل. احفظها أو ألغها أولاً.');
           op.version=old._version;
         }else if(op.action==='create'){

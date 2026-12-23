@@ -11,7 +11,7 @@
   if(c.online===false)return no('offline');
   if(c.clockConfirmed!==true)return no('clock');
   if(c.busy||c.uncertain||c.error)return no('saving_or_error');
-  if(['task','break','no_work'].includes(c.currentKind))return no('activity');
+  if(['task','direct','break','no_work'].includes(c.currentKind))return no('activity');
   if(!w||!d||w.date!==c.date||String(w.employeeId)!==String(c.employeeId))return no('snapshot');
   if(w.complete!==true||d.complete!==true||(w.issues||[]).length||(d.issues||[]).length)return no('incomplete');
   if(w.live!==true||d.live!==true)return no('outside_attendance');

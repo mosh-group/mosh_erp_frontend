@@ -42,6 +42,49 @@ test('no execution without matching permission',()=>assert.throws(()=>plan('star
 test('no writes without linked employee ID',()=>assert.throws(()=>plan('work_start',[],{employee:null}),/ربط/));
 test('returned task needs new receipt while preserving time',()=>{const t={...task('T1','paused'),returnedForRevision:true,workTiming:{totalMs:888}};assert.throws(()=>plan('start',[t]),/استلام/);const op=plan('receive',[t])[0];const saved={...t,...op.data};assert.equal(R.category(saved),'active');assert.equal(saved.workTiming.totalMs,888);assert.ok(plan('start',[saved]).length);});
 test('idempotent current workday state generates no write',()=>{assert.deepEqual(plan('work_start',[]),[]);});
+const presence={...p,directWork:true,directWorkAt:ms('09:00')},directWorkDetails={description:'  ترتيب الملفات  ',assignedBy:'  وليد  ',billable:false};
+test('direct assignment pauses running work before opening its own server timer',()=>{
+ const ops=plan('direct_start',[task('T2','working')]);
+ assert.deepEqual(ops.map(op=>op.resource),['tasks','work-presence']);
+ assert.equal(ops[0].data.employeeState,'paused');
+ assert.deepEqual(ops[1].data,{mode:'active',noWork:false,pausedTaskId:'T2',directWork:true});
+ for(const r of [p,{...p,mode:'break'},{...p,noWork:true}]){
+  const [op]=plan('direct_start',[],{presence:r});
+  assert.deepEqual(op.data,{mode:'active',noWork:false,pausedTaskId:'',directWork:true});
+ }
+});
+test('direct work is scoped to an open day and cannot silently replace a session',()=>{
+ for(const r of [null,{...p,mode:'off'},presence])assert.throws(()=>plan('direct_start',[],{presence:r}));
+ assert.throws(()=>plan('direct_end',[],{directWorkDetails}));
+ assert.throws(()=>plan('break',[],{directWorkDetails}));
+ assert.deepEqual(plan('break',[])[0].data,{mode:'break',noWork:false,pausedTaskId:''});
+});
+test('all exits require details and a billing opinion before starting another timer',()=>{
+ for(const [kind,mode] of [['direct_end','active'],['work_start','active'],['break','break'],['no_work','active'],['work_end','off'],['start','active'],['repair_timer','active']]){
+  const tasks=[kind==='repair_timer'?task('T1','working'):task()];
+  assert.throws(()=>plan(kind,tasks,{presence}),/كلّفك/);
+  assert.throws(()=>plan(kind,tasks,{presence,directWorkDetails:{...directWorkDetails,billable:undefined}}),/فوترة/);
+  const ops=plan(kind,tasks,{presence,directWorkDetails});
+  assert.equal(ops[0].resource,'work-presence');
+  assert.deepEqual(ops[0].data,{mode,noWork:kind==='no_work',pausedTaskId:'',directWork:false,directWorkDetails:{description:'ترتيب الملفات',assignedBy:'وليد',billable:false}});
+  if(kind==='start'||kind==='repair_timer')assert.equal(ops[1].data.employeeState,'working');
+  else assert.equal(ops.length,1);
+ }
+ assert.equal(plan('receive',[task('T1','new')],{presence})[0].resource,'tasks');
+});
+test('direct work rejects empty, invalid or overlong details and never sends client timestamps',()=>{
+ for(const patch of [{description:'  '},{assignedBy:'\n'},{description:['fake']},{assignedBy:42},{description:'أ'.repeat(1001)},{assignedBy:'أ'.repeat(161)}]){
+  assert.throws(()=>plan('direct_end',[],{presence,directWorkDetails:{...directWorkDetails,...patch}}));
+ }
+ const [op]=plan('direct_end',[],{presence,directWorkDetails:{...directWorkDetails,directWorkAt:1,endAt:2}});
+ assert.deepEqual(op.data.directWorkDetails,{description:'ترتيب الملفات',assignedBy:'وليد',billable:false});
+});
+test('an employee gives a billing opinion without setting the client, price or status',()=>{
+ const details=patch=>plan('direct_end',[],{presence,directWorkDetails:{...directWorkDetails,...patch}})[0].data.directWorkDetails;
+ for(const billable of ['false','true',0,1,null,undefined])assert.throws(()=>details({billable}),/فوترة/);
+ assert.deepEqual(details({billable:true,customerId:'fake',amount:'7',directReviewStatus:'approved'}),
+  {description:'ترتيب الملفات',assignedBy:'وليد',billable:true});
+});
 test('many disjoint intervals always partition attendance',()=>{for(let j=0;j<100;j++){const acts=[];for(let i=0;i<20;i++){const start=ms('09:00')+i*1200000,end=start+((j+i)%10)*60000;acts.push({kind:['task','break','no_work'][i%3],taskId:'T'+i,startAt:start,endAt:end});}const d=report({activities:acts});assert.equal(Object.values(d.totals).reduce((x,y)=>x+y),d.presenceMs);assert.ok(Object.values(d.totals).every(x=>x>=0));}});
 
 test('Malformed history invalidates uncovered gaps instead of blaming employee',()=>{const d=report({activities:[{kind:'break',startAt:'invalid',endAt:ms('12:00')}]});assert.equal(d.totals.waste,0);assert.equal(d.totals.review,8*3600000);});

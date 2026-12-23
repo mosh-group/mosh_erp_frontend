@@ -194,7 +194,7 @@
     };
     void load(view);
   }
-  window.MoshTaskPricing = {open,available,syncCreation,proposal};
+  window.MoshTaskPricing = {open,available,syncCreation,proposal,decimal};
   for (const name of ['mosh:ui-ready','mosh:page-mounted','mosh:refreshed','mosh:permissions-applied']) {
     document.addEventListener(name,() => {syncEntry(); syncCreation();});
   }

@@ -23,6 +23,7 @@
 #moshMini18 .mini18-clock small{display:block;color:var(--mini-muted);font-size:13px}
 #moshMini18 .mini18-timer{display:block;direction:ltr;font-family:Arial,Tahoma,sans-serif;font-size:46px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.4;letter-spacing:1px;color:#f0d38b}
 #moshMini18 .mini18-buttons{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+#moshMini18 #mini18Direct{grid-column:1/-1}
 #moshMini18 .mini18-action{min-height:44px;border:1px solid var(--mini-border);background:#19292f;border-radius:10px;color:var(--mini-text);padding:9px 8px;font-size:14px;font-weight:700;line-height:1.4}
 #moshMini18 .mini18-action:hover:not(:disabled){background:#26393f}
 #moshMini18 .mini18-primary{background:var(--mini-gold);border-color:var(--mini-gold);color:#231c0f}
@@ -31,6 +32,7 @@
 #moshMini18 .mini18-links{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0 0}
 #moshMini18 .mini18-link{background:transparent;border:0;color:#e2be67;padding:7px 2px;font-size:14px;line-height:1.5}
 #moshMini18 .mini18-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;border-top:1px solid var(--mini-border);margin-top:15px;padding-top:15px}
+#moshMini18 .mini18-stats:has(#mini18DirectStat:not([hidden])){grid-template-columns:repeat(2,minmax(0,1fr))}
 #moshMini18 .mini18-stats small{display:block;font-size:12px;color:var(--mini-muted)}
 #moshMini18 .mini18-stats bdi{display:block;font-size:15px;font-weight:700;margin-top:4px;white-space:nowrap;font-variant-numeric:tabular-nums}
 #moshMini18 .mini18-return{display:block;text-align:right;margin-top:13px}

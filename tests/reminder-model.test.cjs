@@ -10,7 +10,7 @@ test('Due at exactly five minutes',()=>assert.equal(P.evaluate(ctx()).due,true))
 test('Continuous gap retains original start',()=>assert.equal(P.evaluate(ctx(360000)).gapStart,base));
 test('Repeated mouse input is irrelevant',()=>{const c=ctx();c.lastMouseMoveAt=c.now;c.lastKeyPressAt=c.now;assert.equal(P.evaluate(c).due,true);});
 blocked('No signed-in account',c=>c.userId='');blocked('No linked employee',c=>c.employeeId='');
-for(const kind of ['task','break','no_work'])blocked('No reminder in '+kind,c=>c.currentKind=kind);
+for(const kind of ['task','direct','break','no_work'])blocked('No reminder in '+kind,c=>c.currentKind=kind);
 for(const k of ['busy','uncertain'])blocked('No reminder during '+k,c=>c[k]=true);
 blocked('Known save error suppresses reminder',c=>c.error='failed');blocked('Offline suppresses reminder',c=>c.online=false);blocked('Unconfirmed server clock',c=>c.clockConfirmed=false);
 blocked('Incomplete server history',c=>c.snapshot.complete=false);blocked('Invalid computed history',c=>c.account.complete=false);blocked('Historical date is not today',c=>c.snapshot.date='2026-09-26');blocked('Other employee snapshot',c=>c.snapshot.employeeId='E2');

@@ -1,0 +1,49 @@
+#employeeSpaceV11 :is(#directWorkReviewEntry,#directWorkPricingEntry,#directWorkAccountingEntry) {
+  grid-column:1/-1;
+  white-space:normal;
+  min-width:0;
+  padding:6px 12px;
+  min-height:40px;
+  font-size:14px;
+  background:var(--compact-control,#101011);
+  border-color:var(--compact-line,#414142);
+}
+#employeeSpaceV11 .es11-header-tools:has(#taskPricingEntry) #directWorkPricingEntry {
+  grid-column:auto;
+}
+#directWorkReviewEntry bdi {
+  padding:1px 8px;
+  border-radius:1em;
+  color:#19150c;
+  background:#ebc558;
+}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) {width:min(720px,94vw)}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .r34 {direction:inherit;overflow-wrap:anywhere}
+html:lang(en) :is(#directWorkReviewDialog,#directWorkChargesDialog) .r34 {direction:ltr;text-align:start}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .r34 [hidden] {display:none!important}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .dwr-item {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:14px;
+}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .dwr-item>div {flex:1 1 270px;min-width:0}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .dwr-heading {color:#ebc558}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .dwr-description {white-space:pre-wrap;margin:8px 0}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .dwr-results {
+  display:grid;
+  gap:6px;
+  max-height:190px;
+  overflow:auto;
+}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .dwr-results button {text-align:start}
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .r34-btn.primary,
+:is(#directWorkReviewDialog,#directWorkChargesDialog) .r34-btn.primary * {color:#19150c!important}
+@media (max-width:560px) {
+  :is(#directWorkReviewDialog,#directWorkChargesDialog) footer button,
+  :is(#directWorkReviewDialog,#directWorkChargesDialog) .dwr-item>button {flex:1 1 100%}
+}
+#directWorkChargesDialog .dwr-charge {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#directWorkChargesDialog .dwr-charge bdi[dir=ltr] {font-size:1.15em;color:#ebc558}
+#directWorkChargesDialog .dwr-tabs .r34-btn[aria-pressed=true] {border-color:#ebc558;background:#2c271d}

@@ -1306,7 +1306,8 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
     allowed:()=>true,esc:String,labels:String,text:String,icon:String,mine:()=>true,errors:new Map()};
   const desk=vm.runInNewContext(part(workdesk,'function actionButtons(','function renderTask(')+
     part(workdesk,'async function perform(','async function refresh(')+'({actionButtons,perform})',
-    {...common,busy:false,now:()=>42,R:receipts,A:{workdeskUncertain:()=>false},M:{taskTiming:()=>({valid:true})},resetOwner(){},running:()=>[]});
+    {...common,busy:false,now:()=>42,R:receipts,A:{workdeskUncertain:()=>false},M:{taskTiming:()=>({valid:true})},
+      directDialogId:'wdDirectEnd',$:()=>null,presence:()=>({record:null}),resetOwner(){},running:()=>[]});
   const box=vm.runInNewContext(part(inbox,'function actionHtml(','function canReturn(')+'({actionHtml,nextReceiptAction,perform})',
     {...common,busy:new Set(),model:receipts});
   for(const stage of ['production_assignment','production_review','production_approval','requester_review','published']){

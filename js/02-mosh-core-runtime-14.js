@@ -2972,6 +2972,7 @@ function hrDepartmentManagersHtml(){const candidates=departmentManagerCandidates
     </div>
    </div>
    ${coverage?.workDelegation?.admin ? '<button type="button" class="btn" data-work-delegations-admin><span data-mosh-language-label="Work delegation"><span data-mosh-arabic-source>تفويض إدارة العمل</span></span></button>' : ''}
+   ${window.MoshDirectWorkSettings?.allowed() ? '<button type="button" class="btn" data-direct-work-settings aria-haspopup="dialog"><span data-mosh-language-label="Side tasks by department"><span data-mosh-arabic-source>المهام الجانبية حسب القسم</span></span></button>' : ''}
   </div>
 
   <div class="hr-manager-table-wrap">
