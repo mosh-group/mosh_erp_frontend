@@ -1,0 +1,87 @@
+/* Same dialog scale and palette as task forms. */
+#moshWorkDelegations {
+  width:min(660px,calc(100% - var(--dialog-inset)*2));
+  color:var(--dialog-text);font:var(--dialog-input);line-height:1.75;
+  overflow-wrap:anywhere;overscroll-behavior:contain
+}
+#moshWorkDelegations [hidden]{display:none!important}
+#moshWorkDelegations .r19-dialog-head{background:var(--dialog-bg)}
+#moshWorkDelegations h2{color:var(--dialog-text);font:var(--dialog-title)}
+#moshWorkDelegations .r19-dialog-body{padding:var(--dialog-padding)}
+#moshWorkDelegations .wdg-body,#moshWorkDelegations .wdg-form{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+#moshWorkDelegations .wdg-head,.wdg-row,#moshWorkDelegations .wdg-tabs,
+#moshWorkDelegations .wdg-who,#moshWorkDelegations .wdg-times{
+  display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap
+}
+#moshWorkDelegations .wdg-head>strong,#moshWorkDelegations .wdg-who strong{font-size:18px}
+#moshWorkDelegations .wdg-head span,#moshWorkDelegations .wdg-times,
+#moshWorkDelegations .wdg-who span,#moshWorkDelegations small{color:var(--dialog-muted);font-size:14px}
+#moshWorkDelegations .wdg-body button,#wdgHome button{
+  padding:9px 14px;cursor:pointer;background:var(--dialog-panel);color:var(--dialog-text);
+  border:1px solid var(--dialog-line);font:var(--dialog-button);border-radius:var(--dialog-control-radius)
+}
+#moshWorkDelegations .wdg-tabs{border-bottom:1px solid var(--dialog-line);justify-content:flex-start;gap:12px}
+#moshWorkDelegations .wdg-tabs button{background:none;border:0;border-bottom:2px solid transparent;
+  border-radius:0;padding:4px 3px 11px;color:var(--dialog-muted);font-size:14px}
+#moshWorkDelegations .wdg-tabs button[aria-pressed=true],
+#moshWorkDelegations .wdg-body button:hover:enabled,#wdgHome button:hover {color:var(--dialog-gold);border-color:var(--dialog-gold)}
+#moshWorkDelegations .wdg-form>label{display:grid;gap:7px;min-width:0;font:var(--dialog-label)}
+#moshWorkDelegations :is(select,textarea){
+  max-width:100%;min-width:0;width:100%;min-height:44px;background:var(--dialog-field)!important;
+  border:1px solid var(--dialog-line);color:var(--dialog-text);font:var(--dialog-input)
+}
+#moshWorkDelegations .wdg-head select{width:auto;flex:1}
+#moshWorkDelegations fieldset{margin:0;padding:0;border:none;min-width:0}
+#moshWorkDelegations legend{margin-bottom:7px;font:var(--dialog-label)}
+#moshWorkDelegations .wdg-hours{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+#moshWorkDelegations .wdg-hours label{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  min-height:44px;background:var(--dialog-field);border:1px solid var(--dialog-line);
+  border-radius:var(--dialog-control-radius);font:var(--dialog-label);cursor:pointer
+}
+#moshWorkDelegations .wdg-hours input[type=radio]{
+  margin:0;padding:0;width:15px;height:15px;min-height:0;accent-color:var(--dialog-gold)
+}
+#moshWorkDelegations .wdg-hours label:has(input:checked),
+#moshWorkDelegations .wdg-body [aria-checked=true],#moshWorkDelegations mark{
+  background:color-mix(in srgb,var(--dialog-gold) 9%,var(--dialog-panel));
+  color:var(--dialog-gold);border-color:var(--dialog-gold)
+}
+#moshWorkDelegations .wdg-settings button::before{content:'○';margin-inline-end:6px}
+#moshWorkDelegations .wdg-settings button[aria-checked=true]::before{content:'✓'}
+#moshWorkDelegations .wdg-body button.primary{
+  color:#211905!important;background:var(--dialog-primary);font-weight:700;min-height:44px
+}
+#moshWorkDelegations .wdg-body button:disabled{opacity:.55;cursor:default}
+#moshWorkDelegations .wdg-note,#moshWorkDelegations .wdg-empty{
+  margin:0;color:var(--dialog-muted);font-size:14px;line-height:1.8
+}
+#moshWorkDelegations .wdg-empty{text-align:center;padding:22px}
+#moshWorkDelegations .wdg-error:not(:empty){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#moshWorkDelegations .wdg-error:empty{display:none}
+#moshWorkDelegations .wdg-record,#wdgHome .wdg-row{
+  color:var(--dialog-text);background:var(--dialog-panel);padding:16px;
+  border:1px solid var(--dialog-line);border-radius:14px
+}
+#moshWorkDelegations .wdg-record{display:grid;gap:10px}
+#moshWorkDelegations .wdg-record>b,#moshWorkDelegations .wdg-row>b,
+#moshWorkDelegations summary,#wdgHome strong{color:var(--dialog-gold)}
+#moshWorkDelegations summary{cursor:pointer}
+#moshWorkDelegations .wdg-reason{white-space:pre-wrap}
+#moshWorkDelegations ol{list-style:none;padding:0;margin:0}
+#moshWorkDelegations li,#moshWorkDelegations .wdg-record details{
+  border-top:1px solid var(--dialog-line);padding-block:10px 0;margin-top:8px
+}
+#moshWorkDelegations mark{padding:3px 8px;border-radius:6px;font-size:13px}
+#wdgHome{display:grid;gap:8px;margin:12px 0;grid-column:1/-1}
+#wdgHome .wdg-row{padding:10px 15px;justify-content:flex-start;font:var(--dialog-label)}
+#wdgHome .wdg-remaining{margin-inline-start:auto}
+.wdg-remaining{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--dialog-muted)}
+.wdg-remaining bdi{font-variant-numeric:tabular-nums;font-weight:bold;font-size:16px;color:var(--dialog-text)}
+.wdg-soon bdi{color:var(--dialog-gold)}
+@media(max-width:500px){
+  #moshWorkDelegations .wdg-head select,#moshWorkDelegations .wdg-form button.primary{flex-basis:100%}
+  #moshWorkDelegations .wdg-settings span{flex:1}
+  #moshWorkDelegations .wdg-hours label{font-size:13px;gap:4px}
+  #wdgHome .wdg-remaining{margin-inline-start:0}
+}

@@ -2575,10 +2575,15 @@ function getDepartmentStaff(department){return(state.staffProfiles||[])
 .filter(p=>isStaffAssignable(p)&&p.department===department)
 .slice()
 .sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));}
-function effectiveDepartmentManagers(){return window.MoshApi?.departmentManagerCoverage?.effective||state.departmentManagers||{};}
-function getDepartmentManager(department){
+function effectiveDepartmentManagers(purpose){
+ const coverage=window.MoshApi?.departmentManagerCoverage;
+ // Manual work assignments never change reporting lines, leave or HR approvals.
+ if(purpose==='work'&&coverage?.workEffective)return coverage.workEffective;
+ return coverage?.effective||state.departmentManagers||{};
+}
+function getDepartmentManager(department,purpose){
  if(!department)return null;
- const managerId=String(effectiveDepartmentManagers()[department]||'');
+ const managerId=String(effectiveDepartmentManagers(purpose)[department]||'');
  const mapped=managerId?getStaffProfileById(managerId):null;
  // A render is a read, never an instruction to delete or invent assignments.
  if(mapped&&isStaffAssignable(mapped))return mapped;
@@ -2586,7 +2591,7 @@ function getDepartmentManager(department){
  return (state.staffProfiles||[]).find(p=>isStaffAssignable(p)&&p.department===department&&p.isManager)||null;
 }
 function getManagedDepartmentsForStaff(profileOrId){const profile=typeof profileOrId==='object'?profileOrId:getStaffProfileById(profileOrId);if(!profile)return[];const id=String(profile.id||'');return Object.entries(state.departmentManagers||{}).filter(([,managerId])=>String(managerId)===id).map(([department])=>department);}
-function staffManagesDepartment(profileOrId,department){const profile=typeof profileOrId==='object'?profileOrId:getStaffProfileById(profileOrId);return !!profile&&!!department&&String(effectiveDepartmentManagers()[department]||'')===String(profile.id||'');}
+function staffManagesDepartment(profileOrId,department,purpose){const profile=typeof profileOrId==='object'?profileOrId:getStaffProfileById(profileOrId);return !!profile&&!!department&&String(effectiveDepartmentManagers(purpose)[department]||'')===String(profile.id||'');}
 function staffManagesAnyDepartment(profileOrId){return getManagedDepartmentsForStaff(profileOrId).length>0;}
 function hrManagerDisplayName(manager, department){
  const names=window.MoshApi?.departmentManagerCoverage?.managerDisplayNames;
@@ -2617,7 +2622,7 @@ function getStaffDirectManagerName(profile){
  return supervisorName(getDepartmentManager(profile.department));
 }
 function refreshLegacyManagerFlags(){(state.staffProfiles||[]).forEach(p=>{p.isManager=isStaffAssignable(p)&&staffManagesAnyDepartment(p);});}
-function getDirectManagerName(employeeName,department){return normalizeStaffName(getDepartmentManager(department)?.name);}
+function getDirectManagerName(employeeName,department){return normalizeStaffName(getDepartmentManager(department,'work')?.name);}
 function resetTaskReviewWorkflow(t){t.reviewManager='';t.returnedForRevision=false;if('approvalRoute' in t)delete t.approvalRoute;if('approvalIndex' in t)delete t.approvalIndex;if('reviewState' in t)delete t.reviewState;if('managerFinalPending' in t)delete t.managerFinalPending;}
 function resetTaskApprovalWorkflow(t){resetTaskReviewWorkflow(t)}
 function ensureTaskWorkTiming(t){if(!t)return null;if(!t.workTiming || typeof t.workTiming!=='object' || Array.isArray(t.workTiming)){t.workTiming={totalMs:0,activeStartedAt:0,activeWorker:'',receivedAt:0,finishedAt:0,sessions:[]};}
@@ -2662,7 +2667,7 @@ function r37AssignableProfile(employeeName,department,field=null){
  const profile=getStaffProfileByName(name);
  if(!profile||!profile.id){return invalid('اختر موظفاً مسجلاً في الموارد البشرية وله معرّف صحيح.');}
  if(!isStaffAssignable(profile)){return invalid('لا يمكن إسناد المهمة إلى موظف غير نشط.');}
- const manager=getDepartmentManager(department);
+ const manager=getDepartmentManager(department,'work');
  if(profile.department!==department&&String(manager?.id||'')!==String(profile.id)){
   return invalid('الموظف المختار ليس ضمن قسم '+departmentDisplayName(department)+'.');
  }
@@ -2674,7 +2679,7 @@ function assignTaskWorkflow(t,profile){
  t.assignee=name;t.assigneeId=String(profile.id);t.assignmentMode='manager_assigned';t.employeeState='new';resetTaskReviewWorkflow(t);
  t.history=t.history||[];t.history.push({text:old&&old!==name?`تم تغيير منفذ المهمة من ${old} إلى ${name}.`:`وزّع مدير القسم المهمة على ${name}.`,time:activityTimestamp(),by:currentUserDisplayName()});
 }
-function managerTakeTaskSelf(id,containerId,department){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t||t.status!=='in_progress')return;const manager=getDepartmentManager(t.department);if(!manager){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('حدد مدير القسم أولاً من الموارد البشرية.'))??(window.MoshLanguage.uiCaption('حدد مدير القسم أولاً من الموارد البشرية.',"The Department Manager identified first human resources.")))):(window.MoshLanguage?.english('حدد مدير القسم أولاً من الموارد البشرية.') ?? 'حدد مدير القسم أولاً من الموارد البشرية.'))));return;}
+function managerTakeTaskSelf(id,containerId,department){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t||t.status!=='in_progress')return;const manager=getDepartmentManager(t.department,'work');if(!manager){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('حدد مدير القسم أولاً من الموارد البشرية.'))??(window.MoshLanguage.uiCaption('حدد مدير القسم أولاً من الموارد البشرية.',"The Department Manager identified first human resources.")))):(window.MoshLanguage?.english('حدد مدير القسم أولاً من الموارد البشرية.') ?? 'حدد مدير القسم أولاً من الموارد البشرية.'))));return;}
 pushAppUndo();closeTaskWorkSession(t,'reassigned_to_manager');t.assignee=normalizeStaffName(manager.name);t.assigneeId=String(manager.id);t.assignmentMode='manager_self';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:`اختار مدير القسم ${manager.name} تنفيذ المهمة بنفسه.`,time:activityTimestamp(),by:currentUserDisplayName()
 });save();openDepartmentTaskDetails(t.id,containerId,department);}
 function employeeReceiveTask(id,containerId,department){
@@ -2721,7 +2726,7 @@ if(!selectedId){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window
 const profile=taskEditorAssignees(department).find(person=>String(person.id)===selectedId);
 if(!profile){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.'))??(window.MoshLanguage.uiCaption('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.',"The selected name is not within the staff of the Section.")))):(window.MoshLanguage?.english('الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.') ?? 'الاسم المختار غير موجود ضمن موظفي القسم. أضفه أولاً من قسم الموارد البشرية.'))));return;}
 const selected=normalizeStaffName(profile.name);
-const isDepartmentManager=String(getDepartmentManager(department)?.id||'')===selectedId
+const isDepartmentManager=String(getDepartmentManager(department,'work')?.id||'')===selectedId
  &&String(window.MoshApi?.user?.employeeId||'')===selectedId;
 pushAppUndo();if(isDepartmentManager){const old=t.assignee||'';if(old&&(old!==selected||String(t.assigneeId||'')!==String(profile.id)))closeTaskWorkSession(t,'reassigned_to_manager');t.assignee=selected;t.assigneeId=String(profile.id);t.assignmentMode='manager_self';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];t.history.push({text:old&&old!==selected
 ?`تم تغيير منفذ المهمة من ${old} إلى مدير القسم ${selected}.`
@@ -2741,7 +2746,7 @@ const adminProfile=admins.find(profile=>String(profile.id)===adminId)||(namedAdm
 const adminTarget=normalizeStaffName(adminProfile?.name);
 if(next==='الإدارة'&&!adminTarget){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.'))??(window.MoshLanguage.uiCaption('اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.',"Choose the director or administrator to whom the task will be directed.")))):(window.MoshLanguage?.english('اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.') ?? 'اختر المدير أو المسؤول الإداري الذي ستوجّه إليه المهمة.'))));return;}
 const ownerId=MoshApi.user?.id;
-pushAppUndo();const prev=t.department;closeTaskWorkSession(t,'transferred');t.department=next;t.assignee=adminTarget;t.assigneeId=String(adminProfile?.id||'');t.assignmentMode=next==='الإدارة'?'direct':'manager';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];const newManager=next==='الإدارة'?null:getDepartmentManager(next);t.history.push({text:`نُقلت نفس المهمة بكامل بياناتها ومرفقاتها من ${prev} إلى ${next}${next==='الإدارة'?` وتوجيهها مباشرة إلى ${adminTarget}`:newManager?` وأصبحت بعهدة مدير القسم ${newManager.name}`:''}.`,time:activityTimestamp(),by:currentUserDisplayName()
+pushAppUndo();const prev=t.department;closeTaskWorkSession(t,'transferred');t.department=next;t.assignee=adminTarget;t.assigneeId=String(adminProfile?.id||'');t.assignmentMode=next==='الإدارة'?'direct':'manager';t.employeeState='new';resetTaskReviewWorkflow(t);t.history=t.history||[];const newManager=next==='الإدارة'?null:getDepartmentManager(next,'work');t.history.push({text:`نُقلت نفس المهمة بكامل بياناتها ومرفقاتها من ${prev} إلى ${next}${next==='الإدارة'?` وتوجيهها مباشرة إلى ${adminTarget}`:newManager?` وأصبحت بعهدة مدير القسم ${newManager.name}`:''}.`,time:activityTimestamp(),by:currentUserDisplayName()
 });
 try{
  await save();
@@ -2966,6 +2971,7 @@ function hrDepartmentManagersHtml(){const candidates=departmentManagerCandidates
      <span data-mosh-language-label="A manager can lead more than one department. The deputy leads the department only during the current manager’s approved leave."><span data-mosh-arabic-source>يمكن تعيين مدير لأكثر من قسم. يتولى البديل إدارة القسم فقط خلال إجازة المدير الحالي المعتمدة.</span></span>
     </div>
    </div>
+   ${coverage?.workDelegation?.admin ? '<button type="button" class="btn" data-work-delegations-admin><span data-mosh-language-label="Work delegation"><span data-mosh-arabic-source>تفويض إدارة العمل</span></span></button>' : ''}
   </div>
 
   <div class="hr-manager-table-wrap">
@@ -3899,17 +3905,17 @@ function productiveTaskStateLabel(t){
  if(t?.pendingManagerDistribution)return 'بانتظار التوزيع';if(t?.employeeState==='received')return 'تم استلام المهمة';if(t?.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';const key=productiveTaskStateKey(t);return{new:'بانتظار الاستلام',working:'جارٍ العمل',revision:'للتعديل',review:'بانتظار مراجعة المدير',finished:'منتهية'
 }[key]||'بانتظار الاستلام';}
 function getProductiveConfig(key){return PRODUCTIVE_DEPARTMENTS[key]||null;}
-function getProductiveAssignablePeople(key){const cfg=getProductiveConfig(key);if(!cfg)return[];const manager=getDepartmentManager(cfg.department);const people=[];if(manager&&isStaffAssignable(manager)){people.push({name:normalizeStaffName(manager.name),isManager:true,profile:manager});}
+function getProductiveAssignablePeople(key){const cfg=getProductiveConfig(key);if(!cfg)return[];const manager=getDepartmentManager(cfg.department,'work');const people=[];if(manager&&isStaffAssignable(manager)){people.push({name:normalizeStaffName(manager.name),isManager:true,profile:manager});}
 getDepartmentStaff(cfg.department)
 .filter(p=>!manager||String(p.id)!==String(manager.id))
 .forEach(p=>{const name=normalizeStaffName(p.name);if(name&&!people.some(x=>x.name===name))people.push({name,isManager:false,profile:p});});return people;}
 function getProductiveTeamPeople(key){const cfg=getProductiveConfig(key);if(!cfg)return[];const people=getProductiveAssignablePeople(key).map(x=>({...x}));(state.salesTasks||[])
 .filter(t=>t.department===cfg.department&&t.status==='in_progress'&&normalizeStaffName(t.assignee))
-.forEach(t=>{const name=normalizeStaffName(t.assignee);if(!people.some(x=>x.name===name)){const profile=getStaffProfileByName(name);const manager=getDepartmentManager(cfg.department);people.push({name,isManager:!!(profile&&manager&&String(profile.id)===String(manager.id)),profile,historical:true
+.forEach(t=>{const name=normalizeStaffName(t.assignee);if(!people.some(x=>x.name===name)){const profile=getStaffProfileByName(name);const manager=getDepartmentManager(cfg.department,'work');people.push({name,isManager:!!(profile&&manager&&String(profile.id)===String(manager.id)),profile,historical:true
 });}
 });return people;}
 function departmentAssigneeOptions(department,selected='',legacyName=''){
- const managerId=String(getDepartmentManager(department)?.id||'');
+ const managerId=String(getDepartmentManager(department,'work')?.id||'');
  const profiles=taskEditorAssignees(department);
  let selectedId=String(selected||'');
  if(!selectedId&&legacyName){
@@ -3952,8 +3958,8 @@ productiveTaskViewModes[key]='running';const content=document.getElementById(cfg
 function refreshProductiveView(key){const cfg=getProductiveConfig(key);if(cfg&&document.getElementById(cfg.appId)?.dataset.taskView==='assign')return window.MoshDepartmentDashboard.openAssignment(key);if(productiveTaskViewModes[key]==='running')openProductiveRunningTasksPage(key);else openProductiveDistributionPage(key);}
 function isAssignedToDistributingManager(task,key){
  const auth=window.MoshAuth37, actor=window.MoshApi?.user;
- const manager=getDepartmentManager(task.department);
- if(!actor?.employeeId||String(manager?.id||'')!==String(actor.employeeId)||!auth?.canModule(key,'assign'))return false;
+ const manager=getDepartmentManager(task.department,'work');
+ if(!actor?.employeeId||String(manager?.id||'')!==String(actor.employeeId)||!auth?.canModule(key,'assign','work'))return false;
  if(['submitted','finished'].includes(task.employeeState))return false;
  return task.assigneeId?String(task.assigneeId)===String(actor.employeeId)
   : !!task.assignee&&normalizeStaffName(task.assignee)===normalizeStaffName(manager.name);
@@ -3972,8 +3978,9 @@ function canDistributeDepartmentTask(task,key){
  const department=getProductiveConfig(key)?.department;
  return !!department&&task?.department===department&&task.status==='in_progress'&&!task.deletedAt
   &&!task.sharedDistributionRoot&&!task.sharedTeamContainer
-  &&!['submitted','finished'].includes(task.employeeState)&&!!window.MoshAuth37?.canModule(key,'assign')
-  &&((!task.assigneeId&&!normalizeStaffName(task.assignee))||isAssignedToDistributingManager(task,key));
+  &&!['submitted','finished'].includes(task.employeeState)&&!!window.MoshAuth37?.canModule(key,'assign','work')
+  &&((!task.assigneeId&&!normalizeStaffName(task.assignee))||isAssignedToDistributingManager(task,key)
+   ||(task.pendingManagerDistribution===true&&!!productiveTaskManager(key)));
 }
 // A manager may reassign their own work later, but an explicit choice is no longer pending.
 function needsDepartmentDistribution(task,key){
@@ -3995,7 +4002,7 @@ async function saveDepartmentTaskAssignment(key,task,selected){
  }
  const department=task.department,taskId=String(task.id),assigneeId=String(selected);
  const previous=String(task.assigneeId||''),wasPending=!!task.pendingManagerDistribution;
- const managerId=String(getDepartmentManager(department)?.id||'');
+ const managerId=String(getDepartmentManager(department,'work')?.id||'');
  const self=managerId===assigneeId&&managerId===String(window.MoshApi?.user?.employeeId||'');
  if(assigneeId===managerId&&!self){
   MoshApi.showError(new Error('يختار مدير القسم بنفسه إذا أراد تنفيذ المهمة. اختر موظفاً آخر.'));
@@ -4013,7 +4020,7 @@ async function saveDepartmentTaskAssignment(key,task,selected){
    const profile=resolve();
    if(!profile||fresh.department!==department||!canDistributeDepartmentTask(fresh,key)
      ||String(fresh.assigneeId||'')!==previous||!!fresh.pendingManagerDistribution!==wasPending
-     ||String(getDepartmentManager(department)?.id||'')!==managerId){
+     ||String(getDepartmentManager(department,'work')?.id||'')!==managerId){
     throw new Error('تغيّر توزيع المهمة. حدّث القائمة قبل إعادة المحاولة.');
    }
    const assignee=normalizeStaffName(profile.name);
@@ -4048,7 +4055,7 @@ async function assignProductiveTaskFromBoard(key,taskId){
 function renderProductiveDistributionBoard(key){const cfg=getProductiveConfig(key);if(!cfg)return;const box=document.getElementById(cfg.workspaceId);if(!box)return;setProductiveTopTab(key,'distribution');const all=(state.salesTasks||[]).filter(t=>t.department===cfg.department&&t.status==='in_progress');
 const needs=all.filter(t=>needsDepartmentDistribution(t,key));
 const assigned=all.filter(t=>!t.pendingManagerDistribution&&!needsSocialDistribution(t)&&normalizeStaffName(t.assignee));const working=assigned.filter(t=>['working','revision'].includes(productiveTaskStateKey(t))).length;const review=assigned.filter(t=>productiveTaskStateKey(t)==='review').length;const pageKey=`prod_${key}_distribution`;const result=filterAndPageAppList(pageKey,needs,t=>[t.taskNo,t.number,t.title,t.customer,t.dueDate,t.origin
-].join(' '));const manager=getDepartmentManager(cfg.department);box.innerHTML=`
+].join(' '));const manager=getDepartmentManager(cfg.department,'work');box.innerHTML=`
   <div class="design-board-head">
    <div>
     <h2>${taskViewMarkup("توزيع مهام قسم "+cfg.label,"Assign Tasks · "+taskViewDepartmentEnglish(cfg.label))}</h2>
@@ -4076,7 +4083,7 @@ const assigned=all.filter(t=>!t.pendingManagerDistribution&&!needsSocialDistribu
     <tbody>
      ${result.items.map(t=>`<tr>
       <td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
-      <td class="mt54-task-name">${window.MoshAuth37?.canModule?.(key,'details')
+      <td class="mt54-task-name">${window.MoshAuth37?.canModule?.(key,'details','work')
        ? `<button type="button" class="mt54-task-name r35-ui-navigation" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'distribution')">${MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}</button>`
        : MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
@@ -4157,10 +4164,10 @@ function productiveCustomerTaskCard(customer,tasks,taskAction,start=0){
 }
 function productiveTaskManager(key){
  const cfg=getProductiveConfig(key),auth=window.MoshAuth37,user=window.MoshApi?.user;
- if(!cfg||!user?.employeeId||user.active===false||user.mustChange||!auth?.canModule?.(key,'view')
-  ||!auth.canModule(key,'running')||!['department','all'].includes(auth.taskScope?.())
+ if(!cfg||!user?.employeeId||user.active===false||user.mustChange||!auth?.canModule?.(key,'view','work')
+  ||!auth.canModule(key,'running','work')||!['department','all'].includes(auth.taskScope?.())
   ||(key==='marketing'&&user.marketingTasksOnly))return null;
- return String(getDepartmentManager(cfg.department)?.id||'')===String(user.employeeId)?user:null;
+ return String(getDepartmentManager(cfg.department,'work')?.id||'')===String(user.employeeId)?user:null;
 }
 function productiveRunningTaskKind(key,manager=productiveTaskManager(key)){
  const kind=document.getElementById(getProductiveConfig(key)?.appId)?.dataset?.departmentTaskKind;
@@ -4197,15 +4204,15 @@ function setProductiveRunningFilter(key,type,value){
 }
 function canViewUnassignedMarketingTasks(){
  const auth=window.MoshAuth37,u=window.MoshApi?.user;
- if(!u||!auth?.canModule?.('marketing','view'))return false;
- const manager=getDepartmentManager('التسويق');
- return !!(u.isRoot||auth.isRoot?.()||auth.canModule?.('marketing','approve')||auth.canModule?.('marketing','assign')||(manager&&String(u.employeeId||'')===String(manager.id)));
+ if(!u||!auth?.canModule?.('marketing','view','work'))return false;
+ const manager=getDepartmentManager('التسويق','work');
+ return !!(u.isRoot||auth.isRoot?.()||auth.canModule?.('marketing','approve','work')||auth.canModule?.('marketing','assign','work')||(manager&&String(u.employeeId||'')===String(manager.id)));
 }
 function canViewUnassignedProductionTasks(key,department){
  if(!['design','photo','editing'].includes(key))return false;
  const actor=window.MoshApi?.user,auth=window.MoshAuth37;
- if(!actor||!auth?.canModule(key,'assign'))return false;
- const manager=getDepartmentManager(department);
+ if(!actor||!auth?.canModule(key,'assign','work'))return false;
+ const manager=getDepartmentManager(department,'work');
  return actor.isRoot||!!(actor.employeeId&&String(actor.employeeId)===String(manager?.id||''));
 }
 
@@ -4240,7 +4247,7 @@ function productiveDepartmentTeams(tasks) {
 }
 
 function productiveTeamMemberButtons(key, team) {
- const canOpen = window.MoshAuth37?.canModule?.(key, 'details');
+ const canOpen = window.MoshAuth37?.canModule?.(key, 'details','work');
  return team.teamMembers.map(member => {
   const name = member.assignee || getStaffProfileById(member.assigneeId)?.name || '—';
   const assignee = canOpen
@@ -4356,7 +4363,7 @@ const kind=productiveRunningTaskKind(key,manager),subtasks=kind==='subtask',pers
 const includeUnassigned=!manager&&((key==='marketing'&&canViewUnassignedMarketingTasks())||canViewUnassignedProductionTasks(key,cfg.department));
 const list=manager?productiveManagerList(cfg.department,manager,personal):null;
 const departmentTasks=list?[]:(state.salesTasks||[]).filter(t=>t.department===cfg.department);
-const teams=!list&&window.MoshAuth37?.canModule(key,'assign')?productiveDepartmentTeams(departmentTasks):null;
+const teams=!list&&window.MoshAuth37?.canModule(key,'assign','work')?productiveDepartmentTeams(departmentTasks):null;
 const groupedIds=new Set(teams?.grouped.flatMap(team=>team.teamMembers.map(member=>String(member.id))));
 const all=productiveWithParentTitles(list?list.tasks:departmentTasks.filter(t=>{
  if(t.status!=='in_progress'||t.deletedAt||t.archivedAt||groupedIds.has(String(t.id))||(!productiveTaskHasAssignment(t)&&teams?.replacedIds.has(String(t.id))))return false;
@@ -4424,10 +4431,10 @@ const pageKey=productiveRunningPage(key,kind);const result=filterAndPageAppList(
    </div>
 
    ${customer&&!result.total?taskCustomerHeading(customer):''}
-   ${customer&&result.total?productiveCustomerTaskCard(customer,result.items,task=>task.followUpWaiting?'':(personal?'':task.teamMembers?productiveTeamMemberButtons(key,task):departmentAssignmentButtons(key,task))+(window.MoshAuth37?.canModule?.(key,'details')?`<button type="button" class="btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(task.id)},'running')">${taskViewMarkup("فتح التفاصيل")}</button>`:''),result.start):result.total?`<table class="list-table" data-task-sequence${manager?' data-manager-tasks':''}>
+   ${customer&&result.total?productiveCustomerTaskCard(customer,result.items,task=>task.followUpWaiting?'':(personal?'':task.teamMembers?productiveTeamMemberButtons(key,task):departmentAssignmentButtons(key,task))+(window.MoshAuth37?.canModule?.(key,'details','work')?`<button type="button" class="btn" onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(task.id)},'running')">${taskViewMarkup("فتح التفاصيل")}</button>`:''),result.start):result.total?`<table class="list-table" data-task-sequence${manager?' data-manager-tasks':''}>
     <thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th>${personal?'':`<th>${taskViewMarkup("الموظف","Employee")}</th>`}<th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th></tr></thead>
     <tbody>
-     ${result.items.map((t,index)=>`<tr class="data"${t.teamMembers?` data-team-distribution="${esc(t.id)}"`:''}${!t.followUpWaiting&&window.MoshAuth37?.canModule?.(key,'details')?` onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'running')"`:''}>
+     ${result.items.map((t,index)=>`<tr class="data"${t.teamMembers?` data-team-distribution="${esc(t.id)}"`:''}${!t.followUpWaiting&&window.MoshAuth37?.canModule?.(key,'details','work')?` onclick="openProductiveTaskDetails('${key}',${MoshTaskUI.arg(t.id)},'running')"`:''}>
       <td>${result.start+index+1}</td><td class="mt54-reference" hidden aria-hidden="true">${esc(t.taskNo||t.number)}</td>
       <td class="mt54-task-name">${MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}${t.teamMembers?'':sharedDepartmentLabel(t)||productiveParentLine(t)}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
@@ -4468,7 +4475,7 @@ function renderDepartmentTasks(department,containerId){const box=document.getEle
  const counts={all:scoped.length,new:scoped.filter(t=>departmentTaskBucket(t)==='new').length,working:scoped.filter(t=>departmentTaskBucket(t)==='working').length,review:scoped.filter(t=>departmentTaskBucket(t)==='review').length
 };const filter=departmentTaskFilters[containerId]||'all';const filtered=filter==='all'?scoped:scoped.filter(t=>departmentTaskBucket(t)===filter);
  const result=filterAndPageAppList(key,filtered,t=>[t.taskNo,t.number,t.title,t.customer,t.assignee,t.parentTaskTitle,workflowEmployeeLabel(t),t.reviewManager
-].join(' '));const manager=getDepartmentManager(department);const kpi=(id,label,count)=>`<div class="workflow-kpi ${filter===id?'active':''}" onclick="setDepartmentTaskFilter('${department}','${containerId}','${id}')"><div class="muted">${taskViewMarkup(label)}</div><div class="n">${count}</div></div>`;box.innerHTML=`
+].join(' '));const manager=getDepartmentManager(department,'work');const kpi=(id,label,count)=>`<div class="workflow-kpi ${filter===id?'active':''}" onclick="setDepartmentTaskFilter('${department}','${containerId}','${id}')"><div class="muted">${taskViewMarkup(label)}</div><div class="n">${count}</div></div>`;box.innerHTML=`
   <div class="workflow-manager-strip">
    <div><b><span data-mosh-language-label="Manager"><span data-mosh-arabic-source>مدير</span></span> ${taskViewDepartmentMarkup(departmentDisplayName(department))} <span data-mosh-language-label="and dashboard owner:"><span data-mosh-arabic-source>والمسؤول عن اللوحة:</span></span></b> ${manager?`<span style="color:var(--gold);font-weight:900">${esc(manager.name)}</span>`:'<span class="muted"><span data-mosh-language-label="Human Resources has not set this yet"><span data-mosh-arabic-source>غير محدد بعد من الموارد البشرية</span></span></span>'}</div>
    <div class="muted"><span data-mosh-language-label="This person assigns the task, completes it, returns it for revision, transfers it, or closes it."><span data-mosh-arabic-source>هو المسؤول عن توزيع المهمة أو تنفيذها بنفسه أو إعادتها للتعديل أو ترحيلها أو إنهائها.</span></span></div>
@@ -4494,7 +4501,7 @@ function renderDepartmentTasks(department,containerId){const box=document.getEle
       ${customer?'':`<td class="mt54-client-name">${esc(t.customer||'-')}</td>`}
       <td>${t.assignee||manager?.name?esc(t.assignee||manager.name):taskViewMarkup("مدير القسم")}</td>
       <td><span class="workflow-status ${workflowStatusClass(t)}">${taskViewMarkup(workflowEmployeeLabel(t))}</span></td>
-      <td>${esc(t.reviewManager||(!t.assignee?manager?.name:getDirectManagerName(t.assignee,t.department))||'-')}</td>
+      <td>${esc(getDirectManagerName(t.assignee,t.department)||t.reviewManager||'-')}</td>
      </tr>`).join('')}
     </tbody>
    </table></div>`:'<div class="empty"><span data-mosh-language-label="There are no tasks in this category."><span data-mosh-arabic-source>لا يوجد مهام ضمن هذا التصنيف.</span></span></div>'}
@@ -4818,7 +4825,7 @@ function taskManagerControlsHtml(t,containerId){
 if(t.pendingManagerDistribution)t={...t,assignee:'',assigneeId:'',employeeState:'new'};
 const socialPending=window.MoshSocialSubtask?.pending(t);
 const reviewOnly=window.MoshTaskFollowUp?.blocksCompletion?.(t);
-const department=t.department||'',manager=getDepartmentManager(department);
+const department=t.department||'',manager=getDepartmentManager(department,'work');
 const isManagerSelf=t.assignmentMode==='manager_self',waitingManager=t.employeeState==='submitted';
 const employeeOptions=departmentAssigneeOptions(department,t.assigneeId,t.assignee);
 let execution='';if(t.assignee&&(window.MoshReceiptModel49?MoshReceiptModel49.category(t)==='new':t.employeeState==='new')){execution=`<div class="task-manager-section">
@@ -5065,8 +5072,8 @@ function canEditTaskAssignment(task) {
   const actor = window.MoshApi?.user;
   if (!actor || !auth || task.sharedDistributionRoot || socialAssignmentLocked(task)) return false;
   const module = auth.departmentApp(task.department) || (task.department === 'المهمات' ? 'tasks' : task.department);
-  return staffManagesDepartment(actor.employeeId, task.department)
-    || (auth.canModule(module, 'edit') && auth.canModule(module, 'assign'));
+  return staffManagesDepartment(actor.employeeId, task.department,'work')
+    || (auth.canModule(module, 'edit','work') && auth.canModule(module, 'assign','work'));
 }
 
 function taskDepartmentLocked(task) {
@@ -5077,7 +5084,7 @@ function taskDepartmentLocked(task) {
 function taskEditorAssignees(department) {
   if (!department) return [];
   const profiles = getDepartmentStaff(department);
-  const manager = getDepartmentManager(department);
+  const manager = getDepartmentManager(department,'work');
   if (manager && !profiles.some(profile => String(profile.id) === String(manager.id))) profiles.unshift(manager);
   return profiles.filter(profile => profile.id && normalizeStaffName(profile.name) && profile.active!==false && !profile.archivedAt && !profile.deletedAt && isStaffAssignable(profile));
 }
@@ -5141,7 +5148,7 @@ function readTaskEditorAssignment(task, department, field) {
   }
   const self = selected && nextDepartment === task.department && !taskEditorCurrentAssignee(task)
     && String(window.MoshApi?.user?.employeeId || '') === selected
-    && String(getDepartmentManager(nextDepartment)?.id || '') === selected;
+    && String(getDepartmentManager(nextDepartment,'work')?.id || '') === selected;
   return {department: nextDepartment, assignee: profile ? normalizeStaffName(profile.name) : '',
     assigneeId: profile ? String(profile.id) : '', changed: true,
     assignmentMode: self ? 'manager_self' : profile ? 'manager_assigned' : 'manager'};

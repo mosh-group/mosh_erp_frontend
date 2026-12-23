@@ -22,7 +22,7 @@
   const assignment = t => step(t) === 'production_assignment' || (step(t) === 'production' && !t.assigneeId && !team(t));
   const managerStep = t => assignment(t) || ['production_review','production_approval'].includes(step(t));
   const manager = t => !!user()?.employeeId && typeof effectiveDepartmentManagers === 'function'
-    && String(effectiveDepartmentManagers()[t.department] || '') === String(user().employeeId);
+    && String(effectiveDepartmentManagers('work')[t.department] || '') === String(user().employeeId);
   const awaitingDecision = t => pending(t) && !t.parentTaskId && step(t) === 'approval'
     && canReceive() && !!user()?.employeeId
     && t.socialFlow?.keyAccountId === String(user().employeeId);

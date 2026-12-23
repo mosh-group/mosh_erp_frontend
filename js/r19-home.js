@@ -12,10 +12,10 @@
   function employeeTasksAccess(app) {
     const user = window.MoshApi?.user;
     const auth = window.MoshAuth37;
-    if (!user?.id || user.active === false || user.mustChange || !auth?.canModule(app,'view')) return null;
+    if (!user?.id || user.active === false || user.mustChange || !auth?.canModule(app,'view','work')) return null;
     if (user.isRoot === true) return {user, department:''};
-    if (!user.employeeId || auth.taskScope?.() === 'mine' || !auth.canModule(app,'list')) return null;
-    const managers = window.MoshApi.departmentManagerCoverage?.effective ??
+    if (!user.employeeId || auth.taskScope?.() === 'mine' || !auth.canModule(app,'list','work')) return null;
+    const managers = window.MoshApi.departmentManagerCoverage?.workEffective ?? window.MoshApi.departmentManagerCoverage?.effective ??
       (typeof state === 'undefined' ? {} : state.departmentManagers);
     const department = Object.keys(managers || {}).find(name =>
       String(managers[name]) === String(user.employeeId) && auth.departmentApp?.(name) === app
@@ -67,7 +67,7 @@
       return;
     }
     if (view.attempt) return;
-    const details = window.MoshAuth37?.canModule(view.app,'details');
+    const details = window.MoshAuth37?.canModule(view.app,'details','work');
     const listed = view.rows.map(task => {
       const action = view.department
         ? (details ? '<button type="button" class="btn" data-owner-task-details="'+escape(task.id)+'"><span data-mosh-language-label="View Details"><span data-mosh-arabic-source>فتح التفاصيل</span></span></button>' : '—')
@@ -207,13 +207,13 @@
 
   async function openDepartmentTask(view,id) {
     if (!view.department || !currentOwnerTaskView(view) || view.hydrate ||
-        !window.MoshAuth37?.canModule(view.app,'details') || !view.rows.some(task => String(task.id) === id)) return;
+        !window.MoshAuth37?.canModule(view.app,'details','work') || !view.rows.some(task => String(task.id) === id)) return;
     const controller = new AbortController();
     view.hydrate = controller;
     ownerTakeoverBusy(view,true);
     try {
       const loaded = await MoshApi.hydrateTaskFamily(id,{signal:controller.signal});
-      if (!currentOwnerTaskView(view) || !window.MoshAuth37.canModule(view.app,'details')) return;
+      if (!currentOwnerTaskView(view) || !window.MoshAuth37.canModule(view.app,'details','work')) return;
       const task = state.salesTasks.find(task => String(task.id) === id);
       if (!loaded || task?.department !== view.department || String(task.assigneeId) !== view.employee) {
         void loadOwnerTasks(view,view.page);
