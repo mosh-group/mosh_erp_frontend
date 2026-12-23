@@ -4083,7 +4083,7 @@ const assigned=all.filter(t=>!t.pendingManagerDistribution&&!needsSocialDistribu
        : MoshTaskUI.titleHtml?.(t)??esc(t.title||'-')}</td>
       <td class="mt54-client-name">${esc(t.customer||'-')}</td>
       <td>${esc(t.dueDate||'-')}</td>
-      ${needsSocialDistribution(t)?`<td colspan="2"><div class="social-distribution-actions">${window.MoshSocialSubtask.button(t,'btn primary')}</div></td>`:`
+      ${needsSocialDistribution(t)?`<td colspan="2"><div class="social-distribution-actions">${window.MoshTaskFollowUp?.buttons(t)||''}${window.MoshSocialSubtask.button(t,'btn primary')}</div></td>`:`
       <td><select id="${key}Assign_${t.id}" aria-label="تحديد منفذ ${esc(t.title||t.taskNo||'')}">${productiveAssigneeOptions(key)}</select></td>
       <td><button type="button" class="btn primary" onclick="assignProductiveTaskFromBoard('${key}',${MoshTaskUI.arg(t.id)})">${taskViewMarkup("توزيع")}</button>
        ${departmentAssignmentButtons(key,t)}
@@ -4859,7 +4859,7 @@ let execution='';if(t.assignee&&(window.MoshReceiptModel49?MoshReceiptModel49.ca
 const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="task-manager-section">
   <div class="task-manager-section-title">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((department==='الإدارة')?(window.MoshLanguage.uiCaption('قرار المسؤول الإداري',"Administrative officer decision")):(window.MoshLanguage.uiCaption('قرار مدير القسم',"Department manager decision")))):(department==='الإدارة'?'قرار المسؤول الإداري':'قرار مدير القسم'))}</div>
   <div class="task-manager-row">
-   ${window.MoshPersonalTask?.isPersonal(t)||taskDepartmentLocked(t)||t.followUpActions?.some(a=>['reroute','supplement'].includes(a))?'':`
+   ${window.MoshPersonalTask?.isPersonal(t)||taskDepartmentLocked(t)||t.handoffAvailable||t.followUpActions?.some(a=>['reroute','supplement'].includes(a))?'':`
    <div class="task-manager-field">
     <label><span data-mosh-language-label="Next department"><span data-mosh-arabic-source>القسم التالي</span></span></label>
     <select id="managerTransferDept_${t.id}" onchange="refreshManagerTransferTarget(${MoshTaskUI.arg(t.id)})">

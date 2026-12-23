@@ -395,7 +395,7 @@ function actionButtons(t){
  const followActions=busy||A.workdeskUncertain()?'':followUp?.buttons?.(t)||'';
  if(followUp?.decision?.(t))return followActions;
  const social=window.MoshSocialSubtask;
- const transfer=followActions||(social?.button(t,'wd50-task-btn primary')||'');
+ const transfer=followActions+(followActions&&!t.handoffAvailable?'':social?.button(t,'wd50-task-btn primary')||'');
  if(social?.handoffOnly(t)||(transfer&&!allowed(t)))return transfer;
  if(t.keyAccountFlow?.status==='pending')return window.MoshKeyAccountFlow?.button(t,'wd50-task-btn')||'<p class="wd50-empty">'+labels('بانتظار موافقة العميل')+'</p>';
  if(!allowed(t))return '<p class="wd50-empty"><span data-mosh-language-label="View only. This account cannot perform the task."><span data-mosh-arabic-source>للاطلاع فقط. لا يملك هذا الحساب صلاحية تنفيذ المهمة.</span></span></p>';

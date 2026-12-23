@@ -200,7 +200,7 @@
     if (step(t) === 'publishing') {
       const flow = t.socialFlow;
       return owner && t.department === 'النشر' && flow?.publisherId === String(user().employeeId)
-        && flow.approvedBy && flow.approvedAt ? ['إجراءات النشر','Publishing actions'] : null;
+        && (flow.packageSentBy || flow.approvedBy && flow.approvedAt) ? ['إجراءات النشر','Publishing actions'] : null;
     }
     if (step(t) === 'published') return t.employeeState === 'new' && t.socialFlow?.publishedAt && marketingAssignment(t)
       ? labels.complete : null;
@@ -247,7 +247,10 @@
       .map(command => [command,labels[command]]);
   }
   function button(t, className) {
-    const title = entry(t);
+    if (t.handoffAvailable && (t.socialFlow?.publishingQueue ||
+        (step(t)==='key_account' && !shared(t) && !manager(t) && !t.socialFlow?.deliveredProduction) ||
+        (step(t)==='approval' && !manager(t)))) return '';
+    const title = t.handoffAvailable && step(t)==='key_account' ? ['إجراءات التسويق','Marketing actions'] : entry(t);
     if (!title) return '';
     const share = myShare(t);
     const secondary = (className||'').replace(/\bprimary\b/g,'').trim();
@@ -259,7 +262,7 @@
     const clock = share ? shareClock(t)+'<button type="button" class="r35-ui-navigation '+E(share.state === 'working' ? secondary : className)+
       '" data-social-share-action="'+share.command+'" data-task-id="'+E(t.id)+'"'+
       (window.MoshWorkdesk50?.isBusy?.() ? ' disabled' : '')+'>'+label(...share.label)+'</button>' : '';
-    return clock+make(title)+queueActions(t).map(([command,text])=>make(text,command)).join('')+
+    return clock+make(title)+queueActions(t).filter(([k])=>!t.handoffAvailable||k!=='reroute').map(([command,text])=>make(text,command)).join('')+
       (managerReturn ? make(labels.send_manager,'send_manager') : '');
   }
   const option = (value,name) => '<option value="'+E(value)+'" data-mosh-record>'+E(name)+'</option>';
@@ -695,7 +698,12 @@
       : data.stage === 'publishing' ? ['publish','publish_transfer','publish_return'] : data.stage === 'published' ? ['complete']
       : ['route','review','claim','approve','deliver','return','distribute',
         'assign','return_for_info','reroute','send_requester','send_manager','request_info','accept','finalize','revise'];
-    const commands = available.filter(k => data.actions.includes(k));
+    const commands = available.filter(k => data.actions.includes(k) && (!t.handoffAvailable ||
+      (!['route','reroute'].includes(k) && !(data.packageTask && k==='review'))));
+    if (!commands.length && t.handoffAvailable) {
+      v.body.innerHTML = hint('اختر «تحويل المهمة» لتحديد القسم والمستلم.','Use Transfer task to choose a department and recipient.');
+      return;
+    }
     if ((data.stage === 'publishing' && data.currency && !currencies.includes(data.currency)) ||
         (data.stage === 'published' && (!validSpend(data.spentAmount) || !currencies.includes(data.currency)))) return stale(v);
     if (!commands.length || (previous && !commands.includes(previous.command))
