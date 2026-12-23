@@ -195,7 +195,7 @@
   let message;
   if(t?.sharedDistributionRoot||t?.sharedDistributionChild||t?.sharedTeamContainer){
    message=['هذه مهمة مشتركة. تُدار الأقسام من توزيع المهمة الرئيسية.','Manage the departments of this shared task from the parent task.'];
-  }else if(t?.socialFlow?.stage==='publishing'&&t.socialFlow.publisherId&&t.socialFlow.approvedAt&&t.socialFlow.approvedBy){
+  }else if(t?.socialFlow?.stage==='publishing'&&t.socialFlow.publisherId&&(t.socialFlow.packageSentBy||t.socialFlow.approvedAt&&t.socialFlow.approvedBy)){
    message=['لإعادتها للتسويق، يختار موظف النشر المكلّف «إرجاع للتعديل» من «إجراءات النشر».','The assigned publisher can return the task to Marketing using Return for revision in Publishing actions.'];
   }else if(t?.socialFlow||t?.legacySocialStage){
    message=['يتغيّر القسم من إجراءات مسار السوشال ميديا حسب مرحلة المهمة.','Department changes follow the current step of the social media workflow.'];
@@ -403,7 +403,7 @@
   }
   if(r.adminTransfer)r.adminTransfer.hidden=!sendFromBoard;
   const locked=window.MoshTaskFollowUp?.decision(t)||t?.followUp?.stage==='changes';
-  const hasRoute=t?.followUpActions?.includes('reroute')||window.MoshTaskFollowUp?.requiresReview?.(t);
+  const hasRoute=t?.handoffAvailable||t?.followUpActions?.includes('reroute')||window.MoshTaskFollowUp?.requiresReview?.(t);
   const canTransfer=!sendFromBoard&&!locked&&!hasRoute&&!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
   const reviewTransfer=!!transferAction&&t?.employeeState==='submitted'&&!t.customerPackageId;
   r.transfer.toggleAttribute('data-manager-review-transfer',reviewTransfer);
@@ -426,7 +426,7 @@
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
   const flow=window.MoshTaskFollowUp;
-  const taskSignature=signature+JSON.stringify([t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
+  const taskSignature=signature+JSON.stringify([t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
     (t.followUp||t.followUpActions?.length)&&t._version]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
   const followHtml=(flow?.summary(t)||'')+(flow?.buttons(t)||'');

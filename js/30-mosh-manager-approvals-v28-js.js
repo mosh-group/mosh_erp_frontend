@@ -592,7 +592,7 @@ async function quick(id,decision){
 }
 function refreshOpenManagerModal(){const key=document.getElementById('mgr28Modal')?.dataset.department;if(key)renderQueue(key);}
 
-window.MoshManagerApprovals28={open,close,quick,refresh:refreshBadges,openTasks:openTaskQueue,reviewTask,choosePublishing,intentStatus,approvalCaption,countFor,version:'28.0'};
+window.MoshManagerApprovals28={taskManagerItems,taskReviewActions,open,close,quick,refresh:refreshBadges,openTasks:openTaskQueue,reviewTask,choosePublishing,intentStatus,approvalCaption,countFor,version:'28.0'};
 document.addEventListener('mosh:page-mounted',installTabs);
 document.addEventListener('mosh:refreshed',refreshBadges);
 ['mosh:logout-complete','mosh:session-expired'].forEach(event=>document.addEventListener(event,close));

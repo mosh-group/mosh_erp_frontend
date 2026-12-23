@@ -32,7 +32,7 @@
     if (task?.socialFlow && (task.socialFlow.stage !== 'key_account' || task.socialFlow.keyAccountIds?.length !== 1)) return '';
     const social = !!task?.socialFlow || !!task?.socialMediaTask || (task?.department === 'التسويق' && !!task.customerPackageId) || task?.legacySocialStage === 'key_account';
     if (social && (task.employeeState === 'submitted' || task.keyAccountFlow?.status === 'approved')) return '';
-    const label = social ? ['موافقة العميل', 'Client Approval']
+    const label = social || task?.handoffAvailable || task?.followUpActions?.includes('reroute') ? ['موافقة العميل', 'Client Approval']
       : task ? ['تحويل وموافقة العميل', 'Transfer and Client Approval'] : title;
     return '<button type="button" class="r35-ui-navigation ' + ui().E(className) + '" data-key-account-open="' +
       ui().E(task?.id) + '">' + markup(...label) + '</button>';
@@ -96,7 +96,8 @@
 
   function rowHtml(row, destinations) {
     const E = ui().E;
-    const allowed = row.actions ?? [];
+    const transfer = typeof state !== 'undefined' && state.salesTasks?.some(t=>t.id===row.id && t.handoffAvailable);
+    const allowed = (row.actions ?? []).filter(a=>!transfer || a !== 'route');
     const status = row.socialReview && row.flowStatus === 'approved'
       ? ['سُجّلت موافقة العميل', 'Client approval recorded'] : stages[row.flowStatus];
     const commandLabel = command => cmdLabels[command];

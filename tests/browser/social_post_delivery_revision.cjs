@@ -18,6 +18,9 @@ function prepare({user,state}) {
       socialFlow:{stage:'key_account',keyAccountId:'C',keyAccountIds:['C'],
         ...(id==='legacy'?{}:{deliveredProduction})}});
   }
+  state.salesTasks.push({...template,id:'pkg',title:'تصميم للباقة',taskNo:'pkg',department:'التسويق',
+    employeeState:'new',assigneeId:'C',assignee:user.name,assignmentMode:'direct',
+    socialFlow:{stage:'requester_review',keyAccountId:'C',keyAccountIds:['C'],productionDepartment:'التصميم',producerId:'D'}});
   for (const id of ['earlier','department']) {
     state.salesTasks.push({...template,id,title:'استكمال البيانات '+id,taskNo:id,department:'التسويق',
       employeeState:'new',assigneeId:'C',assignee:user.name,assignmentMode:'direct',
@@ -38,6 +41,9 @@ function prepare({user,state}) {
     await page.route('**/api/r34/social-subtasks/*',async route=>{
       const req=route.request(), id=new URL(req.url()).pathname.split('/').at(-1);
       const ok=data=>route.fulfill({json:{success:true,data}});
+      if(req.method()==='GET' && id==='pkg')return ok({id,version:1,stage:'requester_review',packageTask:true,
+        actions:['accept','revise','route'],productionDepartment:'التصميم',producerName:'المصمم',
+        departments:[{name:'التصوير',manager:{name:'مدير التصوير'}}]});
       if (req.method()==='GET' && ['earlier','department'].includes(id))
         return ok({id,version:1,stage:'key_account',actions:['route'],transferEmployees:[
           {id:'D',name:'أحمد',department:'التصميم'},{id:'A',name:'أحمد',department:'المونتاج'}],
@@ -124,6 +130,18 @@ function prepare({user,state}) {
       assert.ok(requestId);
       assert.deepEqual(body,{id,version:1,command:'route',department:'التصميم',...(id==='earlier'?{employeeId:'D'}:{})});
     }
+    await page.goto(origin);
+    await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
+    await page.evaluate(()=>window.MoshEmployeeTaskOverlay47.open('pkg'));
+    await page.locator('#emp47TaskStage [data-workflow-action="social"]').click();
+    await dialog.locator('[data-social-command="route"]').click();
+    await dialog.locator('select[name="department"]').selectOption('التصوير');
+    await dialog.locator('[data-social-command="accept"]').click();
+    assert.match(await fields.innerText(),/مدير التسويق/);
+    assert.doesNotMatch(await fields.innerText(),/مدير القسم المنفّذ/);
+    await submit.click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(sent.at(-1).command,'accept');
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);
     console.log('PASS: direct and team revision after final delivery, reassignment fallback and legacy Marketing approval');

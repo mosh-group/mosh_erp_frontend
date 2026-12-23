@@ -309,3 +309,27 @@ html.mosh-meta #appShell .topbar .top-action-group #o18QuickNew svg { color: var
 }
 #hrReqLeaveDaysMore { justify-self: start; }
 #hrProModalRoot .hr-pro-leave-preview [hidden] { display: none; }
+
+/* Department work stays above the reporting period and search controls. */
+.department-work{display:grid;gap:12px;min-width:0;width:100%;margin-block:12px;grid-column:1/-1}
+.department-work [data-work-kind]{--accent:#e8bc51;border:1px solid #36393f;border-inline-start:3px solid var(--accent);border-radius:12px;background:#111417;overflow:hidden}
+.department-work [data-work-kind="review"]{--accent:#92c7ff}
+.department-work [data-work-kind="late"]{--accent:#ff998b}
+.department-work [data-work-kind="working"]{--accent:#8bd7ad}
+.department-work .dw-heading,.department-work .dw-row,.department-work .dw-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.department-work .dw-heading{padding:10px 16px;color:var(--accent);background:#ffffff04}
+.department-work .dw-heading strong{margin-inline-end:auto}
+.department-work .dw-row{padding:12px 16px;border-top:1px solid #ffffff14}
+.department-work .dw-name{flex:1 1 270px;min-width:0;overflow-wrap:anywhere}
+.department-work .dw-name small{display:block;color:#bbc2cb;margin-top:5px}
+.department-work .dw-actions{max-width:100%;justify-content:flex-start}
+.department-work .dw-actions select{width:210px;max-width:100%}
+.department-work .btn{min-height:36px;font-size:13px;padding:6px 12px}
+@media(max-width:680px){
+ .department-work .dw-actions,.department-work .dw-actions select{width:100%}
+ .department-work .dw-actions .btn{flex:1 1 auto}
+ .department-work .dw-row{padding:10px}
+}
+.department-home{grid-column:1/-1;width:100%;min-width:0;margin-bottom:20px}
+.view.active .db9[data-department] > .db9-heading{display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.view.active .db9[data-department] > .department-work{order:0}

@@ -4,7 +4,7 @@
  'use strict';
  if(window.MoshR39Layout)return;
  const $=(s,r=document)=>r?.querySelector(s),$$=(s,r=document)=>Array.from(r?.querySelectorAll(s)||[]);
- const DEPARTMENTS={sales:'المبيعات',admin:'الإدارة',hr:'الموارد البشرية',marketing:'التسويق',design:'التصميم',photo:'التصوير',editing:'المونتاج',social:'النشر',promotion:'الترويج',purchases:'المشتريات',logistics:'اللوجستيات',accounting:'المحاسبة',it:'تكنولوجيا المعلومات',platform:'MOSH MEDIA'};
+ const DEPARTMENTS={sales:'المبيعات',admin:'الإدارة',hr:'الموارد البشرية',marketing:'التسويق',design:'التصميم',photo:'التصوير',editing:'المونتاج',social:'النشر',promotion:'الترويج',purchases:'المشتريات',logistics:'اللوجستيات',accounting:'المحاسبة',it:'تكنولوجيا المعلومات',platform:'MOSH MEDIA',warehouses:'المستودعات العامة'};
  let frame=0,observer=null,installed=false;
  function activeDepartment(){return $('.view.active')?.id.replace(/App$/,'')||'';}
  function compactHeaders(){

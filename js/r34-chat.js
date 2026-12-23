@@ -50,7 +50,7 @@ function row(t,m){const media=m.kind==='media'||!!m.attachmentKey,link=m.kind===
  const revisions=(m.revisions||[]).map(r=>`<div class="r34-old-message"><s>${E(r.text)}</s><small><span data-mosh-language-label="Edited by"><span data-mosh-arabic-source>عُدّل بواسطة</span></span> ${E(r.replacedBy)} · ${stampMarkup(r.replacedAt)}</small></div>`).join('');
  let content=media?`<span class="r34-file-label">${fallbackLabel(m.name,'مرفق')} ${m.size?'· '+sizeMarkup(m.size):''}</span>`:`<span class="r34-message-text">${link?linkMarkup(m):window.MoshTaskUI?.conversationMarkup?.(m)??E(m.text||m.message||m.body||m.note||'')}</span>`;
  if(deleted)content=`<s>${content}</s><small class="r34-change-meta">${label(media?'ملف محذوف':'رسالة محذوفة')} — ${fallbackLabel(m.deletedBy,'غير مسجل')} · ${stampMarkup(m.deletedAt)}${m.deletionReason?' · '+E(m.deletionReason):''}</small>`;
- else if(media)content+=`<div class="r34-actions">${t.id==='readonly'?fileButtons(m):button('تحميل الملف الأصلي','download',t.id,m.id)+viewButton(m)}</div>`;
+ else if(media)content+=`<div class="r34-actions">${t.id==='readonly'?fileButtons(m):viewButton(m)+button('تحميل الملف الأصلي','download',t.id,m.id)}</div>`;
  if(!deleted&&m.editedAt)content+=`<small class="r34-change-meta"><span data-mosh-language-label="Edited by"><span data-mosh-arabic-source>عُدّلت بواسطة</span></span> ${E(m.editedBy)} · ${stampMarkup(m.editedAt)}</small>`;
  const actions=canChange(t,m)?`<div class="r36-message-menu"><button type="button" class="r34-btn r36-message-more" data-chat34="more" data-task="${E(t.id)}" data-message="${E(m.id)}" aria-label="خيارات الرسالة" aria-haspopup="menu" aria-expanded="false" title="خيارات الرسالة"${attrs('خيارات الرسالة',['aria-label','title'])} data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;خيارات الرسالة&quot;,&quot;Message Options&quot;],&quot;title&quot;:[&quot;خيارات الرسالة&quot;,&quot;Message Options&quot;]}">⋯</button><div class="r36-message-options" role="menu" hidden>${!media&&!link?button('تعديل','edit',t.id,m.id):''}${button('حذف','delete',t.id,m.id)}</div></div>`:'';
  const sender=E(m.by||m.author||m.userName||m.sender||'—');
@@ -60,14 +60,18 @@ function row(t,m){const media=m.kind==='media'||!!m.attachmentKey,link=m.kind===
  return `<article class="task-chat-row ${mine?'mine':'other'} r34-message${deleted?' deleted':''}" data-message34="${E(m.id||'')}"${tracked?` data-receipt-revision="${E(m.revision||0)}"`:''}><div class="task-chat-line"><div class="task-chat-bubble">${actions}${meta}${revisions}${content}</div></div></article>`;
 }
 function readOnlyHtml(messages){return '<div class="r34 r34-chat-readonly">'+(messages||[]).map(m=>row({id:'readonly',status:'cancelled'},m)).join('')+'</div>';}
-function viewable(m){return /^(image\/(jpeg|png|gif|webp)|audio\/|video\/|application\/pdf)/i.test(m.mediaType||m.type||m.mime||'')||/\.(jpg|jpeg|png|gif|webp|mp3|wav|ogg|m4a|webm|mp4|pdf)$/i.test(m.name||'');}
 function fileKey(m){return m.attachmentKey||m.key||m.fileKey||m.storageKey||'';}
-function fileButton(m,view=false){return `<button type="button" class="r34-btn" data-file34-link="${E(fileKey(m))}" data-file34-name="${E(m.name||'مرفق')}" data-file34-view="${view?'1':'0'}">${label(view?'فتح المرفق':'تحميل الملف الأصلي')}</button>`;}
-function viewButton(m){return viewable(m)&&!m.deletedAt?fileButton(m,true):'';}
-function fileButtons(m){return fileKey(m)&&!m.deletedAt?fileButton(m)+viewButton(m):'';}
+function fileButton(m,view=false){return `<button type="button" class="r34-btn" data-file34-link="${E(fileKey(m))}" data-file34-name="${E(m.name||'مرفق')}" data-file34-view="${view?'1':'0'}">${label(view?'معاينة':'تحميل الملف الأصلي')}</button>`;}
+function viewButton(m){return fileKey(m)&&!m.deletedAt?fileButton(m,true):'';}
+function fileButtons(m){return fileKey(m)&&!m.deletedAt?viewButton(m)+fileButton(m):'';}
 function attachmentHtml(m){return m.deletedAt?`<span class="r34-old-message"><s>${fallbackLabel(m.name,'مرفق')}</s><small>${label('ملف محذوف')} — ${fallbackLabel(m.deletedBy,'غير مسجل')} · ${stampMarkup(m.deletedAt)}</small></span>`:`<span>${fallbackLabel(m.name,'مرفق')} ${fileButtons(m)}</span>`;}
-async function openStoredFile(key,name,view=false){const s=snapshot();await U.request('/files/'+encodeURIComponent(key),{},s);guard(s);const base=String(window.MoshApi.baseUrl||window.API_BASE_URL||'').replace(/\/$/,'');const url=new URL(base+'/files/'+encodeURIComponent(key)+'/content'+(view?'':'?download=1'),location.href);const a=document.createElement('a');a.href=url.href;if(!view)a.download=name||'attachment';a.rel='noopener noreferrer';a.target='_blank';document.body.appendChild(a);a.click();a.remove();}
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-file34-link]');if(!b)return;e.preventDefault();if(b.disabled)return;b.disabled=true;void openStoredFile(b.dataset.file34Link,b.dataset.file34Name,b.dataset.file34View==='1').catch(err=>window.MoshUI19.toast(err.message,true)).finally(()=>{if(b.isConnected)b.disabled=false;});});
+async function openStoredFile(b){
+ const key=b.dataset.file34Link;
+ if(b.dataset.file34View!=='1')return MoshPreview.download(key);
+ const area=b.closest('.mw08-task-files,[data-chat34-task],.r34-chat-readonly,dialog');
+ return MoshPreview.open(key,area?Array.from(area.querySelectorAll('[data-file34-view="1"]'),x=>x.dataset.file34Link):[]);
+}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-file34-link]');if(!b)return;e.preventDefault();if(b.disabled)return;b.disabled=true;void openStoredFile(b).catch(err=>window.MoshUI19.toast(err.message,true)).finally(()=>{if(b.isConnected)b.disabled=false;});});
 function staged(id){const d=current(id);return d.files.length?`<div class="r34-staged-title"><span data-mosh-language-label="Attachments ready. They will be sent when you select Send."><span data-mosh-arabic-source>مرفقات جاهزة — لن تُرسل قبل الضغط على «إرسال»</span></span></div>${d.files.map(f=>`<div class="r34-staged-file"><span>${E(f.name)} · ${sizeMarkup(f.size)}<small>${f.progress?label(f.progress,progressEnglish(f.progress)):label('جاهز للإرسال')}</small></span>${button('إزالة قبل الإرسال','remove',id,f.key)}</div>`).join('')}`:'';}
 function feed(t,view){
  if(view==='events')return (t.history||[]).map(h=>`<article class="mw08-event"><small>${E(h.by||'')} · ${E(h.time||'')}</small>${window.MoshTaskUI?.historyMarkup?.(h.text)??E(h.text||'')}</article>`).join('')||empty('لا توجد نشاطات بعد.');
@@ -158,9 +162,7 @@ async function modify(id,mid,action){const t=task(id),m=t?.workChat?.find(m=>m.i
  setUi($('[data-r34="close"]',dialog),'إلغاء');
  if(window.MoshLanguage)window.MoshLanguage.setAttribute($('.r19-dialog-close',dialog),'aria-label','إغلاق');
 }
-async function download(id,mid){const m=task(id)?.workChat?.find(m=>m.id===mid);if(!m||m.deletedAt)return;const s=snapshot();try{await U.request('/files/'+encodeURIComponent(m.attachmentKey),{},s);guard(s);
- const base=String(window.MoshApi.baseUrl||window.API_BASE_URL||'').replace(/\/$/,'');const url=new URL(base+'/files/'+encodeURIComponent(m.attachmentKey)+'/content?download=1',location.href);
- const a=document.createElement('a');a.href=url.href;a.download=m.name||'attachment';a.rel='noopener';a.target='_blank';document.body.appendChild(a);a.click();a.remove();
+async function download(id,mid){const m=task(id)?.workChat?.find(m=>m.id===mid);if(!m||m.deletedAt)return;try{await MoshPreview.download(fileKey(m));
  }catch(e){current(id).error=e.message;progress(id);}}
 window.taskRunningChatHtml=html;window.sendTaskChatMessage=send;window.MoshChat34={stage,send,refresh,html,readOnlyHtml,attachmentHtml,inspect:id=>({files:current(id).files.length,busy:current(id).busy,pending:!!current(id).pending})};
 document.addEventListener('input',e=>{

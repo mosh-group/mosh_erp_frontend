@@ -443,30 +443,118 @@ if(typeof oldStandaloneSave==='function')window.saveStandaloneTask=function(...a
  if(mode==='direct'&&canChooseTaskAssignees()&&person?.value.trim()){const p=getStaffProfileByName(person.value);if(!p?.id)errors.push([person,'اختر موظفاً مسجلاً في الموارد البشرية.']);else if(!isStaffAssignable(p))errors.push([person,'اختر موظفاً نشطاً.']);}
  if(errors.length)selectTaskCreatePanel('details');
  if(!report(errors))return false;return oldStandaloneSave.apply(this,args);};
-function departmentAssignmentEntry(){
+function departmentHome(){
  const view=$('.view.active'),app=view?.id.replace(/App$/,'');
  if(!app)return;
- const existing=view.querySelector('[data-department-assignment-entry]');
- const native=view.querySelector('.db9-heading [data-action="assignment"]');
- if(!auth()?.canModule(app,'assign','work')||native?.getClientRects().length){
+ if(!['admin','it','hr','accounting'].includes(app))return;
+ const existing=view.querySelector('[data-embedded-dashboard]');
+ const visible=selector=>all(selector,view).find(el=>el.getClientRects().length);
+ let home=null;
+ if(app==='admin')home=visible('#r24Page:has(button[data-r24="employee-status"])');
+ if(app==='hr'&&window.MoshHR13?.navigation()?.key==='home:')home=visible('#hrProContent:has(.h13-page-head)');
+ if(app==='it')home=visible('#it31Body > .it31:has(> .it31-kpis)');
+ if(app==='accounting'&&visible('#f21Rail [data-value="home"].active, #m15Tabs_accounting [data-mode="distribution"].active'))home=visible('#f21Page');
+ if(!home||!auth().canModule(app,'dashboard')||!window.MoshDepartmentDashboard){
   existing?.remove();return;
  }
- // These dashboards replace the shared dashboard, which already has its own action.
- let dashboard=null;
- if(app==='admin')dashboard=view.querySelector('#r24Page:has(button[data-r24="employee-status"])');
- if(app==='hr'&&window.MoshHR13?.navigation()?.key==='home:')dashboard=view.querySelector('#hrProContent .h13-page-head');
- if(app==='it')dashboard=view.querySelector('#it31Body > .it31:has(> .it31-kpis)');
- if(!dashboard?.getClientRects().length){existing?.remove();return;}
- if(existing?.parentElement===dashboard)return;
- const entry=existing||make('button','btn','توزيع المهام');if(window.MoshLanguage)window.MoshLanguage.setText(entry,'توزيع المهام');
- entry.type='button';entry.dataset.departmentAssignmentEntry=app;
- entry.onclick=()=>{if(auth()?.canModule(app,'assign','work'))openDepartmentTaskView(app,'assign');};
- if(app==='hr')dashboard.append(entry);
- else dashboard.prepend(entry);
+ if(existing?.parentElement===home)return;
+ const host=make('div','department-home');
+ host.dataset.embeddedDashboard=app;
+ home.prepend(host);
+ window.MoshDepartmentDashboard.renderEmbedded(app);
 }
-let frame=0;function decorate(){frame=0;if(!auth()?.current())return;passwordEyes();closeIcons();header();sidebar();departmentHeaderActions();attendanceControls();archiveControls();departmentAssignmentEntry();rememberHrPage();hrBackControls();}function schedule(){if(!frame)frame=requestAnimationFrame(decorate);}
+// Actionable work belongs to the department, independently of report filters.
+function departmentWork(){
+ const view=$('.view.active'),key=view?.id.replace(/App$/,'');
+ const existing=$('[data-department-work]',view||document);
+ const config=key&&typeof getProductiveConfig==='function'&&getProductiveConfig(key);
+ const can=action=>auth()?.canModule(key,action,'work');
+ if(!config||!can('view')||!can('details')||(!can('assign')&&!can('approve'))||
+    !(productiveTaskManager(key)||window.MoshApi?.user?.isRoot)){
+  existing?.remove();return;
+ }
+ const visible=selector=>all(selector,view).find(el=>el.getClientRects().length);
+ let anchor=visible('.db9')?.querySelector('.db9-heading');
+ if(!anchor&&window.MoshApi.user.workPermissions?.[key]&&view.dataset.taskView!=='assign')
+  anchor=visible('#m15Tabs_'+key);
+ if(!anchor){existing?.remove();return;}
+ const approvals=window.MoshManagerApprovals28,assignable=can('assign'),reviewable=can('approve');
+ const reviews=new Set(reviewable&&approvals?approvals.taskManagerItems(config.department):[]);
+ const today=new Date(),date=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
+ const queues={assign:[],review:[],late:[],working:[]};
+ for(const t of state.salesTasks||[]){
+  if(t.department!==config.department||t.status!=='in_progress'||t.archivedAt||t.deletedAt||
+     t.employeeState==='finished'||t.origin==='personal-task'||t.followUpWaiting)continue;
+  if(assignable&&needsDepartmentDistribution(t,key))queues.assign.push(t);
+  else if(reviews.has(t)||(reviewable&&t.followUp?.stage==='final'&&t.followUpActions?.includes('deliver')))queues.review.push(t);
+  else if(t.dueDate&&t.dueDate<date)queues.late.push(t);
+  else if(t.employeeState==='working')queues.working.push(t);
+ }
+ if(!Object.values(queues).some(rows=>rows.length)){existing?.remove();return;}
+ const options=queues.assign.length?productiveAssigneeOptions(key):'';
+ const panel=existing||make('section','department-work');
+ const sig=JSON.stringify([key,window.MoshApi.user.employeeId,options,can('approve'),date,!!approvals, ...Object.values(queues).map(rows=>
+  rows.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.assigneeId,t.assignee,t.dueDate,t.employeeState,t.followUpActions,t.socialFlow?.stage]))]);
+ if(panel.workSignature===sig&&panel.workAnchor===anchor)return;
+ const selections=new Map(all('[data-work-id] select',panel).map(el=>[el.closest('[data-work-id]').dataset.workId,el.value]));
+ panel.workSignature=sig;panel.workAnchor=anchor;panel.dataset.departmentWork=key;panel.dataset.managerTasks='';
+ const labels={assign:'بحاجة توزيع',review:'بانتظار اعتمادك',late:'متأخرة',working:'قيد التنفيذ'};
+ const pages=panel.workPages||={};
+ function row(t,kind){
+  const assign=kind==='assign',review=kind==='review';
+  let actions='';
+  if(assign){
+   actions=needsSocialDistribution(t)?window.MoshSocialSubtask.button(t,'btn primary'):
+    '<select aria-label="اختر المنفذ">'+options+'</select><button type="button" class="btn primary" data-work-assign>توزيع</button>';
+   if(!needsSocialDistribution(t))actions+=departmentAssignmentButtons(key,t);
+   actions+=window.MoshTaskFollowUp?.buttons(t)||'';
+  }
+  if(review)actions=reviews.has(t)?approvals.taskReviewActions(key,t):window.MoshTaskFollowUp.buttons(t);
+  if(!reviews.has(t))actions+='<button type="button" class="btn" data-work-open>التفاصيل</button>';
+  const timing=t.employeeState==='working'&&window.MoshWorkdayModel50?.taskTiming(t,Date.now());
+  const minutes=timing?.valid?Math.floor(timing.totalElapsedMs/60000):null;
+  const meta=[t.customer,!assign&&t.assignee,t.dueDate,minutes!==null&&'وقت التنفيذ '+Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0')].filter(Boolean);
+  return '<div class="dw-row" data-work-id="'+esc(t.id)+'"><div class="dw-name">'+
+    (window.MoshTaskUI?.titleHtml?.(t)??esc(t.title))+'<small>'+meta.map(v=>esc(v)).join(' · ')+'</small></div><div class="dw-actions">'+actions+'</div></div>';
+ }
+ function render(){
+  panel.innerHTML=Object.entries(queues).map(([kind,rows])=>{
+   if(!rows.length)return '';
+   const page=pages[kind]=Math.min(pages[kind]||0,Math.floor((rows.length-1)/5));
+   const nav=rows.length>5?'<button type="button" class="btn" data-step="-1" '+(!page?'disabled':'')+'>السابق</button>'+
+    (page+1)+' / '+Math.ceil(rows.length/5)+'<button type="button" class="btn" data-step="1" '+((page+1)*5>=rows.length?'disabled':'')+'>التالي</button>':'';
+   return '<div data-work-kind="'+kind+'"><div class="dw-heading"><strong>'+labels[kind]+' ('+rows.length+')</strong>'+nav+'</div>'+
+    rows.slice(page*5,page*5+5).map(t=>row(t,kind)).join('')+'</div>';
+  }).join('');
+  for(const el of all('[data-work-id] select',panel)){
+   const value=selections.get(el.closest('[data-work-id]').dataset.workId);
+   if(value&&Array.from(el.options).some(o=>o.value===value))el.value=value;
+  }
+ }
+ panel.onclick=async e=>{
+  const button=e.target.closest('button[data-step],button[data-work-open],button[data-work-assign]');
+  if(!button)return;
+  if(button.dataset.step){pages[button.closest('[data-work-kind]').dataset.workKind]+=Number(button.dataset.step);render();return;}
+  const item=button.closest('[data-work-id]');
+  const t=state.salesTasks.find(task=>String(task.id)===item.dataset.workId&&task.department===config.department);
+  if(!t||!can('details'))return;
+  if(button.hasAttribute('data-work-open'))return openProductiveTaskDetails(key,t.id,'distribution');
+  if(!can('assign')||!needsDepartmentDistribution(t,key))return;
+  button.disabled=true;
+  try{
+   const saved=await saveDepartmentTaskAssignment(key,t,item.querySelector('select').value);
+   if(saved&&panel.isConnected&&view.classList.contains('active')&&panel.closest('.db9')&&can('view')){
+    window.MoshDepartmentDashboard.renderEmbedded(key);
+   }
+  }
+  finally{button.disabled=false;schedule();}
+ };
+ render();
+ anchor.after(panel);
+}
+let frame=0;function decorate(){frame=0;if(!auth()?.current()){all('[data-department-work]').forEach(p=>p.remove());return;}passwordEyes();closeIcons();header();sidebar();departmentHeaderActions();attendanceControls();archiveControls();departmentHome();departmentWork();rememberHrPage();hrBackControls();}function schedule(){if(!frame)frame=requestAnimationFrame(decorate);}
 new MutationObserver(ms=>{if(ms.some(m=>[...m.addedNodes].some(n=>n.nodeType===1)))schedule();}).observe(document.body,{childList:true,subtree:true});
-for(const ev of ['mosh:ui-ready','mosh:section-enter','mosh:refreshed','mosh:permissions-applied','mosh:approvals-refreshed'])document.addEventListener(ev,schedule);
+for(const ev of ['mosh:ui-ready','mosh:section-enter','mosh:refreshed','mosh:permissions-applied','mosh:approvals-refreshed','mosh:tasks-refreshed','mosh:task-committed','mosh:work-manager-changed','mosh:saved'])document.addEventListener(ev,schedule);
 for(const ev of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(ev,()=>{trail=[];lastNavigation=null;hrDialogReturn=null;all('.ui09-password input').forEach(f=>f.type='password');});
 schedule();
 })();

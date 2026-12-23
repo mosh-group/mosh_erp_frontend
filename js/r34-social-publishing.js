@@ -174,17 +174,6 @@
     ui.attachFileClear($('[name="media"]',form),{nameElement:$('[data-social-file-name]',form)});
   }
 
-  async function download(key) {
-    const session = ui.snapshot();
-    const {blob,name} = await MoshApi.file(key);
-    ui.guard(session);
-    const url = URL.createObjectURL(blob), link = document.createElement('a');
-    link.href = url;
-    link.download = name||'attachment';
-    link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
-  }
-
   async function manualQueue(customerId) {
     if (!customerId) throw new Error('اختر عميلاً أولاً.');
     const {posts} = await ui.request('/social/manual/posts?customerId='+encodeURIComponent(customerId));
@@ -192,14 +181,13 @@
       `<article class="r34-card">
         <strong>${display(platforms[post.platform]?.label)}</strong> · ${display(statusText(post))}
         <p style="white-space:pre-wrap">${E(post.caption)}</p>
-        ${post.attachmentKey?ui.B(caption('تحميل المرفق'),'social-manual-file',post.attachmentKey):''}
+        ${post.attachmentKey?MoshPreview.actions(post.attachmentKey,'r34-btn',false):''}
         ${post.url?`<a href="${E(post.url)}" rel="noopener noreferrer" target="_blank">${display('عرض المنشور')}</a>`:''}
         ${post.canMark?ui.B(caption('تم النشر'),'social-manual-mark',post.id,true):''}
       </article>`).join('')||ui.empty(caption('لا توجد منشورات يدوية لهذا العميل.')));
     dialog.onclick=event=>{
       const button = event.target.closest('button[data-r34]');
       if (!button) return;
-      if (button.dataset.r34==='social-manual-file') void download(button.dataset.id).catch(error=>ui.error(dialog,error));
       if (button.dataset.r34==='social-manual-mark') {
         const post = posts.find(row=>row.id===button.dataset.id);
         if (!post?.canMark) return;

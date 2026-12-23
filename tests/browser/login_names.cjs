@@ -38,6 +38,12 @@ async function exercise(browser) {
     assert.equal(await choices.count(),0);
     await username.focus();
   }
+  async function reloadWorkspace() {
+    const before=attempts.length;
+    await page.reload();
+    await page.waitForFunction(()=>window.MoshWorkdesk50 && !document.getElementById('moshEntry36'));
+    assert.equal(attempts.length,before,'refresh must not replay login');
+  }
   async function login() {
     await password.focus();
     await password.fill(secret);
@@ -54,8 +60,12 @@ async function exercise(browser) {
   assert.deepEqual(await saved(),[]);
   assert.equal(await password.inputValue(),'');
   await login();
+  await reloadWorkspace();
   assert.deepEqual(await saved(),['ahmad.design']);
   await open();
+  await page.reload();
+  await page.locator('#entry36Submit:enabled').waitFor();
+  await username.focus();
   await username.fill('A');
   assert.deepEqual(await choices.allTextContents(),['ahmad.design']);
   await username.fill('ah');
@@ -68,6 +78,7 @@ async function exercise(browser) {
   assert.deepEqual(attempts,['ahmad.design','ahmad.design']);
   await remember.uncheck();
   await login();
+  await reloadWorkspace();
   assert.deepEqual(await saved(),[]);
   await page.route('**/api/auth/session?idle=1',route=>route.fulfill({json:{
     success:true,data:{authenticated:false,accountId:null,frozen:false,idleSeconds:0}
@@ -92,6 +103,14 @@ async function exercise(browser) {
   assert.equal(await username.inputValue(),'a.two');
   assert.equal(await password.inputValue(),'');
   assert.equal(await choices.count(),0);
+  await login();
+  await page.route('**/api/auth/status',route=>route.fulfill({json:{success:true,data:{
+    authenticated:true,accountId:'another-user',setupRequired:false,csrfToken:'fixture-token'
+  }}}));
+  const before=bootstraps;
+  await page.reload();
+  await page.locator('#entry36Submit:enabled').waitFor();
+  assert.equal(bootstraps,before,'a different account cannot resume');
   assert.deepEqual(errors,[]);
   console.log('PASS manual login, failed password, opted-in suggestions, removal, keyboard selection and no stored password');
 }
