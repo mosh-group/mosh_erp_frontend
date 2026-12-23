@@ -113,6 +113,23 @@
  });
  let running=false,modulesStarted=false,sessionReady=false,accountChosen=false;
  let chosenAccountId='';
+ // A tab hint is never a credential. Only the server can confirm a live session.
+ const reloadKey='mosh_workspace_account';
+ function clearTabAccount(){
+  chosenAccountId='';accountChosen=false;tabAccount='';
+  try{sessionStorage.removeItem(reloadKey);}catch(_){}
+ }
+ function reloadAccount(){
+  try{
+   if(performance.getEntriesByType('navigation')[0]?.type==='reload')
+    return sessionStorage.getItem(reloadKey)||'';
+  }catch(_){}
+  return '';
+ }
+ let tabAccount=reloadAccount();
+ if(!tabAccount)clearTabAccount();
+ for(const event of ['mosh:logout-complete','mosh:session-expired'])
+  document.addEventListener(event,clearTabAccount);
  let loginRetryAt=0,loginRetryTimer=0;
  const styles=[...document.querySelectorAll('link[data-r36-deferred-style],template[data-r36-deferred-style]')]
   .map(node=>node.content?node.content.querySelector('link[data-r36-deferred-style]'):node);
@@ -380,6 +397,7 @@
  }
  function watchSession(){
   if(!api.user)return;
+  try{sessionStorage.setItem(reloadKey,String(api.user.id));}catch(_){}
   const lifetime=new AbortController();
   const options={signal:lifetime.signal};
   const maxIdle=4*60*60*1000;
@@ -479,13 +497,11 @@
    }
    api.status=verified;sessionReady=true;
    const accountId=String(verified.accountId??'');
-   const expected=chosenAccountId||String(window.MoshUiUpdates?.resume?.id??'')||miniPanelAccount();
-   // Only a retry, an in-app update or its live mini panel can continue
-   // an authenticated workspace. A fresh open always stops at sign-in.
+   const expected=chosenAccountId||String(window.MoshUiUpdates?.resume?.id??'')||miniPanelAccount()||tabAccount;
    accountChosen=!!(verified.authenticated&&accountId&&expected===accountId);
    if(accountChosen){chosenAccountId=accountId;await startWorkspace();}
    else if(verified.setupRequired)await startWorkspace();
-   else{chosenAccountId='';api.user=null;api.status={...verified,authenticated:false,accountId:null,welcomeAccountId:null};showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
+   else{clearTabAccount();api.user=null;api.status={...verified,authenticated:false,accountId:null,welcomeAccountId:null};showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
   }catch(error){failed(error);}finally{running=false;}
  }
  function miniPanelAccount(){
