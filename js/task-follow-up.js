@@ -335,7 +335,7 @@
     try {
       const data = await ui().request('/r34/tasks/'+encodeURIComponent(v.id)+'/handoff-options',{cache:'no-store'},v.session);
       if (!v.dialog.open || !form.isConnected) return;
-      if (data.id !== v.id || data.version !== v.version || find(v.id)?._version !== v.version)
+      if (String(data.id) !== v.id || data.version !== v.version || find(v.id)?._version !== v.version)
         throw new Error('تغيّرت المهمة. حدّث القائمة.');
       const teams = new Map(Object.entries(data.teams));
       const from = data.sender || (t.socialFlow || t.followUp)?.handoffFrom;
