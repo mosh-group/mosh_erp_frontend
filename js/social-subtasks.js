@@ -99,8 +99,27 @@
       throw error;
     }
   }
+  // An old client tracker can survive an ordinary handoff. Only a current
+  // server grant for this employee's own assignment can unlock the task.
+  function trackedAssignment(t, employeeId, read) {
+    const f = t.followUp, actions = t.followUpActions;
+    if (t.keyAccountFlow?.status !== 'tracking' || t.status !== 'in_progress' ||
+        t.followUpWaiting || t.pendingManagerDistribution || t.sharedDistributionChild || t.sharedRootTaskId ||
+        String(t.assigneeId ?? '') !== employeeId || !f?.senderId || !Array.isArray(actions)) return false;
+    // A selected coworker has no review actions before receipt. The server
+    // issues handoffAvailable only after checking the recipient's access.
+    if (f.stage === 'routed' || f.stage === 'changes') {
+      if (t.handoffAvailable !== true || t.assignmentMode !== 'follow_up' ||
+          f.productionDepartment !== t.department || f.senderId === employeeId) return false;
+      return f.stage === 'changes' ? f.workerId === employeeId : f.handoffFrom?.id === f.senderId;
+    }
+    if (f.senderId !== employeeId || f.senderDepartment !== t.department) return false;
+    // Only the requester gets approve_review. A reviewer must not start a work timer.
+    if (f.stage === 'review') return read && actions.includes('approve_review');
+    if (f.stage === 'returned') return actions.includes('reroute');
+    return f.stage === 'delivered' && (actions.includes('reroute') || actions.includes('request_changes'));
+  }
   // A recipient can open this specific assignment without access to the department.
-  // Older client-approval flags never grant additional task permissions.
   function marketingAssignment(t, action = 'details') {
     const actor = user();
     if (actor?.canReceiveSocialTasks !== true || !actor.employeeId || actor.active === false || actor.mustChange ||
@@ -112,7 +131,8 @@
       const assigned = read && !Object.hasOwn(t,'assigneeId') ? t.employeeId : t.assigneeId;
       return actor.marketingTasksOnly === true && String(assigned) === employeeId
         && ['new','in_progress'].includes(t.status) && !t.socialMediaTask && !t.customerPackageId
-        && !t.keyAccountFlow && t.origin !== 'personal-task' && !t.sharedDistributionRoot
+        && (!t.keyAccountFlow || trackedAssignment(t, employeeId, read))
+        && t.origin !== 'personal-task' && !t.sharedDistributionRoot
         && !t.sharedTeamContainer && t.sharedNodeType !== 'team';
     }
     if (t.status !== 'in_progress') return false;
