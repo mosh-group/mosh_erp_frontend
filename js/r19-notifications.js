@@ -963,6 +963,20 @@
     return '<section class="r19-alert-client-group"><h3>' + title + '</h3>' + tasks + '</section>';
   }
 
+  function taskReceiptHint(n, canOpen) {
+    if (n.type !== 'task' || n.taskEvent === 'approval' || isDistribution(n)) return '';
+    if (n.taskEvent === 'assignment') {
+      const title = str(n.title);
+      if (title.startsWith('تم النشر:')) return '';
+      if (title.startsWith('مطلوب مراجعتك:')) {
+        return '<small>' + (canOpen
+          ? viewLabel('تسجيل الاطلاع يخصّ الإشعار فقط. راجع العمل من تفاصيل المهمة.', 'Acknowledging the notice only marks it as read. Review the work in task details.')
+          : viewLabel('تسجيل الاطلاع يخصّ الإشعار فقط. فتح المهمة غير متاح لهذا الحساب حالياً.', 'Acknowledging the notice only marks it as read. This account cannot open the task right now.')) + '</small>';
+      }
+    }
+    return '<small>' + viewLabel('استلام المهمة وبدء تنفيذها يتمان من أزرار المهمة المخصصة.', 'Use the task’s dedicated buttons to acknowledge and start it.') + '</small>';
+  }
+
   function renderDialog(force = false, focusId = '') {
     const d = $('r19Alerts'), body = dialogBody();
     if (!d?.open || !body) return;
@@ -1006,7 +1020,7 @@
       const decisionAction = n.type === 'r24-decision' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-decision="' + E(n.sourceId) + '"><span data-mosh-language-label="Read Decision and Details ←"><span data-mosh-arabic-source>قراءة القرار وتفاصيله ←</span></span></button><div id="r24DecisionNoticeDetails"></div></div>' : '';
       const purchaseAction = n.type === 'r24-purchase-approval' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-purchase="' + E(n.sourceId) + '">' + viewLabel('مراجعة طلب الشراء ←','Review Purchase Request →') + '</button></div>' : '';
 
-      body.innerHTML = '<article class="r19-alert-detail" dir="rtl"><button type="button" class="r19-alert-back" data-r19-alert-action="back"><span data-mosh-language-label="→ All Notifications"><span data-mosh-arabic-source>→ كل الإشعارات</span></span></button><div class="r19-alert-detail-meta">' + badge(n) + '<time>' + E(formatDate(n.createdAt)) + '</time></div><h3 data-mosh-record>' + noticeTitle(n) + '</h3><p class="r19-alert-source"><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '  + sourceLabel(n.source) + '</p><div class="r19-alert-message">' + noticeBody(n,'لا يوجد نص إضافي.') + '</div>' + (details ? '<p class="r19-alert-detail-note">' + E(details) + '</p>' : '') + taskAction + reviewAction + procedureAction + alertReplyAction + adminReplyAction + decisionAction + purchaseAction + '<div class="r19-alert-receipt ' + (read ? 'is-read' : '') + '">' + (read ? viewLabel('✓ تم تسجيل الاطلاع','✓ Acknowledged') + (readAt ? ' · ' + E(formatDate(readAt)) : '') : viewLabel('يبقى الإشعار غير مقروء حتى تضغط «تم الاطلاع».','Select Acknowledge to mark the notification as read.')) + (n.type === 'task' && n.taskEvent!=='approval' && !isDistribution(n) && !(n.taskEvent==='assignment' && str(n.title).startsWith('تم النشر:')) ? '<small><span data-mosh-language-label="Use the task&#39;s dedicated buttons to acknowledge and start it."><span data-mosh-arabic-source>استلام المهمة وبدء تنفيذها يتمان من أزرار المهمة المخصصة.</span></span></small>' : '') + '</div><footer>' + (read ? '<span class="r19-alert-read"><span data-mosh-language-label="✓ Saved to Archive"><span data-mosh-arabic-source>✓ محفوظ في الأرشيف</span></span></span>' : '<button type="button" class="r19-alert-primary" data-r19-alert-ack="' + E(n.id) + '" ' + (acknowledging ? 'disabled' : '') + '>' + viewLabel(acknowledging ? 'جارٍ تسجيل الاطلاع…' : '✓ تم الاطلاع') + '</button>') + '<button type="button" data-r19-alert-action="back"><span data-mosh-language-label="Back to List"><span data-mosh-arabic-source>العودة إلى القائمة</span></span></button></footer></article>';
+      body.innerHTML = '<article class="r19-alert-detail" dir="rtl"><button type="button" class="r19-alert-back" data-r19-alert-action="back"><span data-mosh-language-label="→ All Notifications"><span data-mosh-arabic-source>→ كل الإشعارات</span></span></button><div class="r19-alert-detail-meta">' + badge(n) + '<time>' + E(formatDate(n.createdAt)) + '</time></div><h3 data-mosh-record>' + noticeTitle(n) + '</h3><p class="r19-alert-source"><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '  + sourceLabel(n.source) + '</p><div class="r19-alert-message">' + noticeBody(n,'لا يوجد نص إضافي.') + '</div>' + (details ? '<p class="r19-alert-detail-note">' + E(details) + '</p>' : '') + taskAction + reviewAction + procedureAction + alertReplyAction + adminReplyAction + decisionAction + purchaseAction + '<div class="r19-alert-receipt ' + (read ? 'is-read' : '') + '">' + (read ? viewLabel('✓ تم تسجيل الاطلاع','✓ Acknowledged') + (readAt ? ' · ' + E(formatDate(readAt)) : '') : viewLabel('يبقى الإشعار غير مقروء حتى تضغط «تم الاطلاع».','Select Acknowledge to mark the notification as read.')) + taskReceiptHint(n, canOpenLinkedTask) + '</div><footer>' + (read ? '<span class="r19-alert-read"><span data-mosh-language-label="✓ Saved to Archive"><span data-mosh-arabic-source>✓ محفوظ في الأرشيف</span></span></span>' : '<button type="button" class="r19-alert-primary" data-r19-alert-ack="' + E(n.id) + '" ' + (acknowledging ? 'disabled' : '') + '>' + viewLabel(acknowledging ? 'جارٍ تسجيل الاطلاع…' : '✓ تم الاطلاع') + '</button>') + '<button type="button" data-r19-alert-action="back"><span data-mosh-language-label="Back to List"><span data-mosh-arabic-source>العودة إلى القائمة</span></span></button></footer></article>';
       return;
     }
     if (!body.querySelector('.r19-alerts-center')) { body.innerHTML = centerFrame(); $('r19AlertType').value = type; }
