@@ -46,7 +46,7 @@ async function checkDashboard(page,width) {
   const ids = () => inbox.locator('#wd51HomeRows article').evaluateAll(nodes => nodes.map(n=>n.dataset.taskId));
   const filter = key => inbox.locator('[data-wd51-home-tab="'+key+'"]').click();
   const search = inbox.locator('#wd51HomeSearch');
-  const toggle = inbox.locator('#wd51FilterToggle');
+  const customer = inbox.locator('#wd51HomeCustomer');
   const assertPinned = async () => {
     assert.ok(await timer.isVisible(), 'Timer remains in the running task');
     assert.equal(await timer.innerText(), '00:25:26');
@@ -63,7 +63,13 @@ async function checkDashboard(page,width) {
   assert.equal(await inbox.locator('#wd07TaskCount').innerText(), '3');
   assert.deepEqual(await ids(), ['00421','00432','00417']);
   assert.ok(await inbox.locator('[data-wd50-action="receive"][data-task-id="00432"]').isEnabled());
-  await toggle.click();
+  assert.equal(await inbox.locator('#wd51FilterToggle').count(), 0);
+  for (const key of ['all','new','active','returned']) {
+    const tab = inbox.locator('[data-wd51-home-tab="'+key+'"]');
+    assert.ok(await tab.isVisible() && await tab.isEnabled(), key+' is directly available at '+width+'px');
+  }
+  assert.ok(await customer.isVisible() && await customer.isEnabled());
+  assert.ok(await search.isVisible());
   assert.equal(await inbox.locator('.wd51-columns').isVisible(), width > 840, 'Only show column headings on wide screens');
   const overflow = await page.locator('#wdRunningTask,.wd51-toolbar,#wd51HomeTabs,#wd51HomeRows article')
     .evaluateAll(nodes => nodes.filter(el => {
@@ -71,18 +77,29 @@ async function checkDashboard(page,width) {
       return rect.width < 1 || rect.left < -1 || rect.right > innerWidth+1 || el.scrollWidth > el.clientWidth+1;
     }).map(el => el.id || el.className));
   assert.deepEqual(overflow, [], 'Layout at '+width+'px');
-  for (const [key,expected] of [['new',['00432']],['returned',['00421']],['review',['00417']],['active',[]]]) {
+  assert.equal(await inbox.locator('[data-wd51-home-tab="review"]').count(),0);
+  assert.match(await inbox.locator('[data-wd51-home-tab="new"]').innerText(),/بانتظار الاستلام/);
+  assert.match(await inbox.locator('[data-wd51-home-tab="active"]').innerText(),/مهام استلمتها/);
+  for (const [key,expected] of [['new',['00432']],['returned',['00421']],['active',[]]]) {
     await filter(key);
     assert.deepEqual(await ids(), expected, key);
     await assertPinned();
   }
   await filter('all');
-  const customer = inbox.locator('#wd51HomeCustomer');
   await customer.selectOption('رولانا سوريا');
   assert.deepEqual(await ids(), ['00421']);
+  await search.fill('00421');
+  await filter('new');
+  assert.deepEqual(await ids(), []);
+  await filter('returned');
+  assert.deepEqual(await ids(), ['00421']);
+  assert.equal(await customer.inputValue(), 'رولانا سوريا');
+  assert.equal(await search.inputValue(), '00421');
+  await search.clear();
+  await filter('all');
   await assertPinned();
   await customer.selectOption('');
-  await toggle.click();
+  assert.ok(await inbox.locator('#wd51HomeTabs').isVisible());
   await search.fill('00432');
   assert.deepEqual(await ids(), ['00432']);
   await search.fill('no-such-task');

@@ -32,7 +32,10 @@ async function fixtureSignIn(page, getBoot, {signIn = true} = {}) {
     const url = new URL(page.url());
     if (url.origin !== origin || await page.evaluate(() => !!window.MoshUiUpdates?.resume)) return;
     const form = page.locator('#entry36Form');
-    await form.locator('#entry36Submit:enabled').waitFor();
+    // A reload can restore the signed-in workspace without showing the form.
+    await page.waitForFunction(() => !!document.querySelector('#entry36Form #entry36Submit:enabled') ||
+      (!!window.MoshApi?.user?.id && !document.getElementById('moshEntry36')));
+    if (!await form.count()) return;
     for (const [name,value] of [['username',getBoot().user.username],['password',password]]) {
       const field = form.locator('input[name="'+name+'"]');
       await field.focus();

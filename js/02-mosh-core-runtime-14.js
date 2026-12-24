@@ -2655,7 +2655,7 @@ function workflowEmployeeLabel(t) {
   }
   return taskWorkflowStateLabel(t);
 }
-function taskWorkflowStateLabel(t){if(!t)return '-';if(t.customerPackageId&&t.status==='completed')return 'منجزة';if(t.pricingStatus==='pending')return 'بانتظار اعتماد السعر';if(t.pricingStatus==='free'&&t.status==='awaiting_invoice')return 'مجانية — بانتظار الأرشفة';if(t.pendingManagerDistribution)return 'بانتظار التوزيع';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
+function taskWorkflowStateLabel(t){if(!t)return '-';if(window.MoshTaskFollowUp?.opinion?.(t))return 'للاطلاع وإبداء الرأي';if(t.customerPackageId&&t.status==='completed')return 'منجزة';if(t.pricingStatus==='pending')return 'بانتظار اعتماد السعر';if(t.pricingStatus==='free'&&t.status==='awaiting_invoice')return 'مجانية — بانتظار الأرشفة';if(t.pendingManagerDistribution)return 'بانتظار التوزيع';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
 ? 'منتهية — بانتظار قرار المدير'
 :'منتهية — عند المدير للمراجعة';}
 if(t.employeeState==='finished')return 'منتهية';return 'بانتظار استلام المهمة';}
@@ -3890,6 +3890,7 @@ function taskViewDepartmentMarkup(source){const translated=taskViewDepartmentEng
 function taskViewAssigneeOptionAttributes(person){return person.isManager?window.MoshLanguage?.translatedAttributes('label',person.name+' — مدير القسم',null,person.name+' — '+(window.MoshLanguage?.translation('مدير القسم')??'Department Manager'))??'':'';}
 function productiveTaskStateKey(t){if(!t)return 'new';
  if(t.followUpWaiting)return 'review';
+ if(window.MoshTaskFollowUp?.opinion?.(t))return 'opinion';
  if(window.MoshTaskFollowUp?.category(t)==='returned')return 'revision';
  if(t.employeeState==='finished')return 'finished';if(t.employeeState==='submitted')return 'review';if(t.returnedForRevision)return 'revision';if(['received','working','paused'].includes(t.employeeState))return 'working';return 'new';}
 function productiveTaskStateLabel(t){
@@ -4418,7 +4419,7 @@ const pageKey=productiveRunningPage(key,kind);const result=filterAndPageAppList(
       <option value="new"${window.MoshLanguage?.translatedAttributes("label","بانتظار البدء",null)??""} ${status==='new'?'selected':''}>بانتظار البدء</option>
       <option value="working"${window.MoshLanguage?.translatedAttributes("label","قيد العمل",null)??""} ${status==='working'?'selected':''}>قيد العمل</option>
       <option value="revision"${window.MoshLanguage?.translatedAttributes("label","معادة للمتابعة",null,"Returned for follow-up")??""} ${status==='revision'?'selected':''}>معادة للمتابعة</option>
-      <option value="review"${window.MoshLanguage?.translatedAttributes("label","قيد الموافقة",null,"Awaiting approval")??""} ${status==='review'?'selected':''}>قيد الموافقة</option>
+      ${manager||all.some(t=>productiveTaskMatchesState(t,'opinion'))?`<option value="opinion"${window.MoshLanguage?.translatedAttributes("label","إبداء الرأي",null,"Feedback requested")??""} ${status==='opinion'?'selected':''}>إبداء الرأي</option>`:''}
       ${personal?'':`<option value="finished"${window.MoshLanguage?.translatedAttributes("label","منتهية",null)??""} ${status==='finished'?'selected':''}>منتهية</option>`}
      </select>
     </div>
@@ -4814,11 +4815,13 @@ window.MoshUI19?.toast?.('تم اعتماد وإنهاء الخدمة الفرع
 if(containerId&&document.getElementById(containerId)){renderDepartmentTasks(department,containerId);}
 return true;}
 function taskManagerStatusBannerHtml(t){
+if(window.MoshTaskFollowUp?.opinion?.(t))return '<div class="time-status-banner">'+taskViewMarkup('للاطلاع وإبداء الرأي','Feedback requested')+'</div>';
 if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.employeeState==='new'))
  return '<div class="time-status-banner">'+taskViewMarkup('بانتظار التوزيع','Awaiting assignment')+'</div>';
 const labels={new:'بانتظار الاستلام',received:'تم استلام المهمة',working:'المهمة قيد العمل',paused:'المهمة متوقفة مؤقتاً',submitted:'بانتظار مراجعة المدير',finished:'منتهية'};const hints={new:'بانتظار الموظف لبدء دورة التنفيذ',received:'تم الاستلام ويمكن بدء احتساب الوقت',working:'الوقت الفعلي قيد الاحتساب الآن',paused:'يمكن المتابعة أو إنهاء المهمة',submitted:'تم إنهاء التنفيذ وإرسالها للمراجعة',finished:t.status==='in_progress'?'انتهى التنفيذ في القسم الحالي':'انتهت دورة التنفيذ'};const st=t.employeeState||'new';const icon=st==='working'?'▶':st==='paused'?'Ⅱ':st==='submitted'?'✓':'◷';return `<div class="time-status-banner"><div class="time-status-icon">${icon}</div><div><b>${taskViewMarkup(labels[st]||workflowEmployeeLabel(t))}</b><span>${taskViewMarkup(hints[st]||'متابعة حالة تنفيذ المهمة')}</span></div></div>`;}
 function taskManagerEmployeeCardsHtml(t){const rows=taskEmployeeWorkTotals(t);if(!rows.length)return `<div class="empty" style="padding:14px"><span data-mosh-language-label="No time has been recorded for any employee yet."><span data-mosh-arabic-source>لم يبدأ تسجيل وقت لأي موظف بعد.</span></span></div>`;const assignee=normalizeStaffName(t.assignee||'');return `<div class="time-employee-grid">${rows.map(row=>{const name=normalizeStaffName(row.employeeName||'')||'غير محدد';const current=name===assignee;const active=current&&t.employeeState==='working';const stateText=active?'يعمل الآن':current&&t.employeeState==='paused'?'متوقف مؤقتاً':current&&t.employeeState==='submitted'?'بانتظار المراجعة':'سجل محفوظ';const initial=(name.trim().charAt(0)||'م').toUpperCase();return `<div class="time-employee-card ${current?'active':''}"><div class="time-employee-top"><div class="time-employee-name"><div class="time-employee-avatar">${esc(initial)}</div><b>${esc(name)}</b></div><span class="time-employee-state ${active?'active':''}">${(window.MoshLanguage?window.MoshLanguage.uiHtml(window.MoshLanguage.uiCaption(stateText)):(stateText))}</span></div><div class="time-employee-stats"><div class="time-employee-stat"><div class="label"><span data-mosh-language-label="Total employee time"><span data-mosh-arabic-source>إجمالي وقت الموظف</span></span></div><div class="value" data-task-employee-time="${esc(t.id)}" data-employee-id="${esc(row.employeeId||'')}" data-employee-name="${esc(name)}">${formatTaskWorkDuration(row.workedMs)}</div></div><div class="time-employee-stat"><div class="label"><span data-mosh-language-label="Work sessions"><span data-mosh-arabic-source>عدد جلسات العمل</span></span></div><div class="value">${row.sessionCount}</div></div></div></div>`;}).join('')}</div>`;}
 function taskManagerControlsHtml(t,containerId){
+if(window.MoshTaskFollowUp?.opinion?.(t))return '';
 if(t.pendingManagerDistribution)t={...t,assignee:'',assigneeId:'',employeeState:'new'};
 const socialPending=window.MoshSocialSubtask?.pending(t);
 const reviewOnly=window.MoshTaskFollowUp?.blocksCompletion?.(t);
@@ -4828,7 +4831,7 @@ const employeeOptions=departmentAssigneeOptions(department,t.assigneeId,t.assign
 let execution='';if(t.assignee&&(window.MoshReceiptModel49?MoshReceiptModel49.category(t)==='new':t.employeeState==='new')){execution=`<div class="task-manager-section">
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
    <div class="task-manager-row actions-only">
-    <button type="button" class="btn primary" onclick="employeeReceiveTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Task Acknowledged"><span data-mosh-arabic-source>تم استلام المهمة</span></span></button>
+    <button type="button" class="btn primary" onclick="employeeReceiveTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')">${taskViewMarkup(window.MoshTaskFollowUp?.receiptLabel?.(t)||'استلام المهمة',t.returnedForRevision?'Receive revision':'Receive task')}</button>
    </div>
   </div>`;}else if(t.assignee&&t.employeeState==='received'){execution=`<div class="task-manager-section">
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
@@ -4839,14 +4842,14 @@ let execution='';if(t.assignee&&(window.MoshReceiptModel49?MoshReceiptModel49.ca
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
    <div class="task-manager-row actions-only">
     <button type="button" class="btn" onclick="employeePauseTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Pause"><span data-mosh-arabic-source>إيقاف مؤقت</span></span></button>
-    ${reviewOnly?'':`<button type="button" class="btn primary" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')">${window.MoshTaskInbox49?.needsMarketingApproval?.(t)?taskViewMarkup('إرسال للاعتماد','Submit for approval'):'<span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span>'}</button>`}
+    ${reviewOnly?'':`<button type="button" class="btn primary" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')">${window.MoshTaskInbox49?.needsMarketingApproval?.(t)?taskViewMarkup('إنهاء أو إرسال للنشر','Finish or send for publishing'):'<span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span>'}</button>`}
     ${t.returnedForRevision?'<span class="workflow-status returned"><span data-mosh-language-label="Returned for revision"><span data-mosh-arabic-source>مُعادة للتعديل</span></span></span>':''}
    </div>
   </div>`;}else if(t.assignee&&t.employeeState==='paused'){execution=`<div class="task-manager-section">
    <div class="task-manager-section-title"><span data-mosh-language-label="Execution"><span data-mosh-arabic-source>التنفيذ</span></span></div>
    <div class="task-manager-row actions-only">
     <button type="button" class="btn primary" onclick="employeeStartTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="In progress"><span data-mosh-arabic-source>جارٍ العمل</span></span></button>
-    ${reviewOnly?'':`<button type="button" class="btn" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')">${window.MoshTaskInbox49?.needsMarketingApproval?.(t)?taskViewMarkup('إرسال للاعتماد','Submit for approval'):'<span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span>'}</button>`}
+    ${reviewOnly?'':`<button type="button" class="btn" onclick="employeeSubmitTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')">${window.MoshTaskInbox49?.needsMarketingApproval?.(t)?taskViewMarkup('إنهاء أو إرسال للنشر','Finish or send for publishing'):'<span data-mosh-language-label="Completed"><span data-mosh-arabic-source>منتهية</span></span>'}</button>`}
     ${t.returnedForRevision?'<span class="workflow-status returned"><span data-mosh-language-label="Returned for revision"><span data-mosh-arabic-source>مُعادة للتعديل</span></span></span>':''}
    </div>
   </div>`;}else if(waitingManager){execution=`<div class="task-manager-section">

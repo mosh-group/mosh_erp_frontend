@@ -81,7 +81,7 @@ test('client tracking is available again after the internal review and delivery'
   assert.ok(button({stage:'delivered'}));
 });
 
-test('social posts use a separate client action only for a single owner and require manager approval',()=>{
+test('a single owner records client approval separately without a manager request',()=>{
   const {ctx,actor,window,task} = load();
   const clientSrc=fs.readFileSync(path.resolve(__dirname,'../js/mosh-key-account-flow.js'),'utf8');
   vm.runInNewContext(clientSrc.replace('{available, button, open}', '{available, button, open, rowHtml}'),ctx);
@@ -96,9 +96,14 @@ test('social posts use a separate client action only for a single owner and requ
   delete t.socialFlow;
   assert.equal(client.button({...t,employeeState:'submitted',legacySocialStage:'key_account'}),'');
   const row={id:'42',socialReview:true,flowStatus:'pending',actions:['approve']};
-  assert.match(client.rowHtml(row),/طلب اعتماد المدير/);
-  assert.doesNotMatch(client.rowHtml({...row,flowStatus:'approved',actions:[]}),/فراس/);
-  assert.doesNotMatch(client.rowHtml({...row,socialReview:false}),/فراس/);
+  for (const socialReview of [true,false]) {
+    const pending=client.rowHtml({...row,socialReview});
+    assert.match(pending,/تسجيل موافقة العميل/);
+    assert.doesNotMatch(pending,/طلب اعتماد المدير|فراس/);
+    const approved=client.rowHtml({...row,socialReview,flowStatus:'approved',actions:[]});
+    assert.match(approved,/سُجّلت موافقة العميل/);
+    assert.doesNotMatch(approved,/اعتماد المدير|فراس/);
+  }
 });
 
 test('social assignment works for new staff without giving them client approval access',()=>{
@@ -363,6 +368,46 @@ function publishingTask(t) {
   return t;
 }
 
+test('direct social and package publications do not claim manager approval',()=>{
+  const {flow,task,actor}=load();
+  actor('publisher');
+  for (const sent of ['directSentBy','packageSentBy']) {
+    const t=publishingTask(task('publishing','publisher'));
+    t.socialFlow={stage:'publishing',publisherId:'publisher',keyAccountId:'requester',[sent]:'sender'};
+    assert.equal(flow.entry(t)[0],'إجراءات النشر');
+    assert.equal(flow.stage(t)[0],'بانتظار النشر');
+    assert.equal(flow.entry({...t,assigneeId:'other'}),null);
+  }
+});
+
+test('a direct handoff replaces the old approval action for a marketing employee',()=>{
+  const {flow,task,actor}=load();
+  actor('one',true);
+  const t={...task('key_account','one',['one']),handoffAvailable:true,keyAccountFlow:{status:'approved'}};
+  assert.equal(flow.entry(t),null);
+  assert.equal(flow.button(t),'');
+  t.socialFlow.deliveredProduction={productionDepartment:'التصوير'};
+  assert.equal(flow.entry(t),null);
+  delete t.keyAccountFlow;
+  assert.match(flow.entry(t)[0],/إجراءات التسويق/);
+  assert.doesNotMatch(flow.button(t),/اعتماد/);
+});
+
+test('publishing distribution reminders use the handoff recipient picker',async()=>{
+  const {flow,task,actor,window,managers}=load();
+  managers['النشر']='manager';
+  actor('manager');
+  const t=task('production_assignment','manager');
+  t.department='النشر';
+  t.handoffAvailable=true;
+  t.socialFlow.publishingQueue=true;
+  assert.equal(flow.button(t),'');
+  let opened;
+  window.MoshTaskFollowUp={openPublishing:task=>{opened=task;}};
+  await flow.open(t.id);
+  assert.equal(opened,t);
+});
+
 test('the approved publisher can report without a timer, then only the Marketing owner can confirm',()=>{
   const {flow,task,actor,window}=load();
   const t=publishingTask(task('publishing','publisher'));
@@ -590,7 +635,8 @@ test('a publisher can hand off to one other publisher without recording publicat
   assert.match(f.fields.innerHTML,/<select required name="employeeId"/);
   assert.doesNotMatch(f.fields.innerHTML,/value="publisher"|type="checkbox"|spentAmount|name="currency"/);
   assert.match(f.fields.innerHTML,/value="other"/);
-  assert.match(f.fields.innerHTML,/اعتمادها ومرفقاتها/);
+  assert.match(f.fields.innerHTML,/مع مرفقاتها/);
+  assert.doesNotMatch(f.fields.innerHTML,/اعتمادها/);
   await f.submit();
   assert.equal(f.writes.length,0);
   f.form.elements.employeeId.value='other';
@@ -682,7 +728,8 @@ test('a return preselects the original Marketing requester by id and sends only 
   assert.match(f.fields.innerHTML,/موظف التسويق المستلم/);
   assert.match(f.fields.innerHTML,/<select required name="employeeId"/);
   assert.match(f.fields.innerHTML,/سارة.*تقى/);
-  assert.match(f.fields.innerHTML,/اعتماد مدير التسويق/);
+  assert.match(f.fields.innerHTML,/إعادة إرسالها للنشر/);
+  assert.doesNotMatch(f.fields.innerHTML,/اعتماد مدير التسويق/);
   assert.doesNotMatch(f.fields.innerHTML,/multiple|checkbox|name="department"|موظف نشر آخر|spentAmount|name="currency"/);
   assert.equal(f.form.elements.employeeId.value,'requester');
   const note=f.form.elements.note;
@@ -1158,6 +1205,14 @@ test('post-delivery revision shortcut belongs only to the current Marketing requ
       .map(flow=>({socialFlow:{...item.socialFlow,...flow}}))]) {
     assert.doesNotMatch(flow.button({...item,...extra},'btn'),shortcut);
   }
+});
+
+test('a flexible handoff removes the old manager request while keeping the revision action',async()=>{
+  const f=deliveredSocial();
+  f.item.handoffAvailable=true;
+  await f.open({stage:'key_account',producerName:'المصوّر السابق',actions:['route','review','revise']});
+  assert.doesNotMatch(f.body.html,/data-social-command="(review|route)"|إرسال للاعتماد/);
+  assert.match(f.fields.innerHTML,/مباشرة إلى.*المصوّر السابق/);
 });
 
 test('old deliveries fetch revise via the normal workflow if supported, and never infer it from the task alone',async()=>{

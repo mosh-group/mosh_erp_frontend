@@ -84,7 +84,7 @@ async def main():
  await jump(s,p,10,50);check('Outside fingerprint attendance no reminder',not await p.evaluate('MoshActivityReminder51.isOpen()'))
  check('Main lifecycle has no runtime errors',not h[4],h[4])
  # UI geometry and quick inbox access.
- await p.locator('#wd51FilterToggle').click()
+ check('Inbox categories and search open directly',await p.locator('#wd51FilterToggle').count()==0 and await p.locator('[data-wd51-home-tab="active"]').is_visible() and await p.locator('#wd51HomeSearch').is_visible())
  await p.locator('[data-wd51-home-tab="active"]').click();await p.locator('#wd51HomeSearch').press_sequentially('كيس',delay=40);await p.wait_for_timeout(1500)
  rows=p.locator('#wd51HomeRows .wd51-home-task')
  check('Compact inbox search keeps focus and filters list',await p.locator('#wd51HomeSearch').evaluate('(e)=>e===document.activeElement') and await rows.count()==0)

@@ -79,7 +79,7 @@ html[data-mosh-theme="light"] #wdRunningTask {background:linear-gradient(100deg,
  font-weight:600;font-size:14px;min-height:36px;padding:5px 12px;cursor:pointer;list-style:none;
 }
 #mr49Inbox .wd51-tool svg {width:16px;height:16px;flex-basis:16px}
-#wd50Panel #mr49Inbox .wd51-tool:is(:hover,.active,[aria-expanded="true"]),#mr49Inbox #wd51ListMenu[open] summary {border-color:var(--day-gold);color:var(--day-gold)}
+#wd50Panel #mr49Inbox .wd51-tool:hover,#mr49Inbox #wd51ListMenu[open] summary {border-color:var(--day-gold);color:var(--day-gold)}
 #wd51ListMenu {position:relative}
 #wd51ListMenu summary::-webkit-details-marker {display:none}
 #wd51ListMenu .wd51-options {
@@ -187,7 +187,7 @@ html.mosh-compact01 #appShell #employeeSpaceV11 .wd07-body #wd50Task {
  #wd51HomeRows .wd51-status {grid-row:3}
  #wd51HomeRows .wd53-task-client {grid-row:2}
  #mr49Inbox #wd51HomeTabs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
- #mr49Inbox #wd51HomeTabs button:first-child {grid-column:1/-1}
+ #mr49Inbox #wd51HomeTabs:has([data-wd51-home-tab="opinion"]:not([hidden])) button:first-child {grid-column:1/-1}
 }
 @container inbox (max-width:590px) {
  #wdRunningTask {padding:12px;grid-template-columns:minmax(0,1fr);gap:10px}

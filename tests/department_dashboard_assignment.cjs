@@ -14,6 +14,11 @@ class Element {
   constructor(id) { this.id = id; this.dataset = {}; this.style = {}; this.innerHTML = ''; this.hidden = false; this.open = false; this.parentElement = null; this.children = []; this.classList = {contains: name => name === 'active', remove() {}, add() {}}; }
   querySelector(selector) { if (selector === '.db9' && this.innerHTML.includes('class="db9"')) return new Element('dashboard'); if (selector === 'form' || selector === '.db9-search') return new Element('form'); return null; }
   querySelectorAll() { return []; }
+  hasAttribute(name) {
+    if (!name.startsWith('data-')) return name === 'id' && !!this.id;
+    const key = name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    return Object.hasOwn(this.dataset, key);
+  }
   addEventListener() {}
   contains() { return true; }
   insertAdjacentHTML(where, html) { this.innerHTML += html; }
@@ -62,7 +67,7 @@ sandbox.openProductiveRunningTasksPage = key => {
 };
 run('const $a={render:renderProductiveDistributionBoard,open:openProductiveDistributionPage,running:openProductiveRunningTasksPage,go:goApp};');
 run(between(dashboards, 'function $am(k,', 'function $ap(d)'));
-run(between(dashboards, 'function $bt(k)', 'function $ca(k,id)'));
+run(between(dashboards, 'function dashboardHost(k)', 'function $ca(k,id)'));
 run(between(dashboards, 'function $cj(k)', 'const platformTaskStatuses='));
 run('window.MoshDepartmentDashboard={' + between(dashboards, 'openDashboard(k){', ',inspect:k=>') + '};');
 run(between(core, 'function refreshProductiveView(key)', 'async function assignProductiveTaskFromBoard('));

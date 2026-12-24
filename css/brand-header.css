@@ -379,7 +379,6 @@ html.mosh-meta.mosh-compact01 #appShell .topbar #topActivity > #topMoreBtn[aria-
   min-width: 17px; height: 17px; padding: 0 3px; border-radius: 10px;
   border: 1px solid var(--compact-bg); font: 700 10px/15px Arial,sans-serif;
 }
-#appShell #topActivity #personalRemindersBtn.pr-pending::after { inset-inline-end: calc(50% - 14px); }
 #appShell #topAccount {
   position: fixed; inset: auto; margin: 0; box-sizing: border-box;
   pointer-events: auto; overflow: auto; overscroll-behavior: contain;

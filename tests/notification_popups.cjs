@@ -150,6 +150,17 @@ test('marketing handoffs localize the action and preserve the escaped task name'
  assert.match(f.popup.innerHTML,/final approval or request changes/);
 });
 
+test('both versions of the delivery alert explain direct publishing and voluntary feedback',async()=>{
+ for (const body of [
+  'اعتمد مدير القسم المنفّذ العمل وسلّمه إليك. أكمل المهمة ثم أرسلها لمدير التسويق لاعتماد النشر.',
+  'سلّمك مدير القسم المنفّذ العمل. يمكنك إرساله للنشر مباشرة أو طلب رأي مديرك.'
+ ]){
+  const f=await fixture([notice('delivery',{type:'task',taskEvent:'assignment',taskId:'T1',title:'تم التسليم للتسويق: إعلان',body})]);
+  assert.match(f.popup.innerHTML,/للنشر مباشرة أو طلب رأي مديرك/);
+  assert.doesNotMatch(f.popup.innerHTML,/لاعتماد النشر/);
+ }
+});
+
 test('publisher confirmation and revisions retain the same task link, exact spend and escaped employee text',async()=>{
  for(const [heading,body,englishHeading,englishBody] of [
   ['تم النشر:','مبلغ التمويل: 0.00 USD. أكّد الإنهاء لإغلاق المهمة.','Published:','Amount spent: 0.00 USD. Confirm completion to close the task.'],

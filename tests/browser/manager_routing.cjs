@@ -22,7 +22,7 @@ async function exercise(browser,manager) {
   let stale=false;
   await page.route('**/api/r34/tasks/941/manager-routing-options',route=>route.fulfill({json:{success:true,data:{
     id:'941',version:task._version+(stale?1:0),employees:[{id:'D2',name:'مصمم بديل',activeCount:3}],
-    departments:[{name:'التسويق',manager:'مدير التسويق',approval:false},{name:'النشر',manager:'مدير التسويق',approval:true}]
+    departments:[{name:'التسويق',manager:'مدير التسويق',approval:false},{name:'النشر',manager:'مدير النشر',approval:false}]
   }}}));
   await page.route('**/api/r34/tasks/941/manager-routing',route=>{
     const request=route.request(),body=request.postDataJSON();
@@ -63,16 +63,17 @@ async function exercise(browser,manager) {
     await employee.filter({hasText:'مصمم بديل'}).waitFor();
     assert.equal(await page.evaluate(()=>state.salesTasks[0].assigneeId),'D2');
     await department.click();
-    await menu.getByRole('option',{name:/النشر/}).filter({hasText:'بموافقة مدير التسويق'}).waitFor();
+    await menu.getByRole('option',{name:/التسويق.*مدير التسويق/}).waitFor();
+    assert.doesNotMatch(await menu.innerText(),/بموافقة مدير التسويق/);
     assert.equal(await menu.getByRole('option').count(),2);
-    await menu.getByRole('option',{name:/^التسويق.*مدير التسويق/}).click();
+    await menu.getByRole('option',{name:/^النشر.*مدير النشر/}).click();
     await page.waitForFunction(()=>!state.salesTasks.some(t=>String(t.id)==='941'));
     await facts.waitFor({state:'hidden'});
     assert.equal(sent.length,2);
     assert.ok(sent[0].requestId && sent[1].requestId && sent[0].requestId!==sent[1].requestId);
     assert.deepEqual(sent.map(({requestId,...payload})=>payload),[
       {method:'POST',version:4,employeeId:'D2'},
-      {method:'POST',version:5,department:'التسويق'}
+      {method:'POST',version:5,department:'النشر'}
     ]);
   }
   assert.deepEqual(writes,[]);

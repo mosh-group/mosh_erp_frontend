@@ -41,7 +41,9 @@ function prepare({state,user}) {
     });
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshTaskFollowUp && window.MoshWorkdesk50 && !document.getElementById('moshEntry36'));
-    await page.locator('#wd51FilterToggle').click();
+    await page.locator('#wd51HomeCustomer').waitFor();
+    assert.equal(await page.locator('#wd51FilterToggle').count(),0);
+    assert.ok(await page.locator('#wd51HomeSearch').isVisible());
     await page.locator('[data-wd51-home-tab=new]').click();
     const rows=page.locator('#wd51HomeRows');
     const title=rows.locator('[data-task-id=first] .mt54-title-text');

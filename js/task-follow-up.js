@@ -41,13 +41,24 @@
     reroute: ['أُرسلت المهمة للقسم للتوزيع.', 'Sent to the department for assignment.']
   };
   const find = id => (state.salesTasks || []).find(t => String(t.id) === String(id));
-  // Keep the publisher's timer, but replace generic finish with the approved handoff.
+  const opinion = t => t?.status === 'in_progress' && !t.archivedAt && !t.deletedAt &&
+    (t.socialFlow?.stage === 'opinion' || t.followUp?.stage === 'opinion');
+  const selfAssignment = t => {
+    const route = t?.socialFlow || t?.followUp;
+    return !!t?.assigneeId && !t.returnedForRevision && route?.assignedById === t.assigneeId &&
+      route?.handoffFrom?.id === t.assigneeId;
+  };
+  const revision = t => !selfAssignment(t) && (t?.returnedForRevision || t?.followUp?.stage === 'changes' ||
+    (t?.socialFlow?.stage === 'production' && !!t.socialFlow.revisionNote));
+  const receiptLabel = t => revision(t) ? 'استلام التعديل' : 'استلام المهمة';
+  // Both direct assignments and earlier approved ones use the publication controls.
   const awaitingPublication = t => !t?.pendingManagerDistribution && (t?.followUpActions?.includes('publish') ||
-    (t?.department === 'النشر' && !!t.assigneeId && t.followUp?.stage === 'routed' && t.followUp.publishingApproved === true));
+    (t?.department === 'النشر' && !!t.assigneeId && t.followUp?.stage === 'routed' &&
+      (t.followUp.publishingDirect === true || t.followUp.publishingApproved === true)));
   const requiresReview = t => !t?.pendingManagerDistribution &&
     (awaitingPublication(t) || t?.followUp?.stage === 'changes' || (t?.followUp?.requiresReview === true && !!(t.assigneeId || t.assignee)));
   // Older submissions can still be handed to their requester, never closed by generic manager approval.
-  const decision = t => (['review','final','published'].includes(t?.followUp?.stage) ||
+  const decision = t => opinion(t) || (['review','final','published'].includes(t?.followUp?.stage) ||
     (t?.employeeState === 'submitted' && requiresReview(t))) && !t.followUpWaiting;
   const blocksCompletion = t => requiresReview(t) || decision(t);
   const missingInfo = t => (t?.socialFlow?.stage === 'key_account' && t.socialFlow.returnedForInfo === true) ||
@@ -55,10 +66,12 @@
   const actions = t => {
     if (!t || t.followUpWaiting) return [];
     const list = (Array.isArray(t.followUpActions) ? t.followUpActions : []).filter(a=>Object.hasOwn(names,a));
-    return t.handoffAvailable ? ['handoff',...list.filter(a=>a !== 'reroute' && a !== 'supplement')] : list;
+    return t.handoffAvailable ? ['handoff',...list.filter(a=>!['reroute','supplement','manager_publish'].includes(a))] : list;
   };
   const deliveredRevision = (t,command) => command === 'request_changes' && t.followUp?.stage === 'delivered';
-  const commandTitle = (t,command) => command === 'handoff' && t.socialFlow?.publishingQueue
+  const commandTitle = (t,command) => command === 'handoff' && opinion(t)
+    ? ['إبداء الرأي أو تحويل المهمة','Give feedback or transfer']
+    : command === 'handoff' && t.socialFlow?.publishingQueue
     ? ['توزيع للنشر','Assign publisher'] : deliveredRevision(t,command)
     ? ['طلب تعديل من القسم المنفّذ','Request changes from the production department']
     : command === 'reroute' && !queueRoute(t) ? ['تحويل المهمة','Transfer task'] : names[command];
@@ -96,16 +109,18 @@
     if (t?.followUpWaiting) return 'review';
     if (!t || t.pendingManagerDistribution || t.deletedAt || t.archivedAt ||
         (t.status && !['new','in_progress'].includes(t.status))) return '';
+    if (opinion(t)) return 'opinion';
     // The publication notice is a new, confirmation-only item in Marketing.
-    if (t.followUp?.stage === 'published') return 'new';
+    if (t.followUp?.stage === 'published' || (t.employeeState === 'new' && selfAssignment(t))) return 'new';
     if (decision(t)) return 'returned';
     if (['submitted','approved','finished','working'].includes(t.employeeState)) return '';
     if ((!t.employeeState || t.employeeState === 'new') &&
-        (missingInfo(t) || t.followUp?.repeat || ['returned','changes','delivered'].includes(t.followUp?.stage))) return 'returned';
+        (revision(t) || missingInfo(t) || t.followUp?.repeat || ['returned','delivered'].includes(t.followUp?.stage))) return 'returned';
     if (t.returnedForRevision && t.employeeState !== 'received' && !window.MoshReceiptModel49?.receipt?.(t)) return 'returned';
     return '';
   }
   function label(t) {
+    if (opinion(t)) return 'للاطلاع وإبداء الرأي';
     const f = t?.followUp;
     if (t?.followUpWaiting) return f?.stage === 'final' ? 'بانتظار الاعتماد النهائي' :
       'بانتظار موافقة ' + (f?.senderName || 'المرسل');
@@ -121,6 +136,11 @@
   }
   function summary(t) {
     const route = t?.socialFlow || t?.followUp;
+    if (opinion(t)) {
+      return '<div class="task-follow-note"><span dir="auto">'+markup('طلب إبداء الرأي من','Feedback requested by')+
+        ' <bdi data-mosh-record>'+esc(route.opinionFrom?.name)+'</bdi>'+
+        (route.opinionNote ? ' · '+esc(route.opinionNote) : '')+'</span></div>';
+    }
     const from = route?.handoffFrom;
     const parts = [];
     if (from?.name) parts.push(markup('المرسل','Sender')+' · '+esc(from.name)+' — '+esc(from.department));
@@ -154,7 +174,7 @@
   }
   function buttons(t) {
     return actions(t).map(command => '<button type="button" class="btn r35-ui-navigation task-follow-button' +
-      (['approve_review','deliver','request_review','publish','confirm_published'].includes(command) ? ' primary' : '') +
+      (opinion(t) || ['approve_review','deliver','request_review','publish','confirm_published'].includes(command) ? ' primary' : '') +
       '" data-follow-command="' + command + '" data-follow-task="' + esc(t.id) +
       '" data-follow-version="' + esc(t._version) + '">' + markup(...commandTitle(t,command)) + '</button>').join('');
   }
@@ -193,11 +213,14 @@
       markup(...commandTitle(t,command)) + '</button><button type="button" class="r34-btn" data-follow-cancel>' +
       markup('إلغاء','Cancel') + '</button></footer></form>';
     if (command === 'handoff') return header +
+      (opinion(t) ? summary(t) : '') +
       '<button class="r34-btn" type="button" data-back-sender hidden></button>'+
       '<label>'+markup('القسم المستلم','Receiving department')+
       '<select name="department" required data-mosh-select-search="off"><option value="">'+markup('جارٍ التحميل…','Loading…')+'</option></select></label>'+
       '<label hidden data-recipient>'+markup('المستلم','Recipient')+'<select name="employeeId" data-mosh-select-search="off"></select></label>'+
-      '<small role="status" data-route-hint></small><label>'+markup('ملاحظة للمستلم (اختياري)','Note for recipient (optional)')+
+      '<small role="status" data-route-hint></small><label>'+(opinion(t)
+        ? markup('رأيك أو ملاحظتك (اختياري)','Feedback or note (optional)')
+        : markup('ملاحظة للمستلم (اختياري)','Note for recipient (optional)'))+
       '<textarea name="note" rows="2" maxlength="2000"></textarea></label>'+footer;
     if (command === 'manager_publish') return header + '<p>' +
       markup('سيستلم مدير قسم النشر المهمة لتوزيعها على موظفيه.', 'The publishing manager will receive this task for assignment.') + '</p>' + footer;
@@ -235,8 +258,8 @@
       (publishing ? '<label>' + markup('موظف التسويق المستلم','Marketing recipient') +
         '<select name="employeeId" required disabled data-mosh-select-search="off"></select></label>' +
         '<small role="status" data-return-status>' + markup('جارٍ تحميل الموظفين…','Loading employees…') + '</small>' +
-        '<small>' + markup('تعود نفس المهمة مع سبب الإرجاع إلى الموظف المختار، وتحتاج لاعتماد مدير التسويق مجدداً قبل النشر.',
-          'The selected employee receives this task and your reason. Marketing manager approval is required again before publishing.') + '</small>'
+        '<small>' + markup('تعود المهمة مع ملاحظتك إلى الموظف المختار ليعدّلها ويعيد إرسالها للنشر.',
+          'The selected employee receives this task and your note, and can resubmit it for publishing after revision.') + '</small>'
         : route ? '<label>' + (menu.people.size ? markup('المستلم','Recipient') : markup('القسم المستلم','Receiving department')) +
         '<select name="department" required><option value="">' +
         (menu.people.size ? markup('اختر موظفاً أو قسماً','Choose an employee or department') : markup('اختر القسم','Choose a department')) +
@@ -314,7 +337,10 @@
     if (String(overlay?.current()?.id) === v.id) overlay.close();
     else if (v.workspace?.isConnected) v.workspace.querySelector('.mw08-chrome > button:last-child')?.click();
     repaint(v);
-    window.MoshUI19?.toast?.(...(v.direct
+    window.MoshUI19?.toast?.(...(v.opinionRequest ? ['أُرسلت المهمة لمدير قسمك لإبداء الرأي.','Feedback requested from your manager.']
+      : v.opinionReturn ? ['أُعيدت المهمة للمرسل للمتابعة.','Returned to the sender for follow-up.']
+      : v.takeTask ? ['أُضيفت المهمة إلى مهامك الجديدة.','Task added to your new tasks.']
+      : v.sentForPublishing ? (v.direct ? ['أُرسلت المهمة مباشرةً إلى موظف النشر.','Task sent directly to the publisher.'] : success.manager_publish) : v.direct
       ? ['أُرسلت المهمة مباشرةً إلى الموظف المختار.','Task sent directly to the selected employee.'] : v.afterDelivery
       ? ['أُرسل طلب التعديل إلى القسم المنفّذ.','Revision requested from the production department.'] : v.approval ? ['أُرسلت لمدير التسويق لاعتماد النشر.','Sent for Marketing approval.'] : success[v.command]));
     void window.MoshAlerts19?.refresh?.(true);
@@ -338,37 +364,79 @@
       if (String(data.id) !== v.id || data.version !== v.version || find(v.id)?._version !== v.version)
         throw new Error('تغيّرت المهمة. حدّث القائمة.');
       const teams = new Map(Object.entries(data.teams));
-      const from = data.sender || (t.socialFlow || t.followUp)?.handoffFrom;
+      if (v.publishingOnly) {
+        const team = teams.get('النشر');
+        dept.disabled = true;
+        dept.replaceChildren(option('النشر',plain('النشر','Publishing')));
+        if (!team || team.approval || (!team.manager && !team.employees?.length)) {
+          hint.textContent = plain('لا يوجد مستلم متاح للنشر حالياً. لم تتغيّر المهمة.','No publisher is available. The task has not changed.');
+          return;
+        }
+      }
+      const route = t.socialFlow || t.followUp;
+      const from = data.sender || route?.opinionFrom || route?.handoffFrom;
+      const reviewing = opinion(t);
       const previous = teams.get(from?.department);
-      dept.replaceChildren(option('',plain('اختر القسم','Choose department')),
+      if (!v.publishingOnly) dept.replaceChildren(option('',plain('اختر القسم','Choose department')),
         ...Array.from(teams,([name,team])=>option(name,team.approval ? plain('النشر · عبر مدير التسويق','Publishing · via Marketing approval') : name)));
       if (!teams.size) hint.textContent = plain('لا يوجد مستلم متاح حالياً.','No recipient available.');
+      const updateAction = () => {
+        const team = teams.get(dept.value);
+        const person = team?.employees?.find(p=>p.id === employee.value);
+        v.opinionRequest = !!team?.opinion && !person;
+        v.opinionReturn = reviewing && !!person && person.id === from?.id && dept.value === from.department;
+        v.takeTask = reviewing && !!person?.self;
+        const publishing = team && !team.approval && dept.value === 'النشر' && t.department !== 'النشر';
+        hint.textContent = team?.approval ? plain('ستُرسل لمدير التسويق للاعتماد أولاً.','Goes to the Marketing manager for approval first.')
+          : v.opinionRequest ? plain('تظهر عند مدير قسمك ضمن «إبداء الرأي».','Appears in your manager’s feedback inbox.')
+          : v.takeTask ? plain('ستظهر في مهامك الجديدة دون بدء التوقيت.','Adds the task to your new tasks without starting a timer.')
+          : publishing && team.manager && !person ? plain('يستلم مدير قسم النشر المهمة لتوزيعها.','The Publishing manager will assign the task.')
+          : !teams.size ? plain('لا يوجد مستلم متاح حالياً.','No recipient available.') : '';
+        submit.textContent = team?.approval ? plain('طلب اعتماد النشر','Request publishing approval')
+          : v.opinionRequest ? plain('إرسال لإبداء الرأي','Request feedback')
+          : v.opinionReturn ? plain('إرجاع للمرسل','Return to sender')
+          : v.takeTask ? plain('إسناد لنفسي','Assign to myself')
+          : publishing ? plain('إرسال للنشر','Send for publishing') : plain('تحويل المهمة','Transfer task');
+        submit.disabled = !team || (!team.manager && !team.approval && !person);
+      };
+      employee.onchange = updateAction;
       dept.onchange = () => {
         const team = teams.get(dept.value);
         employee.replaceChildren();
         employee.disabled = !team || !!team.approval;
         form.querySelector('[data-recipient]').hidden = employee.disabled;
         employee.required = !employee.disabled && !team.manager;
-        hint.textContent = team?.approval ? plain('ستُرسل لمدير التسويق للاعتماد أولاً.','Goes to the Marketing manager for approval first.') : '';
-        submit.textContent = team?.approval ? plain('طلب اعتماد النشر','Request publishing approval') : plain('تحويل المهمة','Transfer task');
         if (team && !team.approval) {
-          employee.add(option('',team.manager ? plain('مدير القسم للتوزيع','Manager for assignment')+' — '+team.manager : plain('اختر الموظف','Choose employee')));
-          for (const p of team.employees) employee.add(option(p.id,p.name));
+          employee.add(option('',team.manager ? team.manager+' — '+(team.opinion
+            ? plain('لإبداء الرأي','For feedback') : plain('مدير القسم للتوزيع','Manager for assignment'))
+            : plain('اختر الموظف','Choose employee')));
+          for (const p of team.employees) {
+            const name = p.self ? plain('إسناد لنفسي','Assign to myself')+' — '+p.name
+              : reviewing && p.id === from?.id ? plain('إرجاع إلى','Return to')+' '+p.name : p.name;
+            employee.add(option(p.id,name));
+          }
         }
-        submit.disabled = !team;
+        updateAction();
       };
-      if (previous && !previous.approval && (previous.managerId === from.id || previous.employees.some(p=>p.id === from.id))) {
+      if (!v.publishingOnly && previous && !previous.approval && (previous.managerId === from.id || previous.employees.some(p=>p.id === from.id))) {
         back.hidden = false;
-        back.textContent = plain('إعادة إلى المرسل','Return to sender')+' · '+from.name;
+        back.textContent = (previous.opinion && previous.managerId === from.id
+          ? plain('طلب رأي المدير','Request manager feedback') : plain('إعادة إلى المرسل','Return to sender'))+' · '+from.name;
         back.onclick = () => {
           dept.value=from.department;
           dept.onchange();
           employee.value=previous.managerId === from.id ? '' : from.id;
+          updateAction();
           form.elements.note.focus();
         };
       }
       v.teams = teams;
-      if (t.socialFlow?.publishingQueue && teams.has('النشر')) {
+      if (v.publishingOnly) {
+        dept.onchange();
+      } else if (reviewing && teams.has(t.department)) {
+        dept.value = t.department;
+        dept.onchange();
+      } else if (t.socialFlow?.publishingQueue && teams.has('النشر')) {
         dept.value = 'النشر';
         dept.onchange();
       }
@@ -376,7 +444,19 @@
       if (v.dialog.open) ui().error(v.dialog,error);
     }
   }
-  function open(t,command,workspace) {
+  // The Marketing finish dialog uses the same checked handoff, never a generic task submission.
+  function openPublishing(t) {
+    const current = find(t.id);
+    if (!current || current._version !== t._version || !actions(current).includes('handoff')) {
+      window.MoshUI19?.toast?.('الإرسال للنشر غير متاح حالياً. حدّث المهمة وحاول مجدداً.',
+        'Publishing is unavailable. Refresh the task and try again.');
+      window.MoshTaskInbox49?.requestRefresh?.();
+      return;
+    }
+    const workspace = [...document.querySelectorAll('.mw08-workspace')].find(el=>el.dataset.taskId === String(t.id));
+    open(current,'handoff',workspace,!current.socialFlow?.publishingQueue);
+  }
+  function open(t,command,workspace,publishingOnly=false) {
     if (!ui() || document.getElementById(dialogId)?.open || !actions(t).includes(command)) return;
     if (command === 'confirm_published' && !publicationSummary(t.followUp)) {
       window.MoshUI19?.toast?.('تعذّرت قراءة مبلغ التمويل. حدّث المهمة قبل تأكيد الإنهاء.',
@@ -384,9 +464,9 @@
       window.MoshTaskInbox49?.requestRefresh?.();
       return;
     }
-    const v = {id:String(t.id),version:t._version,command,department:t.department,workspace,afterDelivery:deliveredRevision(t,command),
+    const v = {id:String(t.id),version:t._version,command,department:t.department,workspace,publishingOnly,afterDelivery:deliveredRevision(t,command),
       session:ui().snapshot(),request:{},busy:false};
-    const title = commandTitle(t,command);
+    const title = publishingOnly ? ['إرسال للنشر','Send for publishing'] : commandTitle(t,command);
     const menu = transfer(command) && transferMenu(queueRoute(t) ? [] : t.followUpEmployees, t.followUpDestinations || [], actions(t).includes('manager_finish'));
     v.dialog = ui().dialog(dialogId,window.MoshLanguage?.uiCaption(...title) ?? title[0],
       formHtml(t,command,menu),true);
@@ -420,11 +500,13 @@
       if (command === 'handoff') {
         input.department = form.elements.department.value;
         const team = v.teams?.get(input.department);
-        if (!team) return;
+        if (!team || (v.publishingOnly && (input.department !== 'النشر' || team.approval))) return;
         delete input.command;
         if (!team.approval && form.elements.employeeId.value) input.employeeId = form.elements.employeeId.value;
         if (!team.approval && !team.manager && !input.employeeId) return;
         v.approval = !!team.approval;
+        v.sentForPublishing = !v.approval && input.department === 'النشر' && v.department !== 'النشر';
+        v.direct = !!input.employeeId;
       }
       if (transfer(command)) {
         const value = form.elements.department.value;
@@ -478,5 +560,5 @@
     }
     open(t,b.dataset.followCommand,b.closest('.mw08-workspace'));
   },true);
-  window.MoshTaskFollowUp = {category,summary,label,waiting,buttons,decision,requiresReview,blocksCompletion,actions,queueRoute,transferMenu,awaitingPublication};
+  window.MoshTaskFollowUp = {openPublishing,opinion,receiptLabel,category,summary,label,waiting,buttons,decision,requiresReview,blocksCompletion,actions,queueRoute,transferMenu,awaitingPublication};
 })();

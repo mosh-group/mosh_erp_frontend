@@ -12,6 +12,8 @@ function render(force=false){
  // A child can be inspected inside the parent's overlay. Never execute the parent from that screen.
  const displayed=stage.querySelector('[id^="taskEditTitle_"]')?.id.slice('taskEditTitle_'.length);
  if(displayed!==String(t.id)){stage.querySelector('.emp48-workflow')?.remove();lastSignature='';return false;}
+ // The opinion panel in the task workspace has its own actions, without receipt or timing.
+ if(api.model.category(t)==='opinion'){stage.querySelector('.emp48-workflow')?.remove();lastSignature='';return false;}
  const signature=JSON.stringify([t.id,t._version,t.status,t.employeeState,t.returnedForRevision,t.assignee,t.workTiming?.activeStartedAt,t.workChat?.at(-1)?.id,api.isBusy(t.id),api.error(t.id),window.MoshAuth37?.canModule?.(info.app,'status')]);
  if(!force&&signature===lastSignature&&stage.querySelector('.emp48-workflow'))return true;
  rendering=true;

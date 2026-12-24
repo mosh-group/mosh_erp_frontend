@@ -24,9 +24,20 @@ test('approved publication replaces generic finish, leaving timing for the assig
   const viewer={...approved,followUpActions:[]};
   assert.equal(follow.buttons(viewer),'');
   assert.equal(follow.blocksCompletion(viewer),true);
+  const direct={...viewer,followUp:{stage:'routed',publishingDirect:true}};
+  assert.equal(follow.blocksCompletion(direct),true);
+  assert.equal(follow.buttons(direct),'');
+  assert.equal(follow.blocksCompletion({...direct,followUp:{stage:'routed',publishingDirect:'false'}}),false);
+  assert.match(follow.buttons({...direct,followUpActions:['publish','publish_return']}),/data-follow-command="publish_return"/);
   assert.equal(follow.blocksCompletion({...viewer,pendingManagerDistribution:true}),false);
   assert.equal(follow.blocksCompletion({...viewer,assigneeId:''}),false);
   assert.equal(follow.blocksCompletion({...viewer,followUp:{stage:'routed',publishingApproved:false}}),false);
+});
+
+test('a single direct transfer replaces the duplicate manager publish action, preserving older submissions',()=>{
+  const task={followUpActions:['manager_publish','reroute','supplement']};
+  assert.deepEqual(Array.from(follow.actions({...task,handoffAvailable:true})),['handoff']);
+  assert.ok(follow.actions(task).includes('manager_publish'));
 });
 
 test('a published task is a new Marketing confirmation with the actual spend and no timer',()=>{

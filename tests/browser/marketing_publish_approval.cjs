@@ -67,7 +67,7 @@ function prepare({state,user}) {
       await dialog.waitFor();
     };
     const employeeDialog=page.locator('#marketingSubmitIntent[open]');
-    for(const choice of ['cancel','publish','finish']){
+    for(const choice of ['cancel','finish']){
       const selected=page.evaluate(async()=>{
         const row={...state.salesTasks.find(t=>t.id==='private'),employeeState:'working'};
         const getChoice=await MoshTaskInbox49.chooseMarketingIntent(row);

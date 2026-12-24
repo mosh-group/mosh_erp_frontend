@@ -86,7 +86,7 @@ async function checkToolbar(page) {
   const undo = menu.locator('[onclick*="undoLastEdit"]');
   const expected = [
     ['.new-task', '[data-o18="new"][data-value="purchase"]', '[data-o18="new"][data-value="logistics"]'],
-    ['#personalRemindersBtn', '[onclick*="openEmployeeAnnouncements"]', '#r34ApprovalsTop', '#c09Shortcut', '#topMoreBtn']
+    ['[onclick*="openEmployeeAnnouncements"]', '#r34ApprovalsTop', '#c09Shortcut', '#topMoreBtn']
   ];
   await Promise.all(['#c09Shortcut', '#r34ApprovalsTop', '#o18QuickNew button'].map(selector =>
     groups.locator(selector).first().waitFor({state: 'visible', timeout: 5000})
@@ -122,7 +122,7 @@ async function checkToolbar(page) {
   for (const id of ['moshRefreshPage', 'systemSettingsBtn', 'moshLanguageSwitch', 'moshMiniToggle18', 'auth37LogoutBtn']) {
     assert.equal(await menu.locator('#' + id).isVisible(), true, 'Missing action in More: ' + id);
   }
-  assert.equal(await page.locator('#moshClosePage,#r19EnableDesktop').count(), 0, 'No duplicate shortcuts in the toolbar');
+  assert.equal(await page.locator('#personalRemindersBtn,#moshClosePage,#r19EnableDesktop').count(), 0, 'No duplicate shortcuts in the toolbar');
   assert.ok(await page.locator('.topbar #backBtn').isVisible(), 'Keep the previous page arrow');
   assert.equal(await undo.count(), 1);
   assert.equal(await undo.isVisible(), false, 'No undo action before an edit');

@@ -35,7 +35,8 @@
   if(!assignment&&!personal&&(!auth.canModule?.(app,'view','work')||!auth.canModule?.(app,'details','work')))return [];
   const model=window.MoshReceiptModel49,group=model?.category(t)||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState||'new'];
   const mine=!!window.MoshEmployeeTasks41?.isMine?.(t),state=t.employeeState||'new',waiting=model?.label(t)?.includes('بانتظار البدء');
-  const socialTitle=social?.entry(t),managed=social?.pending(t),reviewOnly=window.MoshTaskFollowUp?.requiresReview?.(t);
+  const socialTitle=t.handoffAvailable&&t.socialFlow?.publishingQueue?null:social?.entry(t);
+  const managed=social?.pending(t),reviewOnly=window.MoshTaskFollowUp?.requiresReview?.(t);
   const canExecute=mine&&(personal||social?.marketingAssignment?.(t,'status')||auth.canModule(app,'status','work'));
   const executionKinds=(managed&&(social.handoffOnly(t)||!mine||(assignment&&!canExecute))?[]:group==='new'?['receive']:group!=='active'?[]:
    state==='working'?['pause','finish']:state==='paused'&&!waiting?['start','finish']:['start']).filter(kind=>kind!=='finish'||!reviewOnly);
@@ -49,9 +50,11 @@
   const share=social?.myShare?.(t);
   if(share)result.set(share.command,{kind:share.command,label:share.label[0],english:share.label[1],primary:share.state!=='working',disabled:busy,share:true});
   if(socialTitle)result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:!share||share.state==='working',disabled:busy});
-  if(socialTitle)for(const [kind,[label,english]] of social.queueActions?.(t)||[])
+  if(socialTitle)for(const [kind,[label,english]] of social.queueActions?.(t)||[]){
+   if(t.handoffAvailable&&kind==='reroute')continue;
    result.set(kind,{kind,label,english,primary:false,disabled:busy,socialCommand:kind});
-  const labels={receive:'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:inbox?.needsMarketingApproval?.(t)?'إرسال للاعتماد':'إنهاء المهمة',return:'إعادة للتعديل'};
+  }
+  const labels={receive:window.MoshTaskFollowUp?.receiptLabel?.(t)||'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:inbox?.needsMarketingApproval?.(t)?'إنهاء أو إرسال للنشر':'إنهاء المهمة',return:'إعادة للتعديل'};
   // Employee-overlay controls use delegated listeners. Clicking their native button preserves them.
   const sources=[...all('[data-emp48-action]',r.execution),...all('button[onclick]',r.card)];
   for(const source of sources){
@@ -103,7 +106,7 @@
     b.classList.add('mw08-workflow-button');b.dataset.workflowAction=item.kind;
     r.workflowButtons.set(item.kind,b);r.workflowActions.append(b);
    }
-   setUi(b,item.label,item.english);b.classList.toggle('mw08-workflow-primary',item.primary);b.classList.toggle('primary',item.primary);
+   setUi(b,item.label,item.label==='إنهاء أو إرسال للنشر'?'Finish or send for publishing':item.english);b.classList.toggle('mw08-workflow-primary',item.primary);b.classList.toggle('primary',item.primary);
    attrUi(b,'title',item.reason||'',reasonEnglish(item.reason));
    if(b.disabled!==item.disabled)b.disabled=item.disabled;
   }
@@ -457,7 +460,7 @@
    message=['لإرجاع مهمة الباقة، اختر «إعادة فتح للتعديل» من إجراءات المهمة.','Use Reopen for revision under Task actions to return this package task.'];
   }else if(t?.sharedDistributionRoot||t?.sharedDistributionChild||t?.sharedTeamContainer){
    message=['هذه مهمة مشتركة. تُدار الأقسام من توزيع المهمة الرئيسية.','Manage the departments of this shared task from the parent task.'];
-  }else if(t?.socialFlow?.stage==='publishing'&&t.socialFlow.publisherId&&(t.socialFlow.packageSentBy||t.socialFlow.approvedAt&&t.socialFlow.approvedBy)){
+  }else if(t?.socialFlow?.stage==='publishing'&&t.socialFlow.publisherId&&((t.socialFlow.directSentBy&&t.socialFlow.keyAccountId)||t.socialFlow.packageSentBy||t.socialFlow.approvedAt&&t.socialFlow.approvedBy)){
    message=['لإعادتها للتسويق، يختار موظف النشر المكلّف «إرجاع للتعديل» من «إجراءات النشر».','The assigned publisher can return the task to Marketing using Return for revision in Publishing actions.'];
   }else if(t?.socialFlow||t?.legacySocialStage){
    message=['يتغيّر القسم من إجراءات مسار السوشال ميديا حسب مرحلة المهمة.','Department changes follow the current step of the social media workflow.'];
@@ -705,7 +708,7 @@
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
   const flow=window.MoshTaskFollowUp;
-  const taskSignature=signature+JSON.stringify([canRoute,canRoute&&t._version,t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
+  const taskSignature=signature+JSON.stringify([canRoute,(canRoute||t.handoffAvailable)&&t._version,t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
     (t.followUp||t.followUpActions?.length)&&t._version]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
   const followHtml=(flow?.summary(t)||'')+(flow?.buttons(t)||'');
@@ -729,7 +732,8 @@
   const waitingForClient=t.keyAccountFlow?.status==='pending';
   const step=window.MoshSocialSubtask?.stage(t);
   const approval=window.MoshManagerApprovals28?.intentStatus?.(t);
-  if(t.customerPackageId&&t.status==='completed')setUi(r.status,'منجزة','Completed');
+  if(flow?.opinion?.(t))setUi(r.status,'للاطلاع وإبداء الرأي','Feedback requested');
+  else if(t.customerPackageId&&t.status==='completed')setUi(r.status,'منجزة','Completed');
   else if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.status==='in_progress'&&!step&&!waitingForClient&&t.employeeState!=='finished'))
    setUi(r.status,'بانتظار التوزيع','Awaiting assignment');
   else if(step)setUi(r.status,...step);

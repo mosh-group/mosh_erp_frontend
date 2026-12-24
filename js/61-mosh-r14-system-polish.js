@@ -91,7 +91,7 @@ function performEscape(){
 document.addEventListener('input',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('change',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('click',e=>{
- if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox,#customerPackagesDialog,#systemChangesDialog,#systemChangesPreview,#hbEditor,#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice,#personalRemindersBtn'))return;
+ if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox,#customerPackagesDialog,#systemChangesDialog,#systemChangesPreview,#hbEditor,#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice'))return;
  if(bypassExit||!dirty())return;const b=e.target.closest('button,a');if(!b||!visible(b)||!exitCandidate(b))return;
  e.preventDefault();e.stopImmediatePropagation();requestUnsavedExit(()=>b.click());
 },true);

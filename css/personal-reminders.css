@@ -1,10 +1,5 @@
 /* Personal planner — keep the shell's black/gold and light-theme dialog tokens. */
-#personalRemindersBtn {position:relative}
-#personalRemindersBtn[hidden],#personalRemindersNotice[hidden],#personalRemindersDialog:not([open]) {display:none!important}
-#personalRemindersBtn.pr-pending::after {
-  content:"";position:absolute;inset-block-start:5px;inset-inline-end:15%;width:7px;height:7px;
-  border-radius:50%;background:var(--dialog-gold);box-shadow:0 0 0 2px var(--dialog-bg)
-}
+#personalRemindersNotice[hidden],#personalRemindersDialog:not([open]) {display:none!important}
 :is(#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice) {
   color:var(--dialog-text);font:var(--dialog-input);text-align:start;
   --pr-tint:color-mix(in srgb,var(--dialog-gold) 9%,var(--dialog-bg));
@@ -157,11 +152,6 @@ html[data-mosh-theme="light"] #personalRemindersDialog {color-scheme:light}
 }
 #personalRemindersNotice:dir(ltr) {transform:translateX(-50%)}
 #personalRemindersNotice svg {color:var(--dialog-gold)}
-@media (min-width:1280px) {
-  #appShell .topbar .top-actions:has(#personalRemindersBtn:not([hidden])) > .top-action-group:not(:has(.new-task)) {
-    --key-width:calc(var(--keys) * .93)
-  }
-}
 @media (max-width:560px) {
   #personalRemindersDialog .pr-header {padding:14px 12px;gap:6px}
   #personalRemindersDialog .pr-header h2 {font-size:17px;gap:6px}

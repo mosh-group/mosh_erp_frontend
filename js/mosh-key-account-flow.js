@@ -12,11 +12,11 @@
   const cmdLabels = {
     route: ['تحويل المهمة', 'Transfer Task'],
     send: ['تسجيل الإرسال للعميل', 'Log Sent to Client'],
-    approve: ['تسجيل موافقة العميل وطلب اعتماد المدير', 'Log client approval and request manager approval'],
+    approve: ['تسجيل موافقة العميل', 'Record client approval'],
   };
   const stages = {
     pending: ['بانتظار موافقة العميل', 'Awaiting Client Approval'],
-    approved: ['وافق العميل · حُوّلت لفراس', 'Client Approved · Sent to Firas'],
+    approved: ['سُجّلت موافقة العميل', 'Client approval recorded'],
     tracking: ['تم التحويل', 'Transferred'],
   };
   const targetEn = {design: 'Design Department', photo: 'Photography', publishing: 'Firas · Publishing'};
@@ -98,8 +98,7 @@
     const E = ui().E;
     const transfer = typeof state !== 'undefined' && state.salesTasks?.some(t=>t.id===row.id && t.handoffAvailable);
     const allowed = (row.actions ?? []).filter(a=>!transfer || a !== 'route');
-    const status = row.socialReview && row.flowStatus === 'approved'
-      ? ['سُجّلت موافقة العميل', 'Client approval recorded'] : stages[row.flowStatus];
+    const status = stages[row.flowStatus];
     const commandLabel = command => cmdLabels[command];
     const action = (command, primary = false) => allowed.includes(command)
       ? '<button type="button" class="r34-btn r35-ui-navigation' + (primary ? ' primary' : '') +
@@ -158,8 +157,8 @@
     const groups = clientGroups(current, rows);
     current.dialog.classList.toggle('key-account-client-layout', groups.length > 1);
     container.innerHTML = toolbar + (rows.some(row => row.actions?.includes('send'))
-      ? '<p>' + markup('بعد التواصل مع العميل خارج MOSH، سجّل الإرسال هنا. مهام السوشال ميديا تحتاج اعتماد المدير قبل النشر.',
-        'Contact the client outside MOSH, then log the send here. Social media tasks require manager approval before publishing.') + '</p>' : '') +
+      ? '<p>' + markup('بعد التواصل مع العميل خارج MOSH، سجّل الإرسال هنا. بعد موافقته يمكنك إرسال المهمة للنشر مباشرةً أو طلب رأي مديرك.',
+        'Contact the client outside MOSH, then log the send here. After client approval, you can send the task directly for publishing or ask your manager for feedback.') + '</p>' : '') +
       (groups.length ? '<div class="key-account-client-grid">' + groups.map(group => clientCard(group, current.destinations)).join('') + '</div>'
         : ui().empty(window.MoshLanguage?.uiCaption('ما في مهام ضمن هالعرض.', 'No tasks in this view.') ?? 'ما في مهام ضمن هالعرض.'));
   }
@@ -187,7 +186,7 @@
       current.items = current.items.map(item => item.id === updated.id ? updated : item);
       current.pendingCount = current.items.filter(item => item.flowStatus === 'pending').length;
       const saved = command === 'send' ? ['تم تسجيل الإرسال للعميل.', 'Sending to client logged.']
-        : command === 'approve' ? ['سُجّلت موافقة العميل وأُرسلت المهمة للمدير لاعتماد النشر.', 'Client approval recorded. Sent for manager approval.']
+        : command === 'approve' ? ['سُجّلت موافقة العميل. اختر «تحويل المهمة» لإرسالها للنشر أو طلب رأي مديرك.', 'Client approval recorded. Use Transfer task to send it for publishing or request manager feedback.']
           : ['تم تحويل المهمة.', 'Task transferred.'];
       current.dialog.querySelector('[data-key-account-feedback]').innerHTML = markup(...saved);
       current.dialog.querySelector('[data-r34-error]')?.remove();

@@ -6,7 +6,9 @@ function fixture(existing='لم يُرفق ملف بعد'){
  const elements=[];function element(){const listeners={};return{dataset:{},children:[],hidden:false,disabled:false,setAttribute(k,v){this[k]=v;},appendChild(el){this.children.push(el);},addEventListener(k,fn){(listeners[k]??=[]).push(fn);},dispatchEvent(ev){for(const fn of listeners[ev.type]||[])fn(ev);}};}
  const parent={insertBefore:()=>{}},input=element(),name=element();let files=[],busy=false,clears=0,changes=0;
  Object.assign(input,{parentNode:parent,closest:()=>busy?{}:null});Object.defineProperties(input,{files:{get:()=>files},value:{set:v=>{assert.equal(v,'');files=[];}}});
- const context=vm.createContext({document:{createElement:()=>{const el=element();elements.push(el);return el;}},Event:class{constructor(type,options){this.type=type;Object.assign(this,options);}}});vm.runInContext(helper,context);
+ const context=vm.createContext({document:{createElement:()=>{const el=element();elements.push(el);return el;}},Event:class{constructor(type,options){this.type=type;Object.assign(this,options);}}});
+ context.window=context;
+ vm.runInContext(helper,context);
  const button=context.attachFileClear(input,{nameElement:name,emptyText:existing,onClear:()=>clears++});input.addEventListener('change',ev=>{changes++;assert.equal(ev.bubbles,true);});
  const click=()=>{const event={type:'click',preventDefault(){this.prevented=true;},stopPropagation(){this.stopped=true;}};button.dispatchEvent(event);return event;};
  return{input,name,button,select(file){files=file?[file]:[];input.dispatchEvent({type:'change',bubbles:true});},click,setBusy(v){busy=v;},get files(){return files;},get clears(){return clears;},get changes(){return changes;}};
