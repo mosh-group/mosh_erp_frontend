@@ -2655,11 +2655,11 @@ function workflowEmployeeLabel(t) {
   }
   return taskWorkflowStateLabel(t);
 }
-function taskWorkflowStateLabel(t){if(!t)return '-';if(t.pricingStatus==='pending')return 'بانتظار اعتماد السعر';if(t.pricingStatus==='free'&&t.status==='awaiting_invoice')return 'مجانية — بانتظار الأرشفة';if(t.pendingManagerDistribution)return 'بانتظار التوزيع';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
+function taskWorkflowStateLabel(t){if(!t)return '-';if(t.customerPackageId&&t.status==='completed')return 'منجزة';if(t.pricingStatus==='pending')return 'بانتظار اعتماد السعر';if(t.pricingStatus==='free'&&t.status==='awaiting_invoice')return 'مجانية — بانتظار الأرشفة';if(t.pendingManagerDistribution)return 'بانتظار التوزيع';if(t.status==='awaiting_invoice')return 'بانتظار الفوترة';if(t.status==='invoiced'||t.status==='archived_invoiced')return 'تمت الفوترة';if(t.status==='archived_no_invoice')return 'غير بحاجة للفوترة';if(t.department==='المهمات'&&!t.assignee)return t.employeeState==='finished'?'بانتظار المتابعة':'ضمن المهمات';if(!t.assignee)return 'مهمة جديدة — بانتظار توزيع المدير';if(t.employeeState==='received')return 'تم استلام المهمة';if(t.employeeState==='working')return t.returnedForRevision?'جارٍ العمل — تعديل':'جارٍ العمل';if(t.employeeState==='paused')return t.returnedForRevision?'متوقفة مؤقتاً — للتعديل':'إيقاف مؤقت';if(t.employeeState==='submitted'){return t.assignmentMode==='manager_self'
 ? 'منتهية — بانتظار قرار المدير'
 :'منتهية — عند المدير للمراجعة';}
 if(t.employeeState==='finished')return 'منتهية';return 'بانتظار استلام المهمة';}
-function workflowStatusClass(t){if(!t||!t.assignee)return 'new';if(t.employeeState==='received')return 'new';if(t.employeeState==='working')return t.returnedForRevision?'returned':'working';if(t.employeeState==='paused')return t.returnedForRevision?'returned':'review';if(t.employeeState==='submitted')return 'review';if(t.employeeState==='finished')return 'done';return 'new';}
+function workflowStatusClass(t){if(t?.customerPackageId&&t.status==='completed')return 'done';if(!t||!t.assignee)return 'new';if(t.employeeState==='received')return 'new';if(t.employeeState==='working')return t.returnedForRevision?'returned':'working';if(t.employeeState==='paused')return t.returnedForRevision?'returned':'review';if(t.employeeState==='submitted')return 'review';if(t.employeeState==='finished')return 'done';return 'new';}
 function r37AssignableProfile(employeeName,department,field=null){
  const invalid=message=>{const el=typeof field==='string'?document.getElementById(field):field;if(el&&window.MoshValidation09)MoshValidation09.report([[el,message]]);else window.MoshUI19?.toast(message);return null;};
  const name=normalizeStaffName(employeeName);
@@ -5067,6 +5067,7 @@ function paintAllTasks(box, result, company, packagesOnly) {
 function canEditTaskAssignment(task) {
   const auth = window.MoshAuth37;
   const actor = window.MoshApi?.user;
+  if (task.customerPackageId && task.department === 'المهمات' && task.employeeState === 'finished') return false;
   if (!actor || !auth || task.sharedDistributionRoot || socialAssignmentLocked(task)) return false;
   const module = auth.departmentApp(task.department) || (task.department === 'المهمات' ? 'tasks' : task.department);
   return staffManagesDepartment(actor.employeeId, task.department,'work')
@@ -5074,6 +5075,7 @@ function canEditTaskAssignment(task) {
 }
 
 function taskDepartmentLocked(task) {
+  if (task.customerPackageId && task.department === 'المهمات' && task.employeeState === 'finished') return true;
   return !!(task.socialFlow || task.sharedDistributionRoot || task.sharedTeamContainer || task.sharedDistributionChild
     || window.MoshTaskFollowUp?.queueRoute?.(task) || window.MoshTaskFollowUp?.blocksCompletion?.(task));
 }

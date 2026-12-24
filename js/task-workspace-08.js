@@ -117,13 +117,25 @@
  }
  function disclosure(title,cls){const d=make('details',cls),s=nodeUi('summary','r35-ui-navigation',title);d.append(s);return d;}
  function taskInput(card,prefix,id){return all('[id]',card).find(n=>n.id===prefix+id);}
- function adminDestinations(r,t){
+ function managesStore(r,t){
   const user=window.MoshApi?.user;
-  if(t?.department!=='المهمات'||!Array.isArray(t.adminTransferDestinations)||
-    user?.isRoot!==true||user.username!=='mosh_admin'||!user.active||user.mustChange||
-    window.MoshAuth37?.canOpenTasksSection?.()!==true||!r.root.isConnected||
-    !r.root.closest('#tasksApp.active #allTasksContainer[data-task-page-view="detail"]'))return [];
+  return t?.department==='المهمات'&&user?.isRoot===true&&user.username==='mosh_admin'&&user.active&&!user.mustChange&&
+    window.MoshAuth37?.canOpenTasksSection?.()===true&&r.root.isConnected&&
+    !!r.root.closest('#tasksApp.active #allTasksContainer[data-task-page-view="detail"]');
+ }
+ function adminDestinations(r,t){
+  if(!managesStore(r,t)||!Array.isArray(t.adminTransferDestinations))return [];
   return [...new Set(t.adminTransferDestinations.filter(d=>typeof d==='string'&&d.trim()&&d!=='المهمات'))];
+ }
+ function finishedPackage(t){
+  return !!t?.customerPackageId&&t.department==='المهمات'&&t.employeeState==='finished'&&!t.assigneeId&&!t.assignee;
+ }
+ function canReopenPackage(r,t){
+  return finishedPackage(t)&&managesStore(r,t)&&['completed','in_progress'].includes(t.status)&&
+   ['post','reel','story'].includes(t.packageItemType)&&!t.parentTaskId&&!t.sharedDistributionRoot&&!t.sharedRootTaskId&&
+   !t.sharedDistributionChild&&!t.sharedTeamContainer&&!t.deletedAt&&!t.archivedAt&&!t.finance21InvoiceId&&
+   !t.finance21ExternalInvoice&&(!t.socialFlow||t.socialFlow.stage==='completed')&&t.keyAccountFlow?.status!=='pending'&&
+   (!t.followUp||t.followUp.stage==='completed')&&!t.followUp?.pendingReviews?.length;
  }
  function hasTaskDraft(id,scope){
   const api=window.MoshApi,chat=window.MoshChat34?.inspect(id);
@@ -188,12 +200,108 @@
    }
   });
  }
+ async function reopenPackage(r){
+  const U=window.Mosh34,id='packageReopenDialog',t=task(r.id);
+  if(!canReopenPackage(r,t)||document.getElementById(id)?.open)return;
+  if(hasTaskDraft(r.id,r.card)){
+   window.MoshUI19.toast('احفظ أو ألغِ التعديلات والمسودات المفتوحة قبل إعادة فتح المهمة.','Save or discard open changes and drafts first.');
+   return;
+  }
+  const version=Number(t._version),session=U.snapshot(),request={},path='/r34/tasks/'+encodeURIComponent(r.id)+'/package-reopen';
+  const caption=(ar,en)=>window.MoshLanguage?.uiCaption(ar,en)??ar;
+  const plain=(ar,en)=>window.MoshLanguage?.uiPlain(caption(ar,en))??ar;
+  const choose=plain('اختر الموظف','Select an employee'),marketing='التسويق';
+  const attrs='required disabled data-mosh-select-search="off"';
+  const d=U.dialog(id,caption('إعادة فتح للتعديل','Reopen for revision'),
+   '<form data-r34-form><h3 data-mosh-record dir="auto">'+e(t.title)+'</h3>'+
+   '<p>'+uiLabel('رقم المهمة','Task number')+' <bdi dir="ltr">'+e(t.taskNo||t.number||r.id)+'</bdi></p>'+
+   '<p class="r34-note">'+uiLabel('يستلم الموظف المهمة نفسها بملفاتها ومحادثتها وسجلّها. لن تتكرر في الباقة ولن يتغيّر مصروف النشر السابق.','The employee will receive the same task with its files, conversation and history. Package quantity and previous publishing spend will stay the same.')+'</p>'+
+   U.select(caption('القسم المستلم','Receiving department'),'department',[['',caption('جارٍ التحقق من الباقة…','Checking the package…')]],'',attrs)+
+   U.select(caption('الموظف المستلم','Receiving employee'),'employeeId',[['',choose]],'',attrs)+
+   '<p data-current-contact hidden>'+uiLabel('متابعة التعديل في التسويق','Marketing contact')+' · <bdi data-mosh-record></bdi></p>'+
+   '<div data-marketing-owner hidden>'+U.select(caption('موظف التسويق لمتابعة التعديل','Marketing contact for the revision'),'marketingEmployeeId',[],'',attrs)+'</div>'+
+   U.area(caption('التعديل المطلوب','Requested changes'),'reason','','required disabled maxlength="1000" dir="auto"')+
+   '<div data-r34-error class="r34-error"></div><footer class="r34-actions">'+
+   '<button class="r34-btn primary" type="submit" disabled>'+uiLabel('إعادة الفتح والإسناد','Reopen and assign')+'</button>'+
+   U.B(caption('إلغاء','Cancel'),'close',id)+'</footer></form>',true);
+  const form=$('form',d),submit=$('[type="submit"]',form),contact=$('[data-marketing-owner]',form);
+  const currentContact=$('[data-current-contact]',form);
+  const {department,employeeId,marketingEmployeeId,reason}=form.elements;
+  const valid=()=>Number.isSafeInteger(version)&&version>0&&Number(task(r.id)?._version)===version&&
+   canReopenPackage(r,task(r.id))&&!hasTaskDraft(r.id,r.card);
+  const changed=plain('تغيّرت المهمة أو الصلاحيات. أعد فتح المهمة من القائمة.','The task or permissions changed. Reopen the task from the list.');
+  const options=people=>[new Option(choose,''),...people.map(p=>new Option(p.name,p.id))];
+  let data;
+  try{
+   data=await U.request(path+'-options',{cache:'no-store'},session);
+   if(!d.open||!form.isConnected)return;
+   if(String(data?.id)!==r.id||Number(data.version)!==version||!valid())throw new Error(changed);
+   if(!Array.isArray(data.teams?.[marketing])||!data.teams[marketing].length)
+    throw new Error(plain('لا يوجد موظف تسويق متاح لمتابعة التعديل حالياً.','No marketing contact is available for this revision.'));
+   const names=Object.keys(data.teams);
+   const owner=data.teams[marketing].find(person=>person.id===data.marketingEmployeeId);
+   if(owner)set($('bdi',currentContact),owner.name);
+   department.replaceChildren(new Option(plain('اختر القسم','Select a department'),''),
+    ...names.map(name=>new Option(plain(name,englishLabel(name)),name)));
+   department.disabled=reason.disabled=false;
+   department.focus();
+  }catch(error){
+   if(d.open&&form.isConnected){
+    department.replaceChildren(new Option(plain('الإسناد غير متاح','Assignment unavailable'),''));
+    U.error(d,error);
+   }
+   return;
+  }
+  const ready=()=>{submit.disabled=!employeeId.value||(!marketingEmployeeId.disabled&&!marketingEmployeeId.value)||!/[^\s\p{C}]/u.test(reason.value);};
+  department.addEventListener('change',()=>{
+   const dept=department.value;
+   employeeId.replaceChildren(...options(data.teams[dept]||[]));
+   employeeId.disabled=!dept;
+   currentContact.hidden=!dept||dept===marketing||!data.marketingEmployeeId;
+   contact.hidden=marketingEmployeeId.disabled=!dept||dept===marketing||!!data.marketingEmployeeId;
+   marketingEmployeeId.replaceChildren(...(contact.hidden?[]:options(data.teams[marketing])));
+   ready();
+  });
+  employeeId.addEventListener('change',ready);
+  marketingEmployeeId.addEventListener('change',ready);
+  reason.addEventListener('input',ready);
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(!d.open||submit.disabled||!form.reportValidity())return;
+   if(!valid()){submit.disabled=true;U.error(d,changed);return;}
+   const body={department:department.value,employeeId:employeeId.value,reason:reason.value.trim(),version};
+   if(!marketingEmployeeId.disabled)body.marketingEmployeeId=marketingEmployeeId.value;
+   let refresh=false;
+   U.busy(d,true);
+   try{
+    const result=await U.commit(request,path,body,'POST',session);
+    refresh=true;
+    U.guard(session);
+    const updated=result?.task;
+    if(String(result?.id)!==r.id||String(updated?.id)!==r.id||updated.department!==body.department||
+       String(updated.assigneeId)!==body.employeeId||!(Number(updated._version)>version))throw new Error(changed);
+    const redraw=valid();
+    if(window.MoshApi.taskMatchesBaseline(task(r.id)))U.accept('tasks',updated,session);
+    U.close(id);
+    if(redraw)void window.renderAllTasks();
+    window.MoshUI19.toast('أُعيد فتح المهمة وأُسندت إلى '+updated.assignee+'.','Task reopened and assigned to '+updated.assignee+'.');
+   }catch(error){
+    if([403,404,409,422].includes(error.status))refresh=true;
+    if(d.open)U.error(d,error);
+   }finally{
+    U.busy(d,false);
+    if(refresh)for(const field of [department,employeeId,marketingEmployeeId,reason,submit])field.disabled=true;
+   }
+  });
+ }
  function explainDepartmentLock(card,id){
   const field=taskInput(card,'taskEditDepartment_',id);
   if(!field?.disabled||!card.closest('#allTasksContainer')||!window.MoshApi?.user?.isRoot)return;
   const t=task(id);
   let message;
-  if(t?.sharedDistributionRoot||t?.sharedDistributionChild||t?.sharedTeamContainer){
+  if(finishedPackage(t)&&['completed','in_progress'].includes(t.status)&&!t.sharedDistributionRoot){
+   message=['لإرجاع مهمة الباقة، اختر «إعادة فتح للتعديل» من إجراءات المهمة.','Use Reopen for revision under Task actions to return this package task.'];
+  }else if(t?.sharedDistributionRoot||t?.sharedDistributionChild||t?.sharedTeamContainer){
    message=['هذه مهمة مشتركة. تُدار الأقسام من توزيع المهمة الرئيسية.','Manage the departments of this shared task from the parent task.'];
   }else if(t?.socialFlow?.stage==='publishing'&&t.socialFlow.publisherId&&(t.socialFlow.packageSentBy||t.socialFlow.approvedAt&&t.socialFlow.approvedBy)){
    message=['لإعادتها للتسويق، يختار موظف النشر المكلّف «إرجاع للتعديل» من «إجراءات النشر».','The assigned publisher can return the task to Marketing using Return for revision in Publishing actions.'];
@@ -402,6 +510,14 @@
    if(field&&!field.disabled)field.disabled=true;
   }
   if(r.adminTransfer)r.adminTransfer.hidden=!sendFromBoard;
+  const reopen=canReopenPackage(r,t);
+  if(reopen&&!r.reopen){
+   r.reopen=button('إعادة فتح للتعديل',()=>reopenPackage(r));
+   setUi(r.reopen,'إعادة فتح للتعديل','Reopen for revision');
+   r.reopen.classList.add('primary');
+   nativeActions.prepend(r.reopen);
+  }
+  if(r.reopen)r.reopen.hidden=!reopen;
   const locked=window.MoshTaskFollowUp?.decision(t)||t?.followUp?.stage==='changes';
   const hasRoute=t?.handoffAvailable||t?.followUpActions?.includes('reroute')||window.MoshTaskFollowUp?.requiresReview?.(t);
   const canTransfer=!sendFromBoard&&!locked&&!hasRoute&&!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
@@ -409,7 +525,7 @@
   r.transfer.toggleAttribute('data-manager-review-transfer',reviewTransfer);
   setUi(r.transfer,reviewTransfer?'تحويل لقسم آخر':'تحويل المهمة',reviewTransfer?'Transfer to another department':'Transfer task');
   r.transfer.hidden=!canTransfer;r.transfer.disabled=!!transferAction?.disabled;
-  const hasManagement=!locked&&(all('button',management).some(b=>permitted(b))||!!manager||!!support);
+  const hasManagement=reopen||!locked&&(all('button',management).some(b=>permitted(b))||!!manager||!!support);
   execution.hidden=!!window.MoshTaskFollowUp?.decision(t);
   r.editor.hidden=!!(window.MoshTaskFollowUp?.decision(t)||window.MoshTaskFollowUp?.awaitingPublication?.(t));
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
@@ -450,7 +566,8 @@
   const waitingForClient=t.keyAccountFlow?.status==='pending';
   const step=window.MoshSocialSubtask?.stage(t);
   const approval=window.MoshManagerApprovals28?.intentStatus?.(t);
-  if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.status==='in_progress'&&!step&&!waitingForClient&&t.employeeState!=='finished'))
+  if(t.customerPackageId&&t.status==='completed')setUi(r.status,'منجزة','Completed');
+  else if(t.pendingManagerDistribution||(!t.assigneeId&&!t.assignee&&t.assignmentMode==='manager'&&t.status==='in_progress'&&!step&&!waitingForClient&&t.employeeState!=='finished'))
    setUi(r.status,'بانتظار التوزيع','Awaiting assignment');
   else if(step)setUi(r.status,...step);
   else if(approval)setUi(r.status,...approval);
@@ -467,8 +584,9 @@
    }
    set($('p',r.revision),revision);
   }else if(r.revision){r.revision.remove();r.revision=null;}
-  const facts=[['العميل',t.customer,false],['القسم',department,true],['المسؤول',t.assignee||'بانتظار التوزيع',!t.assignee],['التسليم',t.dueDate||'غير محدد',!t.dueDate]];
-  r.facts.replaceChildren();for(const [key,value,systemLabel] of facts){const item=make('div');item.append(nodeUi('dt','',key),systemLabel?nodeUi('dd','',value||'—'):make('dd','',value||'—'));r.facts.append(item);}
+  const noAssignment=finishedPackage(t);
+  const facts=[['العميل',t.customer,false],['القسم',department,true],['المسؤول',t.assignee||(noAssignment?'لا يوجد تكليف حالي':'بانتظار التوزيع'),!t.assignee,noAssignment?'No active assignment':undefined],['التسليم',t.dueDate||'غير محدد',!t.dueDate]];
+  r.facts.replaceChildren();for(const [key,value,systemLabel,en] of facts){const item=make('div'),dd=make('dd','',value||'—');if(systemLabel)setUi(dd,value||'—',en);item.append(nodeUi('dt','',key),dd);r.facts.append(item);}
   let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}set($('p',note),t.notes||'');note.hidden=!t.notes;
  }
  function decorate(){frame=0;all('.sales-task-card').forEach(card=>{const r=ensure(card);if(r){arrange(r);refresh(r);syncWorkflowActions(r);}});}
