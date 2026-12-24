@@ -69,6 +69,7 @@
   function fmtDate(value){if(!value)return '—';const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString((window.MoshLanguage?.locale('ar-SY') ?? 'ar-SY'),{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):text(value);}
   function setStatusError(id,value){if(value)errors.set(String(id),value);else errors.delete(String(id));}
   function finishMessage(t){
+    if(t?.customerPackageId&&t.status==='completed')return window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption('اكتملت المهمة واحتُسبت ضمن الباقة.','Task completed and counted toward the package.'))??'اكتملت المهمة واحتُسبت ضمن الباقة.';
     if(t?.status==='completed'&&(t.socialFlow?.stage==='publishing'||window.MoshPersonalTask?.isPublishing?.(t)))return window.MoshLanguage?.uiCaption('تم إنهاء مهمة النشر.','Publishing task completed.')??'تم إنهاء مهمة النشر.';
     if(t?.pricingStatus==='pending')return 'المهمة بانتظار اعتماد السعر من المدير التنفيذي.';
     if(t?.outcome==='follow_up'||(t?.department==='المهمات'&&t.employeeState==='finished'))return 'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.';

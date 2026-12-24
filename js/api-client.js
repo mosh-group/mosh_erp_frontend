@@ -315,6 +315,13 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         const sentToManager = (existing.adminTransferDestinations?.length || existing.canApproveForPublishing) &&
           value.department && value.department !== existing.department;
         const fields = sentToManager ? [...taskProjections,'approvalRoute','approvalIndex','reviewState','managerFinalPending'] : taskProjections;
+        if (existing.customerPackageId && existing.employeeState === 'finished' && value.employeeState === 'new'
+          && value.status === 'in_progress' && value.customerPackageId === existing.customerPackageId) {
+          for (const key of ['completedAt','completedBy','closedAt','closedBy','closedFromDepartment','keyAccountFlow',
+            'approvalRoute','approvalIndex','reviewState','managerFinalPending']) {
+            if (!Object.hasOwn(value,key)) delete existing[key];
+          }
+        }
         for (const field of fields) {
           if (!Object.hasOwn(value,field)) delete existing[field];
         }
