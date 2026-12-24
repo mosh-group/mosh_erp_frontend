@@ -239,6 +239,30 @@ test('only the assigned requester can review tracked work with current server ac
   }
 });
 
+test('a tracked handoff opens for the selected Marketing coworker, including a revision back to them',()=>{
+  const {flow,window}=load();
+  const user=window.MoshApi.user={employeeId:'B',canReceiveSocialTasks:true,marketingTasksOnly:true,canExecuteMarketingAssignment:true};
+  const t={status:'in_progress',employeeState:'new',department:social,assignmentMode:'follow_up',assigneeId:'B',
+    keyAccountFlow:{status:'tracking',ownerEmployeeId:'A'},handoffAvailable:true,followUpActions:[],
+    followUp:{stage:'routed',senderId:'A',senderDepartment:social,productionDepartment:social,handoffFrom:{id:'A'}}};
+  const revision={...t,followUp:{...t.followUp,stage:'changes',handoffFrom:undefined,workerId:'B'}};
+  for (const task of [t,revision]) {
+    for (const action of ['view','details','status']) assert.equal(flow.marketingAssignment(task,action),true);
+    for (const action of ['edit','list','assign','approve']) assert.equal(flow.marketingAssignment(task,action),false);
+    for (const change of [{assigneeId:'A'},{followUpWaiting:true},{pendingManagerDistribution:true},
+      {handoffAvailable:false},{handoffAvailable:undefined},{assignmentMode:'manager'},
+      {followUp:{...task.followUp,productionDepartment:'التصميم'}},{keyAccountFlow:{status:'pending'}}]) {
+      assert.equal(flow.marketingAssignment({...task,...change}),false,JSON.stringify(change));
+    }
+  }
+  assert.equal(flow.marketingAssignment({...t,followUp:{...t.followUp,handoffFrom:undefined}}),false);
+  assert.equal(flow.marketingAssignment({...revision,followUp:{...revision.followUp,workerId:'C'}}),false);
+  user.canExecuteMarketingAssignment=false;
+  assert.equal(flow.marketingAssignment(t,'status'),false);
+  user.employeeId='A';
+  assert.equal(flow.marketingAssignment(t),false);
+});
+
 test('assigned Marketing tasks open from the inbox and notifications with the section hidden',()=>{
   const {flow,task,window,ctx}=load();
   const user=window.MoshApi.user={employeeId:'two',canReceiveSocialTasks:true,canExecuteMarketingAssignment:false};

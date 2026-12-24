@@ -14,8 +14,13 @@ function prepare({state,user}) {
     keyAccountFlow:{status:'tracking',ownerId:user.id,ownerEmployeeId:'C',destination:'design'},
     followUp:{stage:'review',senderId:'C',senderDepartment:user.department,workerId:'D',productionDepartment:'التصميم'},
     followUpActions:['request_changes','approve_review']};
+  const incoming={...task,id:401,taskNo:'TEST/401',title:'تحويل مباشر من زميل',
+    keyAccountFlow:{status:'tracking',ownerEmployeeId:'A'},
+    followUp:{stage:'routed',senderId:'A',senderDepartment:user.department,productionDepartment:user.department,
+      handoffFrom:{id:'A',department:user.department}},followUpActions:[],handoffAvailable:true};
   state.salesTasks.splice(0,state.salesTasks.length,task,
-    {...task,id:400,taskNo:'TEST/400',followUpActions:[]});
+    {...task,id:400,taskNo:'TEST/400',followUpActions:[]},incoming,
+    {...incoming,id:402,taskNo:'TEST/402',handoffAvailable:false});
 }
 
 (async()=>{
@@ -27,7 +32,7 @@ function prepare({state,user}) {
     const errors=[], sent=[];
     page.on('pageerror',e=>errors.push(e.message));
     const fixture=await setup(page,prepare);
-    const items=fixture.tasks.map(t=>({id:'review-'+t.id,taskId:String(t.id),recipientIds:['C'],type:'task',
+    const items=fixture.tasks.filter(t=>t.followUp.stage==='review').map(t=>({id:'review-'+t.id,taskId:String(t.id),recipientIds:['C'],type:'task',
       taskEvent:'assignment',title:'مطلوب مراجعتك: '+t.title,source:'فريق التصميم',body:'راجع العمل واعتمده أو اطلب تعديلاً من المنفّذ.',
       createdAt:'2026-01-02T10:01:00Z',readAt:'2026-01-02T10:02:00Z'}));
     await page.route('**/api/r19/notifications*',route=>route.fulfill({json:{success:true,data:{items,_version:1}}}));
@@ -57,6 +62,12 @@ function prepare({state,user}) {
       assert.equal(await notice.locator('[data-r19-alert-task]').count(),0);
       await page.keyboard.press('Escape');
       await notice.waitFor({state:'hidden'});
+
+      assert.equal(await title(402).isDisabled(),true);
+      await title(401).click();
+      await stage.locator('[data-workflow-action="receive"]:enabled').first().waitFor();
+      assert.equal(await stage.locator('[data-follow-command="approve_review"]').count(),0);
+      await page.evaluate(()=>MoshEmployeeTaskOverlay47.close());
 
       assert.equal(await title(399).isEnabled(),true);
       await title(399).click();
