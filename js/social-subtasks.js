@@ -152,7 +152,7 @@
     requester_review:['بانتظار مراجعة طالب التنفيذ من التسويق','Awaiting review by the Marketing requester'],
     production_approval:['بانتظار الاعتماد النهائي من مدير القسم المنفّذ','Awaiting final approval by the production manager'],
     approval:['بانتظار اعتماد مدير التسويق','Awaiting marketing manager approval'],
-    publishing:['معتمدة للنشر','Approved for publishing'],
+    publishing:['بانتظار النشر','Awaiting publication'],
     published:['تم النشر · بانتظار تأكيد الإنهاء','Published · Awaiting confirmation']
   };
   const labels = {
@@ -194,7 +194,7 @@
     return:['أُعيدت المهمة إلى التسويق.','Task returned to Marketing.'],
     approve:['تم الاعتماد وإسناد المهمة لموظف النشر.','Approved and assigned for publishing.'],
     publish:['سُجّل النشر ومبلغ التمويل. عادت المهمة إلى موظف التسويق لتأكيد الإنهاء.','Publishing and spend recorded. The task is back with Marketing for confirmation.'],
-    publish_transfer:['حُوّلت نفس المهمة إلى موظف النشر المحدد مع اعتمادها ومرفقاتها.','The same approved task and its attachments were transferred to the selected publisher.'],
+    publish_transfer:['حُوّلت نفس المهمة إلى موظف النشر المحدد مع مرفقاتها.','The same task and its attachments were transferred to the selected publisher.'],
     publish_return:['أُعيدت المهمة إلى موظف التسويق مع سبب الإرجاع.','Task returned to Marketing with the reason for revision.'],
     complete:['تم تأكيد النشر وإغلاق المهمة.','Publishing confirmed. Task closed.'],
     claim:['تم استلام المهمة.','Task claimed.']
@@ -220,12 +220,18 @@
     if (step(t) === 'publishing') {
       const flow = t.socialFlow;
       return owner && t.department === 'النشر' && flow?.publisherId === String(user().employeeId)
-        && (flow.packageSentBy || flow.approvedBy && flow.approvedAt) ? ['إجراءات النشر','Publishing actions'] : null;
+        && ((flow.directSentBy && flow.keyAccountId) || flow.packageSentBy || flow.approvedBy && flow.approvedAt) ? ['إجراءات النشر','Publishing actions'] : null;
     }
     if (step(t) === 'published') return t.employeeState === 'new' && t.socialFlow?.publishedAt && marketingAssignment(t)
       ? labels.complete : null;
     if (step(t) === 'distribution') return manager(t) ? labels.distribute : null;
     if (step(t) === 'key_account') {
+      if (t.handoffAvailable) {
+        if (shared(t) && queued(t)) return labels.claim;
+        if (manager(t) && t.employeeState === 'new') return ['تعديل التوزيع','Change assignment'];
+        return owner && canReceive() && t.socialFlow?.deliveredProduction?.productionDepartment && t.keyAccountFlow?.status !== 'approved'
+          ? ['إجراءات التسويق','Marketing actions'] : null;
+      }
       if (shared(t) ? queued(t) : owner && canReceive())
         return t.socialFlow?.needsExecution ? labels.route : ['تحويل أو طلب اعتماد','Transfer or request approval'];
       return manager(t) && t.employeeState === 'new' ? ['تعديل التوزيع','Change assignment'] : null;
@@ -267,17 +273,15 @@
       .map(command => [command,labels[command]]);
   }
   function button(t, className) {
-    if (t.handoffAvailable && (t.socialFlow?.publishingQueue ||
-        (step(t)==='key_account' && !shared(t) && !manager(t) && !t.socialFlow?.deliveredProduction) ||
-        (step(t)==='approval' && !manager(t)))) return '';
-    const title = t.handoffAvailable && step(t)==='key_account' ? ['إجراءات التسويق','Marketing actions'] : entry(t);
+    if (t.handoffAvailable && (t.socialFlow?.publishingQueue || (step(t)==='approval' && !manager(t)))) return '';
+    const title = entry(t);
     if (!title) return '';
     const share = myShare(t);
     const secondary = (className||'').replace(/\bprimary\b/g,'').trim();
     const make = (text,command='') => '<button type="button" class="r35-ui-navigation '+
       E((share ? command || share.state !== 'working' : command && command !== 'send_manager') ? secondary : className)+'" data-social-open="'+E(t.id)+'"'+
       (command ? ' data-social-initial-command="'+command+'"' : '')+'>'+label(...text)+'</button>';
-    const managerReturn = step(t) === 'production' && !manager(t)
+    const managerReturn = (!t.handoffAvailable || team(t)) && step(t) === 'production' && !manager(t)
       && (!team(t) || t.socialFlow.pendingProductionIds.length === 1);
     const clock = share ? shareClock(t)+'<button type="button" class="r35-ui-navigation '+E(share.state === 'working' ? secondary : className)+
       '" data-social-share-action="'+share.command+'" data-task-id="'+E(t.id)+'"'+
@@ -347,16 +351,16 @@
       'The Marketing requester reviews the work and can request changes. Once accepted, the production manager gives final approval.'],
     send_manager:['يراجع مدير قسمك العمل أولاً. يبقى العمل بحاجة لموافقة طالب التنفيذ في التسويق قبل اعتماد المدير النهائي.',
       'Your manager reviews the work first. The Marketing requester must still accept it before final manager approval.'],
-    accept:['بعد موافقتك، يعتمد مدير القسم المنفّذ العمل نهائياً ويسلّمه لك قبل طلب اعتماد النشر.',
-      'The production manager must give final approval and deliver the work to you before you request publishing approval.'],
+    accept:['بعد موافقتك، يعتمد مدير القسم المنفّذ العمل نهائياً ويسلّمه لك. يمكنك بعدها إرساله للنشر مباشرةً.',
+      'The production manager must give final approval and deliver the work to you. You can then send it directly for publishing.'],
     revise:['تعود المهمة إلى المنفّذ نفسه مع ملاحظاتك. بعد التعديل يراجعها طالب التنفيذ من جديد قبل الاعتماد النهائي.',
       'The same employee receives your notes. The requester reviews the revised work again before final approval.'],
-    finalize:['وافق طالب التنفيذ على العمل. ستعود إليه المهمة في التسويق، ويبقى النشر بحاجة لاعتماد مدير التسويق.',
-      'The requester accepted the work. It will return to them in Marketing. Publishing still requires marketing manager approval.']
+    finalize:['وافق طالب التنفيذ على العمل. ستعود إليه المهمة في التسويق، ويمكنه إرسالها للنشر مباشرةً.',
+      'The requester accepted the work. It will return to them in Marketing. They can then send it directly for publishing.']
   };
   const packageHints = {
-    accept:['يبقى العمل عندك بعد الموافقة، ويمكنك تحويله أو طلب اعتماد النشر من مدير التسويق.',
-      'After acceptance you can transfer the task or request publishing approval from the Marketing manager.'],
+    accept:['بعد قبول العمل يبقى عندك. من «تحويل المهمة» يمكنك إرساله للنشر مباشرةً أو طلب رأي مديرك.',
+      'Once you accept the work, use Transfer task to send it directly for publishing or ask your manager for feedback.'],
     send_manager:['يراجع مدير قسمك العمل أولاً ثم يرسله لطالب التنفيذ في التسويق.',
       'Your manager checks the work first, then sends it to the Marketing requester.'],
     send_requester:['يعود العمل لطالب التنفيذ في التسويق للمراجعة.', 'Marketing will review the work.'],
@@ -451,8 +455,8 @@
           : command === 'reroute'
           ? hint('تصل المهمة إلى مدير القسم المختار ضمن «مهام بحاجة توزيع». تُحفظ الملاحظة في محادثة المهمة.',
               'The receiving manager will find this task in the assignment queue. Your note will appear in the task chat.')
-          : hint('يختار مدير القسم موظفاً أو أكثر للتنفيذ. تراجع العمل قبل اعتماده نهائياً من مدير القسم المنفّذ، ثم يعود إليك لطلب اعتماد النشر.',
-              'The department manager assigns the work. You review it before their final approval, then it returns to you to request publishing approval.')))
+          : hint('يختار مدير القسم موظفاً أو أكثر للتنفيذ. تراجع العمل قبل اعتماده نهائياً من مدير القسم المنفّذ، ثم يعود إليك لإرساله للنشر.',
+              'The department manager assigns the work. You review it before their final approval, then it returns to you to send for publishing.')))
         : hint('لا توجد أقسام متاحة للتنفيذ حالياً.','No execution departments are available.');
       if (destinations.length || direct) {
         const department = form.elements.department;
@@ -533,13 +537,13 @@
       confirm.disabled = !choices.length;
       fields.innerHTML = choices.length ? field(['موظف النشر المستلم','Receiving publisher'],
         select('employeeId',placeholder('اختر موظف النشر','Select a publisher') + people(choices))) +
-        hint('تنتقل نفس المهمة باعتمادها ومرفقاتها إلى الموظف المحدد. يمكنه نشرها أو تحويلها لموظف آخر من قسم النشر.',
-          'The same approved task and attachments go to the selected employee, who can publish it or transfer it to another publisher.')
+        hint('تنتقل نفس المهمة مع مرفقاتها إلى الموظف المحدد. يمكنه نشرها أو تحويلها لموظف آخر من قسم النشر.',
+          'The same task and attachments go to the selected employee, who can publish it or transfer it to another publisher.')
         : hint('لا يوجد موظف نشر آخر متاح حالياً.','No other publisher is currently available.');
     } else if (command === 'publish_return') {
       const choices = returnRecipients(data);
-      const explanation = hint('وضّح سبب الإرجاع. تحتاج المهمة لاعتماد مدير التسويق مجدداً بعد التعديل. لن يُسجّل نشر أو مبلغ تمويل.',
-        'Explain what needs revision. Marketing manager approval will be required again. No publication or spend will be recorded.');
+      const explanation = hint('وضّح سبب الإرجاع. يمكن لموظف التسويق إعادة إرسالها للنشر بعد التعديل. لن يُسجّل نشر أو مبلغ تمويل.',
+        'Explain what needs revision. Marketing can send the task back for publishing after revision. No publication or spend will be recorded.');
       if (!choices) {
         fields.innerHTML = explanation;
       } else if (!choices.length) {
@@ -558,8 +562,8 @@
     } else if (command === 'revise' && data.stage === 'key_account') {
       fields.innerHTML = '<p class="social-hint">'+label('يصل طلب التعديل مباشرة إلى','Request changes directly from')+' '+
         (data.producerName ? '<bdi data-mosh-record>'+E(data.producerName)+'</bdi>' : label('المنفّذ السابق','the previous employee'))+'</p>'+
-        (data.packageTask ? hint(...packageHints.revise) : hint('تراجع العمل مجدداً قبل الاعتماد النهائي من مدير القسم المنفّذ. يبقى النشر بحاجة لاعتماد مدير التسويق.',
-          'You review the work again before final production manager approval. Publishing still requires Marketing manager approval.'));
+        (data.packageTask ? hint(...packageHints.revise) : hint('تراجع العمل مجدداً قبل الاعتماد النهائي من مدير القسم المنفّذ.',
+          'You review the work again before final production manager approval.'));
     } else if (command === 'complete') {
       fields.innerHTML = '<div class="social-hint">'+label('مبلغ التمويل المصروف','Amount spent')+
         ' · <strong><bdi dir="ltr" data-mosh-record>'+E(data.spentAmount)+' '+E(data.currency)+'</bdi></strong></div>'+
@@ -719,7 +723,7 @@
       : ['route','review','claim','approve','deliver','return','distribute',
         'assign','return_for_info','reroute','send_requester','send_manager','request_info','accept','finalize','revise'];
     const commands = available.filter(k => data.actions.includes(k) && (!t.handoffAvailable ||
-      (!['route','reroute'].includes(k) && !(data.packageTask && k==='review'))));
+      (!['route','reroute','review'].includes(k) && !(k==='send_manager' && !team(t)))));
     if (!commands.length && t.handoffAvailable) {
       v.body.innerHTML = hint('اختر «تحويل المهمة» لتحديد القسم والمستلم.','Use Transfer task to choose a department and recipient.');
       return;
@@ -769,6 +773,10 @@
     if ((typeof appIsDirty !== 'undefined' && appIsDirty) || window.MoshApi?.isSaving?.()) {
       window.MoshUI19?.toast?.('تأكّد من حفظ التعديلات أولاً ثم افتح مسار المهمة.','Finish saving your edits before opening the task workflow.');
       return;
+    }
+    // A distribution reminder opens this same handler. Publishing has its own recipient list.
+    if (t.handoffAvailable && t.socialFlow?.publishingQueue && !initialCommand) {
+      return window.MoshTaskFollowUp?.openPublishing?.(t);
     }
     const title = caption('مسار مهمة السوشال ميديا','Social media workflow');
     const dialog = ui.dialog(dialogId,title,'<section data-social-handoff role="region"></section>');

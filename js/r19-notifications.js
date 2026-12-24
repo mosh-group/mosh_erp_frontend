@@ -49,7 +49,40 @@
   const urgencyPending = new Set(), acknowledgementKeys = new Map();
   function boxFor(recipient) {
     if (str(recipient) !== owner()) return {items:[], read:{}, initialized:false};
-    return {items:inbox.items, read:Object.fromEntries(inbox.items.filter(n => n.readAt).map(n => [n.id,n.readAt])), initialized:loaded};
+    // The inbox is replaced as a unit. Index receipts once per server response.
+    inbox.read ??= Object.fromEntries(inbox.items.filter(n => n.readAt).map(n => [n.id,n.readAt]));
+    return {items:inbox.items, read:inbox.read, initialized:loaded};
+  }
+  function receiveInbox(response) {
+    const who = identity(), epoch = inboxEpoch;
+    const prior = new Set(inbox.items.map(n => n.id)), wasLoaded = loaded;
+    inbox = {items:response.items, _version:Number(response._version)||0};
+    loaded = true; loadError = ''; lastLoaded = Date.now();
+    const arriving = inbox.items.filter(n => n.id && !prior.has(n.id) && belongsToCurrent(n) && !isRead(n)
+      && (n.type !== 'administrative-circular' || currentCircular(n)));
+    // Some new assignments have a notice before they enter the active-task counts.
+    if (wasLoaded) {
+      const assigned = arriving.filter(n => n.type === 'task' && n.taskEvent === 'assignment' && n.taskId);
+      if (assigned.length) window.MoshTaskInbox49?.requestRefresh?.(assigned.map(n => str(n.taskId)));
+    }
+    const incoming = arriving.map(n => ({
+      id:'inbox:' + n.id, kind:n.taskEvent === 'deadline' ? 'deadline' : n.type === 'task' ? 'task' : 'notice',
+      variant:n.taskEvent === 'assignment' ? 'assignment' : undefined,
+      title:noticeTitle(n,'إشعار جديد',true), body:noticeBody(n,'',true), onClick:() => openIncoming(n.id),
+    }));
+    if (wasLoaded) notifyIncoming(incoming);
+    else if (useDesktopBridge()) notifyIncoming(incoming.filter((entry, index) => !popupSeen.has(str(arriving[index].id))));
+    else {
+      const ids = arriving.filter(n => !popupSeen.has(str(n.id))).map(n => 'inbox:' + n.id);
+      const filter = window.MoshPushNotifications?.filterUnpresented(ids);
+      if (filter) void filter.then(unpresented => {
+        if (identity() === who && epoch === inboxEpoch) queueSound(unpresented);
+      }).catch(() => {});
+      else queueSound(ids);
+    }
+    showCircular();
+    popupPending = true;
+    showPopups();
   }
   async function refresh(force = false) {
     if (!user() || user().mustChange || !window.MoshApi?.request) return false;
@@ -59,7 +92,6 @@
     refreshWanted = false;
     const who = identity(), epoch = inboxEpoch, startingInbox = inbox;
     const directWorkAtStart = MoshApi.directWorkEnabled;
-    const prior = new Set(inbox.items.map(n => n.id)), wasLoaded = loaded;
     const promise = (async () => {
       try {
         const background = document.visibilityState === 'hidden';
@@ -74,33 +106,7 @@
         // A setting saved while this poll was in flight has fresher data.
         if (MoshApi.directWorkEnabled === directWorkAtStart) MoshApi.setDirectWorkEnabled?.(response.directWorkEnabled);
         window.MoshDirectWorkReview?.setCount(response.directWorkReviewCount);
-        inbox = {items:response.items, _version:Number(response._version)||0};
-        loaded = true; loadError = ''; lastLoaded = Date.now();
-        const arriving = inbox.items.filter(n => n.id && !prior.has(n.id) && belongsToCurrent(n) && !isRead(n)
-          && (n.type !== 'administrative-circular' || currentCircular(n)));
-        // Some new assignments have a notice before they enter the active-task counts.
-        if (wasLoaded) {
-          const assigned = arriving.filter(n => n.type === 'task' && n.taskEvent === 'assignment' && n.taskId);
-          if (assigned.length) window.MoshTaskInbox49?.requestRefresh?.(assigned.map(n => str(n.taskId)));
-        }
-        const incoming = arriving.map(n => ({
-          id:'inbox:' + n.id, kind:n.taskEvent === 'deadline' ? 'deadline' : n.type === 'task' ? 'task' : 'notice',
-          variant:n.taskEvent === 'assignment' ? 'assignment' : undefined,
-          title:noticeTitle(n,'إشعار جديد',true), body:noticeBody(n,'',true), onClick:() => openIncoming(n.id),
-        }));
-        if (wasLoaded) notifyIncoming(incoming);
-        else if (useDesktopBridge()) notifyIncoming(incoming.filter((entry, index) => !popupSeen.has(str(arriving[index].id))));
-        else {
-          const ids = arriving.filter(n => !popupSeen.has(str(n.id))).map(n => 'inbox:' + n.id);
-          const filter = window.MoshPushNotifications?.filterUnpresented(ids);
-          if (filter) void filter.then(unpresented => {
-            if (identity() === who && epoch === inboxEpoch) queueSound(unpresented);
-          }).catch(() => {});
-          else queueSound(ids);
-        }
-        showCircular();
-        popupPending = true;
-        showPopups();
+        receiveInbox(response);
         return true;
       } catch (error) {
         if (identity() === who && epoch === inboxEpoch) { loadError = str(error?.message || 'تعذر تحميل الإشعارات.'); lastLoaded = Date.now(); }
@@ -179,6 +185,8 @@
     ['إرجاع من النشر:', 'Returned by Publishing:'],
   ];
   const marketingAssignment = 'اختر موظفاً أو أكثر من قسم التسويق لاستلام المهمة.';
+  const deliveredToMarketing = 'سلّمك مدير القسم المنفّذ العمل. يمكنك إرساله للنشر مباشرة أو طلب رأي مديرك.';
+  const previousDeliveryHint = 'اعتمد مدير القسم المنفّذ العمل وسلّمه إليك. أكمل المهمة ثم أرسلها لمدير التسويق لاعتماد النشر.';
   const previousMarketingAssignments = new Set([
     'اختر موظفي السوشال ميديا لتوزيع المهمة عليهم.',
     'اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.',
@@ -198,7 +206,7 @@
     ['راجع العمل وأرسله لموظف التسويق الذي طلبه أو أعده للمنفّذ للتعديل.', 'Review the work and send it to the Marketing requester or return it to the assignee for changes.'],
     ['راجع العمل وأرسله لمدير القسم المنفّذ للاعتماد النهائي أو اطلب تعديلاً من المنفّذ.', 'Review the work and send it to the production manager for final approval or request changes from the assignee.'],
     ['وافق موظف التسويق على العمل. اعتمده وسلّمه للتسويق أو أعده للمنفّذ للتعديل.', 'The requester approved the work. Approve and deliver it to Marketing or return it to the assignee for changes.'],
-    ['اعتمد مدير القسم المنفّذ العمل وسلّمه إليك. أكمل المهمة ثم أرسلها لمدير التسويق لاعتماد النشر.', 'The department manager approved and delivered the work. Complete the task and send it to the Marketing manager for publishing approval.'],
+    [deliveredToMarketing, 'The production manager delivered the work to you. Send it directly for publishing or ask your manager for feedback.'],
   ]);
   function noticeTitle(notice, fallback = '', plain = false) {
     const title = str(notice.title);
@@ -250,7 +258,8 @@
         return plain ? (window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(prefix,english)) ?? prefix) + reason
           : viewLabel(prefix,english) + E(reason);
       }
-      const action = previousMarketingAssignments.has(message) ? marketingAssignment : message;
+      const action = previousMarketingAssignments.has(message) ? marketingAssignment
+        : message === previousDeliveryHint ? deliveredToMarketing : message;
       const english = assignmentMessages.get(action);
       if (english) return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(action, english)) ?? action : viewLabel(action, english);
     }
@@ -867,6 +876,7 @@
     syncDesktopAccount();
     if (lastIdentity === identity()) return;
     clearPopups(); clearCirculars(); inboxEpoch++; lastIdentity = identity();
+    acknowledging = false;
     cancelPendingSound(); sounded.clear(); nextSoundAt = 0;
     clearDesktopNotices(); deliveredDesktop.clear(); desktopPermissionRequest = null;
     if (user()) for (const id of dismissedCirculars()) presentedCirculars.add(id);
@@ -879,8 +889,24 @@
       : isPendingPackage(n) ? viewLabel('باقة سوشال ميديا','Social media package') : viewLabel(typeLabels[n.type]);
     return '<span class="r19-alert-type ' + E(n.type) + '">' + label + '</span>' + (n.urgent ? '<span class="r19-urgent-badge"><span data-mosh-language-label="Important"><span data-mosh-arabic-source>مهم</span></span></span>' : '');
   }
+  const readAllControl = '<button type="button" data-r19-alert-action="ack-all" hidden></button>';
+  const readTargets = new WeakMap();
+  function prepareReadAll(root, unreadRows, filtered = false) {
+    const button = root.querySelector('[data-r19-alert-action="ack-all"]');
+    // Bind the IDs shown when the button was painted, across pages, before grouping by task.
+    readTargets.set(button, {epoch:inboxEpoch, ids:unreadRows.map(n => n.id)});
+    button.hidden = !unreadRows.length;
+    button.disabled = acknowledging;
+    const label = acknowledging ? 'جارٍ تسجيل الاطلاع…' : filtered ? 'تحديد النتائج كمقروءة' : 'تحديد الكل كمقروء';
+    if (button.dataset.label === label) return;
+    button.dataset.label = label;
+    setLabel(button, label, acknowledging ? 'Saving…' : filtered ? 'Mark results as read' : 'Mark all as read');
+    setLabelAttr(button, 'title', filtered ? 'تسجيل الاطلاع على نتائج البحث والتصفية في كل الصفحات' : 'تسجيل الاطلاع على كل الإشعارات والتعاميم الحالية',
+      filtered ? 'Mark matching notifications on all pages as read' : 'Acknowledge all current notifications and circulars');
+  }
+
   function centerFrame() {
-    return '<div class="r19-alerts-center" dir="rtl"><div class="r19-alert-toolbar"><div class="r19-alert-tabs" role="tablist" aria-label="حالة الإشعارات" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;حالة الإشعارات&quot;,&quot;Notification Status&quot;]}"></div><div class="r19-alert-preferences"><button type="button" data-r19-alert-action="sound"></button><button type="button" data-r19-alert-action="desktop"></button></div></div><div class="r19-alert-filters"><label><span><span data-mosh-language-label="Search"><span data-mosh-arabic-source>البحث</span></span></span><input id="r19AlertSearch" type="search" autocomplete="off" placeholder="ابحث بالعميل أو المهمة أو نص الإشعار…" ' + (window.MoshLanguage?.translatedAttributes('placeholder','ابحث بالعميل أو المهمة أو نص الإشعار…','ابحث بالعميل أو المهمة أو نص الإشعار…','Search by client, task, or notification text…') ?? '') + ' value="' + E(query) + '"></label><label><span><span data-mosh-language-label="Notification Type"><span data-mosh-arabic-source>نوع الإشعار</span></span></span><select id="r19AlertType"><option value="all" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;All types&quot;]}">جميع الأنواع</option><option value="task" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Tasks&quot;]}">المهام</option><option value="hr" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Notifications&quot;]}">إشعارات إدارية</option><option value="announcement" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Announcements&quot;]}">التعاميم</option><option value="administrative-circular" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Announcements&quot;]}">التعاميم الإدارية</option></select></label></div><div id="r19AlertRows" aria-live="polite"></div><footer class="r19-alert-pagination"><span id="r19AlertPage"></span><div><button type="button" data-r19-alert-action="previous"><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button><button type="button" data-r19-alert-action="next"><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div></footer></div>';
+    return '<div class="r19-alerts-center" dir="rtl"><div class="r19-alert-toolbar"><div class="r19-alert-tabs" role="tablist" aria-label="حالة الإشعارات" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;حالة الإشعارات&quot;,&quot;Notification Status&quot;]}"></div>' + readAllControl + '<div class="r19-alert-preferences"><button type="button" data-r19-alert-action="sound"></button><button type="button" data-r19-alert-action="desktop"></button></div></div><div class="r19-alert-filters"><label><span><span data-mosh-language-label="Search"><span data-mosh-arabic-source>البحث</span></span></span><input id="r19AlertSearch" type="search" autocomplete="off" placeholder="ابحث بالعميل أو المهمة أو نص الإشعار…" ' + (window.MoshLanguage?.translatedAttributes('placeholder','ابحث بالعميل أو المهمة أو نص الإشعار…','ابحث بالعميل أو المهمة أو نص الإشعار…','Search by client, task, or notification text…') ?? '') + ' value="' + E(query) + '"></label><label><span><span data-mosh-language-label="Notification Type"><span data-mosh-arabic-source>نوع الإشعار</span></span></span><select id="r19AlertType"><option value="all" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;All types&quot;]}">جميع الأنواع</option><option value="task" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Tasks&quot;]}">المهام</option><option value="hr" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Notifications&quot;]}">إشعارات إدارية</option><option value="announcement" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Announcements&quot;]}">التعاميم</option><option value="administrative-circular" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Administrative Announcements&quot;]}">التعاميم الإدارية</option></select></label></div><div id="r19AlertRows" aria-live="polite"></div><footer class="r19-alert-pagination"><span id="r19AlertPage"></span><div><button type="button" data-r19-alert-action="previous"><span data-mosh-language-label="Previous"><span data-mosh-arabic-source>السابق</span></span></button><button type="button" data-r19-alert-action="next"><span data-mosh-language-label="Next"><span data-mosh-arabic-source>التالي</span></span></button></div></footer></div>';
   }
   function open(value, {groupTask = false} = {}) {
     syncOwner(); refreshWanted = true; scan();
@@ -895,6 +921,7 @@
     }
     if (!match && ['unread','all','archive'].includes(value)) tab = value;
     if (!match && !value) tab = 'unread';
+    if (!match) type = 'all';
     page = 1; query = ''; dialogSignature = '';
     removePopup();
     P.dialog('r19Alerts','مركز الإشعارات','<div id="r19AlertBody"></div>',{wide:true});
@@ -1048,6 +1075,7 @@
     }
     const q = query.trim().toLocaleLowerCase('ar');
     const filtered = all.filter(x => (tab === 'all' || tab === 'archive' && isRead(x) || tab === 'unread' && !isRead(x)) && (type === 'all' || x.type === type || (type === 'hr' && ['r24-alert','r24-admin-reply','r24-decision'].includes(x.type))) && (!q || [x.title,x.body,x.source,taskInfo.get(x.id)?.customer,taskInfo.get(x.id)?.number].join(' ').toLocaleLowerCase('ar').includes(q)));
+    prepareReadAll(body, filtered.filter(x => !isRead(x)), !!q || type !== 'all');
     const panels = groupTaskNotices(filtered, taskInfo);
     if (focusId) {
       const index = panels.findIndex(panel => panel.tasks && Array.from(panel.tasks.values()).some(
@@ -1080,23 +1108,58 @@
     const n = rows().find(x => x.id === str(id));
     if (!n || !belongsToCurrent(n)) return false;
     if (isRead(n)) return true;
+    return saveReceipts([n], false);
+  }
+
+  async function acknowledgeAll(button) {
+    const target = readTargets.get(button);
+    if (acknowledging || !user() || target?.epoch !== inboxEpoch || identity() !== lastIdentity) return false;
+    const ids = new Set(target.ids);
+    const selected = rows().filter(n => ids.has(n.id) && !isRead(n));
+    return selected.length > 0 && saveReceipts(selected, true);
+  }
+
+  async function saveReceipts(selected, bulk) {
     const who = identity(), epoch = inboxEpoch;
-    acknowledging = true; renderDialog(true);
+    const current = () => identity() === who && epoch === inboxEpoch;
+    const limit = 2000; // Matches the batch limit on the server.
+    acknowledging = true;
     try {
-      const requestId = acknowledgementKeys.get(n.id) || noticeRequestId();
-      acknowledgementKeys.set(n.id, requestId);
-      const result = await MoshApi.request('/r19/notifications/' + encodeURIComponent(n.id) + '/acknowledge', {method:'POST',body:{requestId}});
-      if (identity() !== who || epoch !== inboxEpoch) return false;
-      if (!result?.readAt || !Array.isArray(result?.inbox?.items)) throw new Error('لم يصل تأكيد حفظ الاطلاع. أعد المحاولة.');
-      inbox = {items:result.inbox.items,_version:Number(result.inbox._version)||0};
-      acknowledgementKeys.delete(n.id);
-      popupPending = true;
-      P.toast('تم تسجيل الاطلاع ونقل الإشعار إلى الأرشيف.');
-      if (!['administrative-circular','work-delegation-ending'].includes(n.type) && n.sourceId && MoshApi.refreshAnnouncements) void MoshApi.refreshAnnouncements().catch(() => {});
+      mountStrip(); renderDialog(true);
+      for (let start = 0; start < selected.length; start += limit) {
+        const ids = selected.slice(start,start+limit).map(n => n.id);
+        const key = bulk ? 'batch:' + ids.join(',') : ids[0];
+        const requestId = acknowledgementKeys.get(key) || noticeRequestId();
+        acknowledgementKeys.set(key, requestId);
+        const path = bulk ? 'acknowledge-all' : encodeURIComponent(ids[0]) + '/acknowledge';
+        const result = await MoshApi.request('/r19/notifications/' + path, {
+          method:'POST', body:bulk ? {requestId,ids} : {requestId}
+        });
+        if (!current()) return false;
+        const saved = result?.inbox;
+        if (!Array.isArray(saved?.items) || (!bulk && !result.readAt)) throw new Error('لم يصل تأكيد حفظ الاطلاع. أعد المحاولة.');
+        const requested = new Set(ids);
+        if (saved.items.some(n => requested.has(n.id) && !n.readAt)) throw new Error('لم يكتمل حفظ الاطلاع.');
+        acknowledgementKeys.delete(key);
+        // A poll can finish before a delayed receipt response. Keep the fresher inbox.
+        if (Number(saved._version) < inbox._version) refreshWanted = true;
+        else receiveInbox(saved);
+      }
+      if (bulk) P.toast('تم تسجيل الاطلاع. الإشعارات محفوظة في الأرشيف.', 'Marked as read. You can find these notifications in the archive.');
+      else P.toast('تم تسجيل الاطلاع ونقل الإشعار إلى الأرشيف.');
+      const updateSources = selected.some(n => n.sourceId && (bulk ? n.type === 'announcement'
+        : !['administrative-circular','work-delegation-ending'].includes(n.type)));
+      if (updateSources && MoshApi.refreshAnnouncements) void MoshApi.refreshAnnouncements().catch(() => {});
       P.emit?.(); return true;
     } catch (error) {
-      P.toast('لم يُسجل الاطلاع. ' + str(error?.message || 'أعد المحاولة.')); return false;
-    } finally { acknowledging = false; dialogSignature = ''; mount(); }
+      if (current()) {
+        if (bulk) P.toast('تعذّر تأكيد الاطلاع على كل الإشعارات. أعد المحاولة.', 'Could not confirm all receipts. Please try again.');
+        else P.toast('لم يُسجل الاطلاع. ' + str(error?.message || 'أعد المحاولة.'));
+      }
+      return false;
+    } finally {
+      if (current()) { acknowledging = false; dialogSignature = ''; mount(); }
+    }
   }
 
   function r24Key() { const a=new Uint8Array(16);if(window.crypto?.getRandomValues)crypto.getRandomValues(a);else for(let i=0;i<a.length;i++)a[i]=Math.floor(Math.random()*256);return 'r24-'+Array.from(a,b=>b.toString(16).padStart(2,'0')).join(''); }
@@ -1348,6 +1411,15 @@
     });
   }
 
+  let stripSignature = '';
+  function homeNotice(n) {
+    const number = n.taskNumber ? '<bdi dir="ltr" data-mosh-record>' + E(n.taskNumber) + '</bdi>' : '';
+    const customer = n.customer ? '<bdi data-mosh-record>' + E(n.customer) + '</bdi>' : '';
+    return '<button type="button" class="r19-notice-title" data-r19-alert-open="' + E(n.id) + '">' +
+      '<span class="r19-notice-meta">' + badge(n) + number + '</span>' +
+      '<span class="r19-notice-subject">' + noticeTitle(n,'إشعار جديد') + '</span>' +
+      customer + '<time>' + E(formatDate(n.createdAt)) + '</time></button>';
+  }
   function mountStrip() {
     const header = $('employeeSpaceV11')?.querySelector('.es11-header');
     let strip = $('moshNoticeStrip52');
@@ -1362,9 +1434,27 @@
     setLabelAttr(strip,'aria-label','الإشعارات والتعاميم'); strip.removeAttribute('aria-labelledby');
     let content = strip.querySelector('.r19-notice-content');
     if (!content) { content = document.createElement('div'); content.className = 'r19-notice-content'; strip.append(content); }
-    const all = rows(), fresh = all.filter(n => !isRead(n)), first = fresh.find(n => n.urgent) || fresh[0];
-    const html = '<div class="r19-notice-head"><div>' + icon + '<h3><span data-mosh-language-label="Notifications and Circulars"><span data-mosh-arabic-source>الإشعارات والتعاميم</span></span></h3><span class="r19-notice-count">' + (!loaded ? viewLabel(loadError?'تعذر التحديث':'جارٍ التحميل…') : fresh.length ? viewLabel(fresh.length+' غير مقروءة',fresh.length+' unread') : viewLabel('لا يوجد جديد')) + '</span></div><button type="button" data-r19-alert-action="all">' + viewLabel(fresh.length?'عرض الجميع ←':'السجل ←') + '</button></div>' + (first ? '<div class="r19-notice-feature"><div>' + badge(first) + '<button type="button" class="r19-notice-title" data-r19-alert-open="' + E(first.id) + '">' + noticeTitle(first) + '</button><p>' + noticeBody(first) + '</p></div><button type="button" class="r19-notice-open" data-r19-alert-open="' + E(first.id) + '">عرض الإشعار ←</button></div>' : '');
-    if (content.dataset.r19Signature !== html) { content.dataset.r19Signature = html; content.innerHTML = html; }
+    const fresh = rows().filter(n => !isRead(n)).sort((a,b) => Number(!!b.urgent) - Number(!!a.urgent));
+    const signature = JSON.stringify([identity(), document.documentElement.lang, loaded, loadError,
+      fresh.map(n => [n.id,n.type,n.title,n.urgent,n.taskNumber,n.customer,n.createdAt])]);
+    if (stripSignature !== signature || !content.firstElementChild) {
+      const previous = content.querySelector('.r19-notice-list');
+      const scroll = previous?.scrollTop || 0;
+      const focused = previous?.contains(document.activeElement) && document.activeElement.dataset.r19AlertOpen;
+      const count = !loaded ? viewLabel(loadError?'تعذر التحديث':'جارٍ التحميل…')
+        : fresh.length ? viewLabel(fresh.length+' غير مقروءة',fresh.length+' unread') : viewLabel('لا يوجد جديد');
+      content.innerHTML = '<div class="r19-notice-head"><div>' + icon + '<h3>' + viewLabel('الإشعارات والتعاميم','Notifications and Circulars') +
+        '</h3><span class="r19-notice-count">' + count + '</span></div>' + readAllControl +
+        '<button type="button" data-r19-alert-action="all">' + viewLabel(fresh.length?'عرض الجميع ←':'السجل ←') + '</button></div>' +
+        (fresh.length ? '<div class="r19-notice-list">' + fresh.map(homeNotice).join('') + '</div>' : '');
+      stripSignature = signature;
+      const list = content.querySelector('.r19-notice-list');
+      if (list) {
+        list.scrollTop = scroll;
+        if (focused) Array.from(list.children).find(b => b.dataset.r19AlertOpen === focused)?.focus({preventScroll:true});
+      }
+    }
+    prepareReadAll(content, fresh);
     strip.classList.toggle('r19-has-new',fresh.length > 0);
     document.querySelectorAll('.top-actions button[onclick*="openEmployeeAnnouncements"],.top-actions [data-r19-bell]').forEach(button => {
       button.dataset.r19Bell = '1';
@@ -1415,13 +1505,11 @@
     else if (b.hasAttribute('data-r19-task-urgency')) { const t = task(b.dataset.r19TaskUrgency); setUrgent(t?.id,!isUrgent(t)); }
     else {
       const action = b.dataset.r19AlertAction;
+      if (action === 'ack-all') void acknowledgeAll(b);
       if (action === 'distribution') void openDistribution(rows().find(n => n.id === currentId));
       if (action === 'customer-package') void openPackage(rows().find(n => n.id === currentId));
       if (action === 'client-approvals') { P.close('r19Alerts'); window.MoshKeyAccountFlow?.open('', true); }
-      if (action === 'all') {
-        if (b.closest('.r19-incoming-popup')) type = 'all';
-        open('all');
-      }
+      if (action === 'all') open('all');
       if (action === 'back') { currentId = ''; dialogSignature = ''; renderDialog(true); }
       if (action === 'previous' || action === 'next') { page += action === 'next' ? 1 : -1; renderDialog(true); }
       if (action === 'sound') { const enabled = !options().sound; saveOptions({sound:enabled}); window.MoshPushNotifications?.updatePreferences(enabled); if (enabled) unlockAudio(e); else cancelPendingSound(); renderDialog(true); }
@@ -1448,6 +1536,7 @@
     endedDesktopUser = user(); syncDesktopAccount('');
     clearPopups(); clearCirculars(); cancelPendingSound(); clearDesktopNotices(); desktopPermissionRequest = null;
     $('r19CircularNavigation')?.remove();
+    acknowledging = false; acknowledgementKeys.clear();
     inboxEpoch++; lastIdentity = ''; inbox = {items:[],_version:0}; loaded = false; loadPending = null; P.close('r19Alerts');
   }));
   function refreshVisibleInbox() {

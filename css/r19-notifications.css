@@ -3,17 +3,22 @@
 #moshNoticeStrip52.r19-unified-strip{background:#151c21!important;border:1px solid #3b484e!important;padding:15px 19px!important;min-width:0}
 #moshNoticeStrip52.r19-has-new{border-inline-start:3px solid #c8ae72!important;background:linear-gradient(105deg,#151d22,#242219)!important}
 .r19-notice-head,.r19-notice-head>div{display:flex;align-items:center;gap:10px;min-width:0}
-.r19-notice-head{justify-content:space-between}.r19-notice-head>div{flex-wrap:wrap}
+.r19-notice-head{flex-wrap:wrap}.r19-notice-head>div{flex-wrap:wrap;margin-inline-end:auto}
 .r19-notice-head svg{width:22px;height:22px;color:#c9b077;flex-shrink:0}
 #moshNoticeStrip52 .r19-notice-head h3{font-family:inherit!important;font-weight:700!important;font-size:17px!important;line-height:1.7!important;color:#f3ecda!important;margin:0!important}
 .r19-notice-count{font-size:13px;color:#d8c596;background:#c1a76a17;border:1px solid #9f884544;border-radius:20px;padding:3px 10px;white-space:nowrap}
 #moshNoticeStrip52 .r19-notice-content button{font-family:inherit!important;font-size:14px!important;line-height:1.7!important;border-radius:8px;cursor:pointer}
 .r19-notice-head>button{color:#e6d6ae;background:#10171b;border:1px solid #54616a;padding:6px 12px;white-space:nowrap}
-.r19-notice-feature{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:12px;padding-top:12px;border-top:1px solid #beaa702b}
-.r19-notice-feature>div{min-width:0;flex:1}.r19-notice-feature .r19-alert-type{margin-inline-end:8px}
-#moshNoticeStrip52 .r19-notice-title{background:transparent;border:0;color:#f4ecdb;font-weight:700;text-align:start;padding:1px 0;max-width:100%;overflow:hidden;vertical-align:middle;text-overflow:ellipsis;white-space:nowrap}
-#moshNoticeStrip52 .r19-notice-feature p{font-family:inherit!important;font-size:14px!important;line-height:1.85!important;color:#cbd0ca;margin:5px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.r19-notice-open{border:1px solid #bba062!important;color:#1a1d1d!important;background:#c8ae71!important;padding:7px 14px;white-space:nowrap;flex-shrink:0}
+#r19Alerts [data-r19-alert-action="ack-all"][hidden]{display:none!important}
+#r19Alerts [data-r19-alert-action="ack-all"]{color:var(--dialog-gold,#e5ca8b);border-color:#a68a50;font-weight:700}
+.r19-notice-list{margin-top:9px;max-height:min(32vh,228px);overflow:auto;border-top:1px solid #beaa7038;scrollbar-width:thin}
+#moshNoticeStrip52 .r19-notice-title{background:transparent;color:inherit;width:100%;display:flex;align-items:center;gap:12px;border:0;min-height:46px;text-align:start;padding:9px 6px;overflow-wrap:anywhere;white-space:normal}
+#moshNoticeStrip52 .r19-notice-title+.r19-notice-title{border-top:1px solid #beaa702b;border-radius:0}
+#moshNoticeStrip52 .r19-notice-title:is(:hover,:focus-visible){background:#c1a26214;outline-offset:-3px}
+.r19-notice-subject{flex:1;min-width:0}
+.r19-notice-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.r19-notice-title :is(time,bdi){font-size:12px;font-weight:500;color:var(--compact-muted,#bbc4c8)}
+.r19-notice-title time{white-space:nowrap}
 .top-actions [data-r19-bell]{position:relative;overflow:visible!important;min-width:42px}
 .r19-bell-count{position:absolute;inset-block-start:-5px;inset-inline-start:-7px;background:#c1a262;color:#10191f;min-width:21px;height:21px;display:grid;place-items:center;border:2px solid #151d22;border-radius:14px;font:800 11px/1 Arial,sans-serif;padding-inline:3px;box-sizing:border-box;pointer-events:none}
 .r19-bell-count[hidden]{display:none!important}
@@ -103,8 +108,14 @@
 #mr49ReturnDialog .mr49-return-progress{border:1px solid #907d505c;background:#ab91491f;padding:11px 14px;border-radius:9px;color:#e4d5b0;font-size:14px;line-height:1.9;overflow-wrap:anywhere}
 #mr49ReturnDialog #mr49ReturnError{white-space:pre-wrap;overflow-wrap:anywhere}
 #mr49ReturnDialog [hidden]{display:none!important}
-@media(max-width:680px){#r19Alerts .r19-dialog-body{padding:15px!important}.r19-alert-filters{grid-template-columns:1fr}.r19-alert-toolbar{align-items:flex-start;gap:10px}.r19-alert-preferences{width:100%}.r19-alert-row{padding:13px}.r19-alert-row-foot{align-items:flex-start;flex-direction:column;gap:8px}.r19-alert-detail h3{font-size:20px}.r19-alert-detail-meta time{width:100%;margin:3px 0 0}.r19-alert-message{font-size:16px}.r19-alert-detail footer{flex-wrap:wrap}.r19-task-status-panel{align-items:flex-start;flex-direction:column}.r19-task-status-panel>button{align-self:flex-end}.r19-notice-feature{align-items:flex-start;flex-direction:column;gap:10px}.r19-notice-open{align-self:flex-end}.r19-notice-head{align-items:flex-start}.r19-notice-head>button{font-size:12px!important;padding:6px 8px}#moshNoticeStrip52.r19-unified-strip{padding:13px!important}}
+@media(max-width:680px){#r19Alerts .r19-dialog-body{padding:15px!important}.r19-alert-filters{grid-template-columns:1fr}.r19-alert-toolbar{align-items:flex-start;gap:10px}.r19-alert-preferences{width:100%}.r19-alert-row{padding:13px}.r19-alert-row-foot{align-items:flex-start;flex-direction:column;gap:8px}.r19-alert-detail h3{font-size:20px}.r19-alert-detail-meta time{width:100%;margin:3px 0 0}.r19-alert-message{font-size:16px}.r19-alert-detail footer{flex-wrap:wrap}.r19-task-status-panel{align-items:flex-start;flex-direction:column}.r19-task-status-panel>button{align-self:flex-end}.r19-notice-head{align-items:flex-start}.r19-notice-head>button{font-size:12px!important;padding:6px 8px}#moshNoticeStrip52.r19-unified-strip{padding:13px!important}}
 
+@media(max-width:680px){
+  .r19-notice-head>div{flex-basis:100%}
+  #moshNoticeStrip52 .r19-notice-title{flex-wrap:wrap;gap:4px 9px;padding:10px 4px}
+  .r19-notice-title .r19-notice-subject{flex-basis:100%;order:1}
+  .r19-notice-title time{margin-inline-start:auto}
+}
 /* Incoming alerts are previews. The bell remains the durable inbox. */
 #r19IncomingPopup.r19-incoming-popup{position:fixed;inset:auto auto max(20px,env(safe-area-inset-bottom)) 20px;margin:0;width:min(380px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;box-sizing:border-box;padding:15px 17px 13px;border:1px solid #aa904e;border-inline-start:4px solid #dbb941;border-radius:14px;background:linear-gradient(135deg,#172329,#10191e);color:#f3ead8;box-shadow:0 10px 35px #0006;z-index:2147483001;text-align:start;font-family:inherit;font-size:14px;line-height:1.7;animation:r19-popup-enter .2s ease-out}
 #r19IncomingPopup::backdrop{background:transparent;pointer-events:none}

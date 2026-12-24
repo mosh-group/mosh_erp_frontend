@@ -48,6 +48,8 @@
   function category(task) {
     if (!task || closed.has(text(task.status).toLowerCase()) || ['finished','done','completed','منتهية'].includes(text(task.employeeState))) return 'closed';
     if (task.sharedTeamContainer || task.sharedNodeType === 'team') return 'container';
+    // An opinion request belongs to the manager's inbox, never the execution clock.
+    if (task.socialFlow?.stage==='opinion'||task.followUp?.stage==='opinion') return 'opinion';
     const share = globalThis.MoshSocialSubtask?.myShare?.(task);
     if (share) return share.state === 'new' ? 'new' : 'active';
     const st = text(task.employeeState)||'new';
@@ -59,6 +61,7 @@
   }
   function label(task) {
     const group = category(task), st = text(task?.employeeState);
+    if (group==='opinion') return 'للاطلاع وإبداء الرأي';
     const share = globalThis.MoshSocialSubtask?.myShare?.(task);
     if (share) return share.state === 'working' ? 'قيد التنفيذ' : share.state === 'paused' ? 'متوقفة مؤقتاً' : 'بانتظار البدء';
     if (group==='new' && task.followUp?.stage==='published') return 'تم النشر · بانتظار تأكيد الإنهاء';
@@ -76,12 +79,13 @@
   }
   function reason(task) {
     if (!task?.returnedForRevision) return '';
-    const raw=text(currentCycle(task).message?.text);
+    const cycle=currentCycle(task), raw=text(cycle.message?.text);
+    if(cycle.key.startsWith('opinion-'))return raw;
     const marker='المطلوب تعديله:';
     return raw.includes(marker) ? raw.slice(raw.indexOf(marker)+marker.length).trim() : '';
   }
   function group(tasks) {
-    const result={new:[],active:[],review:[]};
+    const result={new:[],active:[],opinion:[],review:[]};
     for (const t of list(tasks)) { const k=category(t); if(result[k]) result[k].push(t); }
     const due=t=>/^\d{4}-\d{2}-\d{2}/.test(text(t.dueDate))?text(t.dueDate):'9999-99-99';
     result.new.sort((a,b)=>Number(!!b.returnedForRevision)-Number(!!a.returnedForRevision)||due(a).localeCompare(due(b))||text(a.taskNo||a.id).localeCompare(text(b.taskNo||b.id)));
@@ -92,7 +96,7 @@
     const makeId=uuid||(()=>globalThis.crypto.randomUUID());
     const cycle=kind==='return'?{key:makeId(),number:currentCycle(task).number+1}:currentCycle(task);
     const labels={return:'↩ معادة من المدير — دورة استلام جديدة',receive:'تم استلام المهمة',start:'بدأ تنفيذ المهمة',pause:'تم إيقاف المهمة مؤقتاً',submit:'تم إرسال المهمة لمراجعة المدير'};
-    if (task?.socialFlow?.stage === 'publishing') labels.submit='تم إنهاء مهمة النشر المعتمدة';
+    if (task?.socialFlow?.stage === 'publishing') labels.submit='تم إنهاء مهمة النشر';
     let value=labels[kind]+' — الدورة '+cycle.number+'.';
     if(kind==='return')value+='\nالمطلوب تعديله: '+text(detail);
     else if(detail)value+='\n'+text(detail);

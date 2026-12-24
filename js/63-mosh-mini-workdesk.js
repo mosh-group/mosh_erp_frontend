@@ -52,6 +52,7 @@
  }
  function snapshot(){return W.miniSnapshot();}
  function chosen(s){return s.tasks.find(t=>t.id===(s.activeId||s.selectedId))||null;}
+ const receiptCaption=task=>task.receiptLabel==='استلام التعديل'?caption('استلام التعديل','Receive revision'):caption('استلام المهمة','Receive task');
  function renderTasks(s){
   if(!picker)return;
   const query=$('mini18Search').value.trim().toLocaleLowerCase();
@@ -62,7 +63,8 @@
   for(const task of matches.slice(0,40)){
    const row=document.createElement('div');row.className='mini18-item';const detail=document.createElement('div');
    const name=document.createElement('b');name.textContent=task.title;const meta=document.createElement('small');meta.textContent=[task.customer,task.label].filter(Boolean).join(' · ');detail.append(name,meta);
-   const button=document.createElement('button');button.type='button';button.dataset.mini18Task=task.id;(window.MoshLanguage?window.MoshLanguage.writeUiText(button,((task.category==='new')?(window.MoshLanguage.uiCaption('استلام',"Acknowledge Receipt")):(((task.employeeState==='working')?(window.MoshLanguage.uiCaption('تعمل عليها',"In Progress")):(window.MoshLanguage.uiCaption('بدء',"Start"))))),"textContent"):(button.textContent=task.category==='new'?'استلام':task.employeeState==='working'?'تعمل عليها':'بدء'));
+   const button=document.createElement('button');button.type='button';button.dataset.mini18Task=task.id;
+   button.textContent=task.category==='new'?receiptCaption(task):task.employeeState==='working'?caption('تعمل عليها','In progress'):caption('بدء','Start');
    button.disabled=uiBusy||s.busy||s.uncertain||!online()||!task.allowed||task.employeeState==='working';row.append(detail,button);host.append(row);
   }
   if(!matches.length){const el=document.createElement('p');el.className='mini18-empty';(window.MoshLanguage?window.MoshLanguage.writeUiText(el,((query)?(window.MoshLanguage.uiCaption('لا توجد مهمة مطابقة.',"No matching task.")):(window.MoshLanguage.uiCaption('لا توجد مهام متاحة للتنفيذ حالياً.',"No tasks are currently available to work on."))),"textContent"):(el.textContent=query?'لا توجد مهمة مطابقة.':'لا توجد مهام متاحة للتنفيذ حالياً.'));host.append(el);}
@@ -93,7 +95,7 @@
   $('mini18CompactTask').title=[task?.title,s.label].filter(Boolean).join(' · ');
   setText('mini18TimerLabel',direct?caption('مدة المهمة الجانبية','Side task time'):s.kind==='break'?'الوقت المسجّل على المهمة · في استراحة':s.kind==='no_work'?'الوقت المسجّل على المهمة · بلا عمل':'الوقت المسجّل على المهمة');
   let primary=direct?caption('إنهاء المهمة الجانبية','End side task'):'اختر مهمة';
-  if(task)primary=task.category==='new'?'تم استلام المهمة':task.category==='review'?'بانتظار المراجعة':task.employeeState==='working'?'إيقاف مؤقت':task.employeeState==='received'?'بدء المهمة':'استئناف المهمة';
+  if(task)primary=task.category==='new'?receiptCaption(task):task.category==='review'?'بانتظار المراجعة':task.employeeState==='working'?'إيقاف مؤقت':task.employeeState==='received'?'بدء المهمة':'استئناف المهمة';
   setText('mini18Primary',primary);$('mini18Primary').disabled=blocked||!!task&&(!task.allowed||task.category==='review');
   $('mini18Switch').disabled=blocked;
   $('mini18Direct').hidden=A.directWorkEnabled!==true||direct||s.kind==='off';

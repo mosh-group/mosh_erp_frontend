@@ -10,7 +10,7 @@ const workday=require('../js/55-mosh-workday-model.js');
 function fixture(dashboard, extra={}){
   const task={id:'M1',taskNo:'TASK/00421',_version:4,title:'<ريل>',department:'التسويق',
     employeeState:'working',status:'in_progress',assigneeId:'one',assignee:'تقى',...extra};
-  const user={employeeId:'one',id:'account',name:'تقى'}, writes=[],nodes={};
+  const user={employeeId:'one',id:'account',name:'تقى'}, writes=[],nodes={},handoffs=[];
   const state={salesTasks:[task]};
   const api={
     user,workdeskUncertain:()=>false,
@@ -24,6 +24,7 @@ function fixture(dashboard, extra={}){
   const ctx={
     MoshApi:api,state,MoshAuth37:{current:()=>user,canModule:()=>true},
     MoshEmployeeTasks41:{isMine:t=>t.assigneeId===user.employeeId},
+    MoshTaskFollowUp:{openPublishing:t=>handoffs.push(t.id)},
     MoshReceiptModel49:receipts,MoshWorkdayModel50:workday,
     document:{getElementById:id=>nodes[id],querySelector:()=>null,addEventListener(){},dispatchEvent(){}},
     CustomEvent:class {},addEventListener(){},setTimeout(){},setInterval(){},
@@ -42,22 +43,28 @@ function fixture(dashboard, extra={}){
   if(dashboard)scripts.push('56-mosh-workdesk.js');
   for(const name of scripts)vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../js',name),'utf8'),ctx);
   const inbox=ctx.MoshTaskInbox49;
-  return {task, user, writes, inbox, send:()=>inbox.perform('finish',task.id),dialog:()=>nodes.marketingSubmitIntent,
+  return {task, user, writes, handoffs, inbox, send:()=>inbox.perform('finish',task.id),dialog:()=>nodes.marketingSubmitIntent,
     cancel:()=>ctx.Mosh34.close('marketingSubmitIntent'),
     choose:value=>nodes.marketingSubmitIntent.buttons.find(el=>el.dataset.intent===value).dispatchEvent(new Event('click'))};
 }
 
 for(const dashboard of [false,true]){
   const source=dashboard?'workdesk':'task inbox';
-  for(const intent of ['publish','finish'])test(source+' submits the selected Marketing intent in one task change: '+intent,async()=>{
+  for(const intent of ['publish','finish'])test(source+' selects the appropriate Marketing route: '+intent,async()=>{
     const f=fixture(dashboard,{employeeState:intent==='publish'?'working':'paused'});
-    assert.match(f.inbox.actionHtml(f.task),/إرسال للاعتماد/);
+    assert.match(f.inbox.actionHtml(f.task),/إنهاء أو إرسال للنشر/);
     const save=f.send();
-    assert.match(f.dialog().html,/إرسال للاعتماد والنشر/);
-    assert.match(f.dialog().html,/إرسال للاعتماد والإنهاء دون نشر/);
+    assert.match(f.dialog().html,/إرسال مباشر للنشر/);
+    assert.match(f.dialog().html,/إرسال للمدير للإنهاء دون نشر/);
     assert.match(f.dialog().html,/&lt;ريل&gt;/);
     assert.equal(f.writes.length,0);
     f.choose(intent);
+    if(intent==='publish'){
+      assert.equal(await save,false);
+      assert.deepEqual(f.handoffs,['M1']);
+      assert.equal(f.writes.length,0);
+      return;
+    }
     assert.equal(await save,true);
     assert.equal(f.writes.length,1);
     assert.equal(f.writes[0].marketingApprovalIntent,intent);
@@ -70,6 +77,11 @@ for(const dashboard of [false,true]){
     const first=f.send();
     f.cancel();
     assert.equal(await first,false);
+    const stale=f.send();
+    f.task._version++;
+    f.choose('publish');
+    assert.equal(await stale,false);
+    assert.deepEqual(f.handoffs,[]);
     const second=f.send();
     f.task._version++;
     f.choose('finish');

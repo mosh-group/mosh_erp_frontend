@@ -8,7 +8,6 @@
   const zone = 'Asia/Damascus';
   const now = () => window.MoshApi.serverNow?.() ?? Date.now();
   const t = (ar,en) => document.documentElement.lang === 'en' ? en : ar;
-  const trigger = $('#personalRemindersBtn');
   const dialog = document.createElement('dialog');
   dialog.id = 'personalRemindersDialog';
   dialog.setAttribute('aria-labelledby','prHeading');
@@ -263,7 +262,7 @@
     s.today.innerHTML=`<div class="pr-today-head"><h3 id="prTodayHeading">${icon('planner')}${heading}</h3>
       ${rows.length?`<span class="pr-count">${rows.length}</span>`:''}
       ${s.loaded && !rows.length?`<span class="pr-empty-today">${t('لا مواعيد معلّقة','No pending reminders')}</span>`:''}
-      ${button('planner',open,open)}${s.loaded?button('add',t('تذكير جديد','Add reminder'),icon('plus')):''}</div>
+      ${button('planner',open,open,'aria-haspopup="dialog" aria-controls="personalRemindersDialog"')}${s.loaded?button('add',t('تذكير جديد','Add reminder'),icon('plus')):''}</div>
       ${rows.length?`<div class="pr-preview">${rows.slice(0,3).map(item=>`<div data-pr-id="${E(item.id)}">
         ${button('complete',t('إنجاز','Complete')+' '+item.title,icon('check'))}
         <button type="button" class="r35-ui-navigation" data-pr-action="edit"><bdi dir="auto" translate="no">${E(item.title)}</bdi>
@@ -278,7 +277,6 @@
     const keys = new Set(pending.map(item=>item.id+'|'+item.dueAt));
     for (const key of s.dismissed) if (!keys.has(key)) s.dismissed.delete(key);
     const count = keys.size-s.dismissed.size;
-    trigger.classList.toggle('pr-pending',!!pending.length);
     notice.hidden = !count || dialog.open || document.hidden;
     if (notice.hidden) {notice.replaceChildren();return;}
     const label=t('حان موعد تذكيرك','A reminder is due');
@@ -479,8 +477,6 @@
     dialog.removeAttribute('aria-busy');
     notice.hidden=true;
     notice.replaceChildren();
-    trigger.hidden=true;
-    trigger.classList.remove('pr-pending');
   }
 
   function tick(s,refresh=false) {
@@ -506,7 +502,6 @@
     if (!session) {
       const s=session={account:snapshot(),abort:new AbortController(),items:[],version:0,
         completed:false,dismissed:new Set(),loaded:false,saving:false,lastSync:0};
-      trigger.hidden=false;
       s.timer=setInterval(()=>tick(s),15000);
       load(s,true);
     }
@@ -516,7 +511,6 @@
   dialog.addEventListener('click',click);
   dialog.addEventListener('cancel',event=>{event.preventDefault();if (current(session)) close(session);});
   notice.addEventListener('click',click);
-  trigger.addEventListener('click',()=>open(session));
   for (const event of ['mosh:logout-complete','mosh:session-expired']) document.addEventListener(event,clear);
   for (const event of ['mosh:permissions-applied','mosh:refreshed','mosh:r19-ready','mosh:page-mounted','mosh:ui-ready']) {
     document.addEventListener(event,sync);

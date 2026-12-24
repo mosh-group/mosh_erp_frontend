@@ -32,9 +32,12 @@ async function checkDashboard(page,width) {
   const tab = name => page.locator('[data-wd51-home-tab="'+name+'"]');
   const slot = id => page.locator('#wd51HomeRows [data-task-id="'+id+'"]');
   const panel = page.locator('#wd50Task');
-  if (!await tab('all').isVisible()) await page.locator('#wd51FilterToggle').click();
   await tab('new').waitFor();
-  for (const [name,count] of Object.entries({new:1,active:1,returned:4,review:2})) {
+  assert.equal(await page.locator('#wd51FilterToggle').count(),0);
+  assert.ok(await page.locator('#wd51HomeCustomer').isVisible());
+  assert.ok(await page.locator('#wd51HomeSearch').isVisible());
+  for (const [name,count] of Object.entries({all:8,new:1,active:1,returned:4})) {
+    assert.ok(await tab(name).isVisible(),name);
     assert.equal(await tab(name).locator('b').innerText(),String(count),name);
   }
   const overflow = await page.locator('#wd51HomeTabs').evaluate(node =>
@@ -57,20 +60,27 @@ async function checkDashboard(page,width) {
   await tab('active').click();
   await slot('work').locator('[data-wd50-select]').click();
   await panel.locator('[data-follow-command="request_review"]').waitFor();
-  await tab('review').click();
+  assert.equal(await tab('review').count(),0);
+  await tab('all').click();
+  const search = page.locator('#wd51HomeSearch');
+  await search.fill('waiting');
   assert.match(await slot('waiting').innerText(),/بانتظار موافقة موظف الطلب/);
   assert.equal(await slot('waiting').locator('button').count(),0);
+  await search.fill('submitted');
   assert.equal(await slot('submitted').count(),1);
+  await search.clear();
   const allTasks = page.locator('#wd51HomeAll');
   if (!await allTasks.isVisible()) await page.locator('#wd51ListMenu > summary').click();
   await allTasks.click();
   await page.locator('[data-mr49-tab="returned"]').click();
   assert.equal(await page.locator('#mr49ListRows article').count(),4);
-  await page.locator('[data-mr49-tab="review"]').click();
+  assert.equal(await page.locator('[data-mr49-tab="review"]').count(),0);
+  await page.locator('[data-mr49-tab="all"]').click();
   const waiting=page.locator('#mr49ListRows article').filter({hasText:'waiting'});
   assert.equal(await waiting.count(),1);
   assert.equal(await waiting.locator('button').count(),0);
   await page.locator('#mr49ListDialog [data-mr49-list-close]:visible').first().click();
+  await tab('active').click();
 }
 
 (async () => {

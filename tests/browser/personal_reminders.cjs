@@ -160,7 +160,8 @@ async function main() {
     const today = page.locator('#personalRemindersToday');
     const open = async () => {
       await page.waitForFunction(()=>window.MoshApi?.user?.id && !document.getElementById('moshEntry36'));
-      await page.locator('#personalRemindersBtn').click();
+      assert.equal(await page.locator('#personalRemindersBtn').count(),0);
+      await action(today,'planner').click();
       await page.locator(dialog+'[open]').waitFor();
     };
     const reorder = async (id,target,expected) => {
@@ -175,6 +176,10 @@ async function main() {
     await notice.waitFor();
     assert.ok(!(await notice.innerText()).includes(due),'Private titles must not appear in the floating alert');
     await capture(page,'dashboard');
+    await action(notice,'planner').click();
+    await expectOrder(panel,['a','b','c']);
+    await action(panel,'close').click();
+    await panel.waitFor({state:'hidden'});
     await open();
     await expectOrder(panel,['a','b','c']);
     await capture(page,'desktop');
@@ -236,7 +241,11 @@ async function main() {
     await write(page,api,'reopen',()=>action(row(panel,'e'),'reopen').click());
     await action(panel,'open').click();
     await row(panel,'e').waitFor();
+    await action(panel,'close').click();
+    await panel.waitFor({state:'hidden'});
     await page.setViewportSize({width:390,height:720});
+    await open();
+    await row(panel,'e').waitFor();
     await capture(page,'mobile');
     assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await action(row(panel,'e'),'edit').click();

@@ -137,8 +137,8 @@ function prepare({user,state}) {
     await dialog.locator('[data-social-command="route"]').click();
     await dialog.locator('select[name="department"]').selectOption('التصوير');
     await dialog.locator('[data-social-command="accept"]').click();
-    assert.match(await fields.innerText(),/مدير التسويق/);
-    assert.doesNotMatch(await fields.innerText(),/مدير القسم المنفّذ/);
+    assert.match(await fields.innerText(),/للنشر مباشرةً/);
+    assert.doesNotMatch(await fields.innerText(),/مدير القسم المنفّذ|اعتماد النشر/);
     await submit.click();
     await dialog.waitFor({state:'hidden'});
     assert.equal(sent.at(-1).command,'accept');

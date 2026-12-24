@@ -122,7 +122,8 @@ async function checkLegacyTask(browser, action, unsupported=false) {
     }else{
       assert.deepEqual(after.presence,before.presence);
       await page.locator('#wd51HomeRows [data-task-id="idle"]').waitFor();
-      assert.equal(await page.locator('#wd51HomeTabs [data-wd51-home-tab="review"] b').innerText(),'1');
+      assert.equal(await page.locator('#wd51HomeTabs [data-wd51-home-tab="review"]').count(),0);
+      assert.equal(await page.locator('#wd51HomeTabs [data-wd51-home-tab="all"] b').innerText(),'1');
     }
     assert.deepEqual(writes,[],'no separate task edit');
     assert.deepEqual(errors,[]);
