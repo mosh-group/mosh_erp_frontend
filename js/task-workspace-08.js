@@ -143,6 +143,160 @@
    !api.taskMatchesBaseline(task(id))||chat?.busy||chat?.pending||chat?.files||
    all('[data-text34],[data-link34]',scope).some(field=>field.value.trim());
  }
+ // The server grants this on individual task versions, including delegated managers.
+ let routeMenu=null;
+ const routing=new Set();
+ const changedRoute=['تغيّرت المهمة أو الصلاحيات. أعد فتح المهمة من القائمة.','The task or permissions changed. Reopen the task from the list.'];
+ const routeDraft=['احفظ أو ألغِ التعديلات والمسودات المفتوحة قبل تغيير التكليف.','Save or discard open edits and drafts before changing the assignment.'];
+ function routeReady(v){
+  const {r,version,session,trigger}=v,t=task(r.id);
+  window.Mosh34.guard(session);
+  if(!trigger.isConnected||!Number.isSafeInteger(version)||version<1||t?.managerRoutingAvailable!==true||
+     Number(t._version)!==version||window.MoshTaskInbox49?.isBusy?.(r.id))return changedRoute;
+  return hasTaskDraft(r.id,r.root)?routeDraft:null;
+ }
+ function closeRoute(focus=false){
+  if(!routeMenu)return;
+  const {controller,popup,trigger}=routeMenu;routeMenu=null;
+  controller.abort();popup.remove();
+  trigger.setAttribute('aria-expanded','false');trigger.removeAttribute('aria-controls');
+  if(focus&&trigger.isConnected)trigger.focus({preventScroll:true});
+ }
+ function routePosition(v){
+  const {trigger,popup}=v,box=trigger.getBoundingClientRect();
+  if(!box.width||!box.height||box.bottom<0||box.top>innerHeight){closeRoute();return;}
+  const below=innerHeight-box.bottom-16,above=box.top-16,up=below<230&&above>below;
+  popup.style.maxHeight=Math.min(340,Math.max(96,up?above:below))+'px';
+  const left=getComputedStyle(trigger).direction==='rtl'?box.right-popup.offsetWidth:box.left;
+  popup.style.left=Math.max(8,Math.min(innerWidth-popup.offsetWidth-8,left))+'px';
+  popup.style.top=(up?box.top-popup.offsetHeight-6:box.bottom+6)+'px';
+ }
+ function mountRoute(v){
+  const {trigger,popup,controller}=v,options={capture:true,signal:controller.signal};
+  popup.id='managerRouteOptions';popup.setAttribute('popover','manual');
+  trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-controls',popup.id);
+  trigger.after(popup);popup.showPopover?.();routeMenu=v;routePosition(v);
+  const outside=event=>{if(!trigger.contains(event.target)&&!popup.contains(event.target))closeRoute();};
+  document.addEventListener('pointerdown',outside,options);
+  document.addEventListener('focusin',outside,options);
+  document.addEventListener('mosh:logout-complete',()=>closeRoute(),options);
+  document.addEventListener('mosh:session-expired',()=>closeRoute(),options);
+  window.addEventListener('resize',()=>routePosition(v),options);
+  window.addEventListener('scroll',event=>{if(event.target!==popup)routePosition(v);},options);
+  window.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeRoute(true);return;}
+   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+   const items=all('[role="option"]',popup);if(!items.length)return;
+   event.preventDefault();event.stopPropagation();
+   const i=items.indexOf(document.activeElement);
+   const next=event.key==='Home'?0:event.key==='End'?items.length-1:i+(event.key==='ArrowDown'?1:-1);
+   items[(next+items.length)%items.length].focus();
+  },options);
+ }
+ function routeFailure(v,error){
+  try{window.Mosh34.guard(v.session);}catch{return;}
+  if([403,404,409].includes(error.status)){
+   window.MoshTaskInbox49?.requestRefresh?.();
+   window.MoshUI19.toast(...changedRoute);
+  }else window.MoshUI19.toast(error.message||'تعذّر تغيير التكليف. أعد فتح المهمة وحاول مجدداً.');
+ }
+ async function applyRoute(v,choice){
+  const {r,session,version,path,key}=v,U=window.Mosh34,api=window.MoshApi;
+  if(routeMenu!==v||routing.has(r.id))return;
+  closeRoute(true);
+  try{
+   const reason=routeReady(v);if(reason){window.MoshUI19.toast(...reason);return;}
+   routing.add(r.id);r.facts.setAttribute('aria-busy','true');
+   // Keep the request ID for a retry of the same version after an uncertain response.
+   const token=JSON.stringify([session.owner,session.epoch,version]);
+   if(r.routeRequest?.token!==token)r.routeRequest={token};
+   const employee=key==='employeeId';
+   const result=await U.commit(r.routeRequest,path,{version,[key]:employee?choice.id:choice.name},'POST',session);
+   U.guard(session);
+   const updated=result?.task;
+   if(String(result?.id)!==r.id||(updated!==null&&(String(updated?.id)!==r.id||!(Number(updated?._version)>version)))){
+    window.MoshUI19.toast(...changedRoute);window.MoshTaskInbox49?.requestRefresh?.();return;
+   }
+   const current=task(r.id);
+   const same=current&&Number(current._version)===version&&api.taskMatchesBaseline(current);
+   const redraw=same&&r.root.isConnected&&r.root.getClientRects().length&&!hasTaskDraft(r.id,r.root);
+   if(same)api.acceptServerChanges([updated?{resource:'tasks',id:r.id,data:updated}:
+    {resource:'tasks',id:r.id,action:'delete',data:null}],session.owner);
+   if(redraw&&r.root.isConnected){
+    if(r.overlay&&String(window.MoshEmployeeTaskOverlay47?.current()?.id)===r.id)window.MoshEmployeeTaskOverlay47.close();
+    else if(!employee||!updated)r.chrome.lastElementChild.click();
+    else if(r.stage.id==='subTaskDetailsWorkspace')window.openSubTaskDetails(r.id,updated.parentTaskId);
+    else window.openTaskDetails(r.id);
+   }
+   schedule();window.MoshWorkdesk50?.render?.(true);void window.MoshAlerts19?.refresh?.(true);
+   window.MoshUI19.toast(...(employee?['أُسندت المهمة إلى '+choice.name+'.','Task assigned to '+choice.name+'.']:
+    choice.approval?['أُرسلت المهمة لمدير التسويق لاعتماد النشر.','Task sent to the Marketing manager for publishing approval.']:
+    ['أُرسلت المهمة إلى مدير قسم '+choice.name+' للتوزيع.','Task sent to the '+englishLabel(choice.name)+' manager for assignment.']));
+   if(redraw&&!employee)void api.refresh().catch(()=>{
+    try{U.guard(session);}catch{return;}
+    window.MoshTaskInbox49?.requestRefresh?.();
+   });
+  }catch(error){routeFailure(v,error);}
+  finally{routing.delete(r.id);r.facts.removeAttribute('aria-busy');}
+ }
+ async function openRoute(r,trigger,version,owner){
+  const wasOpen=routeMenu?.trigger===trigger;closeRoute();
+  if(wasOpen||routing.has(r.id))return;
+  const U=window.Mosh34,session=U.snapshot(),key=trigger.dataset.managerRoute,employee=key==='employeeId';
+  if(!session.owner||session.owner!==owner)return;
+  const popup=make('div'),hint=make('p'),list=make('div');
+  const v={r,trigger,version,session,key,popup,path:'/r34/tasks/'+encodeURIComponent(r.id)+'/manager-routing',controller:new AbortController()};
+  try{
+   const reason=routeReady(v);if(reason){window.MoshUI19.toast(...reason);return;}
+   hint.setAttribute('role','status');setUi(hint,'جارٍ تحميل الخيارات…','Loading options…');
+   list.setAttribute('role','listbox');attrUi(list,'aria-label',...(employee?['موظفو القسم','Department staff']:['الأقسام المستلمة','Receiving departments']));
+   popup.append(hint,list);mountRoute(v);
+   const data=await U.request(v.path+'-options',{cache:'no-store'},session);
+   if(routeMenu!==v)return;
+   const blocked=routeReady(v);
+   if(blocked||String(data?.id)!==r.id||Number(data?.version)!==version){
+    closeRoute(true);window.MoshUI19.toast(...(blocked||changedRoute));return;
+   }
+   const choices=employee?data.employees:data.departments;
+   if(!Array.isArray(choices))throw new Error('تعذّر تحميل الخيارات. أعد فتح المهمة وحاول مجدداً.');
+   if(!choices.length)setUi(hint,...(employee?['لا يوجد موظف آخر متاح في هذا القسم.','No other staff are available in this department.']:
+    ['لا يوجد قسم متاح للتحويل حالياً.','No other department is currently available.']));
+   else{
+    setUi(hint,...(employee?['اختر موظفاً لإسناد المهمة إليه مباشرةً','Select an employee to assign the task immediately']:
+     ['يستلم مدير القسم المختار المهمة لتوزيعها.','The selected department’s manager will assign the task.']));
+    if(task(r.id)?.employeeState==='working'){
+     const notice=make('span');
+     setUi(notice,'يتوقف مؤقّت العمل الحالي ويُحفظ الوقت المنقضي.','The current timer will stop and elapsed time will be kept.');
+     hint.append(make('br'),notice);
+    }
+   }
+   for(const choice of choices){
+    const option=make('button','r35-ui-navigation'),name=make('bdi'),info=make('small');
+    option.type='button';option.tabIndex=-1;option.setAttribute('role','option');option.setAttribute('aria-selected','false');
+    option.dataset.routeValue=employee?choice.id:choice.name;
+    if(employee){
+     name.dataset.moshRecord='';set(name,choice.name);
+     setUi(info,'المهام النشطة '+choice.activeCount,'Active tasks '+choice.activeCount);
+    }else{
+     setUi(name,choice.name,englishLabel(choice.name));
+     if(choice.approval)setUi(info,'بموافقة مدير التسويق أولاً','Marketing approval required first');
+     else{info.dataset.moshRecord='';set(info,choice.manager?.name||choice.manager||'');}
+    }
+    option.append(name,info);option.addEventListener('click',()=>void applyRoute(v,choice));list.append(option);
+   }
+   routePosition(v);list.firstElementChild?.focus({preventScroll:true});
+  }catch(error){if(routeMenu===v){closeRoute(true);routeFailure(v,error);}}
+ }
+ function routeTrigger(r,key,t,viewer){
+  const trigger=make('button','r35-ui-navigation'),owner=String(viewer?.id||''),version=Number(t._version);
+  trigger.type='button';trigger.dataset.managerRoute=key;
+  trigger.setAttribute('aria-haspopup','listbox');trigger.setAttribute('aria-expanded','false');
+  attrUi(trigger,'title',...(key==='employeeId'?['اختيار موظف من القسم','Select an employee in this department']:
+   ['إرسال إلى مدير قسم آخر للتوزيع','Send to another department manager for assignment']));
+  trigger.addEventListener('click',()=>void openRoute(r,trigger,version,owner));
+  trigger.addEventListener('keydown',event=>{if(event.key==='ArrowDown'&&!routeMenu){event.preventDefault();trigger.click();}});
+  return trigger;
+ }
  function sendFromTasks(r){
   const U=window.Mosh34,id='taskAdminTransferDialog',t=task(r.id),choices=adminDestinations(r,t);
   if(!choices.length||document.getElementById(id)?.open)return;
@@ -499,7 +653,9 @@
   setUi($('summary',r.editor),editable?'تعديل التفاصيل':'عرض التفاصيل');
   const target=$('[id^="managerTransferDept_"]',card)||taskInput(card,'taskEditDepartment_',r.id);
   const transferAction=$('button[onclick*="managerTransferTask"]',card),t=task(r.id);
-  const sendFromBoard=adminDestinations(r,t).length>0;
+  const canRoute=t?.managerRoutingAvailable===true;
+  r.root.toggleAttribute('data-manager-routing',canRoute);
+  const sendFromBoard=!canRoute&&adminDestinations(r,t).length>0;
   if(sendFromBoard){
    if(!r.adminTransfer){
     r.adminTransfer=button('إرسال إلى قسم',()=>sendFromTasks(r));
@@ -520,7 +676,7 @@
   if(r.reopen)r.reopen.hidden=!reopen;
   const locked=window.MoshTaskFollowUp?.decision(t)||t?.followUp?.stage==='changes';
   const hasRoute=t?.handoffAvailable||t?.followUpActions?.includes('reroute')||window.MoshTaskFollowUp?.requiresReview?.(t);
-  const canTransfer=!sendFromBoard&&!locked&&!hasRoute&&!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
+  const canTransfer=!canRoute&&!sendFromBoard&&!locked&&!hasRoute&&!!target&&!target.disabled&&permitted(target)&&(!transferAction||permitted(transferAction))&&!t?.sharedDistributionChild&&!t?.socialFlow;
   const reviewTransfer=!!transferAction&&t?.employeeState==='submitted'&&!t.customerPackageId;
   r.transfer.toggleAttribute('data-manager-review-transfer',reviewTransfer);
   setUi(r.transfer,reviewTransfer?'تحويل لقسم آخر':'تحويل المهمة',reviewTransfer?'Transfer to another department':'Transfer task');
@@ -531,8 +687,15 @@
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
  }
  function refresh(r){
-  const row=task(r.id);if(!row)return;
-  const t=row.pendingManagerDistribution?{...row,assignee:'',assigneeId:''}:row;
+  const row=task(r.id);
+  if(!row){
+   if(r.facts.querySelector('[data-manager-route]')){r.facts.replaceChildren();r.signature='';}
+   return;
+  }
+  const canRoute=row.managerRoutingAvailable===true;
+  const waitingForDistribution=row.pendingManagerDistribution||
+   (canRoute&&['distribution','production_assignment'].includes(row.socialFlow?.stage));
+  const t=waitingForDistribution?{...row,assignee:'',assigneeId:''}:row;
   const name=window.MoshTaskUI?.title(t)||t.title||'المهمة';
   const parent=t.parentTaskId?task(t.parentTaskId):null;
   const parentName=parent?(window.MoshTaskUI?.title(parent)||parent.title):t.parentTaskTitle;
@@ -542,7 +705,7 @@
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
   const flow=window.MoshTaskFollowUp;
-  const taskSignature=signature+JSON.stringify([t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
+  const taskSignature=signature+JSON.stringify([canRoute,canRoute&&t._version,t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
     (t.followUp||t.followUpActions?.length)&&t._version]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
   const followHtml=(flow?.summary(t)||'')+(flow?.buttons(t)||'');
@@ -585,11 +748,22 @@
    set($('p',r.revision),revision);
   }else if(r.revision){r.revision.remove();r.revision=null;}
   const noAssignment=finishedPackage(t);
-  const facts=[['العميل',t.customer,false],['القسم',department,true],['المسؤول',t.assignee||(noAssignment?'لا يوجد تكليف حالي':'بانتظار التوزيع'),!t.assignee,noAssignment?'No active assignment':undefined],['التسليم',t.dueDate||'غير محدد',!t.dueDate]];
-  r.facts.replaceChildren();for(const [key,value,systemLabel,en] of facts){const item=make('div'),dd=make('dd','',value||'—');if(systemLabel)setUi(dd,value||'—',en);item.append(nodeUi('dt','',key),dd);r.facts.append(item);}
+  const facts=[['العميل',t.customer,false],['القسم',department,true,undefined,'department'],
+   ['المسؤول',t.assignee||(noAssignment?'لا يوجد تكليف حالي':'بانتظار التوزيع'),!t.assignee,noAssignment?'No active assignment':undefined,'employeeId'],
+   ['التسليم',t.dueDate||'غير محدد',!t.dueDate]];
+  r.facts.replaceChildren();
+  for(const [key,value,systemLabel,en,route] of facts){
+   const item=make('div'),dd=make('dd'),label=canRoute&&route?routeTrigger(r,route,t,viewer):dd;
+   if(systemLabel)setUi(label,value||'—',en);else set(label,value||'—');
+   if(label!==dd)dd.append(label);
+   item.append(nodeUi('dt','',key),dd);r.facts.append(item);
+  }
   let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}set($('p',note),t.notes||'');note.hidden=!t.notes;
  }
- function decorate(){frame=0;all('.sales-task-card').forEach(card=>{const r=ensure(card);if(r){arrange(r);refresh(r);syncWorkflowActions(r);}});}
+ function decorate(){
+  frame=0;all('.sales-task-card').forEach(card=>{const r=ensure(card);if(r){arrange(r);refresh(r);syncWorkflowActions(r);}});
+  if(routeMenu&&!routeMenu.trigger.getClientRects().length)closeRoute();
+ }
  function schedule(){if(!frame)frame=requestAnimationFrame(decorate);}
  const observer=new MutationObserver(ms=>{if(ms.some(m=>m.type==='childList'||m.type==='attributes'&&m.oldValue!==m.target.getAttribute(m.attributeName)&&!m.target.closest?.('.mw08-workflow-actions')))schedule();});observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeOldValue:true,attributeFilter:['disabled','hidden','class','style','aria-disabled']});
  ['mosh:ui-ready','mosh:saved','mosh:refreshed','mosh:r19-change','mosh:permissions-applied'].forEach(e=>document.addEventListener(e,schedule));
