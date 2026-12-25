@@ -1,0 +1,108 @@
+/* Namespaced to the conversation footer so mail and task conversations remain independent. */
+#c09Communication .scc {
+ position:relative;z-index:3;flex:none;box-sizing:border-box;width:100%;min-width:0;
+ background:var(--sc-panel);color:var(--sc-text);padding:10px 14px;
+ padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));font-size:15px;line-height:1.5;
+}
+#c09Communication .scc * {box-sizing:border-box}
+#c09Communication .scc [hidden] {display:none!important}
+#c09Communication .scc button {
+ display:inline-flex;align-items:center;justify-content:center;flex:none;gap:10px;margin:0;border:0;box-shadow:none;
+ font:inherit;color:var(--sc-dim);cursor:pointer;background:transparent;padding:0;width:42px;height:42px;min-width:0;min-height:0;
+ border-radius:50%;transition:background .14s,color .14s;touch-action:manipulation;
+}
+#c09Communication .scc button:hover,#c09Communication .scc button[aria-pressed=true],#c09Communication .scc button[aria-expanded=true] {
+ color:var(--sc-text);background:var(--sc-line);
+}
+#c09Communication .scc button:focus-visible {outline:2px solid var(--sc-accent);outline-offset:-2px}
+#c09Communication .scc button svg {width:22px;height:22px;flex:none}
+#c09Communication .scc[dir=ltr] [data-scc=send] svg {transform:scaleX(-1)}
+#c09Communication .scc[aria-busy=true] {cursor:progress}
+#c09Communication .scc button:disabled {opacity:.6;cursor:wait}
+#c09Communication .scc .scc-bar,#c09Communication .scc .scc-record {
+ display:flex;gap:8px;align-items:flex-end;min-width:0;
+}
+#c09Communication .scc .scc-field {
+ background:var(--sc-field);border-radius:24px;
+ display:flex;align-items:flex-end;gap:3px;flex:1;min-width:0;padding:2px 6px;
+}
+#c09Communication .scc .scc-field textarea {
+ flex:1;min-width:0;width:0;background:transparent;color:var(--sc-text);border:none;
+ outline:0;box-shadow:none;resize:none;min-height:24px;height:24px;max-height:min(26vh,144px);padding:0;
+ margin:9px 2px;overflow:auto;overscroll-behavior:contain;line-height:24px;font-size:16px;
+ font-family:inherit;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+#c09Communication .scc .scc-field textarea::placeholder {color:var(--sc-dim);opacity:.96}
+#c09Communication .scc .scc-main {
+ background:var(--sc-accent);width:46px;height:46px;color:#071d18;
+}
+#c09Communication .scc .scc-main:hover {filter:brightness(1.08)}
+#c09Communication .scc .scc-main:focus-visible {outline-color:var(--sc-text)}
+#c09Communication .scc .scc-pop {
+ position:absolute;bottom:calc(100% + 5px);inset-inline-start:10px;
+ width:min(330px,calc(100% - 20px));max-height:min(60vh,420px);max-height:min(60dvh,420px);overflow:auto;
+ overscroll-behavior:contain;padding:8px;border:1px solid var(--sc-line);border-radius:17px;background:var(--sc-panel);
+ box-shadow:0 8px 35px #0004;scrollbar-width:thin;scrollbar-color:var(--sc-field) transparent;
+}
+#c09Communication .scc-pop.scc-emoji {
+ inset-inline-start:auto;inset-inline-end:62px;width:min(360px,calc(100% - 72px));padding:5px 8px;
+}
+#c09Communication .scc-pop.scc-attachments {width:min(235px,calc(100% - 20px))}
+#c09Communication .scc-pop.scc-attachments button {
+ width:100%;min-height:43px;height:auto;padding:8px 12px;border-radius:10px;justify-content:flex-start;
+ color:var(--sc-text);text-align:start;white-space:normal;overflow-wrap:anywhere;
+}
+#c09Communication .scc-pop button[data-scc=document] svg {color:#9988ff}
+#c09Communication .scc-pop button[data-scc=photo] svg {color:#59b3ff}
+#c09Communication .scc-pop button[data-scc=camera] svg {color:#ef677c}
+#c09Communication .scc-pop .scc-emojis {
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(38px,1fr));gap:2px;padding-block:6px;
+ border-block:1px solid var(--sc-line);
+}
+#c09Communication .scc-pop .scc-emojis button {width:100%;font-size:24px;height:42px}
+#c09Communication .scc-pop .scc-tabs {
+ display:flex;align-items:center;justify-content:space-between;gap:2px;
+}
+#c09Communication .scc-pop .scc-tabs button {flex:1;font-size:19px;max-width:44px}
+#c09Communication .scc-quote {display:flex;align-items:center;gap:6px;margin-bottom:8px}
+#c09Communication .scc-quote>div {
+ flex:1;min-width:0;display:grid;gap:1px;background:var(--sc-bg);border-inline-start:4px solid var(--sc-accent);
+ border-radius:9px;padding:6px 10px;font-size:14px;
+}
+#c09Communication .scc-quote strong {color:var(--sc-accent)}
+#c09Communication .scc-quote strong,#c09Communication .scc-quote span {
+ display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+}
+#c09Communication .scc-stage {
+ display:flex;gap:8px;overflow:auto;overscroll-behavior:contain;padding-bottom:8px;scrollbar-width:thin;
+}
+#c09Communication .scc-card {
+ display:flex;flex:none;align-items:center;gap:7px;padding-inline-start:9px;
+ min-height:50px;max-width:100%;background:var(--sc-field);border-radius:12px;
+}
+#c09Communication .scc-card>svg {color:var(--sc-accent);flex:none}
+#c09Communication .scc-card span {font-size:13px;max-width:156px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#c09Communication .scc-card img,#c09Communication .scc-card video {
+ display:block;height:76px;width:110px;object-fit:contain;border-radius:8px;
+}
+#c09Communication .scc-card video {width:166px}
+#c09Communication .scc-card audio {width:min(245px,60vw);height:38px}
+#c09Communication .scc-card audio+span {display:none}
+#c09Communication .scc .scc-record {align-items:center;min-height:46px;gap:7px}
+#c09Communication .scc-record span {flex:1;min-width:0;font-size:14px}
+#c09Communication .scc-record time {font-size:16px;font-variant-numeric:tabular-nums}
+#c09Communication .scc-record i {
+ background:#f66;display:inline-block;width:10px;height:10px;border-radius:50%;
+}
+#c09Communication .scc-paused i {background:var(--sc-dim)}
+#c09Communication .scc-record [data-scc=discard] {color:#ec717b}
+@media(max-width:720px){
+ #c09Communication .scc {padding:7px 8px;padding-bottom:calc(7px + env(safe-area-inset-bottom,0px))}
+ #c09Communication .scc .scc-field {padding-inline:1px;gap:0}
+ #c09Communication .scc .scc-bar {gap:6px}
+ #c09Communication .scc-pop.scc-emoji {inset-inline-end:8px;width:min(360px,calc(100% - 16px))}
+}
+@media(max-height:440px){
+ #c09Communication .scc .scc-pop {max-height:50vh}
+ #c09Communication .scc-card img,#c09Communication .scc-card video {height:54px}
+}
