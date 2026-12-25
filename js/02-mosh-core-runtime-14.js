@@ -5254,7 +5254,7 @@ box.innerHTML=`
    </details>
 
   </div>`;mountTaskEditorAssignees(t);refreshSaveButtons();if(!isDepartmentView && Array.isArray(t.attachments)&&t.attachments.length){hydrateTaskAttachments(t.id,'taskAttachmentsAll_'+t.id);}
-if(isDepartmentView){setTimeout(async()=>{await hydrateTaskChatMedia();const thread=document.getElementById('taskChatThread_'+t.id);if(thread)thread.scrollTop=thread.scrollHeight;},40);}
+if(isDepartmentView){setTimeout(async()=>{await hydrateTaskChatMedia();const thread=document.getElementById('taskChatThread_'+t.id);if(thread&&!thread.closest('[data-chat34-task]'))thread.scrollTop=thread.scrollHeight;},40);}
 }
 function openSubTaskDetails(id,parentId){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id) && String(x.parentTaskId)===String(parentId));const parent=(state.salesTasks||[]).find(x=>String(x.id)===String(parentId));const containerId=activeTaskViewContext?.containerId||'allTasksContainer';const parentView=document.getElementById(containerId);if(!t||!parent||!parentView)return;setDirtyState(false);
 let box=document.getElementById('subTaskDetailsWorkspace');
