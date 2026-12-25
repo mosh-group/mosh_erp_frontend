@@ -2,7 +2,7 @@
  * instance until the user explicitly sends a message. */
 (() => {
 'use strict';
-const maxFiles = 20, maxBytes = 25 * 1024 * 1024, maxText = 20000;
+const maxBytes = 25 * 1024 * 1024, maxText = 20000;
 const icons = {
  plus:'M12 4v16M4 12h16',emoji:'M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0ZM8 14c2 4 6 4 8 0M8.5 9v.5m7-.5v.5',
  send:'M21 3 2 12l19 9-3-9ZM18 12H2',mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4',
@@ -22,12 +22,6 @@ const categories = [
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function icon(id) {
  return `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[id]}"/></svg>`;
-}
-function attachmentIssue(files,file) {
- if(!file.size||file.size>maxBytes)return ['اختر ملفاً غير فارغ بحجم يصل إلى 25 ميغابايت.','Choose a non-empty file up to 25 MB.'];
- if(files.length>=maxFiles)return ['يمكن إرفاق 20 ملفاً في الرسالة.','Up to 20 files per message.'];
- if(files.some(f=>f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified))return ['هذا الملف مرفق مسبقاً.','This file is already attached.'];
- if(!/\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?|mp4|mov|m4v|webm|avi|mkv|mpe?g|3gp|mp3|wav|m4a|aac|ogg|flac|pdf|txt|csv|rtf|docx?|xlsx?|pptx?|zip|rar|7z|psd|ai|eps|indd|dwg|dxf)$/i.test(file.name))return ['صيغة الملف غير مدعومة.','Unsupported file type.'];
 }
 function voiceFormat(type) {
  if(/^audio\/mp4/i.test(type))return 'm4a';
@@ -50,7 +44,7 @@ function mount(host,opts) {
   <div class="scc-pop" hidden></div>
   <div class="scc-quote" hidden><div><strong></strong><span dir="auto"></span></div>${btn('unquote','إلغاء','Cancel','close')}</div>
   <input type="hidden" data-scc-dirty>
-  <div class="scc-stage" aria-live="polite" hidden></div>
+  <div class="scc-stage ca-list" aria-live="polite" hidden></div>
   <div class="scc-record" hidden></div>
   <div class="scc-bar"><div class="scc-field">
    ${btn('plus','إرفاق','Attach','plus','aria-expanded="false"')}
@@ -69,24 +63,24 @@ function mount(host,opts) {
  const entry=$('[data-scc-entry]'),pop=$('.scc-pop'),bar=$('.scc-bar'),record=$('.scc-record'),tray=$('.scc-stage'),quote=$('.scc-quote');
  const plus=$('[data-scc=plus]'),emoji=$('[data-scc=emoji]'),mic=$('[data-scc=mic]'),send=$('[data-scc=send]');
  const drop=opts.dropTarget||host.parentElement||host;
- let files=[],reply=null,isBusy=false,dead=false,voice=null,which='';
- const urls=new Map();
+ let reply=null,isBusy=false,dead=false,voice=null,which='';
+
  const notify=(ar,english)=>{if(!dead)opts.error?.(t(ar,english));};
  const live=()=>!dead&&!isBusy;
  const focus=()=>{if(live()&&!voice)entry.focus({preventScroll:true});};
- const hasDraft=()=>!!(entry.value||files.length||reply||voice);
+ const hasDraft=()=>!!(entry.value||attachments.count()||reply||voice);
  function changed() {
   // The shared dialog guard compares form values. File inputs are deliberately
   // cleared after selection, so include staged content without storing its data.
-  $('[data-scc-dirty]').value=(voice||files.length||reply)?'1':'';
+  $('[data-scc-dirty]').value=(voice||attachments.count()||reply)?'1':'';
   opts.dirty?.();
  }
  function update() {
   entry.style.height='0px';
   entry.style.height=Math.max(24,entry.scrollHeight)+'px';
-  const ready=!!(entry.value.trim()||files.length);
-  mic.hidden=ready;send.hidden=!ready;
-  entry.placeholder=files.length?t('أضف تعليقاً','Add a caption'):prompt;
+  const ready=!!(entry.value.trim()||attachments.count());
+  mic.hidden=ready;send.hidden=!ready;send.disabled=isBusy||attachments.failed();
+  entry.placeholder=attachments.count()?t('أضف تعليقاً','Add a caption'):prompt;
   entry.dir=/\p{Letter}/u.test(entry.value)?'auto':en?'ltr':'rtl';
  }
  function insert(text) {
@@ -110,51 +104,38 @@ function mount(host,opts) {
   reply=row;
   renderQuote();update();changed();focus();
  }
- function renderFiles() {
-  tray.hidden=!files.length;
-  for(const [file,url] of urls)if(!files.includes(file)){URL.revokeObjectURL(url);urls.delete(file);}
-  tray.replaceChildren();
-  files.forEach((file,i)=>{
-   const card=document.createElement('div');
-   card.className='scc-card';
-   const type=file.type.split('/')[0];
-   let preview=icon('document');
-   if(['image','audio','video'].includes(type)&&URL.createObjectURL){
-    if(!urls.has(file))urls.set(file,URL.createObjectURL(file));
-    const src=esc(urls.get(file));
-    preview=type==='image'?`<img src="${src}" alt="">`:`<${type} src="${src}" preload="metadata" controls playsinline></${type}>`;
-   }
-   card.innerHTML=preview+`<span dir="auto">${esc(file.name)}</span>`+btn('remove','إزالة '+file.name,'Remove '+file.name,'close',`data-index="${i}"`);
-   tray.append(card);
-  });
-  update();changed();
- }
- function stage(list) {
-  if(!live()||voice)return;
-  for(const file of Array.from(list||[])){
-   const issue=attachmentIssue(files,file);
-   if(issue){notify(...issue);continue;}
-   files.push(file);
+ const attachments=window.MoshAttachmentTray.mount(tray,{
+  chat:true,locked:()=>!live()||!!voice,
+  error:message=>opts.error?.(message),
+  changed:()=>{update();changed();},
+  retry:async input=>{
+   if(!live())return;
+   setBusy(true);
+   try{await opts.retry(input);}
+   catch(e){if(!dead&&!e.attachmentFailed)opts.error?.(e.message);}
+   finally{if(!dead)setBusy(false);}
   }
-  renderFiles();
- }
+ });
+ const stage=list=>attachments.stage(list);
  function setBusy(on) {
   isBusy=on;
   root.setAttribute('aria-busy',String(on));
   for(const el of root.querySelectorAll('button,input,textarea'))el.disabled=on;
+  send.disabled=on||attachments.failed();
   opts.busy?.(on);
  }
  async function submit() {
   if(!live()||voice)return;
-  const data={body:entry.value,files:files.slice(),replyTo:reply?.id};
+  if(attachments.failed())return;
+  const data={body:entry.value,files:attachments.files(),attachments:attachments.input(),replyTo:reply?.id};
   if(!data.body.trim()&&!data.files.length)return notify('اكتب رسالة أولاً.','Enter a message first.');
   setBusy(true);
   try{
    const ok=await opts.submit(data);
    if(dead||ok===false)return;
    closePopup();
-   files=[];entry.value='';reply=null;renderQuote();renderFiles();
-  }catch(e){if(!dead)opts.error?.(e?.message||t('تعذّر الإرسال.','Unable to send.'));}
+   attachments.clear();entry.value='';reply=null;renderQuote();update();changed();
+  }catch(e){if(!dead&&!e.attachmentFailed)opts.error?.(e?.message||t('تعذّر الإرسال.','Unable to send.'));}
   finally{if(!dead){setBusy(false);if(!window.matchMedia?.('(pointer: coarse)').matches)focus();}}
  }
  function release(stream) {stream?.getTracks().forEach(track=>track.stop());}
@@ -170,7 +151,7 @@ function mount(host,opts) {
   if(name==='emoji')emoji.setAttribute('aria-expanded','true');
   else plus.setAttribute('aria-expanded','true');
  }
- function attachments() {
+ function attachmentMenu() {
   function item(id,ar,english){return btn(id,ar,english,id,'',t(ar,english));}
   show('attachments',item('document','مستند','Document')+item('photo','صور وفيديو','Photos & videos')+
     (window.matchMedia?.('(pointer: coarse)').matches?item('camera','الكاميرا','Camera'):''));
@@ -266,12 +247,11 @@ function mount(host,opts) {
   const action=button.dataset.scc;
   if(action==='emoji'||action==='plus'){
    if(which===(action==='emoji'?'emoji':'attachments'))closePopup();
-   else if(action==='emoji')emojis();else attachments();
+   else if(action==='emoji')emojis();else attachmentMenu();
   }else if(action==='tab')emojis(Number(button.dataset.index));
   else if(action==='insert')insert(button.textContent);
   else if(action==='close'){closePopup();focus();}
   else if(['photo','document','camera'].includes(action))pick(action);
-  else if(action==='remove'){files.splice(Number(button.dataset.index),1);renderFiles();}
   else if(action==='mic')void startVoice();
   else if(action==='discard')discardVoice();
   else if(action==='pause'||action==='resume')pauseVoice();
@@ -325,8 +305,7 @@ function mount(host,opts) {
  function destroy() {
   if(dead)return;
   dead=true;discardVoice();
-  for(const url of urls.values())URL.revokeObjectURL(url);
-  urls.clear();files=[];reply=null;entry.value='';
+  attachments.destroy();reply=null;entry.value='';
   document.removeEventListener('pointerdown',outside,true);
   window.removeEventListener('pagehide',abandonStream);
   drop.removeEventListener('dragover',drag);
