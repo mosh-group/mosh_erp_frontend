@@ -73,21 +73,6 @@
 #c09Communication .scc-quote strong,#c09Communication .scc-quote span {
  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
 }
-#c09Communication .scc-stage {
- display:flex;gap:8px;overflow:auto;overscroll-behavior:contain;padding-bottom:8px;scrollbar-width:thin;
-}
-#c09Communication .scc-card {
- display:flex;flex:none;align-items:center;gap:7px;padding-inline-start:9px;
- min-height:50px;max-width:100%;background:var(--sc-field);border-radius:12px;
-}
-#c09Communication .scc-card>svg {color:var(--sc-accent);flex:none}
-#c09Communication .scc-card span {font-size:13px;max-width:156px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#c09Communication .scc-card img,#c09Communication .scc-card video {
- display:block;height:76px;width:110px;object-fit:contain;border-radius:8px;
-}
-#c09Communication .scc-card video {width:166px}
-#c09Communication .scc-card audio {width:min(245px,60vw);height:38px}
-#c09Communication .scc-card audio+span {display:none}
 #c09Communication .scc .scc-record {align-items:center;min-height:46px;gap:7px}
 #c09Communication .scc-record span {flex:1;min-width:0;font-size:14px}
 #c09Communication .scc-record time {font-size:16px;font-variant-numeric:tabular-nums}
@@ -104,5 +89,4 @@
 }
 @media(max-height:440px){
  #c09Communication .scc .scc-pop {max-height:50vh}
- #c09Communication .scc-card img,#c09Communication .scc-card video {height:54px}
 }

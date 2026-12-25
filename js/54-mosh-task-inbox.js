@@ -273,7 +273,6 @@
   const RETURN_FILE_LIMIT=5; // Existing count limit; size validation is shared with task attachments.
   let returnFiles=[],returnDraftId='',returnOwner='',returnCommitted=false,returnAttempt=null;
   const returnUid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
-  const returnFileFingerprint=f=>[f.name,f.size,f.lastModified||0].join('|');
   function returnFileIssue(file){
     if(!file||!file.name)return 'الملف غير صالح.';
     if((Number(file.size)||0)<=0)return 'الملف فارغ.';
@@ -302,8 +301,9 @@
     const d=$('mr49ReturnDialog'),t=task(d?.dataset.taskId);
     if(!d?.open||busy.has(d.dataset.taskId)||returnAttempt?.uncertain)return false;
     if(!canReturn(t)||String(user()?.id||'')!==returnOwner||!allowed(t,'attachments')){returnError('لا تملك صلاحية إضافة مرفقات إلى إعادة هذه المهمة.');return false;}
-    const seen=new Set(returnFiles.map(entry=>returnFileFingerprint(entry.file)));
-    const selected=Array.from(files||[]).filter(file=>{const k=returnFileFingerprint(file);if(seen.has(k))return false;seen.add(k);return true;});
+    // Different folders can contain different files with identical names, sizes and timestamps.
+    const seen=new Set(returnFiles.map(entry=>entry.file));
+    const selected=Array.from(files||[]).filter(file=>{if(seen.has(file))return false;seen.add(file);return true;});
     if(returnFiles.length+selected.length>RETURN_FILE_LIMIT){returnError('يمكن إرفاق 5 ملفات كحد أقصى مع الإعادة. لديك '+returnFiles.length+' مرفقات محددة.','You can attach up to 5 files to a returned task. Selected: '+returnFiles.length+'.');return false;}
     const errors=selected.map(file=>{const issue=returnFileIssue(file);return issue?(file.name||'مرفق')+': '+issue:'';}).filter(Boolean);
     if(errors.length){returnError(errors.join('\n'));return false;}

@@ -1,0 +1,93 @@
+/* Attachment cards are shared by the private mail and chat composers only. */
+#c09Compose {
+ --ca-fg:#f6f5f2;--ca-muted:#babbbd;--ca-line:#37383c;--ca-field:#1e2024;
+ --ca-accent:#e0bb5e;--ca-ok:#72dfbb;--ca-danger:#ffa9a7;
+}
+html[data-mosh-theme=light] #c09Compose {
+ --ca-fg:#242729;--ca-muted:#535d61;--ca-line:#dde1e1;--ca-field:#f6f7f8;
+ --ca-accent:#765306;--ca-ok:#006b51;--ca-danger:#aa2323;
+}
+#c09Communication.sc-dialog .scc {
+ --ca-fg:var(--sc-text);--ca-muted:var(--sc-dim);--ca-line:var(--sc-line);--ca-field:var(--sc-field);
+ --ca-accent:var(--sc-link);--ca-ok:var(--sc-link);--ca-danger:#ffb0a9;
+}
+html[data-mosh-theme=light] #c09Communication.sc-dialog .scc {--ca-danger:#a92524}
+:is(#c09Compose,#c09Communication) .ca-list {
+ display:grid;position:relative;grid-template-columns:repeat(auto-fit,minmax(min(100%,315px),1fr));
+ gap:8px;max-height:min(244px,28dvh);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+ align-items:start;min-width:0;max-width:100%;scrollbar-width:thin;
+}
+#c09Communication .scc .ca-list {margin-block-end:9px;max-height:min(226px,29dvh)}
+:is(#c09Compose,#c09Communication) .ca-list[hidden],
+:is(#c09Compose,#c09Communication) .ca-list [hidden],#c09Compose .ca-mail [hidden] {display:none!important}
+:is(#c09Compose,#c09Communication) .ca-list .ca-card {
+ display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:6px 9px;
+ border:1px solid var(--ca-line);border-radius:12px;background:var(--ca-field);padding:9px 12px;
+ padding-inline-end:6px;box-sizing:border-box;min-width:0;color:var(--ca-fg);line-height:1.45;
+}
+:is(#c09Compose,#c09Communication) .ca-list .ca-card[data-state=failed] {
+ border-color:color-mix(in srgb,var(--ca-danger) 48%,var(--ca-line));
+}
+.ca-card .ca-type,.ca-card>img {width:39px;height:44px;border-radius:7px;object-fit:cover}
+.ca-card .ca-type {
+ direction:ltr;font:bold 11px/1.2 system-ui,sans-serif;text-align:center;display:grid;place-items:center;position:relative;
+ padding-top:5px;background:var(--ca-icon);color:white;box-sizing:border-box;clip-path:polygon(0 0,72% 0,100% 24%,100% 100%,0 100%);
+}
+.ca-card .ca-type:after {content:"";position:absolute;top:0;right:0;width:11px;height:11px;border-bottom-left-radius:3px;background:#ffffff65}
+.ca-card .ca-green {--ca-icon:#138457}
+.ca-card .ca-blue {--ca-icon:#426fbe}
+.ca-card .ca-red {--ca-icon:#c74756}
+.ca-card .ca-gold {--ca-icon:#9c6417}
+.ca-card .ca-info,.ca-heading {min-width:0}
+.ca-card .ca-heading,.ca-card .ca-meta {display:flex;gap:6px;align-items:center}
+.ca-card .ca-heading bdi {font-weight:600;font-size:14px;line-height:1.5;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.ca-card .ca-index {background:#8f9da62e;font:600 11px/1.5 system-ui,sans-serif;white-space:nowrap;border-radius:5px;padding:0 5px;color:var(--ca-muted)}
+.ca-card .ca-meta {margin-top:2px;font-size:12px;color:var(--ca-muted);line-height:1.45;flex-wrap:wrap;column-gap:8px;row-gap:0}
+.ca-card .ca-meta bdi {font-variant-numeric:tabular-nums;white-space:nowrap}
+.ca-card .ca-meta bdi + .ca-state::before {content:'·';padding-inline-end:7px;color:var(--ca-muted)}
+.ca-card:is([data-state=stored],[data-state=saved]) .ca-state {color:var(--ca-ok)}
+.ca-card[data-state=failed] .ca-state,.ca-card .ca-reason {color:var(--ca-danger)}
+.ca-card .ca-reason {grid-column:1/-1;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.ca-card progress {display:block;appearance:none;width:100%;height:4px;margin:6px 0 1px;border:0;border-radius:8px;overflow:hidden;background:#85939a50;accent-color:var(--ca-accent)}
+.ca-card progress::-webkit-progress-bar {background:transparent}
+.ca-card progress::-webkit-progress-value {background:var(--ca-accent);border-radius:8px}
+.ca-card progress::-moz-progress-bar {background:var(--ca-accent)}
+.ca-card>audio,.ca-card>video {grid-column:1/-1;display:block;max-width:100%;width:100%;height:40px}
+.ca-card>video {height:104px;background:#101315;border-radius:7px}
+:is(#c09Compose,#c09Communication) .ca-list .ca-card button[data-ca],#c09Compose .ca-toolbar button[data-ca] {
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;
+ min-height:38px;min-width:38px;height:auto;width:auto;margin:0;padding:0 9px;border-radius:10px;
+ font-family:inherit;font-size:13px;font-weight:600;line-height:1.35;cursor:pointer;touch-action:manipulation;
+ color:var(--ca-accent);border:1px solid color-mix(in srgb,var(--ca-accent) 28%,transparent);
+ background:color-mix(in srgb,var(--ca-accent) 7%,transparent);box-shadow:none;
+}
+:is(#c09Compose,#c09Communication) .ca-list .ca-card button[data-ca=remove] {
+ grid-column:4;grid-row:1;padding:0;color:var(--ca-muted);border:0;background:transparent;
+}
+:is(#c09Compose,#c09Communication) .ca-list .ca-card button[data-ca=retry] {grid-column:1/-1;grid-row:3}
+:is(#c09Compose,#c09Communication) .ca-list .ca-card button[data-ca]:hover,#c09Compose .ca-toolbar button[data-ca]:hover {background:#8e989d30;color:var(--ca-fg)}
+:is(#c09Compose,#c09Communication) .ca-list .ca-card button[data-ca]:disabled {opacity:.55;cursor:wait}
+#c09Compose .c09-compose {grid-template-columns:minmax(0,1fr);gap:12px}
+#c09Compose .c09-compose>label {gap:5px}
+#c09Compose .c09-recipients {margin:0;min-width:0;max-height:128px}
+#c09Compose .c09-compose textarea[name=body] {min-height:80px;height:clamp(92px,13dvh,150px);resize:vertical}
+#c09Compose .ca-toolbar {display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0}
+#c09Compose .ca-toolbar strong {font-size:15px;color:var(--ca-fg)}
+#c09Compose .ca-toolbar small {color:var(--ca-muted)}
+#c09Compose .ca-list {margin-top:10px}
+#c09Compose .c09-compose>footer {display:flex;flex-wrap:wrap;gap:8px}
+#c09Compose .c09-compose>footer button:disabled {opacity:.5;cursor:default}
+@media (max-width:720px){
+ #c09Compose .c09-compose {gap:10px}
+ #c09Compose .c09-recipients {max-height:103px}
+ #c09Compose .r19-dialog-body {padding:12px}
+ #c09Compose .c09-compose>footer .btn {font-size:14px;min-height:43px;padding:8px 12px;flex:1 1 auto}
+ :is(#c09Compose,#c09Communication) .ca-list .ca-card {gap:6px;padding:6px 9px;padding-inline-end:4px}
+ :is(#c09Compose,#c09Communication) .ca-list .ca-card button[data-ca] {min-width:42px;min-height:42px}
+ .ca-card .ca-heading bdi {font-size:14px}
+ .ca-card .ca-reason {padding-inline-start:3px}
+ #c09Communication .scc .ca-list {max-height:min(238px,31dvh)}
+}
+#c09Communication .ca-received {display:flex;align-items:center;flex-wrap:wrap;gap:8px;width:100%;min-width:0}
+#c09Communication .ca-received bdi {overflow-wrap:anywhere;min-width:0}
+#c09Communication .ca-received small {padding:2px 6px;background:#838d982e;border-radius:6px;font-size:13px}

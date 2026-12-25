@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const { readFileSync }=require('node:fs');
 const vm=require('node:vm');
 const { File }=require('node:buffer');
+const traySource=readFileSync(require.resolve('../js/communication-attachments.js'),'utf8');
 const source=readFileSync(require.resolve('../js/staff-composer.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -53,6 +54,7 @@ function setup({mobile=false,submit,record}={}) {
  host.firstElementChild=root;
  const navigator={mediaDevices:{getUserMedia:record}};
  const URL={createObjectURL:file=>'blob:'+file.name,revokeObjectURL:value=>released.push(value)};
+ vm.runInNewContext(traySource,{window,document,URL,crypto:require('node:crypto').webcrypto});
  vm.runInNewContext(source,{window,document,navigator,File,URL,MediaRecorder:Recorder,setInterval,clearInterval});
  const composer=window.MoshStaffComposer.mount(host,{
   error:message=>errors.push(message),
@@ -102,12 +104,25 @@ test('files are staged, deduplicated and validated without uploading on drop or 
  c.composer.stage([new File([],'test.txt'),new File(['bad'],'unsafe.exe'),{name:'big.pdf',size:25*1024*1024+1}]);
  assert.equal(c.errors.length,4);
  assert.equal(c.sent.length,0);
- c.click('remove');assert.deepEqual(c.released,['blob:test.png']);
+ c.root.querySelector('.scc-stage').events.click({target:{closest:()=>({dataset:{ca:'remove',index:0}})}});assert.deepEqual(c.released,['blob:test.png']);
  assert.equal(c.root.querySelector('[data-scc-dirty]').value,'');
  c.composer.stage(Array.from({length:21},(_,n)=>new File(['a'],n+'.pdf')));
  assert.equal(c.errors.length,5);
  c.click('send');await tick();
  assert.equal(c.sent[0].files.length,20);
+});
+
+test('same-name documents with identical size and timestamp remain independent in the composer',async()=>{
+ const c=setup({mobile:true});
+ const a=new File(['ABCD'],'same.txt',{lastModified:1});
+ const b=new File(['WXYZ'],'same.txt',{lastModified:1});
+ c.composer.stage([a,b]);
+ assert.deepEqual(c.errors,[]);
+ assert.equal(c.sent.length,0);
+ c.click('send');await tick();
+ assert.equal(c.sent[0].files.length,2);
+ assert.equal(c.sent[0].files[0],a);
+ assert.equal(c.sent[0].files[1],b);
 });
 
 test('voice notes can pause, resume, be reviewed and discarded before a separate send',async()=>{

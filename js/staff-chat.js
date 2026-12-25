@@ -49,7 +49,7 @@ const plain=(action,text,extra='')=>`<button type="button" data-sc="${action}" $
 const label=(icon,text)=>`${I(icon,18)}<span>${E(text)}</span>`;
 const attr=id=>'data-key="'+E(id)+'"';
 const query=values=>'/messages?'+new URLSearchParams({kind:'chat',...values});
-const size=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+
 const datestring=raw=>new Date(typeof raw==='string'&&/^\d{4}-\d\d-\d\d /.test(raw)?raw.replace(' ','T'):raw);
 function dateParts(raw){
  const d=datestring(raw);
@@ -217,16 +217,18 @@ function mount(dialog,ctx){
 
  function fileCard(f,i,m){
   const extra=attr(m.id)+' data-file="'+i+'"',name=E(f.name);
+  const number=window.MoshAttachmentTray.ordinal(m.attachments,f);
+  const info=window.MoshAttachmentTray.size(f.size)+(number?' · '+number:'');
   if(audioFile(f)){
    return `<div class="sc-voice" ${extra}>${btn('play','play',T('تشغيل الصوت','Play audio'),extra)}
     <div><input aria-label="${T('موضع التشغيل','Playback position')}" type="range" min="0" value="0" max="100" step=".1" disabled>
-    <small dir="ltr">${size(f.size)}</small></div>
+    <small dir="ltr">${info}</small></div>
     ${btn('download','download',T('تنزيل','Download'),extra)}</div>`;
   }
   const image=/^image\/(png|jpeg|webp|gif)$/i.test(f.mime);
   return `<div class="sc-document"><button type="button" data-sc="preview" ${extra}>
     ${image?`<img alt="" loading="lazy" src="${E(contentUrl(f))}">`:`<span class="sc-doc-type">${E(f.name.split('.').pop().toUpperCase().slice(0,5))}</span>`}
-    <span><b dir="auto">${name}</b><small dir="ltr">${size(f.size)}</small></span>
+    <span><b dir="auto">${name}</b><small dir="ltr">${info}</small></span>
     </button>${btn('download','download',T('تنزيل','Download'),extra)}</div>`;
  }
  function contentUrl(f){
@@ -431,10 +433,10 @@ function mount(dialog,ctx){
   dialog._r19TrackDirty=!!current?.composer.hasDraft();
   ctx.guard(()=>{if(live()){dialog._r19TrackDirty=false;fn();}});
  }
- async function submit(c,{body,files,replyTo}){
+ async function submit(c,{body,attachments,replyTo}){
   if(!active(c))return false;
   const holder=c.holder;
-  const keys=await ctx.upload({files},holder);
+  const keys=await ctx.upload(attachments,holder);
   if(!active(c))return false;
   const delivered=await ctx.send(holder,{kind:'chat',...target(c),body,attachmentKeys:keys,...(replyTo?{replyTo}:{})});
   if(!active(c))return false;
@@ -470,7 +472,7 @@ function mount(dialog,ctx){
     <div class="sc-compose"></div>`;
    c.feed=$('.sc-feed');c.jump=$('.sc-jump');c.find=$('.sc-find');c.hits=[];c.hit=0;
    c.composer=window.MoshStaffComposer.mount($('.sc-compose'),{
-    submit:data=>submit(c,data),error:msg=>notice(msg),dropTarget:main,
+    submit:data=>submit(c,data),retry:input=>ctx.upload(input,c.holder),error:msg=>notice(msg),dropTarget:main,
     typing:()=>sendTyping(c,true),
     busy:on=>{if(!active(c))return;dialog.setAttribute('aria-busy',String(on));
      if(!on&&!c.composer?.hasDraft()){window.MoshUI19.markClean(dialog);const next=dialog._r19AfterSave;dialog._r19AfterSave=null;next?.();}

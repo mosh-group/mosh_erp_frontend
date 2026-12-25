@@ -309,9 +309,10 @@ function evaluateForm(){const t=HR.data.criteria;const d=formDialog('r29Evaluati
 function careerForm(){const p=HR.data.employee;formDialog('r29Career','تغيير وظيفي بتاريخ سريان',note('إعادة التوظيف لا تنشئ موظفاً جديداً. تحفظ فترة خدمته السابقة ثم يبدأ تاريخ الخدمة الجديد عند سريان القرار.')+`<div class="r29-grid">${select('نوع الإجراء','type',[['transfer','نقل بين الأقسام'],['promotion','ترقية / تغيير مسمى'],['rehire','إعادة توظيف']])}${field('تاريخ السريان','effectiveDate',HR.data.today,'date','required')}${select('القسم بعد التغيير','department',departments(),staffProfileDepartmentKey(p.department),'required')}${field('المسمى بعد التغيير','jobTitle',p.jobTitle,'text','required maxlength="200"')}${area('سبب القرار','reason','','required minlength="3" maxlength="2000"')}</div>`,(fd,f,h)=>mutate({action:'career',...Object.fromEntries(fd)},h));}
 async function uploadFile(file,holder,kind='hr-document'){
  if(!(file instanceof File)||!file.size)throw new Error('اختر ملفاً صالحاً.');if(file.size>25*1024*1024)throw new Error('حجم الملف يتجاوز 25 ميغابايت.');
- const signature=[file.name,file.size,file.lastModified,file.type].join('|');
- if(holder.upload&&holder.upload.signature!==signature&&holder.pending)throw new Error('تحقق من نتيجة الحفظ السابق قبل تغيير المرفق.');
- if(!holder.upload||holder.upload.signature!==signature)holder.upload={signature,key:'R29-'+uid(),complete:false};
+ if(holder.upload?.file!==file){
+  if(holder.pending)throw new Error('تحقق من نتيجة الحفظ السابق قبل تغيير المرفق.');
+  holder.upload={file,key:'R29-'+uid(),complete:false};
+ }
  const attempt=holder.upload;if(attempt.complete)return attempt.key;
  try{await api().upload({key:attempt.key,kind,name:file.name,type:file.type,size:file.size,blob:file});attempt.complete=true;return attempt.key;}
  catch(e){if(e.status===409){const meta=await api().request('/files/'+enc(attempt.key));if(meta.name===file.name&&Number(meta.size)===file.size){attempt.complete=true;return attempt.key;}}throw e;}
