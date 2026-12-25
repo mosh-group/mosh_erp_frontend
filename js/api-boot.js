@@ -28,9 +28,9 @@
   let selected='';
   function close(){suggestion.hidden=true;suggestion.replaceChildren();}
   function reset(){close();checkbox.checked=false;selected='';}
-  function choose(name){
+  function choose(name,focus=true){
    username.value=name;password.value='';selected=name.toLowerCase();
-   checkbox.checked=true;close();password.focus();
+   checkbox.checked=true;close();if(focus)password.focus();
   }
   username.addEventListener('input',()=>{
    const prefix=username.value.trim().toLowerCase();
@@ -67,7 +67,7 @@
   };
   username.addEventListener('blur',leave);
   suggestion.addEventListener('focusout',leave);
-  return {save:saveName,reset};
+  return {save:saveName,reset,choose};
  }
  window.MoshLoginNames={attach:attachNames};
  const api=window.MoshApi,entry=document.getElementById('moshEntry36'),form=document.getElementById('entry36Form'),submit=document.getElementById('entry36Submit'),status=document.getElementById('entry36Status'),retry=document.getElementById('entry36Retry');
@@ -75,6 +75,69 @@
  const credentials=form?[form.elements.username,form.elements.password]:[];
  const remember=document.getElementById('entry36Remember');
  const loginNames=attachNames({username:credentials[0],password:credentials[1],checkbox:remember,suggestion:document.getElementById('entry36Suggestions')});
+ // Only an open workspace can offer a shortcut. Never persist a password,
+ // a substitute credential, or a quick-login flag in browser storage.
+ const quick=document.getElementById('entry36Quick');
+ let channel=null,offered=null,sharing=null;
+ try{if(quick&&loginNames&&window.BroadcastChannel){
+  channel=new BroadcastChannel('mosh-entry-live-v1');
+  document.getElementById('entry36QuickLabel').hidden=false;
+ }}catch(_){/* A restricted browser can still use normal login. */}
+ function clearOffer(){
+  if(!offered)return;
+  offered=null;
+  const pass=credentials[1];
+  pass.placeholder='';pass.required=true;pass.readOnly=false;
+  passwordToggle.hidden=false;quick.checked=false;
+  say('أدخل كلمة المرور للمتابعة.',false,'Enter your password to continue.');
+ }
+ function stopSharing(){sharing=null;clearOffer();}
+ function share(id,name){
+  if(channel)sharing={id:String(id),name};
+ }
+ if(channel){
+  channel.onmessage=({data})=>{
+   if(data?.type==='stop'){stopSharing();return;}
+   if(data?.type==='ask'&&sharing&&String(api.user?.id)===sharing.id&&accountChosen&&sharing.id===chosenAccountId&&data.id===sharing.id)
+    channel.postMessage({type:'active',nonce:data.nonce,...sharing});
+  };
+  for(const event of ['mosh:logout-complete','mosh:session-expired'])
+   document.addEventListener(event,()=>{stopSharing();channel.postMessage({type:'stop'});});
+  credentials[0].addEventListener('input',()=>{clearOffer();quick.checked=false;});
+  credentials[1].addEventListener('focus',clearOffer);
+  credentials[1].addEventListener('input',clearOffer);
+  quick.addEventListener('change',()=>{if(quick.checked)remember.checked=true;else clearOffer();});
+  remember.addEventListener('change',()=>{if(!remember.checked){clearOffer();quick.checked=false;}});
+ }
+ function liveName(id){
+  if(!channel||!id||!savedNames().length)return Promise.resolve('');
+  return new Promise(resolve=>{
+   const nonce=crypto.randomUUID();
+   function finish(name){
+    clearTimeout(timer);channel.removeEventListener('message',receive);resolve(name);
+   }
+   function receive({data}){
+    if(data?.type==='active'&&data.nonce===nonce&&data.id===id&&savedNames().includes(data.name))finish(data.name);
+   }
+   const timer=setTimeout(()=>finish(''),400);
+   channel.addEventListener('message',receive);
+   try{channel.postMessage({type:'ask',id,nonce});}catch(_){finish('');}
+  });
+ }
+ async function presentLogin(id){
+  if(!loginNames)return;
+  const live=await liveName(id);
+  if(credentials[1].value||credentials[0].value)return;
+  const name=live||savedNames()[0];
+  if(!name)return;
+  loginNames.choose(name,false);
+  if(!live){credentials[0].readOnly=false;return;}
+  if(document.activeElement===credentials[1])credentials[1].blur();
+  offered={id,name};quick.checked=true;
+  credentials[1].required=false;credentials[1].placeholder='••••••••';
+  passwordToggle.hidden=true;
+  say('جلسة نشطة لهذا الحساب. اضغط دخول للمتابعة.',false,'Active session for this account. Press Sign in to continue.');
+ }
  const passwordToggle=document.getElementById('entry36TogglePassword');
  function showPassword(visible){
   if(!passwordToggle||!form)return;
@@ -89,6 +152,7 @@
  });
  let credentialRejected=false;
  function clearCredentials(){
+  clearOffer();if(quick)quick.checked=false;
   showPassword(false);
   loginNames?.reset();
   for(const input of credentials){input.value='';input.readOnly=true;}
@@ -501,7 +565,9 @@
    accountChosen=!!(verified.authenticated&&accountId&&expected===accountId);
    if(accountChosen){chosenAccountId=accountId;await startWorkspace();}
    else if(verified.setupRequired)await startWorkspace();
-   else{clearTabAccount();api.user=null;api.status={...verified,authenticated:false,accountId:null,welcomeAccountId:null};showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');submit.disabled=false;performance.mark('mosh36-login-visible');}
+   else{clearTabAccount();api.user=null;api.status={...verified,authenticated:false,accountId:null,welcomeAccountId:null};showEntryPhase('signin');window.MoshBoot9?.waitForLogin?.();say('أدخل بيانات الحساب الذي تريد استخدامه للمتابعة.');
+    await presentLogin(verified.authenticated?accountId:'');
+    submit.disabled=false;performance.mark('mosh36-login-visible');}
   }catch(error){failed(error);}finally{running=false;}
  }
  function miniPanelAccount(){
@@ -517,14 +583,29 @@
   const username=form.elements.username.value.trim(),password=form.elements.password.value,rememberName=!!remember?.checked;
   form.elements.password.value='';
   try{
+   if(offered){
+    const target=offered;
+    const verified=await request('/auth/status',{cache:'no-store'});
+    const live=await liveName(target.id);
+    if(offered!==target||!quick.checked||!rememberName||target.name!==username||live!==username||
+       !verified.authenticated||String(verified.accountId)!==target.id){
+     clearOffer();credentials[1].focus();return;
+    }
+    api.status=verified;accountChosen=true;chosenAccountId=target.id;
+    share(target.id,username);clearCredentials();
+    await startWorkspace();return;
+   }
    const {user}=await request('/auth/login',{method:'POST',body:{username,password}});
    if(!user?.id)throw new Error('تعذّر تأكيد الحساب بعد تسجيل الدخول.');
    loginNames?.save(username,rememberName);
+   channel?.postMessage({type:'stop'});
+   if(rememberName&&quick?.checked)share(user.id,username);
    clearCredentials();accountChosen=true;chosenAccountId=String(user.id);
    api.status={...api.status,authenticated:true,accountId:user.id,welcomeAccountId:user.welcomeAcknowledgedAt?null:user.id};
    await startWorkspace();
   }
   catch(error){
+   if(offered)clearOffer();
    if(error.status===429&&!accountChosen){
     loginRetryAt=error.retryAt>Date.now()?error.retryAt:Date.now()+60000;
     updateLoginRetry();
