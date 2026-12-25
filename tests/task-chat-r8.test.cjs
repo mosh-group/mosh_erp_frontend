@@ -108,7 +108,7 @@ test('saved HTTP links render safely and deleted links are inert',()=>{
  assert.doesNotMatch(html,/href="javascript:|href="https:\/\/example\.com\/deleted"/);
 });
 
-function receipts(unreadMessages=[],messagesTab=true) {
+function receipts(unreadMessages=[],messagesTab=true,atEnd=false) {
  const timers=new Set(), events={}, calls=[], handlers={};
  const dividers=[];
  let observer, covered=false, focus=true, account='viewer';
@@ -119,7 +119,8 @@ function receipts(unreadMessages=[],messagesTab=true) {
  });
  const incoming=row('incoming',false),outgoing=row('outgoing',true);
  incoming.before=divider=>dividers.push(divider);
- incoming.closest=()=>({scrollHeight:300,scrollTop:10,clientHeight:100});
+ const thread={scrollHeight:300,scrollTop:atEnd?200:10,clientHeight:100,getBoundingClientRect:rect};
+ incoming.closest=()=>thread;
  const content=parent=>({isConnected:true,closest:()=>parent,getBoundingClientRect:rect});
  const nodes=[content(incoming),content(outgoing)];
  const btn={dataset:{},closest:()=>outgoing,setAttribute(){}};
@@ -128,7 +129,7 @@ function receipts(unreadMessages=[],messagesTab=true) {
  const U={owner:()=>account,snapshot:()=>({owner:account}),E:s=>String(s).replaceAll('<','&lt;'),stamp:String,
   $$:selector=>selector==='[data-receipt34]'?[btn]:selector==='.other[data-receipt-revision]'?[incoming]:nodes,dialog:(_id,_title,body)=>dialog=body,
   request:async(path,options)=>{calls.push([path,options.body]);return {unreadMessages,receipts:[{id:'outgoing',revision:1,recipients}]};}};
- const document={createElement:()=>({}),visibilityState:'visible',hasFocus:()=>focus,elementFromPoint:()=>covered?null:{},getElementById:()=>null,addEventListener:(type,fn)=>events[type]=fn};
+ const document={createElement:()=>({getBoundingClientRect:()=>({top:-140})}),visibilityState:'visible',hasFocus:()=>focus,elementFromPoint:()=>covered?null:{},getElementById:()=>null,addEventListener:(type,fn)=>events[type]=fn};
  const context={document,window:{Mosh34:U,IntersectionObserver:true,addEventListener:(type,fn)=>events[type]=fn},
   innerWidth:300,innerHeight:200,setTimeout:fn=>{timers.add(fn);return fn;},clearTimeout:fn=>timers.delete(fn),
   IntersectionObserver:class {constructor(fn){observer=fn;}observe(){}disconnect(){}},
@@ -139,7 +140,7 @@ function receipts(unreadMessages=[],messagesTab=true) {
  const message={id:'incoming',receiptTracked:true,revision:1,byId:'other'};
  api.bind(root,{id:'T',workChat:[message,{...message,byId:'viewer',id:'outgoing'},{...message,deletedAt:'yesterday',id:'deleted'},
   {...message,system:true,id:'system'},{...message,receiptTracked:false,id:'old'}]});
- return {calls,document,events,btn,handlers,dividers,
+ return {calls,document,events,btn,handlers,dividers,thread,
   intersect:(index,visible=true)=>observer([{target:nodes[index],isIntersecting:visible}]),
   tick:async()=>{for(const fn of [...timers]){timers.delete(fn);await fn();}},
   focus:value=>{focus=value;events.focus();},cover:value=>{covered=value;events.close();},
@@ -158,6 +159,13 @@ test('unread boundary appears once for the current incoming revision in the mess
   other.intersect(0);await other.tick();
   assert.equal(other.dividers.length,0);
  }
+});
+
+test('a delayed unread divider cannot navigate a reader away from the end',async()=>{
+ const c=receipts([{id:'incoming',revision:1}],true,true);
+ c.intersect(0);await c.tick();
+ assert.equal(c.dividers.length,1);
+ assert.equal(c.thread.scrollTop,200);
 });
 
 test('task data confirms delivery only. Hidden, covered and background messages wait for visibility',async()=>{
@@ -197,4 +205,115 @@ test('leaving a chat or logging out before visibility settles cannot send a read
  assert.equal(c.calls.length,1);
  c.intersect(0);c.switch();await c.tick();
  assert.equal(c.calls.length,1);
+});
+// Visible height is zero while the task's Details or Attachments panel is selected.
+function scrollFixture(length=8){
+ let mount,resize,scroll,top=0,height=0,prefix=0,owner='me';
+ const events={},button={hidden:true,textContent:'آخر الرسائل ↓'};
+ const record={id:'T',status:'in_progress',workChat:[]},rows=[];
+ function add(id,incoming=true){
+  const i=rows.length;
+  rows.push({
+   dataset:{message34:id},hasAttribute:key=>key==='data-incoming34'&&incoming,
+   getBoundingClientRect:()=>({top:i*50+prefix-top,bottom:i*50+prefix-top+50}),
+  });
+ }
+ for(let i=0;i<length;i++){add(String(i));record.workChat.push({id:String(i),byId:'other'});}
+ const thread={
+  get clientHeight(){return height;},
+  get scrollHeight(){return height?rows.length*50+prefix:0;},
+  get scrollTop(){return top;},
+  set scrollTop(value){top=Math.max(0,Math.min(value,this.scrollHeight-height));},
+  getBoundingClientRect:()=>({top:0,bottom:height}),
+  addEventListener(type,fn){if(type==='scroll')scroll=fn;},
+  removeEventListener(){scroll=null;},
+  append(nodes){for(const n of nodes)add(n.id,n.incoming);},
+  querySelector(){return null;},
+ };
+ const root={isConnected:true,dataset:{chat34Task:record.id},getClientRects:()=>height?[{}]:[]};
+ const U={E:String,stamp:String,B:()=>'',owner:()=>owner,snapshot:()=>owner,busy(){},request:async()=>({}),
+  $:q=>q==='.task-running-thread'?thread:q.includes('data-view')?true:q.includes('latest')?button:null,
+  $$:q=>q==='[data-chat34-task]'?(root.isConnected?[root]:[]):q==='[data-message34]'?rows.slice():[],
+ };
+ const document={
+  body:{},addEventListener(name,fn){(events[name]??=[]).push(fn);},
+  createElement(tag){
+   assert.equal(tag,'template');
+   return {set innerHTML(markup){
+    this.content=Array.from(markup.matchAll(/data-message34="([^"]+)"([^>]*)>/g),m=>({id:m[1],incoming:m[2].includes('data-incoming34')}));
+    this.content.children=this.content.map(n=>({dataset:{message34:n.id},hasAttribute:()=>n.incoming,
+     getBoundingClientRect:()=>rows.find(r=>r.dataset.message34===n.id).getBoundingClientRect()}));
+   }};
+  },
+ };
+ const context={document,state:{salesTasks:[record]},window:{Mosh34:U,addEventListener(){}},
+  MutationObserver:class{constructor(fn){mount=fn;}observe(){}},
+  ResizeObserver:class{constructor(fn){resize=fn;}observe(){}disconnect(){resize=null;}},
+  requestAnimationFrame:fn=>fn(),
+ };
+ vm.createContext(context);
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/r34-chat.js'),'utf8'),context);
+ mount();
+ const api=context.window.MoshChat34;
+ const dispatch=name=>events[name].forEach(fn=>fn({}));
+ return {thread,button,rows,
+  show(value=100){height=value;resize();},
+  scroll(value){thread.scrollTop=value;scroll();},
+  insertAbove(px){prefix+=px;api.layout(root);},
+  latest(){api.layout(root,true);},
+  incoming(...messages){record.workChat.push(...messages);dispatch('mosh:tasks-refreshed');},
+  switchAccount(){owner='next';},
+  close(){root.isConnected=false;mount();return !scroll&&!resize;},
+ };
+}
+
+test('task chat waits for a visible viewport, stays at the end through late layout and cleans up',()=>{
+ const f=scrollFixture();
+ assert.equal(f.thread.scrollTop,0);
+ f.show();assert.equal(f.thread.scrollTop,300);
+ f.insertAbove(31);assert.equal(f.thread.scrollTop,331);
+ f.show(0);f.show(90);assert.equal(f.thread.scrollTop,341);
+ assert.equal(f.button.hidden,true);
+ assert.equal(f.close(),true);
+});
+
+test('task chat preserves the visible row when the divider arrives or tabs are hidden',()=>{
+ const f=scrollFixture();
+ f.show();f.scroll(85);f.insertAbove(23);
+ assert.equal(f.thread.scrollTop,108);
+ assert.equal(f.rows[1].getBoundingClientRect().top,-35);
+ f.show(0);f.insertAbove(14);f.show();
+ assert.equal(f.thread.scrollTop,122);
+ assert.equal(f.button.hidden,false);
+ f.latest();assert.equal(f.thread.scrollTop,337);
+ assert.equal(f.button.hidden,true);
+});
+
+test('sync counts only new incoming messages, does not duplicate rows and respects account changes',()=>{
+ const f=scrollFixture();
+ f.show();f.scroll(115);
+ f.incoming({id:'8',byId:'other'},{id:'9',byId:'me'},{id:'10',system:true,byId:'other'},
+  {id:'11',byId:'other',deletedAt:'yesterday'},{id:'12',byId:'other'});
+ f.incoming();
+ assert.equal(f.rows.length,13);
+ assert.equal(f.button.hidden,false);
+ // The permissions UI classifies the word جديد as a create action.
+ assert.equal(f.button.textContent,'رسائل واردة (2) ↓');
+ assert.equal(f.thread.scrollTop,115);
+ f.scroll(355);assert.match(f.button.textContent,/\(1\)/);
+ f.scroll(550);assert.equal(f.button.hidden,true);
+ f.incoming({id:'13',byId:'other'});
+ assert.equal(f.thread.scrollTop,600);
+ assert.equal(f.button.hidden,true);
+ f.switchAccount();f.incoming({id:'14',byId:'other'});
+ assert.equal(f.rows.length,14);
+});
+
+test('empty and short threads never show a spurious jump control',()=>{
+ for(const size of [0,1]){
+  const f=scrollFixture(size);f.show();
+  f.incoming({id:'added',byId:'other'});
+  assert.equal(f.rows.length,size+1);assert.equal(f.button.hidden,true);
+  assert.equal(f.thread.scrollTop,0);
+ }
 });
