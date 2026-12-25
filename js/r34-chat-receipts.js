@@ -122,27 +122,29 @@
     const first = $$('.other[data-receipt-revision]', root).find(row =>
       revisions.get(row.dataset.message34) === Number(row.dataset.receiptRevision));
     if (!first) return;
-    const thread = first.closest('.task-running-thread');
-    const atEnd = thread.scrollHeight - thread.clientHeight - thread.scrollTop <= 4;
     const divider = document.createElement('div');
     divider.className = 'r34-unread-divider';
     divider.innerHTML = label('الرسائل غير المقروءة', 'Unread messages');
     first.before(divider);
-    if (atEnd) {
-      const offset = divider.getBoundingClientRect().top - thread.getBoundingClientRect().top;
-      thread.scrollTop += offset - 8;
-    }
+    // Inserting the boundary must not navigate away from the current reading position.
+    window.MoshChat34?.layout?.(root);
   }
 
-  function bind(root, task) {
+  function bind(root, task, added) {
     if (!task || !window.IntersectionObserver) return;
     receive([task]);
+    const activeFeed = feeds.get(root);
+    if (activeFeed) {
+      if (added) activeFeed.extend(added);
+      return;
+    }
     const s = session;
-    const nodes = $$('[data-receipt-revision] :is(.r34-message-text,.r34-file-label)', root);
+    const selector = '[data-receipt-revision] :is(.r34-message-text,.r34-file-label)';
+    const nodes = $$(selector, root);
     if (!s || !nodes.length) return;
     const taskId = String(task.id);
     const visible = new Set(), info = new Map();
-    const buttons = $$('[data-receipt34]', root);
+    const buttons = Array.from($$('[data-receipt34]', root));
     const keyOf = row => refKey({taskId, id: row.dataset.message34, revision: Number(row.dataset.receiptRevision)});
     for (const btn of buttons) update(btn, s.statuses.get(keyOf(btn.closest('[data-receipt-revision]'))));
     let timer, loading, stopped = false, pollAt = 0, interval = 5000, firstSync = true;
@@ -238,6 +240,15 @@
       else window.MoshUI19.toast(caption('تعذّر تحميل معلومات الرسالة.', 'Message info is unavailable.'), true);
     });
     feeds.set(root, {
+      extend(rows) {
+        for (const row of rows) {
+          for (const node of $$(selector, row)) observer.observe(node);
+          for (const btn of $$('[data-receipt34]', row)) {
+            buttons.push(btn);
+            update(btn, s.statuses.get(keyOf(row)));
+          }
+        }
+      },
       wake: () => schedule(),
       stop() { stopped = true; clearTimeout(timer); observer.disconnect(); },
     });
