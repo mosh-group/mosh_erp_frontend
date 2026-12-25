@@ -525,6 +525,7 @@
     const b=button(label,()=>{
      r.root.dataset.taskTab=key;
      if(overlay)overlay.dataset.taskPanel=key;
+     if(key==='messages')window.MoshChat34?.layout?.($('.r34-chat',r.card));
      for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab===b));
     });
     b.dataset.panel=key;b.setAttribute('aria-pressed',String(key===initial));nav.append(b);
