@@ -149,6 +149,7 @@ html[data-mosh-theme=light] :is(.r34-chat,.r34-chat-readonly){
 .mw08-workspace .mw08-chat-tabs [aria-pressed=true]{color:#f1d58e!important;background:#332b17!important;border-color:#6c5a2b!important}
 .mw08-workspace .r34-chat-toolbar{padding:8px 16px!important;border-bottom:1px solid var(--chat-line);margin:0;min-height:0;flex:none;display:flex;gap:8px;flex-wrap:wrap}
 .mw08-workspace .mw08-feed-area{position:relative;flex:1;min-height:0;overflow:hidden}
+.r34-chat .task-running-thread{scroll-behavior:auto!important}
 .mw08-workspace .task-running-thread{height:100%!important;min-height:0!important;max-height:none!important;overflow-y:scroll!important;overflow-x:hidden!important;direction:rtl;scrollbar-gutter:stable;overscroll-behavior:contain;overflow-anchor:none}
 .r34-chat .task-running-thread,.r34.r34-chat-readonly{background:var(--chat-feed)!important;padding:14px 16px!important;gap:10px!important;scrollbar-color:var(--chat-meta) var(--chat-feed);scrollbar-width:thin}
 .r34-chat .task-running-thread .r34-unread-divider{
@@ -163,7 +164,8 @@ html[data-mosh-theme=light] :is(.r34-chat,.r34-chat-readonly){
 }
 .r34.r34-chat-readonly:empty{display:none}
 .r34.r34-chat-readonly{display:flex;flex-direction:column;border-radius:12px}
-.mw08-workspace .mw08-latest{position:absolute;bottom:10px;left:16px;z-index:3;background:var(--chat-bar);border-color:var(--chat-focus);border-radius:20px;padding:6px 12px}
+.r34-chat .r34-chat-toolbar .mw08-latest{margin-inline-start:auto!important;color:var(--chat-unread)!important;background:var(--chat-bar)!important;border:1px solid var(--chat-focus)!important;border-radius:20px;padding:6px 12px}
+.r34-chat .mw08-latest[hidden]{display:none!important}
 :is(.r34-chat,.r34-chat-readonly) .task-chat-row{display:block!important;flex:none;margin:0!important;padding:0!important;direction:rtl;float:none!important;clear:both}
 :is(.r34-chat,.r34-chat-readonly) .task-chat-line{display:block!important;width:fit-content!important;max-width:min(86%,720px)!important}
 :is(.r34-chat,.r34-chat-readonly) .other .task-chat-line{margin-right:auto}
