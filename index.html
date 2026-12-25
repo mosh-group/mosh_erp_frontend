@@ -141,7 +141,7 @@ html.mosh-booting #moshEntry36[data-phase="boot-failed"]{display:none!important}
 #moshEntry36 .entry36-password{position:relative;margin-top:5px}
 #moshEntry36 #entry36Retry{margin-top:14px;width:100%}
 #moshEntry36 .entry36-remember{display:flex;align-items:center;gap:9px;min-height:32px;cursor:pointer}
-#moshEntry36 #entry36Remember{width:18px;height:18px;margin:0;padding:0;accent-color:#d4af37;cursor:pointer;flex:none}
+#moshEntry36 .entry36-remember input[type=checkbox]{width:18px;height:18px;margin:0;padding:0;accent-color:#d4af37;cursor:pointer;flex:none}
 .entry36-suggestions:not([hidden]){display:grid;gap:4px;margin-top:5px;max-height:140px;overflow:auto}
 #moshEntry36 .entry36-suggestions button,#auth37Login .entry36-suggestions button{font:inherit;text-align:start;padding:7px 12px;border:1px solid #d4af374f;border-radius:8px;cursor:pointer;color:inherit;background:#d4af3712;overflow-wrap:anywhere}
 #moshEntry36 .entry36-suggestions button:is(:hover,:focus-visible),#auth37Login .entry36-suggestions button:is(:hover,:focus-visible){border-color:#d4af37;background:#d4af3726}
@@ -235,6 +235,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
   </button>
  </div>
  <label class="entry36-remember"><input id="entry36Remember" type="checkbox" autocomplete="off"><span data-mosh-language-label="Remember my username on this device"><span data-mosh-arabic-source>تذكّر اسم المستخدم على هذا الجهاز</span></span></label>
+ <label class="entry36-remember" id="entry36QuickLabel" hidden><input id="entry36Quick" type="checkbox" autocomplete="off"><span data-mosh-language-label="Quick sign-in while MOSH is open in this browser"><span data-mosh-arabic-source>دخول سريع طالما النظام مفتوح بهذا المتصفح</span></span></label>
  <button id="entry36Submit" type="submit" disabled>دخول</button></form>
  <span class="entry36-spinner" aria-hidden="true"></span><p id="entry36Status" role="status" aria-atomic="true">جارٍ التحقق من الجلسة…</p><button id="entry36Retry" type="button" hidden>إعادة المحاولة</button></div>
 </section>
@@ -1007,6 +1008,6 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <script src="js/api-client.js?v=804e1b8f2b0e"></script>
 <script src="js/ui-auto-update.js?v=4cf584e137f1"></script>
 <script src="js/page-loader.js?v=f1ae48e67fea"></script>
-<script src="js/api-boot.js?v=88c35d55bed9"></script>
+<script src="js/api-boot.js?v=c87a82f7eb0d"></script>
 </body>
 </html>
