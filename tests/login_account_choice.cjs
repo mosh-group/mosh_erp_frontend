@@ -10,7 +10,10 @@ const source = fs.readFileSync(path.join(__dirname, '../js/api-boot.js'), 'utf8'
 function element() {
   return {
     value: '', hidden: false, disabled: false, handlers: {}, attributes: {}, isConnected: true,
-    addEventListener(type, fn) { this.handlers[type] = fn; },
+    addEventListener(type, fn) {
+      const previous=this.handlers[type];
+      this.handlers[type]=previous ? event=>{previous(event);return fn(event);} : fn;
+    },
     getAttribute(key) { return this.attributes[key] ?? null; },
     setAttribute(key, value) { this.attributes[key] = value; },
     removeAttribute(key) { delete this.attributes[key]; },
@@ -32,6 +35,13 @@ async function page(options = {}) {
     moshEntry36: entry, entry36Form: form, entry36Submit: submit, entry36Status: status,
     entry36Retry: retry, moshRefreshPage: refresh, appShell: shell,
   };
+  if(options.browser){
+    for(const id of ['entry36Remember','entry36Suggestions','entry36Quick','entry36QuickLabel','entry36TogglePassword']){
+      elements[id]=element();
+    }
+    elements.entry36Suggestions.replaceChildren=()=>{};
+    elements.entry36Suggestions.append=()=>{};
+  }
   let failBootstrap = !!options.failBootstrap, failStatus = !!options.failStatus;
   const api = {
     initialState: {}, user: null,
@@ -87,6 +97,7 @@ async function page(options = {}) {
     };
   };
   const window = {
+    BroadcastChannel:options.browser?.Channel,
     ...eventTarget(), MoshApi: api, MoshAuth37: {}, MoshWorkdesk50: {render() {}},
     MoshBoot9: {waitForLogin() {}, loading() {}, finish() { counts.finished++; }},
     MoshPages: {configure() {}, async load() {}, installNavigation() {}, linkedSection: () => ''},
@@ -102,6 +113,8 @@ async function page(options = {}) {
   }
   let now=100000;
   const context = vm.createContext({
+    BroadcastChannel:options.browser?.Channel,crypto:require('node:crypto').webcrypto,
+    localStorage:options.browser?.storage,
     Date:{now:()=>now},
     window, document, navigator: {onLine: true}, performance: {mark() {}}, AbortController,
     setTimeout: (fn, ms) => ms === 2000 ? null : setTimeout(fn, ms), clearTimeout, queueMicrotask,
@@ -115,7 +128,7 @@ async function page(options = {}) {
   });
   await vm.runInContext(source, context);
   return {
-    api, form, submit, status, retry, entry, calls, counts, server, shell, expectedBootstrapIds,
+    elements, document, api, form, submit, status, retry, entry, calls, counts, server, shell, expectedBootstrapIds,
     routes: () => calls.map(call => call.route),
     login: async (username, password) => {
       form.elements.username.focus();
@@ -328,4 +341,82 @@ test('a tab stops showing its old workspace when the browser account changes', a
   assert.equal(p.api.user, null);
   assert.equal(p.shell.attributes.inert, '');
   assert.equal(p.counts.bootstrap, 1);
+});
+// Separate JS contexts, real BroadcastChannel, simulated server and browser storage.
+function testBrowser(t) {
+  const channels=new Set(), values=new Map(),group=require('node:crypto').randomUUID();
+  const close=()=>{for(const ch of channels)ch.close();channels.clear();};
+  t.after(close);
+  return {close,closeFirst:()=>channels.values().next().value.close(),storage:{
+    getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),
+    removeItem:key=>values.delete(key),values,
+  },Channel:class extends BroadcastChannel {
+    constructor(name){super(name+group);channels.add(this);}
+  }};
+}
+const enter=p=>p.form.handlers.submit({preventDefault(){}});
+async function optedIn(t){
+  const browser=testBrowser(t),server={accountId:null};
+  const open=()=>page({browser,server});
+  const first=await open();
+  first.elements.entry36Quick.checked=true;
+  first.elements.entry36Quick.handlers.change();
+  await first.login('sample','temporary-test!');
+  assert.equal(first.counts.finished,1);
+  assert.deepEqual([...browser.storage.values.values()],['["sample"]']);
+  return {first,open,server,browser};
+}
+test('quick entry needs an explicit click and rechecks the session without sending credentials',async t=>{
+  const {open}=await optedIn(t);
+  const p=await open();
+  assert.equal(p.form.elements.username.value,'sample');
+  assert.equal(p.form.elements.password.value,'');
+  assert.equal(p.form.elements.password.required,false);
+  assert.equal(p.elements.entry36TogglePassword.hidden,true);
+  assert.equal(p.counts.bootstrap,0);
+  await enter(p);
+  assert.deepEqual(p.routes().slice(0,2),['/auth/status','/auth/status']);
+  assert(!p.routes().includes('/auth/login'));
+  assert.equal(p.counts.finished,1);
+});
+test('browser restart keeps only a name even when the test server restores its cookie',async t=>{
+  const {open,browser}=await optedIn(t);
+  browser.close();
+  const p=await open();
+  assert.equal(p.form.elements.username.value,'sample');
+  assert.equal(p.form.elements.password.value,'');
+  assert(!p.elements.entry36Quick.checked);
+  assert.equal(p.counts.bootstrap,0);
+  await p.login('sample','incorrect');
+  assert.equal(p.counts.bootstrap,0);
+});
+for(const action of ['change','expire','logout','optout','edit','close']){
+ test('quick entry falls back to password on '+action,async t=>{
+  const {open,first,server,browser}=await optedIn(t);
+  const p=await open();
+  assert.equal(p.elements.entry36Quick.checked,true);
+  if(action==='change'||action==='expire'||action==='close'){
+    if(action==='close')browser.closeFirst();
+    else server.accountId=action==='change'?'someone-else':null;
+    await enter(p);
+  }else if(action==='logout'){
+    await first.document.dispatchEvent({type:'mosh:logout-complete'});
+    for(let i=0;i<30&&p.elements.entry36Quick.checked;i++)await new Promise(r=>setTimeout(r,5));
+  }else if(action==='edit')p.form.elements.password.focus();
+  else {p.elements.entry36Quick.checked=false;p.elements.entry36Quick.handlers.change();}
+  assert.equal(p.counts.bootstrap,0);
+  assert.equal(p.form.elements.password.required,true);
+  assert.equal(p.elements.entry36Quick.checked,false);
+  assert.equal(p.form.elements.password.value,'');
+ });
+}
+test('remember-name by itself never enables quick entry',async t=>{
+ const browser=testBrowser(t),server={accountId:null};
+ const p=await page({browser,server});
+ p.elements.entry36Remember.checked=true;
+ await p.login('sample','test');
+ const second=await page({browser,server});
+ assert.equal(second.form.elements.username.value,'sample');
+ assert.equal(second.counts.bootstrap,0);
+ assert(!second.elements.entry36Quick.checked);
 });
