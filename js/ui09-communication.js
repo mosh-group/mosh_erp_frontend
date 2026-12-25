@@ -12,11 +12,52 @@ function error(d,e){const box=$('[data-c09-error]',d);if(box){const text=e.messa
 function clearError(d){const b=$('[data-c09-error]',d);if(b){b.textContent='';b.hidden=true;}}
 function button(text,action,extra='',translated){if(!['folder','move','person','download'].includes(action))text=window.MoshLanguage?.markup(text,translated)??text;return `<button type="button" class="btn r35-ui-navigation" data-c09="${action}" ${extra}>${text}</button>`;}
 function empty(text,translated){return `<p class="c09-empty">${translated?(window.MoshLanguage?.markup(text,translated)??E(text)):E(text)}</p>`;}
-function filesHtml(files=[]){return files.map(f=>MoshPreview.actions(f,'c09-btn')).join('');}
+function filesHtml(files=[]){
+ return files.map(f=>{
+  const number=window.MoshAttachmentTray.ordinal(files,f);
+  const action=MoshPreview.actions(f,'c09-btn',!number);
+  return number?'<div class="ca-received"><bdi>'+E(f.name)+'</bdi><small dir="ltr">'+number+'</small>'+action+'</div>':action;
+ }).join('');
+}
 // Bind every pending upload/send to the account and communication session that began it.
 function communicationOwner(holder){const identity=owner();if(!identity||(holder.owner!==undefined&&holder.owner!==identity)||(holder.generation!==undefined&&holder.generation!==generation))throw new Error('تغيّر الحساب أو انتهت الجلسة. أعد فتح نافذة التواصل.');holder.owner=identity;holder.generation=generation;}
 async function communicationRequest(holder,path,options){communicationOwner(holder);const result=await request(path,options);communicationOwner(holder);return result;}
-async function upload(input,holder){communicationOwner(holder);const files=[...(input?.files||[])];if(files.length+(holder.existing?.length||0)>20)throw new Error('الحد الأقصى 20 مرفقاً.');const keys=[...(holder.existing||[])];for(const f of files){communicationOwner(holder);if(!f.size||f.size>25*1024*1024)throw new Error('اختر ملفات غير فارغة، حتى 25 ميغابايت للملف.');const signature=[f.name,f.size,f.lastModified].join('|');let entry=holder.uploads.get(signature);if(!entry){entry={key:'COMM-'+crypto.randomUUID(),done:false};holder.uploads.set(signature,entry);}if(!entry.done){try{await api().upload({key:entry.key,name:f.name,kind:'communication',blob:f});communicationOwner(holder);entry.done=true;}catch(e){communicationOwner(holder);if(e.status!==409)throw e;const meta=await api().request('/files/'+enc(entry.key));communicationOwner(holder);if(meta.name!==f.name||meta.size!==f.size)throw e;entry.done=true;}}keys.push(entry.key);}communicationOwner(holder);return keys;}
+async function upload(input,holder){
+ communicationOwner(holder);
+ const files=Array.from(input?.files||[]),keys=[...(holder.existing||[])];
+ if(files.length+keys.length>20)throw new Error('الحد الأقصى 20 مرفقاً.');
+ // A retry owns the same selection and key, never another file's metadata.
+ const entries=input?.entries||holder.uploads;
+ for(const f of files){
+  communicationOwner(holder);
+  if(!f.size||f.size>25*1024*1024)throw new Error('اختر ملفات غير فارغة، حتى 25 ميغابايت للملف.');
+  let entry=entries.get(f);
+  if(!entry){
+   entry={key:'COMM-'+crypto.randomUUID(),done:false};
+   entries.set(f,entry);
+  }
+  if(!entry.done){
+   const onProgress=p=>{communicationOwner(holder);input.progress?.(f,p);};
+   try{
+    const key=await api().upload({key:entry.key,name:f.name,kind:'communication',blob:f,onProgress});
+    communicationOwner(holder);
+    if(key!==entry.key)throw new Error('لم يؤكد الخادم اكتمال المرفق.');
+    entry.done=true;
+    onProgress({phase:'stored',percent:100});
+   }catch(e){
+    communicationOwner(holder);
+    // A matching filename/size on HTTP 409 is not proof of a successful upload.
+    const en=typeof document!=='undefined'&&document.documentElement.lang.startsWith('en');
+    const reason=e.message||(en?'Upload failed':'فشل رفع الملف.');
+    onProgress({phase:'failed',reason});
+    throw Object.assign(new Error(en?'Retry or remove the failed file before sending.':'أعد رفع الملف المتعذّر أو أزله قبل الإرسال.'),{attachmentFailed:true});
+   }
+  }
+  keys.push(entry.key);
+ }
+ communicationOwner(holder);
+ return keys;
+}
 async function send(holder,payload,path='/messages'){communicationOwner(holder);const signature=JSON.stringify(payload);if(holder.pending&&holder.pending.signature!==signature)throw new Error('أعد الإرسال بنفس المحتوى للتحقق من المحاولة السابقة أولاً.');if(!holder.pending)holder.pending={signature,requestId:crypto.randomUUID()};try{const r=await communicationRequest(holder,path,{method:'POST',body:{...payload,requestId:holder.pending.requestId}});holder.pending=null;return r;}catch(e){if(e.status&&e.status<500&&![408,429].includes(e.status))holder.pending=null;throw e;}}
 function busy(d,on){d.setAttribute('aria-busy',String(on));all('button,input,select,textarea',d).forEach(x=>{if(on){x._c09Disabled=x.disabled;x.disabled=true;}else if('_c09Disabled'in x){x.disabled=x._c09Disabled;delete x._c09Disabled;}});}
 function guard(s,fn){if(s.dialog.getAttribute('aria-busy')==='true')return;ui().guard(s.dialog,()=>{s.dialog._r19TrackDirty=true;fn();});}
@@ -92,10 +133,59 @@ async function select(s,id){const m=s.items.find(m=>m.id===id);if(!m)return;if(s
  $('.c09-reader',s.dialog).innerHTML=`<div class="c09-mail-head"><h2>${E(message.subject||'محادثة')}</h2><b>${E(message.sender_name)}</b><small><span data-mosh-language-label="To:"><span data-mosh-arabic-source>إلى:</span></span> ${E(message.recipients.map(p=>p.name).join('، '))} · ${E(stamp(message.created_at))}</small>${!readOnly?`<div class="c09-actions">${button('رد','reply')}${button('رد للجميع','reply-all')}${button('تحويل','forward')}${button(message.starred?'★ مميزة':'☆ تمييز','star')}${button('نقل إلى مجلد','move')}${button('أرشفة','archive')}${button(s.folder==='trash'?'استعادة':'حذف','trash')}${button('غير مقروءة','unread')}</div>`:'<small class="c09-policy"><span data-mosh-language-label="Oversight Access Logged"><span data-mosh-arabic-source>قراءة رقابية مسجلة</span></span></small>'}</div><div class="c09-mail-body">${E(message.body)}</div><div class="c09-attachments">${filesHtml(message.attachments)}</div>`;
  if(!readOnly){await request('/read',{method:'POST',body:{ids:[id]}});if(!alive(s))return;m.read_at=new Date().toISOString();renderList(s);counts();}
 }
-async function compose(s,seed={}){const who=owner(),holder={owner:who,generation,uploads:new Map(),existing:seed.attachmentKeys||[],pending:null};const d=ui().dialog('c09Compose','رسالة بريد جديدة',`<form class="c09-compose"><label><span data-mosh-language-label="To"><span data-mosh-arabic-source>إلى </span></span><input type="search" data-recipient-search placeholder="ابحث باسم الموظف أو القسم" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;ابحث باسم الموظف أو القسم&quot;,&quot;Search by employee name or department&quot;]}"></label><fieldset class="c09-recipients"><legend><span data-mosh-language-label="Select Recipients"><span data-mosh-arabic-source>اختر المستلمين</span></span></legend>${s.people.map(p=>`<label data-person="${E(p.name+' '+(p.department||''))}"><input type="checkbox" name="recipient" value="${E(p.id)}" ${(seed.recipientIds||[]).includes(p.id)?'checked':''}><span>${E(p.name)} <small>${showLabel(p.department||'')}</small></span></label>`).join('')}</fieldset><label><span data-mosh-language-label="Subject"><span data-mosh-arabic-source>الموضوع</span></span><input name="subject" required maxlength="250" value="${E(seed.subject||'')}"></label><label><span data-mosh-language-label="Message"><span data-mosh-arabic-source>الرسالة</span></span><textarea name="body" rows="9" maxlength="20000">${E(seed.body||'')}</textarea></label>${holder.existing.length?`<p>${window.MoshLanguage?.markup(holder.existing.length+' مرفق محفوظ مع الرسالة.',holder.existing.length+(holder.existing.length===1?' attachment saved with this message.':' attachments saved with this message.'))??(holder.existing.length+' مرفق محفوظ مع الرسالة.')}</p>`:''}<label><span data-mosh-language-label="Attachments"><span data-mosh-arabic-source>المرفقات</span></span><input type="file" name="attachments" multiple></label><div data-c09-error class="c09-error" role="alert" hidden></div><footer class="c09-actions"><button type="submit" class="btn primary"><span data-mosh-language-label="Send"><span data-mosh-arabic-source>إرسال</span></span></button>${button('حفظ مسودة','save-draft')}${seed.draftId?button('حذف المسودة','delete-draft'):''}<button type="button" class="btn" data-r19-close="c09Compose"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء</span></span></button></footer></form>`,{wide:true,dirty:true});d.classList.add('c09-compose-dialog');const f=$('form',d);$('[data-recipient-search]',d).oninput=e=>all('[data-person]',d).forEach(p=>p.hidden=!p.dataset.person.includes(e.target.value.trim()));
- const payload=async()=>({recipientIds:all('[name=recipient]:checked',d).map(x=>x.value),subject:$('[name=subject]',d).value,body:$('[name=body]',d).value,attachmentKeys:await upload($('[name=attachments]',d),holder),replyTo:seed.replyTo||null});
- f.onsubmit=async e=>{e.preventDefault();if(d.getAttribute('aria-busy')==='true')return;const errors=[];if(!all('[name=recipient]:checked',d).length)errors.push([$('[name=recipient]',d),'اختر مستلماً واحداً على الأقل.']);if(!$('[name=body]',d).value.trim()&&!$('[name=attachments]',d).files.length&&!holder.existing.length)errors.push([$('[name=body]',d),'اكتب رسالة أو أرفق ملفاً.']);if(!window.MoshValidation09.report(errors))return;busy(d,true);clearError(d);try{await send(holder,{kind:'mail',...await payload(),draftId:seed.draftId||null});if(who!==owner())return;ui().close(d.id,true);ui().toast('تم إرسال البريد.');if(alive(s))await loadList(s);counts();}catch(ex){error(d,ex);}finally{if(who===owner())busy(d,false);}};
- $('[data-c09="save-draft"]',d).onclick=async()=>{if(d.getAttribute('aria-busy')==='true')return;busy(d,true);try{await communicationRequest(holder,'/drafts',{method:'POST',body:{...await payload(),id:seed.draftId||null}});if(who!==owner())return;ui().close(d.id,true);ui().toast('تم حفظ المسودة.');if(alive(s))await loadList(s);}catch(ex){error(d,ex);}finally{if(who===owner())busy(d,false);}};
+async function compose(s,seed={}){const who=owner(),holder={owner:who,generation,uploads:new Map(),existing:seed.attachmentKeys||[],pending:null};const d=ui().dialog('c09Compose','رسالة بريد جديدة',`<form class="c09-compose"><label><span data-mosh-language-label="To"><span data-mosh-arabic-source>إلى </span></span><input type="search" data-recipient-search placeholder="ابحث باسم الموظف أو القسم" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;ابحث باسم الموظف أو القسم&quot;,&quot;Search by employee name or department&quot;]}"></label><fieldset class="c09-recipients"><legend><span data-mosh-language-label="Select Recipients"><span data-mosh-arabic-source>اختر المستلمين</span></span></legend>${s.people.map(p=>`<label data-person="${E(p.name+' '+(p.department||''))}"><input type="checkbox" name="recipient" value="${E(p.id)}" ${(seed.recipientIds||[]).includes(p.id)?'checked':''}><span>${E(p.name)} <small>${showLabel(p.department||'')}</small></span></label>`).join('')}</fieldset><label><span data-mosh-language-label="Subject"><span data-mosh-arabic-source>الموضوع</span></span><input name="subject" required maxlength="250" value="${E(seed.subject||'')}"></label><label><span data-mosh-language-label="Message"><span data-mosh-arabic-source>الرسالة</span></span><textarea name="body" rows="4" maxlength="20000">${E(seed.body||'')}</textarea></label><section class="ca-mail" data-mosh-record>
+ <div class="ca-toolbar"><strong><span>${document.documentElement.lang.startsWith('en')?'Attachments':'المرفقات'}</span> <small data-ca-count></small></strong>
+ <button type="button" data-ca="pick"><svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"><path d="M21 11 12 20a6.4 6.4 0 0 1-9-9l9-9a4.4 4.4 0 0 1 6 6l-9 9a2.1 2.1 0 0 1-3-3l8-8"/></svg>${document.documentElement.lang.startsWith('en')?'Add files':'إضافة ملفات'}</button></div>
+ <input type="file" name="attachments" multiple hidden><input type="hidden" data-ca-dirty>
+ <div class="ca-list" aria-live="polite" hidden></div>
+ </section><div data-c09-error class="c09-error" role="alert" hidden></div><footer class="c09-actions"><button type="submit" class="btn primary"><span data-mosh-language-label="Send"><span data-mosh-arabic-source>إرسال</span></span></button>${button('حفظ مسودة','save-draft')}${seed.draftId?button('حذف المسودة','delete-draft'):''}<button type="button" class="btn" data-r19-close="c09Compose"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء</span></span></button></footer></form>`,{wide:true,dirty:true});d.classList.add('c09-compose-dialog');d.removeAttribute('aria-busy');const f=$('form',d);$('[data-recipient-search]',d).oninput=e=>all('[data-person]',d).forEach(p=>p.hidden=!p.dataset.person.includes(e.target.value.trim()));
+ const picker=$('[name=attachments]',f),submit=$('[type=submit]',f),save=$('[data-c09=save-draft]',f);
+ const active=()=>d.open&&f.isConnected&&holder.generation===generation&&who===owner();
+ const locked=()=>!active()||d.getAttribute('aria-busy')==='true';
+ const sync=()=>{
+  $('[data-ca-dirty]',f).value=tray.signature();
+  $('[data-ca-count]',f).textContent=tray.count()?'('+tray.count()+')':'';
+  submit.disabled=save.disabled=locked()||tray.failed();
+ };
+ const run=async fn=>{
+  if(locked())return;
+  busy(d,true);clearError(d);
+  try{await fn();}
+  catch(ex){if(active()&&!ex.attachmentFailed)error(d,ex);}
+  finally{if(f.isConnected){busy(d,false);if(active())sync();}}
+ };
+ const tray=window.MoshAttachmentTray.mount($('.ca-list',f),{
+  saved:holder.existing,locked,
+  metadata:key=>{communicationOwner(holder);return api().request('/files/'+enc(key));},
+  changed:removed=>{if(removed&&!tray.failed())clearError(d);sync();},error:message=>error(d,new Error(message)),
+  retry:input=>run(()=>{holder.existing=tray.saved();return upload(input,holder);})
+ });
+ d.addEventListener('close',()=>tray.destroy(),{once:true});
+ sync();ui().markClean(d);
+ $('[data-ca=pick]',f).onclick=()=>picker.click();
+ picker.onchange=()=>{clearError(d);tray.stage(picker.files);picker.value='';};
+ async function persist(draft){
+  if(tray.failed())return;
+  const recipientIds=all('[name=recipient]:checked',f).map(x=>x.value);
+  const body=$('[name=body]',f),subject=$('[name=subject]',f).value;
+  if(!draft){
+   const errors=[];
+   if(!recipientIds.length)errors.push([$('[name=recipient]',f),'اختر مستلماً واحداً على الأقل.']);
+   if(!body.value.trim()&&!tray.count())errors.push([body,'اكتب رسالة أو أرفق ملفاً.']);
+   if(!window.MoshValidation09.report(errors))return;
+  }
+  holder.existing=tray.saved();
+  const data={recipientIds,subject,body:body.value,replyTo:seed.replyTo||null,attachmentKeys:await upload(tray.input(),holder)};
+  if(!active())return;
+  if(draft)await communicationRequest(holder,'/drafts',{method:'POST',body:{...data,id:seed.draftId||null}});
+  else await send(holder,{kind:'mail',...data,draftId:seed.draftId||null});
+  if(!active())return;
+  ui().close(d.id,true);ui().toast(draft?'تم حفظ المسودة.':'تم إرسال البريد.');
+  if(alive(s))await loadList(s);
+  if(!draft)counts();
+ }
+ f.onsubmit=e=>{e.preventDefault();return run(()=>persist(false));};
+ save.onclick=()=>run(()=>persist(true));
  $('[data-c09="delete-draft"]',d)?.addEventListener('click',async()=>{if(!await MoshConfirm09('حذف هذه المسودة؟'))return;try{await communicationRequest(holder,'/drafts/'+enc(seed.draftId),{method:'DELETE'});if(who!==owner())return;ui().close(d.id,true);if(alive(s))loadList(s);}catch(ex){error(d,ex);}});
 }
 async function folders(s){const d=ui().dialog('c09Folders',window.MoshLanguage?.uiCaption('مجلداتي','My Folders')??'مجلداتي',`<form class="c09-actions"><input name="name" required maxlength="80" placeholder="اسم المجلد" aria-label="اسم المجلد" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;اسم المجلد&quot;,&quot;Folder Name&quot;],&quot;aria-label&quot;:[&quot;اسم المجلد&quot;,&quot;Folder Name&quot;]}"><button class="btn primary" type="submit"><span data-mosh-language-label="Add"><span data-mosh-arabic-source>إضافة</span></span></button></form><div data-c09-error class="c09-error" role="alert" hidden></div><div class="c09-folder-editor">${s.folders.map(f=>`<div data-folder="${E(f.id)}"><input value="${E(f.name)}" maxlength="80" aria-label="اسم المجلد" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;اسم المجلد&quot;,&quot;Folder name&quot;]}">${button('حفظ الاسم','rename')}${button('حذف','delete')}</div>`).join('')}</div><p class="c09-policy"><span data-mosh-language-label="Deleting a folder moves its messages back to Inbox or Sent. It does not delete the messages."><span data-mosh-arabic-source>حذف المجلد يعيد رسائله إلى الوارد أو المرسل؛ لا يحذف الرسائل.</span></span></p>`);async function refresh(){s.folders=await request('/folders');if(!alive(s))return;renderFolders(s);ui().close(d.id,true);folders(s);}
