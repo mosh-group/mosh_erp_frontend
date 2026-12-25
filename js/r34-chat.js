@@ -57,7 +57,7 @@ function row(t,m){const media=m.kind==='media'||!!m.attachmentKey,link=m.kind===
  const tracked=t.id!=='readonly'&&window.MoshChatReceipts?.tracked(m);
  const receipt=tracked&&mine?window.MoshChatReceipts.button():'';
  const meta=`<div class="r34-message-meta"><bdi>${sender}</bdi> · ${chatStamp36(m.time||m.at||m.createdAt)}${receipt}</div>`;
- return `<article class="task-chat-row ${mine?'mine':'other'} r34-message${deleted?' deleted':''}" data-message34="${E(m.id||'')}"${tracked?` data-receipt-revision="${E(m.revision||0)}"`:''}><div class="task-chat-line"><div class="task-chat-bubble">${actions}${meta}${revisions}${content}</div></div></article>`;
+ return `<article class="task-chat-row ${mine?'mine':'other'} r34-message${deleted?' deleted':''}" data-message34="${E(m.id||'')}"${!mine&&m.byId&&!m.system&&!deleted?' data-incoming34':''}${tracked?` data-receipt-revision="${E(m.revision||0)}"`:''}><div class="task-chat-line"><div class="task-chat-bubble">${actions}${meta}${revisions}${content}</div></div></article>`;
 }
 function readOnlyHtml(messages){return '<div class="r34 r34-chat-readonly">'+(messages||[]).map(m=>row({id:'readonly',status:'cancelled'},m)).join('')+'</div>';}
 function fileKey(m){return m.attachmentKey||m.key||m.fileKey||m.storageKey||'';}
@@ -101,10 +101,11 @@ function html(t,preserveView=false){
     ${[['messages','المحادثة'],['files','المرفقات'],['events','سجل العمل']].map(([v,title])=>`<button type="button" class="r34-btn" data-chat34="view" data-task="${id}" data-view="${v}" aria-pressed="${view===v}">${label(title)}</button>`).join('')}
    </div>
   </div>
-  <div class="r34-chat-toolbar">${button('تحديث','refresh',t.id)}${!frozen(t)&&cancelRights.get(key(t.id))?button('إلغاء المهمة','cancel-task',t.id):''}</div>
+  <div class="r34-chat-toolbar">${button('تحديث','refresh',t.id)}${!frozen(t)&&cancelRights.get(key(t.id))?button('إلغاء المهمة','cancel-task',t.id):''}
+   <button type="button" class="r34-btn mw08-latest" data-chat34="latest" aria-live="polite" data-task="${id}" hidden>${label('آخر الرسائل ↓','Latest Messages ↓')}</button>
+  </div>
   <div class="mw08-feed-area">
    <div class="task-running-thread" id="taskChatThread_${id}" tabindex="0" aria-label="${viewLabel}"${attrs(viewLabel,['aria-label'])}>${view==='events'&&t._workDelegated?'<div data-delegated-work-log></div>':''}${feed(t,view)}</div>
-   <button type="button" class="r34-btn mw08-latest" data-chat34="latest" data-task="${id}" hidden>${label('آخر الرسائل ↓','Latest Messages ↓')}</button>
   </div>
   ${controls}
   <div class="r34-progress" data-progress34 role="status" aria-live="polite">${label(d.status,progressEnglish(d.status))}</div>
@@ -112,14 +113,156 @@ function html(t,preserveView=false){
  </section>`;
 }
 function root(id){const matches=$$('[data-chat34-task]').filter(e=>e.dataset.chat34Task===String(id));return matches.find(e=>e.getClientRects().length)||matches[0];}
-const prepared=new WeakSet();
-function atBottom(th){return !th||th.scrollHeight-th.clientHeight-th.scrollTop<48;}
-function positionFeed(r,bottom,scroll=0){const th=$('.task-running-thread',r);if(!th)return;th.scrollTop=bottom?th.scrollHeight:scroll;const latest=$('[data-chat34="latest"]',r);if(latest)latest.hidden=atBottom(th)||(current(r.dataset.chat34Task).view||'messages')!=='messages';}
-function bindFeed(r){if(!r||prepared.has(r))return;prepared.add(r);
+// Each open conversation owns its reading position. A hidden tab has zero
+// dimensions, so only a visible thread can change that position.
+const feeds=new Map();
+function newPosition(){
+ return {bottom:true,top:0,anchor:'',offset:0,tail:null,pending:new Set()};
+}
+function updateJump(f){
+ const {thread,button,position:p}=f;
+ if(!button)return;
+ button.hidden=!f.messages||p.bottom;
+ if(button.hidden)return;
+ const limit=thread.getBoundingClientRect().bottom;
+ for(const id of p.pending){
+  const row=f.byId.get(id);
+  if(!row?.hasAttribute('data-incoming34')||row.getBoundingClientRect().bottom<=limit+1)p.pending.delete(id);
+ }
+ const count=p.pending.size;
+ if(f.count===count)return;
+ f.count=count;
+ setUi(button,count?'رسائل واردة ('+count+') ↓':'آخر الرسائل ↓',
+              count?'New messages ('+count+') ↓':'Latest Messages ↓');
+}
+function remember(f){
+ const {thread,rows,position:p}=f;
+ if(!thread.clientHeight)return;
+ p.top=thread.scrollTop;
+ p.bottom=thread.scrollHeight-thread.clientHeight-p.top<=4;
+ p.anchor='';
+ if(p.bottom)p.pending.clear();
+ else{
+  // Find the first visible message without walking a long history on every scroll.
+  const top=thread.getBoundingClientRect().top;
+  let lo=0,hi=rows.length;
+  while(lo<hi){
+   const mid=(lo+hi)>>1;
+   if(rows[mid].getBoundingClientRect().bottom<=top)lo=mid+1;
+   else hi=mid;
+  }
+  const row=rows[lo];
+  if(row){p.anchor=row.dataset.message34;p.offset=row.getBoundingClientRect().top-top;}
+ }
+ updateJump(f);
+}
+function layout(r,latest=false){
+ const f=feeds.get(r);
+ if(!f||!r.isConnected)return;
+ const {thread,position:p,byId}=f;
+ if(latest)p.bottom=true;
+ if(!thread.clientHeight)return;
+ const row=p.anchor&&byId.get(p.anchor);
+ // Anchor by message rather than pixels when a divider or a file changes height.
+ const target=p.bottom?thread.scrollHeight:row
+  ?thread.scrollTop+row.getBoundingClientRect().top-thread.getBoundingClientRect().top-p.offset
+  :p.top;
+ thread.scrollTop=target;
+ remember(f);
+}
+function releaseFeed(r){
+ const f=feeds.get(r);
+ if(!f)return;
+ f.resize?.disconnect();
+ f.thread.removeEventListener('scroll',f.onScroll);
+ feeds.delete(r);
+}
+function bindFeed(r,reading=newPosition()){
+ if(!r||feeds.has(r))return;
  const log=$('[data-delegated-work-log]',r);
  if(log)void window.MoshTaskWorkspace08?.showWorkActions(task(r.dataset.chat34Task),log);
- const th=$('.task-running-thread',r);th?.addEventListener('scroll',()=>{const latest=$('[data-chat34="latest"]',r);if(latest)latest.hidden=atBottom(th)||(current(r.dataset.chat34Task).view||'messages')!=='messages';},{passive:true});}
-function repaint(id,latest=false){const t=task(id),r=root(id);if(!t||!r)return;const focus=r.contains(document.activeElement)?document.activeElement?.id:'',old=$('.task-running-thread',r),scroll=old?.scrollTop||0,bottom=latest||atBottom(old),d=current(id);if(latest)d.view='messages';r.outerHTML=html(t,true);const n=root(id);bindFeed(n);U.busy(n,d.busy);if(n&&d.pending){$$('[data-text34],[data-link34],[data-chat34="link"],[data-chat34="remove"],[data-chat34="choose"],[data-chat34="voice"]',n).forEach(x=>x.disabled=true);}const restore=()=>{if(!n?.isConnected)return;positionFeed(n,bottom,scroll);if(latest)$('[data-text34]',n)?.focus({preventScroll:true});else if(focus)document.getElementById(focus)?.focus({preventScroll:true});};restore();requestAnimationFrame(restore);}
+ const thread=$('.task-running-thread',r);
+ if(!thread)return;
+ const messages=!!$('[data-view="messages"][aria-pressed="true"]',r);
+ const rows=Array.from($$('[data-message34]',thread));
+ const byId=new Map(rows.map(row=>[row.dataset.message34,row]));
+ const f={thread,rows,byId,messages,reading,position:messages?reading:newPosition(),
+  button:$('[data-chat34="latest"]',r),owner:U.owner(),count:0};
+ feeds.set(r,f);
+ if(messages){
+  // Only count arrivals since this view was opened, never the existing history.
+  const tail=reading.tail&&byId.get(reading.tail);
+  if(!reading.bottom&&tail){
+   for(const row of rows.slice(rows.indexOf(tail)+1)){
+    if(row.dataset.message34&&row.hasAttribute('data-incoming34'))reading.pending.add(row.dataset.message34);
+   }
+  }
+  reading.tail=rows[rows.length-1]?.dataset.message34||null;
+ }
+ f.onScroll=()=>remember(f);
+ thread.addEventListener('scroll',f.onScroll,{passive:true});
+ if(typeof ResizeObserver!=='undefined'){
+  f.resize=new ResizeObserver(()=>layout(r));
+  f.resize.observe(thread);
+  for(const row of rows)f.resize.observe(row);
+ }
+ layout(r);
+}
+function repaint(id,latest=false){
+ const t=task(id),r=root(id);
+ if(!t||!r)return;
+ const old=feeds.get(r),d=current(id);
+ const focus=r.contains(document.activeElement)?document.activeElement:null;
+ const reading=old?.owner===U.owner()?old.reading:newPosition();
+ if(latest){d.view='messages';reading.bottom=true;}
+ const template=document.createElement('template');
+ template.innerHTML=html(t,true);
+ const next=template.content.firstElementChild;
+ releaseFeed(r);
+ r.replaceWith(next);
+ bindFeed(next,reading);
+ U.busy(next,d.busy);
+ if(d.pending)$$('[data-text34],[data-link34],[data-chat34="link"],[data-chat34="remove"],[data-chat34="choose"],[data-chat34="voice"]',next).forEach(x=>x.disabled=true);
+ const selector=latest?'[data-text34]':['[data-text34]','[data-link34]','.task-running-thread'].find(s=>focus?.matches(s));
+ const field=selector&&$(selector,next);
+ if(field){
+  field.focus({preventScroll:true});
+  if(!latest&&focus.selectionStart!=null){
+   field.setSelectionRange(focus.selectionStart,focus.selectionEnd,focus.selectionDirection);
+   field.scrollTop=focus.scrollTop;
+  }
+ }
+}
+// A background task sync can bring new messages without a chat refresh.
+// Append only a matching continuation. Leave the live composer, staged files,
+// selection and any in-progress voice recording alone.
+function showArrivals(){
+ for(const [r,f] of feeds){
+  if(!r.isConnected||!f.messages||!f.owner||f.owner!==U.owner())continue;
+  const t=task(r.dataset.chat34Task),messages=t?.workChat,start=f.rows.length;
+  if(!Array.isArray(messages)||messages.length<=start||frozen(t))continue;
+  if(start&&String(messages[start-1]?.id||'')!==f.reading.tail)continue;
+  const added=messages.slice(start);
+  if(added.some(m=>!m.id||f.byId.has(String(m.id))))continue;
+  if(!start)f.thread.querySelector('.r34-empty')?.remove();
+  const fragment=document.createElement('template');
+  fragment.innerHTML=added.map(m=>row(t,m)).join('');
+  const rows=Array.from(fragment.content.children);
+  f.thread.append(fragment.content);
+  for(const node of rows){
+   const id=node.dataset.message34;
+   f.rows.push(node);
+   f.byId.set(id,node);
+   if(!f.reading.bottom&&node.hasAttribute('data-incoming34'))f.reading.pending.add(id);
+   f.reading.tail=id;
+   f.resize?.observe(node);
+  }
+  layout(r);
+  window.MoshChatReceipts?.bind(r,t,rows);
+ }
+}
+for(const event of ['mosh:tasks-refreshed','mosh:refreshed'])document.addEventListener(event,showArrivals);
+
 function progress(id){const r=root(id);if(!r)return;const d=current(id);const p=$('[data-progress34]',r);if(p)setUi(p,d.status,progressEnglish(d.status));const s=$('[data-staged34]',r);if(s)s.innerHTML=staged(id);$$('[data-chat34="remove"]',r).forEach(x=>x.disabled=d.busy||!!d.pending);const e=$('[data-chat34-error]',r);if(e)setUi(e,d.error);}
 async function stage(id,list){const t=task(id);if(!canAttach(t))throw new Error('المهمة غير متاحة للإرفاق.');const d=current(id);if(d.busy||d.pending){d.error='أكمل أو أكد الإرسال الجاري قبل تغيير المرفقات.';progress(id);return;}
  for(const f of Array.from(list||[])){const issue=typeof validateTaskAttachmentFile==='function'?validateTaskAttachmentFile({name:f.name||'recording.webm',size:f.size}):'';if(issue){d.error=issue;continue;}if(!(f instanceof Blob)||f.size===0){d.error='لا يمكن إرفاق ملف فارغ.';continue;}d.files.push({key:'taskchat/'+U.uid(),name:f.name||'recording.webm',size:f.size,type:f.type||'application/octet-stream',blob:f,kind:'task-chat',uploaded:false});}progress(id);return d.files.length;
@@ -164,7 +307,7 @@ async function modify(id,mid,action){const t=task(id),m=t?.workChat?.find(m=>m.i
 }
 async function download(id,mid){const m=task(id)?.workChat?.find(m=>m.id===mid);if(!m||m.deletedAt)return;try{await MoshPreview.download(fileKey(m));
  }catch(e){current(id).error=e.message;progress(id);}}
-window.taskRunningChatHtml=html;window.sendTaskChatMessage=send;window.MoshChat34={stage,send,refresh,html,readOnlyHtml,attachmentHtml,inspect:id=>({files:current(id).files.length,busy:current(id).busy,pending:!!current(id).pending})};
+window.taskRunningChatHtml=html;window.sendTaskChatMessage=send;window.MoshChat34={stage,send,refresh,layout,html,readOnlyHtml,attachmentHtml,inspect:id=>({files:current(id).files.length,busy:current(id).busy,pending:!!current(id).pending})};
 document.addEventListener('input',e=>{
  const r=e.target.closest?.('[data-chat34-task]');
  if(!r||!e.target.matches('[data-text34],[data-link34]'))return;
@@ -185,14 +328,27 @@ document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-ch
   return;
  }
  if((act==='choose'||act==='voice')&&!canAttach(task(id)))return;
- try{if(act==='view'){current(id).view=b.dataset.view;repaint(id);return;}if(act==='latest'){positionFeed(root(id),true);return;}if(act==='more'){const menu=b.nextElementSibling,opening=menu.hidden;closeMenus36();if(opening){menu.hidden=false;const feed=b.closest('.task-running-thread');menu.classList.toggle('mw08-menu-up',!!feed&&menu.getBoundingClientRect().bottom>feed.getBoundingClientRect().bottom);b.setAttribute('aria-expanded','true');menu.querySelector('button')?.focus({preventScroll:true});}return;}if(act==='edit'||act==='delete')closeMenus36();if(act==='send')await send(id);else if(act==='choose')document.getElementById('taskChatAttachment_'+id)?.click();else if(act==='remove'){const d=current(id);if(d.busy||d.pending)return;d.files=d.files.filter(f=>f.key!==mid);progress(id);}else if(act==='refresh')await refresh(id);else if(act==='voice')await window.toggleTaskChatVoice?.(id);else if(act==='edit'||act==='delete')await modify(id,mid,act);else if(act==='download')await download(id,mid);else if(act==='cancel-task')window.MoshGovernance34?.requestCancel(id);}catch(err){current(id).error=err.message;progress(id);}
+ try{if(act==='view'){current(id).view=b.dataset.view;repaint(id);return;}if(act==='latest'){layout(b.closest('[data-chat34-task]'),true);return;}if(act==='more'){const menu=b.nextElementSibling,opening=menu.hidden;closeMenus36();if(opening){menu.hidden=false;const feed=b.closest('.task-running-thread');menu.classList.toggle('mw08-menu-up',!!feed&&menu.getBoundingClientRect().bottom>feed.getBoundingClientRect().bottom);b.setAttribute('aria-expanded','true');menu.querySelector('button')?.focus({preventScroll:true});}return;}if(act==='edit'||act==='delete')closeMenus36();if(act==='send')await send(id);else if(act==='choose')document.getElementById('taskChatAttachment_'+id)?.click();else if(act==='remove'){const d=current(id);if(d.busy||d.pending)return;d.files=d.files.filter(f=>f.key!==mid);progress(id);}else if(act==='refresh')await refresh(id);else if(act==='voice')await window.toggleTaskChatVoice?.(id);else if(act==='edit'||act==='delete')await modify(id,mid,act);else if(act==='download')await download(id,mid);else if(act==='cancel-task')window.MoshGovernance34?.requestCancel(id);}catch(err){current(id).error=err.message;progress(id);}
 });
-let scheduled=false;const hydrated=new WeakSet();function mount(){scheduled=false;window.MoshChatReceipts?.prune();$$('[data-chat34-task]').forEach(r=>{if(hydrated.has(r))return;hydrated.add(r);window.MoshChatReceipts?.bind(r,task(r.dataset.chat34Task));const initial=!prepared.has(r);bindFeed(r);U.busy(r,current(r.dataset.chat34Task).busy);if(initial){positionFeed(r,true);requestAnimationFrame(()=>{if(r.isConnected)positionFeed(r,true);});}
- // Do not refetch on each send re-render. Each task gets one permissions lookup per session,
- // and explicit refresh re-evaluates it. Server always rechecks on a command.
- if(!permissions.has(key(r.dataset.chat34Task))){permissions.set(key(r.dataset.chat34Task),[]);void refresh(r.dataset.chat34Task);}
- });}
+let scheduled=false;const hydrated=new WeakSet();
+function mount(){
+ scheduled=false;
+ window.MoshChatReceipts?.prune();
+ for(const r of feeds.keys())if(!r.isConnected){releaseFeed(r);hydrated.delete(r);}
+ $$('[data-chat34-task]').forEach(r=>{
+  if(hydrated.has(r))return;
+  bindFeed(r);
+  hydrated.add(r);
+  window.MoshChatReceipts?.bind(r,task(r.dataset.chat34Task));
+  U.busy(r,current(r.dataset.chat34Task).busy);
+  // Explicit refresh rechecks permissions. Never fetch again on every render.
+  if(!permissions.has(key(r.dataset.chat34Task))){
+   permissions.set(key(r.dataset.chat34Task),[]);
+   void refresh(r.dataset.chat34Task);
+  }
+ });
+}
 new MutationObserver(()=>{if(!scheduled){scheduled=true;requestAnimationFrame(mount);}}).observe(document.body,{childList:true,subtree:true});
-for(const event of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(event,()=>{drafts.clear();permissions.clear();cancelRights.clear();session='';});
+for(const event of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(event,()=>{for(const r of feeds.keys())releaseFeed(r);drafts.clear();permissions.clear();cancelRights.clear();session='';});
 window.addEventListener('beforeunload',e=>{if([...drafts.values()].some(d=>d.busy||d.text.trim()||d.link.trim()||d.files.length)){e.preventDefault();e.returnValue='';}});
 })();
