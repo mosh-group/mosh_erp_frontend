@@ -161,7 +161,11 @@
     const dialogs = Array.from(document.querySelectorAll('dialog[open]')).sort((a, b) => (a._r19OpenedOrder || 0) - (b._r19OpenedOrder || 0));
     const d = dialogs.at(-1);
     if (!d || (!d.classList.contains('r19-dialog') && !d._r19TrackDirty)) return;
-    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(d.id); return; }
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (d.id === 'c09Communication' && !d.dispatchEvent(new Event('mosh:staff-escape', {cancelable:true}))) return;
+      close(d.id); return;
+    }
     if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.target?.closest?.('textarea,select,[contenteditable=true],button,a,input[type=search],[data-filter]')) return;
     const action = primaryAction(d);
     if (action && d.getAttribute('aria-busy') !== 'true') { e.preventDefault(); e.stopImmediatePropagation(); action.click(); }
