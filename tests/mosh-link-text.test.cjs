@@ -24,3 +24,33 @@ test('preserves plain text and delegates safe staff formatting only outside URLs
  assert.equal(html(null),'');
  assert.match(html('*bold* https://example.com/a_b',s=>s.replace('*bold*','<strong>bold</strong>')),/^<strong>bold<\/strong> <a/);
 });
+const {uncPath,networkUri,set}=require('../js/mosh-link-text.js');
+const sample=String.raw`\\fileserver\Company Share\المجلد المشترك\قسم المونتاج`;
+test('UNC folder with Arabic, spaces and web links on separate lines',()=>{
+ const out=html('مرحبا\n'+sample+'\nhttps://example.org');
+ assert.match(out,/mosh-network-card/);
+ assert.match(out,/فتح المجلد/);
+ assert.ok(out.includes(sample));
+ assert.deepEqual(links('مرحبا\n'+sample+'\nhttps://example.org'),['https://example.org/']);
+ assert.equal(uncPath(sample+'\\'),sample);
+ const token=networkUri(sample).split('/')[1];
+ assert.match(token,/^[A-Za-z0-9_-]+$/);
+ assert.equal(Buffer.from(token,'base64url').toString('utf8'),sample);
+});
+test('quoted UNC, multiple separate paths and no generated network href',()=>{
+ const out=html('"'+sample+'"\n'+String.raw`\\fileserver\share\two`);
+ assert.equal((out.match(/class="mosh-network-card"/g)||[]).length,2);
+ assert.doesNotMatch(out,/href=|src=|<iframe|mosh-network:open/);
+});
+test('reject malformed, device, traversal, administrative and executable-like paths',()=>{
+ for(const path of [String.raw`\\?\C:\Windows`,String.raw`\\.\PIPE\name`,String.raw`\\fileserver\C$\Windows`,String.raw`\\fileserver\share\..\other`,String.raw`\\fileserver\share\AUX.txt`,String.raw`\\fileserver\share\name:stream`,String.raw`\\fileserver\share\bad.`,String.raw`\\fileserver@outside\share`,String.raw`\\fileserver\share\a/b`,String.raw`\\fileserver\share\bad<script>`,String.raw`C:\Windows\System32`]){
+  assert.equal(uncPath(path),'',path);
+  assert.equal(networkUri(path),'',path);
+  assert.doesNotMatch(html(path),/mosh-network-card/,path);
+ }
+});
+test('UNC attribute and visible folder name escape HTML characters',()=>{
+ const out=html(String.raw`\\fileserver\share\O'Brien & Team`);
+ assert.match(out,/O&#39;Brien &amp; Team/);
+ assert.doesNotMatch(out,/href=/);
+});
