@@ -166,6 +166,12 @@ html[data-mosh-theme=light] #c09Communication .sc-own .sc-meta{color:#476957}
 #c09Communication .sc-panel-body{padding:15px 12px;overflow:auto;overflow-wrap:anywhere}
 #c09Communication .sc-panel-body :is(p,h4,small,.sc-detail){margin:10px 4px}
 #c09Communication .sc-panel-body input{margin-bottom:10px!important}
+#c09Communication .sc-import{background:var(--sc-panel);border-radius:14px;margin-bottom:14px;padding:10px 12px;max-height:28vh;overflow:auto}
+#c09Communication .sc-import>div{display:flex;gap:8px;align-items:center}
+#c09Communication .sc-import bdi{flex:1;overflow-wrap:anywhere}
+#c09Communication .sc-import>div svg{color:var(--sc-accent)}
+#c09Communication .sc-import small,#c09Communication .sc-import p:last-child{font-size:13px;color:var(--sc-dim)}
+#c09Communication .sc-document button[data-sc=preview] span{overflow-wrap:anywhere}
 #c09Communication .sc-app .sc-panel-body input[type=checkbox]{width:20px;height:20px;accent-color:var(--sc-accent)}
 #c09Communication .sc-profile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px}
 #c09Communication .sc-profile .sc-avatar{width:80px;height:80px;font-size:26px}
@@ -240,3 +246,48 @@ html[data-mosh-theme=light] #c09Communication .sc-own .sc-meta{color:#476957}
 @media(max-width:360px){
  #c09Communication.sc-dialog .sc-app .sc-chips button{font-size:12px!important}
 }
+
+/* Staff conversations and the external WhatsApp Web shortcut. */
+#c09Communication .sc-app .sc-heading{padding-inline:12px 5px;gap:1px}
+#c09Communication .sc-app .sc-heading h2{flex:0 1 auto;white-space:nowrap;font-size:21px;padding-inline-start:4px}
+#c09Communication .sc-app .sc-whatsapp{
+ display:inline-flex;align-items:center;justify-content:center;flex:none;gap:5px;min-height:34px;margin-inline:10px auto;
+ padding:5px 10px;border-radius:18px;background:var(--sc-active);color:var(--sc-link);text-decoration:none;font-weight:600;font-size:13px
+}
+#c09Communication .sc-app .sc-whatsapp:is(:hover,:focus-visible){outline:1px solid var(--sc-link);outline-offset:1px}
+#c09Communication .sc-app .sc-archive{display:flex;align-items:center;gap:12px;min-height:43px;margin:0 9px 5px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:600;color:var(--sc-text)}
+#c09Communication .sc-archive svg{color:var(--sc-link)}
+#c09Communication .sc-archive small{font-weight:400;color:var(--sc-dim);margin-inline-end:auto}
+#c09Communication .sc-archive strong{background:var(--sc-accent);font-size:12px;color:#061e19;border-radius:15px;padding:1px 7px}
+#c09Communication .sc-app .sc-archive:is(:hover,[aria-pressed=true]){background:var(--sc-active);color:var(--sc-link)}
+@media(max-width:1040px){
+ #c09Communication .sc-app .sc-heading .sc-icon{width:35px;height:40px}
+ #c09Communication .sc-app .sc-heading h2{font-size:19px}
+ #c09Communication .sc-app .sc-whatsapp{margin-inline-start:7px;padding:4px 8px;gap:4px}
+}
+@media(max-width:360px){
+ #c09Communication .sc-app .sc-heading{padding-inline:5px 0}
+ #c09Communication .sc-app .sc-heading h2{font-size:18px}
+ #c09Communication .sc-app .sc-whatsapp svg:last-child{display:none}
+}
+#c09Communication .sc-row{display:flex;align-items:center;border-radius:11px}
+#c09Communication .sc-app .sc-row>.sc-item{flex:1;width:auto;padding-inline-end:4px}
+#c09Communication .sc-row:is(:focus-within,:hover){background:var(--sc-panel)}
+#c09Communication .sc-row:has([aria-current=true]){background:var(--sc-field)}
+#c09Communication .sc-app .sc-row .sc-icon{width:34px;height:38px}
+#c09Communication .sc-app .sc-row .sc-icon svg{width:18px;height:18px}
+#c09Communication .sc-app .sc-row .sc-icon[aria-expanded=true] svg{transform:rotate(180deg)}
+#c09Communication .sc-marks,#c09Communication .sc-pin{display:inline-flex;align-items:center;gap:6px}
+#c09Communication .sc-pin svg{transform:rotate(30deg)}
+#c09Communication .sc-manual-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--sc-accent)}
+#c09Communication.sc-dialog .sc-row:has(.sc-manual-dot) .sc-snippet{color:var(--sc-text)!important;font-weight:600!important}
+#c09Communication .sc-app .sc-popup{width:min(254px,calc(100% - 16px))}
+#c09Communication .sc-app .sc-popup button[data-sc=delete]{color:#ff9292;border-top:1px solid var(--sc-line)}
+html[data-mosh-theme=light] #c09Communication .sc-app .sc-popup button[data-sc=delete]{color:#b22937}
+#c09Communication .sc-confirm{position:absolute;inset:0;background:#030b11aa;display:grid;align-items:center;justify-items:center;z-index:12;overflow:auto;overscroll-behavior:contain;padding:16px}
+#c09Communication .sc-confirm [role=alertdialog]{width:min(100%,400px);border-radius:18px;padding:24px;background:var(--sc-panel);color:var(--sc-text);box-shadow:0 10px 42px var(--sc-shadow)}
+#c09Communication .sc-confirm h3{font-size:19px}
+#c09Communication .sc-confirm p{font-size:15px;line-height:1.75;margin:12px 0 22px;color:var(--sc-dim);overflow-wrap:anywhere}
+#c09Communication .sc-confirm [role=alertdialog]>div{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+#c09Communication .sc-app .sc-confirm button{border-radius:24px;background:var(--sc-field);color:var(--sc-text);padding:8px 18px;font-weight:600;min-height:44px}
+#c09Communication .sc-app .sc-confirm button[data-sc=confirm-delete]{background:#ba263a;color:#fff}

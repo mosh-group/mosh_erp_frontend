@@ -36,6 +36,10 @@ bell:'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 3 4 0',clock:'M12 6v6l4 2M21 12a
 const I=(k,n=22)=>'<svg aria-hidden="true" viewBox="0 0 24 24" height="'+n+'" width="'+n+'" fill="'+(['play','send'].includes(k)?'currentColor':'none')+'" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(k==='more'?3.6:1.8)+'"><path d="'+paths[k]+'"/></svg>';
 
 Object.assign(paths,{
+ share:'M8 11l8-5M8 13l8 5M8 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ whatsapp:'M4.3 17a9.4 9.4 0 1 1 3.1 3.1L2 22zM8.1 7.1l1.4 3-1.1 1.3a9.2 9.2 0 0 0 4.4 4l1.3-1.6 3.2 1.5c0 2-1.6 3-3.6 2.5C9.9 16.9 6 12.9 5.9 9.5c0-1.1.8-2.3 2.2-2.4z',
+ external:'M6 18 18 6M6 6h12v12',trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+ unread:'M11 4H3v15h18V11M3 6l9 7 4-3M22 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
  mail:'M3 5h18v14H3zM3 6l9 7 9-7',copy:'M9 9H21V21H9zM15 5V3H3V15H5',
  reload:'M21 4v6h-6M21 10a9 9 0 1 0-1.5 7',one:'M3 12l6 6L21 5',
  pause:'M8 5v14M16 5v14',download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
@@ -117,6 +121,7 @@ function mount(dialog,ctx){
  const media=matchMedia('(max-width: 760px)');
  let current=null,directory=[],ready=false,canOversee=false,filter='all',items=[],listPage=1,listTicket=0,listTimer,noticeTimer,online=true;
  let actionId=null,drawerMode='',forwarding=null,groupHolder,inviteBusy=false,optionsTarget=null;
+ let menuThread=null,deleting=null,savingThread=false,archivedCount=0,archivedUnreadCount=0;
  const labels={all:T('الكل','All'),unread:T('غير المقروءة','Unread'),groups:T('المجموعات','Groups'),starred:T('المميزة','Starred')};
  const policy=T('المراسلات مخصّصة للعمل. يمكن الاطلاع عليها بصلاحية رقابة مستقلة، ويُسجّل كل اطلاع رقابي.','Work correspondence is subject to separately authorized, logged oversight.');
  dialog.dir=T('rtl','ltr');
@@ -130,19 +135,32 @@ function mount(dialog,ctx){
   </nav>
   <aside class="sc-side">
    <div class="sc-heading"><h2>${T('المحادثات','Chats')}</h2>
+    <a class="sc-whatsapp" href="https://web.whatsapp.com/" target="_blank" rel="noopener noreferrer" title="${T('فتح واتساب ويب في تبويب جديد','Open WhatsApp Web in a new tab')}">
+     ${I('whatsapp',20)}${T('واتساب','WhatsApp')}${I('external',14)}</a>
     ${btn('new','new',T('محادثة جديدة','New chat'))}
     ${btn('more','list-menu',T('خيارات المحادثات','Chat options'))}
     ${btn('x','close',T('إغلاق','Close'))}</div>
    <label class="sc-search">${I('search',19)}<input type="search" maxlength="200" data-sc-list-search placeholder="${T('بحث في المحادثات','Search chats')}" aria-label="${T('بحث في المحادثات','Search chats')}"></label>
    <div class="sc-chips">${Object.entries(labels).map(([k,v])=>plain(k,v)).join('')}</div>
+   <button type="button" data-sc="archived" class="sc-archive" aria-pressed="false">
+    ${I('archive',20)}<span>${T('المؤرشفة','Archived')}</span><small></small><strong hidden></strong>
+   </button>
    <div class="sc-list" aria-label="${T('قائمة المحادثات','Chat list')}"></div>
    <div class="sc-status" role="status" hidden></div>
   </aside>
   <main class="sc-main" tabindex="-1"></main>
   <div class="sc-drawer" hidden></div>
   <div class="sc-popup" hidden></div>
-  <div class="sc-notice" role="status" hidden></div>`;
+  <div class="sc-notice" role="status" hidden></div>
+  <div class="sc-confirm" hidden>
+   <div role="alertdialog" aria-modal="true" aria-labelledby="sc-delete-title" aria-describedby="sc-delete-detail">
+    <h3 id="sc-delete-title">${T('حذف المحادثة عندي؟','Delete chat for me?')}</h3>
+    <p id="sc-delete-detail"></p>
+    <div>${plain('cancel-delete',T('إلغاء','Cancel'))}${plain('confirm-delete',T('حذف عندي','Delete for me'))}</div>
+   </div>
+  </div>`;
  const main=$('.sc-main'),list=$('.sc-list'),drawer=$('.sc-drawer'),popup=$('.sc-popup'),search=$('[data-sc-list-search]');
+ const archive=$('.sc-archive'),confirmation=$('.sc-confirm');
  function notice(message){
   if(!live())return;
   const box=$('.sc-notice');
@@ -170,34 +188,54 @@ function mount(dialog,ctx){
  const same=(a,b)=>!!a&&!!b&&(a.groupId?'g'+a.groupId:'p'+a.peer)===(b.groupId?'g'+b.groupId:'p'+b.peer);
  function renderList(hasMore=false){
   all('.sc-chips button,.sc-rail button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.sc===filter)));
+  archive.setAttribute('aria-pressed',String(filter==='archived'));
+  $('small',archive).textContent=archivedCount?'('+archivedCount+')':'';
+  const archivedBadge=$('strong',archive);
+  archivedBadge.hidden=!archivedUnreadCount;
+  archivedBadge.textContent=String(archivedUnreadCount);
+  archivedBadge.setAttribute('aria-label',T('محادثات مؤرشفة غير مقروءة','Unread archived chats')+' '+archivedUnreadCount);
   const html=items.map(m=>{
    const c=chatOf(m),dt=dateParts(m.created_at),unread=filter==='starred'?0:Number(m.unreadCount||0);
+   const manual=filter!=='starred'&&m.manualUnread&&!unread;
+   const pin=m.pinned&&filter!=='starred'?`<span class="sc-pin" role="img" aria-label="${T('مثبّتة','Pinned')}">${I('pin',16)}</span>`:'';
+   const badge=unread?`<strong>${unread>99?'99+':unread}</strong>`:manual?
+    `<i class="sc-manual-dot" role="img" title="${T('غير مقروءة','Unread')}" aria-label="${T('غير مقروءة','Unread')}"></i>`:'';
    const preview=m.typing?T('يكتب الآن…','Typing…'):((m.groupId&&!mine(m,owner)&&m.groupId!==m.id?m.sender_name+T('، ',': '):'')+excerpt(m));
-   return `<button class="sc-item" type="button" data-sc="thread" ${attr(m.id)} aria-current="${same(c,current)}">
+   return `<div class="sc-row"><button class="sc-item" type="button" data-sc="thread" ${attr(m.id)} aria-current="${same(c,current)}">
      ${avatar(c.title,!!c.groupId)}<span class="sc-title"><b dir="auto">${E(c.title)}</b>
       <span class="sc-snippet ${m.typing?'sc-typing':''}">${mine(m,owner)&&!m.typing?receipt(m):''}${m.attachments?.length?I(audioFile(m.attachments[0])?'mic':'clip',15):''}<bdi>${E(preview.slice(0,160))}</bdi></span></span>
-     <span class="sc-trail ${unread?'sc-unread':''}"><time>${dt.date===T('اليوم','Today')?dt.time:dt.date}</time>
-     ${unread?`<strong>${unread>99?'99+':unread}</strong>`:m.starred?I('star',15):'<span></span>'}</span></button>`;
-  }).join('')||`<p class="sc-empty">${search.value?T('ما في نتائج مطابقة','No results'):filter==='unread'?T('كل المحادثات مقروءة','All caught up'):filter==='starred'?T('ما في رسائل مميزة بعد','No starred messages yet'):T('ابدأ محادثة من زر القلم','Start a chat using the pencil')}</p>`;
+     <span class="sc-trail ${unread||manual?'sc-unread':''}"><time>${dt.date===T('اليوم','Today')?dt.time:dt.date}</time>
+     <span class="sc-marks">${pin}${badge}${m.starred&&!badge?I('star',15):''}</span></span></button>
+     ${filter==='starred'?'':btn('down','row-menu',T('خيارات محادثة ','Chat options for ')+c.title,attr(m.id)+' aria-haspopup="true" aria-expanded="false"')}</div>`;
+  }).join('')||`<p class="sc-empty">${search.value?T('ما في نتائج مطابقة','No results'):filter==='archived'?T('لا توجد محادثات مؤرشفة','No archived chats'):filter==='unread'?T('كل المحادثات مقروءة','All caught up'):filter==='starred'?T('ما في رسائل مميزة بعد','No starred messages yet'):T('ابدأ محادثة من زر القلم','Start a chat using the pencil')}</p>`;
   const next=html+(hasMore?plain('next',T('عرض المزيد','Show more'),'class="sc-next"'):'');
   if(list._content!==next){
-   const focus=list.contains(document.activeElement)?document.activeElement.dataset.key:null;
+   const focus=list.contains(document.activeElement)?document.activeElement.dataset:null;
    const top=list.scrollTop;list.innerHTML=next;list._content=next;list.scrollTop=top;
-   if(focus)all('button',list).find(b=>b.dataset.key===focus)?.focus({preventScroll:true});
+   if(focus)all('button',list).find(b=>b.dataset.key===focus.key&&b.dataset.sc===focus.sc)?.focus({preventScroll:true});
   }
  }
  let hasMore=false;
  async function loadList(append=false){
   const ticket=++listTicket,q=search.value.trim(),page=append?listPage+1:1;
+  const valid=()=>live()&&ticket===listTicket&&q===search.value.trim();
   const result=await request(query({filter,q,page}));
-  if(!live()||ticket!==listTicket||q!==search.value.trim())return;
-  // Preserve the user's page while checking for incoming chats in the background.
-  items=append||listPage>1&&result.lastPage>1?mergeList(items,result.items,filter,append):result.items;
-  listPage=append?page:Math.min(listPage,result.lastPage||1);
+  if(!valid())return;
+  // Reconcile the pages the employee has loaded. Merging a fresh first page
+  // into stale rows can leave a deleted chat visible on another device.
+  let next=append?mergeList(items,result.items,filter,true):result.items;
+  const last=append?page:Math.min(listPage,result.lastPage||1);
+  for(let n=2;!append&&n<=last;n++){
+   const batch=await request(query({filter,q,page:n}));
+   if(!valid())return;
+   next=mergeList(next,batch.items,filter,true);
+  }
+  archivedCount=Number(result.archivedCount||0);archivedUnreadCount=Number(result.archivedUnreadCount||0);
+  items=next;listPage=last;
   hasMore=listPage<result.lastPage;renderList(hasMore);
  }
  function refilter(value){
-  filter=value;listPage=1;items=[];list.scrollTop=0;++listTicket;
+  filter=value;listPage=1;items=[];list.scrollTop=0;++listTicket;renderList();
   return loadList();
  }
  search.oninput=()=>{clearTimeout(listTimer);listTimer=setTimeout(()=>{if(live())refilter(filter).catch(fail);},220);};
@@ -210,11 +248,11 @@ function mount(dialog,ctx){
   }catch(e){fail(e);disconnected(true);}
  }
  async function refresh(){
-  if(!live())return;
+  if(!live()||savingThread||deleting||!popup.hidden)return;
   if(!ready)return init();
   try{
    const c=current;
-   await Promise.all([loadList(),c&&!c.moreNew&&!c.loading?load(c,'sync'):null]);disconnected(false);
+   await Promise.all([loadList(),c&&!c.loading?load(c,c.moreNew?'metadata':'sync'):null]);disconnected(false);
   }catch(e){if(live())disconnected(true);}
  }
 
@@ -222,18 +260,19 @@ function mount(dialog,ctx){
  function fileCard(f,i,m){
   const extra=attr(m.id)+' data-file="'+i+'"',name=E(f.name);
   const number=window.MoshAttachmentTray.ordinal(m.attachments,f);
+  const share=window.MoshStaffShare?.isShareable(f)?btn('share','share-file',T('مشاركة عبر واتساب','Share via WhatsApp'),extra):'';
   const info=window.MoshAttachmentTray.size(f.size)+(number?' · '+number:'');
   if(audioFile(f)){
    return `<div class="sc-voice" ${extra}>${btn('play','play',T('تشغيل الصوت','Play audio'),extra)}
     <div><input aria-label="${T('موضع التشغيل','Playback position')}" type="range" min="0" value="0" max="100" step=".1" disabled>
     <small dir="ltr">${info}</small></div>
-    ${btn('download','download',T('تنزيل','Download'),extra)}</div>`;
+    ${share}${btn('download','download',T('تنزيل','Download'),extra)}</div>`;
   }
   const image=/^image\/(png|jpeg|webp|gif)$/i.test(f.mime);
   return `<div class="sc-document"><button type="button" data-sc="preview" ${extra}>
     ${image?`<img alt="" loading="lazy" src="${E(contentUrl(f))}">`:`<span class="sc-doc-type">${E(f.name.split('.').pop().toUpperCase().slice(0,5))}</span>`}
     <span><b dir="auto">${name}</b><small dir="ltr">${info}</small></span>
-    </button>${btn('download','download',T('تنزيل','Download'),extra)}</div>`;
+    </button>${share}${btn('download','download',T('تنزيل','Download'),extra)}</div>`;
  }
  function contentUrl(f){
   const base=window.MoshApi.baseUrl||window.API_BASE_URL||'/api';
@@ -313,7 +352,7 @@ function mount(dialog,ctx){
  function markVisible(c){
   clearTimeout(c.readTimer);
   c.readTimer=setTimeout(async()=>{
-   if(!active(c)||document.hidden||!document.hasFocus()||c.reading||!drawer.hidden||!popup.hidden)return;
+   if(!active(c)||document.hidden||!document.hasFocus()||c.reading||!drawer.hidden||!popup.hidden||deleting||savingThread)return;
    if(document.querySelector('dialog[open]:not(#c09Communication)')||!$('.scc-pop',main)?.hidden)return;
    const ids=all('[data-row]',c.feed).filter(node=>{
     const m=c.byId.get(node.dataset.row);
@@ -377,7 +416,17 @@ function mount(dialog,ctx){
   try{
    const page=await request(query({...scope(c),...params}));
    if(!active(c)||seq!==c.ticket)return;
+   const previous=c.meta;
    c.meta=page.thread||{};updateHeading(c);
+   // Another signed-in device may have cleared this chat since the last poll.
+   if(previous&&c.meta.clearedThrough&&previous.clearedThrough!==c.meta.clearedThrough){
+    c.composer.clearReplyThrough?.(c.meta.clearedThrough);
+    closeMenu();closePanel();clearTimeout(c.searchTimer);
+    c.hits=[];c.term='';c.find.hidden=true;$('input',c.find).value='';
+    if(!['sync','initial','metadata'].includes(mode))return load(c,'initial');
+    mode='initial';
+   }
+   if(mode==='metadata')return;
    const chunk=page.items;
    if(mode==='initial'||mode==='around'){
     c.byId.clear();c.seen.clear();c.pending.clear();c.anchor=null;c.follow=mode==='initial';
@@ -400,6 +449,7 @@ function mount(dialog,ctx){
    }
    if(changed)draw(c,mode);else markVisible(c);
    if(mode==='around')highlight(c,pivot);
+   if(!previous&&c.meta.manualUnread)void clearReminder(c).catch(fail);
   }finally{if(seq===c.ticket)c.loading=false;}
  }
  function highlight(c,id){
@@ -438,7 +488,7 @@ function mount(dialog,ctx){
   ctx.guard(()=>{if(live()){dialog._r19TrackDirty=false;fn();}});
  }
  async function submit(c,{body,attachments,replyTo}){
-  if(!active(c))return false;
+  if(!active(c)||main.inert)return false;
   const holder=c.holder;
   const keys=await ctx.upload(attachments,holder);
   if(!active(c))return false;
@@ -453,9 +503,14 @@ function mount(dialog,ctx){
   void loadList().catch(()=>disconnected(true));
   return true;
  }
- function openThread(info,pivot){
+ function openThread(info,pivot,incoming){
+  if(incoming&&same(current,info)&&current.composer.hasDraft()){
+   notice(T('أكمل المسودة الحالية أولاً.','Finish your current draft first.'));return;
+  }
   closePanel();closeMenu();
   if(same(current,info)){
+   if(incoming)current.composer.importDraft(incoming);
+   if(current.meta?.manualUnread||items.some(row=>row.manualUnread&&same(chatOf(row),info)))void clearReminder(current).catch(fail);
    if(pivot)void jumpTo(current,pivot)?.catch(fail);
    return;
   }
@@ -494,6 +549,7 @@ function mount(dialog,ctx){
    $('input',c.find).oninput=()=>scheduleSearch(c);
    $('input',c.find).onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();void moveHit(c,e.shiftKey?-1:1).catch(fail);}};
    window.MoshUI19.markClean(dialog);dialog._r19TrackDirty=false;
+   if(incoming)c.composer.importDraft(incoming);
    if(!media.matches)c.composer.focus();
    renderList(hasMore);
    void load(c,pivot?'around':'initial',pivot).catch(e=>{if(active(c))fail(e);});
@@ -530,7 +586,7 @@ function mount(dialog,ctx){
  function closeMenu(){
   popup.hidden=true;popup.replaceChildren();
   if(optionsTarget?.isConnected)optionsTarget.setAttribute('aria-expanded','false');
-  optionsTarget=null;
+  optionsTarget=null;menuThread=null;
  }
  function menu(b,options){
   if(optionsTarget===b){closeMenu();return;}
@@ -539,8 +595,105 @@ function mount(dialog,ctx){
   popup.hidden=false;
   const pos=b.getBoundingClientRect(),a=app.getBoundingClientRect();
   const left=Math.min(a.width-popup.offsetWidth-8,Math.max(8,pos.left-a.left+pos.width/2-popup.offsetWidth/2));
-  const top=pos.bottom+popup.offsetHeight+10>a.bottom?Math.max(8,pos.top-a.top-popup.offsetHeight-4):pos.bottom-a.top+4;
+  const above=pos.bottom+popup.offsetHeight+10>a.bottom;
+  const top=Math.max(8,Math.min(a.height-popup.offsetHeight-8,above?pos.top-a.top-popup.offsetHeight-4:pos.bottom-a.top+4));
   popup.style.left=left+'px';popup.style.top=top+'px';$('button',popup)?.focus({preventScroll:true});
+ }
+ function threadMenu(b,row,header=false){
+  const base=header?[['info','info',T('معلومات المحادثة','Chat info')],['search','search',T('البحث','Search')]]:[];
+  const id=row?.latestMessageId||row?.id;
+  const unread=row?.manualUnread||row?.unreadCount>0;
+  if(id)base.push(
+   row.pinned?['pin','unpin',T('إلغاء التثبيت','Unpin chat')]:['pin','pin',T('تثبيت المحادثة','Pin chat')],
+   unread?['read','read',T('تحديد كمقروءة','Mark as read')]:['unread','unread',T('تحديد كغير مقروءة','Mark as unread')],
+   row.archived?['archive','unarchive',T('إلغاء الأرشفة','Unarchive chat')]:['archive','archive',T('أرشفة المحادثة','Archive chat')]);
+  if(header)base.push(['reload','refresh',T('تحديث','Refresh')],['x','close',T('إغلاق','Close')]);
+  if(id)base.push(['trash','delete',T('حذف المحادثة عندي','Delete chat for me')]);
+  menu(b,base);
+  if(id&&!popup.hidden)menuThread={...(header?scope(current):chatOf(row)),id,title:header?current.title:chatOf(row).title,source:b};
+ }
+ function askDelete(thread){
+  deleting=thread;
+  const detail=T('رح تنحذف الرسائل السابقة في «','Previous messages in “')+thread.title+
+   T('» من حسابك فقط. ما فيك تسترجعها، وبتضلّ عند باقي المشاركين.','” will be removed from your account only. You cannot undo this. Other participants keep their copies.');
+  $('#sc-delete-detail',confirmation).textContent=detail+(thread.groupId?T(' رح تضلّ عضو بالمجموعة.',' You will stay in the group.'):'');
+  confirmation.hidden=false;
+  for(const el of app.children)if(el!==confirmation)el.inert=true;
+  $('[data-sc=cancel-delete]',confirmation).focus();
+ }
+ function dismissDelete(){
+  const thread=deleting;deleting=null;confirmation.hidden=true;
+  for(const el of app.children)el.inert=false;
+  if(thread?.source.isConnected)thread.source.focus({preventScroll:true});
+  return thread;
+ }
+ const patchThread=(id,action)=>request('/chat-threads/'+encodeURIComponent(id),{method:'PATCH',body:{action}});
+ async function clearReminder(c){
+  const id=c.meta?.latestMessageId||c.rows.at(-1)?.id;
+  if(!id||c.clearing||!active(c))return;
+  c.clearing=true;
+  try{
+   // Opening a reminder is distinct from an explicit "mark all as read".
+   // Only markVisible can issue automatic read receipts for actual messages.
+   await patchThread(id,'clearUnread');
+   if(!live())return;
+   if(active(c))c.meta.manualUnread=false;
+   void ctx.counts();await loadList();
+  }finally{c.clearing=false;}
+ }
+ const messages={
+  pin:T('تم تثبيت المحادثة','Chat pinned'),unpin:T('تم إلغاء التثبيت','Chat unpinned'),
+  archive:T('نُقلت المحادثة إلى المؤرشفة','Chat archived'),unarchive:T('تم إلغاء الأرشفة','Chat unarchived'),
+  read:T('حُدّدت المحادثة كمقروءة','Chat marked as read'),unread:T('حُدّدت المحادثة كغير مقروءة','Chat marked as unread'),
+  delete:T('حُذفت المحادثة عندك فقط','Chat deleted for you')
+ };
+ function organize(thread,action){
+  if(!thread||savingThread)return;
+  const close=same(current,thread)&&['archive','unread','delete'].includes(action);
+  const apply=async()=>{
+   if(!live()||savingThread)return;
+   savingThread=true;dialog.setAttribute('aria-busy','true');
+   if(close)main.inert=true;
+   ++listTicket;
+   try{
+    await patchThread(thread.id,action);
+    if(!live())return;
+    if(close&&same(current,thread)){
+     leave();resetMain();window.MoshUI19.markClean(dialog);
+    }
+    if(action==='delete'||action==='archive'||action==='unarchive'||filter==='unread'&&action==='read'){
+     items=items.filter(row=>!same(chatOf(row),thread));
+    }
+    if(same(current,thread)){
+     const c=current;
+     if(action==='read'){
+      for(const entry of c.rows)if(!mine(entry,owner)&&entry.id<=thread.id){
+       entry.read_at||=new Date().toISOString();c.seen.add(entry.id);c.pending.delete(entry.id);
+      }
+      c.boundary=c.rows.find(m=>!mine(m,owner)&&!m.read_at)?.id;draw(c,'patch');
+     }
+     void load(c,c.moreNew?'metadata':'sync').catch(fail);
+    }
+    notice(messages[action]);void ctx.counts();
+    listPage=1;hasMore=false;renderList();
+    if(action==='pin')list.scrollTop=0;
+    await loadList().catch(()=>disconnected(true));
+   }catch(e){
+    if(!live())return;
+    if(action==='pin'&&e.status===422)notice(T('يمكنك تثبيت ٥ محادثات فقط. ألغِ تثبيت إحداها أولاً.','You can pin up to 5 chats. Unpin one first.'));
+    else fail(e);
+    if(e.status===404)void refilter(filter).catch(fail);
+   }finally{
+    savingThread=false;
+    if(live()){
+     if(close)main.inert=false;
+     dialog.setAttribute('aria-busy',String(!!current?.composer?.busy()));
+     dialog._r19TrackDirty=!!current?.composer?.hasDraft();
+    }
+   }
+  };
+  if(close)discardAnd(()=>void apply().catch(fail));
+  else return apply();
  }
  function messageMenu(b,id){
   const m=current?.byId.get(id);if(!m)return;
@@ -560,23 +713,60 @@ function mount(dialog,ctx){
   drawer.hidden=false;drawer.dataset.panel=mode;
   ($('input',drawer)||$('button',drawer))?.focus({preventScroll:true});
  }
+ function receiveShare(payload){
+  if(!live())return;
+  if(payload.error||!ready){
+   panel(T('المشاركة إلى موش','Share to MOSH'),
+    `<p>${T('تعذّر استلام المشاركة. أعد المحاولة أو احفظ الملف وأرفقه في المحادثة. الحد 25 ميغابايت لكل ملف.','Could not receive the share. Try again or save the file and attach it in chat. Limit 25 MB per file.')}</p>`,'import-error');
+   return;
+  }
+  if(!payload.clipboard)return people('import',payload);
+  const hint=T('الصق هنا من اختصار موش','Paste here from the MOSH shortcut');
+  panel(T('استقبال ملف PDF','Receive PDF'),
+   `<p>${T('الصق ملفاً من اختصار موش على جهاز أبل، ثم اختر المحادثة.','Paste a PDF from the MOSH shortcut on your Apple device, then choose a chat.')}</p>
+    ${plain('paste-pdf',T('لصق ملف PDF','Paste PDF'),'class="sc-primary"')}
+    <input type="text" autocomplete="off" spellcheck="false" maxlength="0" aria-label="${hint}" placeholder="${hint}">
+    <p role="status"></p>`,'clipboard');
+  const entry=$('input',drawer),button=$('[data-sc=paste-pdf]',drawer),status=$('[role=status]',drawer);
+  function paste(text){
+   if(!live()||!entry.isConnected)return;
+   const pdf=window.MoshShareReceiver?.decodePDF(text);
+   if(pdf)return people('import',{files:[pdf],text:''});
+   status.textContent=T('لم نجد ملف PDF صالحاً من اختصار موش. يمكنك أيضاً إرفاق الملف يدوياً.','No valid PDF from the shortcut. You can also attach the file manually.');
+  }
+  entry.onpaste=e=>{e.preventDefault();paste(e.clipboardData?.getData('text/plain'));};
+  button.onclick=async()=>{
+   button.disabled=true;
+   try{paste(await navigator.clipboard.readText());}
+   catch(_){
+    if(!live()||!entry.isConnected)return;
+    status.textContent=T('اضغط مطوّلاً في الحقل واختر «لصق».','Use Paste in the field above.');
+    entry.focus();
+   }finally{button.disabled=false;}
+  };
+  button.focus({preventScroll:true});
+ }
  function people(mode='new',m){
-  const group=mode==='create',forward=mode==='forward';
-  const title=group?T('مجموعة جديدة','New group'):forward?T('إعادة توجيه إلى','Forward to'):T('محادثة جديدة','New chat');
+  const group=mode==='create',forward=mode==='forward',incoming=mode==='import';
+  const title=group?T('مجموعة جديدة','New group'):forward?T('إعادة توجيه إلى','Forward to'):incoming?T('اختر محادثة','Choose a chat'):T('محادثة جديدة','New chat');
   const targets=directory.map(p=>({id:p.id,name:p.name,department:p.department}));
-  if(forward){
+  if(forward||incoming){
    const groups=new Map(items.filter(row=>row.groupId).map(row=>[row.groupId,row.subject]));
    for(const [id,name] of groups)targets.unshift({id,name,group:true});
   }
-  groupHolder=ctx.holder();forwarding=m;
+  groupHolder=ctx.holder();forwarding=forward?m:null;
+  const summary=incoming?`<div class="sc-import">
+   ${m.files.map(f=>`<div>${I('file',19)}<bdi>${E(f.name)}</bdi><small dir="ltr">${window.MoshAttachmentTray.size(f.size)}</small></div>`).join('')}
+   ${m.text?`<p dir="auto">${E(m.text.slice(0,170))}${m.text.length>170?'…':''}</p>`:''}
+   <p>${T('رح تظهر مسودة لتراجعها قبل الإرسال.','Review the draft before sending.')}</p></div>`:'';
   const entries=targets.map(p=>{
    const content=avatar(p.name,p.group)+`<span class="sc-title"><b>${E(p.name)}</b><small>${E(p.group?T('مجموعة','Group'):p.department)}</small></span>`;
    return group?`<label class="sc-item">${content}<input type="checkbox" value="${E(p.id)}"></label>`:
-    `<button type="button" data-sc="${forward?'send-forward':'person'}" ${attr(p.id)} data-group="${!!p.group}" class="sc-item">${content}</button>`;
+    `<button type="button" data-sc="${forward?'send-forward':incoming?'import-to':'person'}" ${attr(p.id)} data-group="${!!p.group}" class="sc-item">${content}</button>`;
   }).join('');
   panel(title,`${group?`<input type="text" maxlength="150" name="groupName" autocomplete="off" aria-label="${T('اسم المجموعة','Group name')}" placeholder="${T('اسم المجموعة','Group name')}">`:''}
-   <input type="search" placeholder="${T('بحث عن موظف','Find a colleague')}" aria-label="${T('بحث عن موظف','Find a colleague')}">
-   ${!group&&!forward?plain('create',T('إنشاء مجموعة','New group'),'class="sc-primary"'):''}
+   ${summary}<input type="search" placeholder="${T('بحث عن موظف','Find a colleague')}" aria-label="${T('بحث عن موظف','Find a colleague')}">
+   ${mode==='new'?plain('create',T('إنشاء مجموعة','New group'),'class="sc-primary"'):''}
    ${group?plain('start-group',T('إنشاء المجموعة','Create group'),'class="sc-primary" disabled'):''}
    <div class="sc-people">${entries}</div><p class="sc-empty" ${targets.length?'hidden':''}>${T('لا توجد نتائج','No results')}</p>`,mode);
   $('input[type=search]',drawer).oninput=e=>{
@@ -584,6 +774,17 @@ function mount(dialog,ctx){
    rows.forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(term));
    $('.sc-empty',drawer).hidden=rows.some(row=>!row.hidden);
   };
+  if(incoming){
+   // Bind the payload only to the open picker. Dismissing it releases the files.
+   $('.sc-people',drawer).onclick=e=>{
+    const choice=e.target.closest('[data-sc=import-to]');
+    if(!choice||!live()||savingThread||current?.composer?.busy())return;
+    e.stopPropagation();
+    const id=choice.dataset.key,isGroup=choice.dataset.group==='true';
+    const to=targets.find(p=>String(p.id)===id&&!!p.group===isGroup);
+    if(to)openThread(isGroup?{groupId:id,title:to.name}:{peer:id,title:to.name,department:to.department},null,m);
+   };
+  }
   if(group){
    const sync=()=>{
     const n=all(':checked',drawer).length,b=$('[data-sc=start-group]',drawer);
@@ -629,11 +830,21 @@ function mount(dialog,ctx){
   panel(T('معلومات الرسالة','Message info'),`<h4>${E(m.sender_name)}</h4><p>${E(excerpt(m).slice(0,200))}</p><small>${T('الإرسال','Sent')} · ${meta(m.created_at)}</small>${people}`,'info');
  }
  async function act(b){
-  if(!live()||b.disabled||inviteBusy||current?.composer?.busy())return;
+  if(!live()||b.disabled||inviteBusy||savingThread||current?.composer?.busy())return;
   const {sc:a,key}=b.dataset,c=current,m=c?.byId.get(actionId);
-  if(popup.contains(b))closeMenu();
+  if(deleting){
+   if(a==='confirm-delete')return organize(dismissDelete(),'delete');
+   if(a==='cancel-delete')dismissDelete();
+   return;
+  }
+  if(popup.contains(b)){
+   const thread=menuThread;closeMenu();
+   if(thread&&Object.hasOwn(messages,a))return a==='delete'?askDelete(thread):organize(thread,a);
+  }
   if(Object.hasOwn(labels,a))return refilter(a);
   switch(a){
+   case 'archived':return refilter(filter==='archived'?'all':'archived');
+   case 'row-menu':{const row=items.find(m=>m.id===key);if(row)threadMenu(b,row);return;}
    case 'thread':{const row=items.find(m=>m.id===key);if(row)openThread(chatOf(row),filter==='starred'?key:null);return;}
    case 'new':return people();
    case 'create':return people('create');
@@ -646,12 +857,16 @@ function mount(dialog,ctx){
    case 'end-panel':return closePanel();
    case 'mail':return ctx.open('mail');
    case 'oversight':return ctx.open('chat',true);
-   case 'list-menu':return menu(b,[['users','create',T('إنشاء مجموعة','New group')],['mail','mail',T('البريد الإلكتروني','Mail')],['reload','refresh',T('تحديث','Refresh')],['info','policy',T('خصوصية المحادثة','Chat privacy')],canOversee&&['read','oversight',T('رقابة التواصل','Oversight')]]);
+   case 'import-pdf':return receiveShare({clipboard:true});
+   case 'list-menu':return menu(b,[['users','create',T('إنشاء مجموعة','New group')],['clip','import-pdf',T('لصق PDF من اختصار أبل','Paste PDF from Apple Shortcuts')],['mail','mail',T('البريد الإلكتروني','Mail')],['reload','refresh',T('تحديث','Refresh')],['info','policy',T('خصوصية المحادثة','Chat privacy')],canOversee&&['read','oversight',T('رقابة التواصل','Oversight')]]);
   }
   if(!c)return;
   switch(a){
    case 'back':return discardAnd(()=>{leave();resetMain();renderList(hasMore);window.MoshUI19.markClean(dialog);});
-   case 'chat-menu':return menu(b,[['info','info',T('معلومات المحادثة','Chat info')],['search','search',T('البحث','Search')],['reload','refresh',T('تحديث','Refresh')],['x','close',T('إغلاق','Close')]]);
+   case 'chat-menu':{
+    const row=items.find(m=>same(chatOf(m),c));
+    return threadMenu(b,row||c.meta,true);
+   }
    case 'info':return details(c);
    case 'bottom':return bottom(c);
    case 'jump':return jumpTo(c,key);
@@ -669,10 +884,12 @@ function mount(dialog,ctx){
     await request('/messages/'+encodeURIComponent(m.id),{method:'PATCH',body:{starred:!m.starred}});
     if(!active(c))return;
     m.starred=!m.starred;c.byId.set(m.id,m);draw(c,'patch');return loadList();
-   case 'play':case 'preview':case 'download':{
+   case 'play':case 'preview':case 'download':case 'share-file':{
     const files=c.byId.get(key)?.attachments||[],file=files[Number(b.dataset.file)];
     if(!file)return;
     if(a==='play')return playVoice(c,b,file);
+    if(a==='share-file')return window.MoshSharePanel.open(dialog,[file],()=>active(c)&&
+     c.byId.get(key)?.attachments?.some(f=>f.key===file.key&&!f.deletedAt));
     if(a==='download')return window.MoshPreview.download(file.key);
     return window.MoshPreview.open(file,files);
    }
@@ -680,18 +897,34 @@ function mount(dialog,ctx){
  }
  app.onclick=e=>{
   const b=e.target.closest('[data-sc]');
+  if(b?.dataset.sc==='thread'&&b===heldThread){heldThread=null;e.preventDefault();return;}
   if(!popup.contains(e.target)&&b!==optionsTarget)closeMenu();
   if(!drawer.hidden&&!drawer.contains(e.target)){closePanel();return;}
   if(b)void act(b).catch(fail);
  };
  app.oncontextmenu=e=>{
+  const control=e.target.closest('.sc-row')?.querySelector('[data-sc=row-menu]');
+  if(control){
+   e.preventDefault();
+   if(optionsTarget!==control)void act(control).catch(fail);
+   return;
+  }
   const row=e.target.closest('[data-msg]');
   if(row&&!e.target.closest('a,input')&&!window.getSelection()?.toString()){
    e.preventDefault();messageMenu($('.sc-meta',row),row.dataset.msg);
   }
  };
- let press;
+ let press,heldThread;
  app.onpointerdown=e=>{
+  heldThread=null;
+  const item=e.target.closest('[data-sc=thread]'),control=item?.closest('.sc-row')?.querySelector('[data-sc=row-menu]');
+  if(control&&e.pointerType!=='mouse'){
+   press={item,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{
+    press=null;heldThread=item;
+    if(control.isConnected&&optionsTarget!==control)void act(control).catch(fail);
+   },520)};
+   return;
+  }
   const row=e.target.closest('[data-msg]');
   if(!row||e.pointerType==='mouse'||e.target.closest('a,input,button'))return;
   press={row,x:e.clientX,y:e.clientY,timer:setTimeout(()=>{press=null;messageMenu($('.sc-meta',row),row.dataset.msg);},520)};
@@ -703,7 +936,7 @@ function mount(dialog,ctx){
  app.onpointerup=e=>{
   if(!press)return;
   const {row,x,y,timer}=press;clearTimeout(timer);press=null;
-  if(Math.abs(e.clientX-x)>64&&Math.abs(e.clientY-y)<34){
+  if(row&&Math.abs(e.clientX-x)>64&&Math.abs(e.clientY-y)<34){
    const m=current?.byId.get(row.dataset.msg);if(m)current.composer.reply(m);
   }
  };
@@ -724,7 +957,8 @@ function mount(dialog,ctx){
  window.visualViewport?.addEventListener('resize',adjust,{signal:signal.signal});
  window.visualViewport?.addEventListener('scroll',adjust,{signal:signal.signal});adjust();
  const escape=()=>{
-  if(!popup.hidden){closeMenu();return true;}
+  if(deleting){dismissDelete();return true;}
+  if(!popup.hidden){const source=optionsTarget;closeMenu();source?.focus({preventScroll:true});return true;}
   if(!drawer.hidden){closePanel();return true;}
   if(current?.composer.cancel())return true;
   if(current&&!current.find.hidden){current.find.hidden=true;return true;}
@@ -735,7 +969,7 @@ function mount(dialog,ctx){
   signal.abort();leave();clearTimeout(listTimer);clearTimeout(noticeTimer);clearTimeout(press?.timer);
   dialog.style.removeProperty('--sc-top');dialog.style.removeProperty('--sc-height');app.replaceChildren();
  }
- return {init,refresh,destroy};
+ return {init,refresh,destroy,receiveShare};
 }
 window.MoshStaffChat=Object.freeze({mount});
 })();

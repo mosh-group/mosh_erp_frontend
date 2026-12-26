@@ -5,7 +5,8 @@ from pathlib import Path, PurePosixPath
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
-FRONT_ROOTS = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js'}
+FRONT_ROOTS = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js',
+               'pages/mosh.webmanifest', 'pages/mosh-192.png', 'pages/mosh-512.png'}
 FRONT_DIRS = {'css', 'js', 'pages', 'vendor'}
 BACK_ROOTS = {'artisan', 'composer.json', 'composer.lock'}
 BACK_DIRS = {'app', 'bootstrap', 'config', 'database', 'lang', 'public', 'resources', 'routes', 'vendor'}
@@ -51,6 +52,10 @@ def frontend_checks(files):
             if tag == 'link' and attrs.get('href'): reference(attrs['href'], self.base)
     for name, data in files.items():
         if name.endswith('.html'): Assets(name).feed(data.decode())
+        elif name == 'pages/mosh.webmanifest':
+            app = json.loads(data)
+            reference(app['start_url'], name)
+            for icon in app['icons']: reference(icon['src'], name)
         elif name.endswith('.css'):
             for value in re.findall(r"url\(\s*['\"]?([^)'\"]+)", data.decode()): reference(value.strip(), name)
         elif name.endswith('.js'):

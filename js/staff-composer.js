@@ -117,6 +117,13 @@ function mount(host,opts) {
   }
  });
  const stage=list=>attachments.stage(list);
+ function importDraft({text='',files=[]}){
+  if(!live()||hasDraft()||text.length>maxText)return false;
+  stage(files);
+  if(attachments.count()!==files.length){attachments.clear();return false;}
+  entry.value=text;update();changed();
+  return true;
+ }
  function setBusy(on) {
   isBusy=on;
   root.setAttribute('aria-busy',String(on));
@@ -296,6 +303,12 @@ function mount(host,opts) {
  entry.addEventListener('input',()=>{update();changed();if(entry.value.trim())opts.typing?.();});
  entry.addEventListener('paste',e=>{
   if(e.clipboardData?.files?.length){e.preventDefault();stage(e.clipboardData.files);}
+  else if(e.clipboardData?.getData('text/plain').startsWith('MOSH-PDF:')){
+   e.preventDefault();
+   const pdf=window.MoshShareReceiver?.decodePDF(e.clipboardData.getData('text/plain'));
+   if(pdf)stage([pdf]);
+   else notify('تعذّر لصق الملف. أرفقه من الملفات.','Unable to paste this PDF. Attach it from Files.');
+  }
  });
  drop.addEventListener('dragover',drag);
  drop.addEventListener('drop',drag);
@@ -312,7 +325,8 @@ function mount(host,opts) {
   drop.removeEventListener('drop',drag);
   root.remove();
  }
- return {focus,stage,insert,hasDraft,busy:()=>isBusy,destroy,cancel,reply:quoteMessage};
+ return {focus,stage,insert,importDraft,hasDraft,busy:()=>isBusy,destroy,cancel,reply:quoteMessage,
+  clearReplyThrough:id=>{if(reply&&reply.id<=id)clearQuote();}};
 }
 window.MoshStaffComposer=Object.freeze({mount});
 })();

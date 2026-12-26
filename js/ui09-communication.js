@@ -296,6 +296,7 @@ function navigationButton(kind,label,paths){
 }
 function install(){
  if(!owner()||!window.MoshAuth37)return;
+ void takeShare().catch(()=>ui()?.toast(document.documentElement.lang==='en'?'Please share again.':'أعد مشاركة الملف.'));
  const nav=$('#appSidebar .nav');
  if(nav&&!$('#c09Nav')){
   const block=document.createElement('div');
@@ -309,6 +310,30 @@ function install(){
   nav.insertBefore(block,nav.querySelector(':scope > #instructionsNavLink'));
  }
  const top=$('.top-actions');if(top&&!$('#c09Shortcut')){const b=document.createElement('button');b.id='c09Shortcut';b.className='btn r35-ui-navigation';b.type='button';(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,"title",window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.title='الدردشة'));(window.MoshLanguage?window.MoshLanguage.writeUiAttribute(b,'aria-label',window.MoshLanguage.uiCaption('الدردشة',"Chat")):(b.setAttribute('aria-label','الدردشة')));b.innerHTML='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg><span data-c09-count="chat" hidden></span>';b.onclick=()=>open('chat');top.append(b);}counts();}
+async function takeShare(incoming){
+ const id=owner(),start=generation;
+ const payload=incoming||await window.MoshShareReceiver?.take();
+ const valid=()=>start===generation&&id&&id===owner();
+ if(!payload||!valid())return;
+ if(current?.dialog.open&&!current.staff){
+  const previous=current;
+  guard(previous,async()=>{
+   if(valid()&&previous===current){
+    await renderView('chat',false);
+    if(valid()&&current?.staff&&alive(current))current.staff.receiveShare(payload);
+   }
+  });
+  return;
+ }
+ await open('chat');
+ if(valid()&&current?.staff&&alive(current))current.staff.receiveShare(payload);
+}
+// Shortcuts can reuse a tab which is already on the same URL.
+window.addEventListener('hashchange',()=>{
+ if(location.hash!=='#moshShare=clipboard'||!owner())return;
+ history.replaceState(history.state,'',location.pathname+location.search);
+ void takeShare({clipboard:true}).catch(()=>{});
+});
 async function poll(){if(pollBusy||!owner())return;pollBusy=true;try{await counts();if(!document.hidden&&current&&alive(current)&&current.dialog.getAttribute('aria-busy')!=='true')await loadList(current,true);}finally{pollBusy=false;}}
 // Only the visible dashboard checks for assignments between regular chat polls.
 let betweenPolls=false;

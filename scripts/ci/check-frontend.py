@@ -12,7 +12,8 @@ from urllib.parse import unquote, urlsplit
 def main():
     repo = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path.cwd()
     names = set(filter(None, subprocess.check_output(['git', 'ls-files', '-z'], cwd=repo).decode().split('\0')))
-    required = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js'}
+    required = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js',
+                'pages/mosh.webmanifest', 'pages/mosh-192.png', 'pages/mosh-512.png'}
     public_roots = {'css', 'js', 'pages', 'vendor'}
     for name in names:
         path = PurePosixPath(name)
@@ -71,6 +72,11 @@ def main():
             checked += 1
         elif name.endswith('.html'):
             Parser(name).feed(path.read_text())
+        elif name == 'pages/mosh.webmanifest':
+            app = json.loads(path.read_text())
+            reference(app['start_url'], name)
+            for icon in app['icons']:
+                reference(icon['src'], name)
         elif name.endswith('.css'):
             for value in re.findall(r'url\(\s*[\'\"]?([^)\'\"]+)', path.read_text()):
                 reference(value.strip(), name)

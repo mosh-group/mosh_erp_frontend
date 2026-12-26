@@ -1,1 +1,4 @@
 /config.js
+/desktop/network-link-macos/*.app/
+/desktop/network-link-macos/.mosh-build.*/
+/desktop/network-link-macos/AllowedRoots.txt

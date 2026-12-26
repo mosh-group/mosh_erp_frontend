@@ -236,3 +236,74 @@ a.mosh-autolink:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 /* Direct file open is primary; the containing folder and copy remain distinct. */
 .mosh-network-card .mosh-network-actions button[data-mosh-network-action=file]{background:#e5bb43!important;border-color:#e5bb43!important;color:#181309!important;font-weight:700}
 .mosh-network-card .mosh-network-actions:has([data-mosh-network-action=file]) [data-mosh-network-action=copy]{flex-basis:100%}
+
+/* Task file selection. Keep the composer mounted so cancelling restores its draft. */
+.r34-chat :is([data-chat34=share-file],.r34-select-mode,.r34-share-tools)[hidden]{display:none!important}
+.r34-chat .r34-chat-toolbar .r34-file-refresh{display:grid;place-items:center;padding:0!important;width:42px!important}
+.r34-chat .r34-chat-toolbar:has(.r34-select-mode) .mt3-chat-title{flex-basis:78px}
+@media(pointer:coarse){.r34-chat .task-chat-row:has(.r34-pick) .r34-file-label{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
+.r34-chat .r34-select-mode:not([hidden]),.r34-chat .r34-share-tools button{
+ display:inline-flex!important;gap:8px;align-items:center;justify-content:center;cursor:pointer;
+ font:600 14px/1.5 Tahoma,Arial,sans-serif!important;border-radius:11px!important;padding:8px 13px!important;
+ background:#383328!important;border:1px solid #857144!important;color:#ffe29b!important;min-height:42px!important
+}
+.r34-chat .r34-select-mode svg,.r34-chat .r34-share-tools svg,.r34-chat .r34-pick svg{display:block;flex:none}
+.r34-chat .r34-select-mode:not([hidden]):hover{border-color:#dfbc6a!important;background:#49402d!important}
+.r34-chat .r34-select-mode[data-chat34=cancel-files]:not([hidden]){background:none!important;color:var(--chat-text)!important;border-color:transparent!important}
+html[data-mosh-theme=light] .r34-chat .r34-select-mode[data-chat34=select-files]{color:#644a13!important;background:#fff7e4!important;border-color:#d9bb75!important}
+html body .r34-chat[data-picking=true]>.r34-chat-toolbar :is([data-chat34=refresh],[data-chat34=cancel-task]),
+html body .r34-chat[data-picking=true]>:is(.task-chat-composer,.auth37-field,.r34-staged){display:none!important}
+.r34-chat .r34-share-tools:not([hidden]){
+ display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;
+ padding:14px max(14px,3%) max(14px,env(safe-area-inset-bottom));gap:10px;min-width:0;
+ background:var(--chat-bar);color:var(--chat-text);box-shadow:0 -8px 24px #1013180a
+}
+.r34-chat .r34-share-total{display:flex;gap:9px;align-items:center;font-size:14px;font-weight:600}
+.r34-chat [data-share34-count]{display:inline-grid;place-items:center;min-width:30px;height:30px;padding-inline:5px;
+ background:#ecc45b20;border:1px solid #ecc45b70;color:#fbd379;font:bold 16px/1 Arial;border-radius:10px}
+html[data-mosh-theme=light] .r34-chat [data-share34-count]{color:#654805;background:#fff1c8;border-color:#e2c573}
+html body .r34-chat .r34-share-tools button{
+ min-height:46px!important;padding-inline:18px!important;background:#edc357!important;color:#241b08!important;
+ border-color:#f6cf6a!important;box-shadow:0 2px 4px #0002!important
+}
+.r34-chat .r34-share-tools button:disabled{opacity:.4;cursor:default}
+.r34-chat .r34-share-tools button:enabled:hover{background:#ffda76!important}
+.r34-chat[data-picking=true] .task-chat-row:has(.r34-pick){position:relative!important;cursor:pointer;isolation:isolate}
+.r34-chat[data-picking=true] .task-chat-row:has(.r34-pick) :is(.r34-actions,.r34-file-label,.r36-message-menu){display:none!important}
+.r34-chat[data-picking=true] .task-chat-row:has(.r34-pick) .task-chat-bubble,
+.r34-chat[data-picking=true] .task-chat-row:has(.r34-pick) .task-chat-line{position:static!important}
+.r34-chat[data-picking=true] .task-chat-row:has(.r34-pick[aria-pressed=true]){
+ box-shadow:0 0 0 2px #e7bb50,0 4px 16px #0b111520!important
+}
+.r34-chat[data-picking=true] .task-chat-row:has(.r34-pick:focus-visible){outline:2px dashed var(--chat-focus)!important;outline-offset:4px}
+.r34-chat[data-picking=true] .task-chat-row .r34-pick:not([hidden]){
+ display:grid!important;align-items:center;grid-template-columns:40px minmax(0,1fr) 24px;gap:11px;
+ position:static!important;padding:5px 0 2px!important;margin:0!important;width:min(254px,56vw)!important;
+ min-height:52px!important;min-width:0!important;max-width:100%!important;white-space:normal!important;
+ border:0!important;background:none!important;color:inherit!important;text-align:start!important;cursor:pointer;
+ box-shadow:none!important;outline:0!important
+}
+.r34-chat .r34-pick::after{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit}
+.r34-chat .r34-pick .r34-pick-info{display:grid;gap:4px;min-width:0;align-content:center}
+.r34-chat .r34-pick-info>bdi{overflow-wrap:anywhere;font:600 15px/1.4 Tahoma,Arial,sans-serif!important;color:inherit!important}
+.r34-chat .r34-pick-info small{color:inherit!important;opacity:.8;font:12px/1.4 Tahoma,Arial,sans-serif!important}
+.r34-chat .r34-kind,.r34-chat .r34-tick{display:grid;place-items:center;box-sizing:border-box}
+.r34-chat .r34-kind{width:40px;height:40px;border-radius:12px;color:#fadd99;background:#2b2f38}
+.r34-chat .r34-kind[data-kind=image]{color:#b9e8fa;background:#24465b}
+.r34-chat .r34-kind[data-kind=audio]{color:#ffd595;background:#654525}
+.r34-chat .r34-kind svg{width:23px;height:23px}
+.r34-chat .r34-tick{width:23px;height:23px;justify-self:end;border-radius:50%;border:1.6px solid currentColor;opacity:.58}
+.r34-chat .r34-tick svg{visibility:hidden;width:17px;height:17px}
+.r34-chat .r34-pick[aria-pressed=true] .r34-tick{background:#f4c653;color:#231905;opacity:1;border-color:#f4c653}
+.r34-chat .r34-pick[aria-pressed=true] .r34-tick svg{visibility:visible}
+@media(max-width:560px){
+ .r34-chat[data-picking=true] .task-chat-row .r34-pick:not([hidden]){width:min(244px,64vw)!important;gap:9px}
+ .r34-chat .r34-share-tools:not([hidden]){padding-inline:12px}
+ .r34-chat .r34-select-mode:not([hidden]){padding-inline:10px!important}
+}
+@media(max-width:360px){
+ html body .r34-chat .r34-share-tools button{padding-inline:11px!important}
+ .r34-chat .r34-share-total{gap:6px}
+ .r34-chat .r34-select-mode[data-chat34=select-files] svg{display:none}
+ .r34-chat .r34-select-mode:not([hidden]){padding-inline:6px!important}
+}

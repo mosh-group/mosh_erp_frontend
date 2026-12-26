@@ -68,11 +68,65 @@ async function show(data, fromPush = false) {
 }
 
 self.addEventListener('install', event => { event.waitUntil(self.skipWaiting()); });
+self.addEventListener('activate', event => { event.waitUntil(self.clients.claim()); });
+
+// An installed share target POST is consumed locally, never proxied or cached.
+// The redirect carries only a single-use capability. Worker restart loses the
+// payload intentionally; the page can ask the user to share again.
+const shareTarget = new URL('share-target', scope).href;
+const pendingShares = new Map();
+const maxShareFileSize = 25 * 1024 * 1024;
+
+async function readShare(request) {
+  if (!/^multipart\/form-data\s*;/i.test(request.headers.get('content-type') || '') ||
+      Number(request.headers.get('content-length')) > 20 * maxShareFileSize + 1024 * 1024) return null;
+  const form = await request.formData();
+  const parts = [], files = form.getAll('files');
+  for (const key of ['title', 'text', 'url']) {
+    const values = form.getAll(key);
+    if (values.length > 1) return null;
+    const [value = ''] = values;
+    if (typeof value !== 'string' || value.length > 20000) return null;
+    const part = value.trim();
+    if (part && !parts.includes(part)) parts.push(part);
+  }
+  const text = parts.join('\n');
+  if ((!text && !files.length) || text.length > 20000 || files.length > 20 ||
+      files.some(file => !(file instanceof File) || !file.name || !file.size || file.size > maxShareFileSize)) return null;
+  return {text, files};
+}
+
+async function receiveShare(request) {
+  const payload = await readShare(request).catch(() => null);
+  const token = crypto.randomUUID();
+  if (payload) {
+    // Bound orphaned handoffs even when a share window never finishes loading.
+    if (pendingShares.size >= 3) pendingShares.delete(pendingShares.keys().next().value);
+    pendingShares.set(token, {payload, expiresAt:Date.now() + 300000});
+    setTimeout(() => pendingShares.delete(token), 300000);
+  }
+  const destination = new URL('index.html', scope);
+  destination.hash = 'moshShare=' + token;
+  return new Response(null, {status:303, headers:{Location:destination.href, 'Cache-Control':'no-store'}});
+}
+
+self.addEventListener('fetch', event => {
+  if (event.request.method === 'POST' && event.request.url === shareTarget) {
+    event.respondWith(receiveShare(event.request));
+  }
+});
 
 self.addEventListener('message', event => {
   const channel = event.ports?.[0];
   if (!channel || !appWindow(event.source?.url)) return;
   const data = event.data || {};
+  if (data.action === 'TAKE_MOSH_SHARE') {
+    const item = pendingShares.get(data.token);
+    pendingShares.delete(data.token);
+    channel.postMessage(item && item.expiresAt > Date.now()
+      ? {result:item.payload, expiresAt:item.expiresAt} : {error:true});
+    return;
+  }
   event.waitUntil(serialize(async () => {
     if (data.action === 'SHOW_MOSH_NOTIFICATION') return show(data.notification);
     const state = await store();

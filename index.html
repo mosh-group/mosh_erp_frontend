@@ -5,6 +5,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>MOSH ERP</title>
+<link rel="manifest" href="pages/mosh.webmanifest">
+<script src="js/mosh-share-receiver.js?v=de3c22d7728b"></script>
 <script id="moshThemeEarly21">(function(){try{var m=localStorage.getItem('mosh_theme_r21')==='light'?'light':'dark';document.documentElement.dataset.moshTheme=m;document.documentElement.style.colorScheme=m}catch(e){document.documentElement.dataset.moshTheme='dark'}})();</script>
 
 <!-- R9 first-paint guard: present before any stylesheet/runtime/authentication. -->
@@ -186,6 +188,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <template data-r36-deferred-style><link rel="stylesheet" href="css/dropdown-search.css?v=637057c39fb8" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/unsaved-dialog-05.css?v=d3f15b7cadf7" data-mosh-review="r19-review-exit05" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/attachment-preview.css?v=a0e0315bbb29" data-mosh-review="attachment-preview" media="print" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/mosh-share-panel.css?v=e8cb38da0466" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/workday-tasks-06.css?v=855333566a5b" data-mosh-review="r19-review-panels06" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/merged-workspace-07.css?v=0147576d0781" data-mosh-review="r19-review-merged07" media="print" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/task-workspace-08.css?v=6bbef56d50eb" media="print" data-r36-deferred-style></template>
@@ -206,10 +209,10 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <link rel="stylesheet" href="css/direct-work-settings.css?v=e4b518c791c2">
 <link rel="stylesheet" href="css/direct-work-review.css?v=89c9a754134e">
 <link rel="stylesheet" href="css/personal-reminders.css?v=702a5689873d">
-<template data-r36-deferred-style><link rel="stylesheet" href="css/staff-chat.css?v=dddc9cd2601d" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/staff-chat.css?v=88367d842719" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/staff-composer.css?v=c69db5667d8e" data-r36-deferred-style></template>
 <template data-r36-deferred-style><link rel="stylesheet" href="css/communication-attachments.css?v=ecc12c4d6ab7" data-r36-deferred-style></template>
-<template data-r36-deferred-style><link rel="stylesheet" href="css/task-details.css?v=202612260301" data-r36-deferred-style></template>
+<template data-r36-deferred-style><link rel="stylesheet" href="css/task-details.css?v=8e62b78a4edc" data-r36-deferred-style></template>
 <script id="moshEntryStyles36">
 // Keep workspace styles inert on narrow screens until sign-in intent or startup.
 window.MoshEntryStyles36={activate(){
