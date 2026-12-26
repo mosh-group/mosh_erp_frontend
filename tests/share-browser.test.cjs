@@ -9,7 +9,10 @@ const source=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
 
 test('installed target path handles a form navigation without a server POST, then consumes the PDF once',{skip},async t=>{
  const scripts=new Map(['mosh-push-sw.js','js/mosh-share-receiver.js'].map(f=>['/erp/'+f,source(f)]));
- const manifest=JSON.parse(source('pages/mosh.webmanifest'));
+ const manifest=JSON.parse(source('api-map.json'));
+ assert.match(source('index.html'),/<link rel="manifest" href="api-map.json">/);
+ assert.equal(manifest.display,'standalone');
+ assert.ok(manifest.icons.some(icon=>icon.sizes==='any'&&icon.src.startsWith('data:image/svg+xml,')));
  const posts=[];
  const server=http.createServer((req,res)=>{
   res.setHeader('Cache-Control','no-store');
@@ -25,7 +28,7 @@ test('installed target path handles a form navigation without a server POST, the
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(()=>server.close());
  const base='http://127.0.0.1:'+server.address().port+'/erp/';
- const manifestUrl=base+'pages/mosh.webmanifest';
+ const manifestUrl=base+'api-map.json';
  assert.equal(new URL(manifest.scope,manifestUrl).href,base);
  assert.equal(new URL(manifest.share_target.action,manifestUrl).href,base+'share-target');
  assert(manifest.share_target.params.files[0].accept.includes('application/pdf'));
