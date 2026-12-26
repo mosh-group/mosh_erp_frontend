@@ -202,3 +202,7 @@ html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mt3 .r19-task
  .mt3 .mt3-body .mw08-info .mk29-task-guide:not([open]){margin:5px 0 0!important}
  .mt3 .mt3-body .mw08-info .mw08-editor>summary{display:flex;align-items:center;min-height:42px}
 }
+
+/* Plain-text web links in messages and task details. Inherit each surface's contrast. */
+a.mosh-autolink{color:inherit;text-decoration:underline!important;cursor:pointer;overflow-wrap:anywhere;word-break:break-word;unicode-bidi:isolate}
+a.mosh-autolink:focus-visible{outline:2px solid currentColor;outline-offset:2px}

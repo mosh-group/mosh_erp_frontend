@@ -75,6 +75,10 @@ function excerpt(m){
  return m.body?.trim()||((m.attachments||[]).some(audioFile)?T('رسالة صوتية','Voice message'):m.attachments?.[0]?.name)||'';
 }
 function richText(body){
+ if(window.MoshLinkText)return window.MoshLinkText.html(body,part=>E(part).replace(/(^|\s)([*_~\x60])([^\n]{1,500}?)\2(?=$|[\s.,!?؟،])/g,(_,gap,mark,content)=>{
+  const tag=({'*':'strong','_':'em','~':'s'})[mark]||'code';
+  return gap+'<'+tag+'>'+content+'</'+tag+'>';
+ }));
  // Format text nodes only. No markup, remote embeds or HTML from messages.
  return String(body||'').split(/(https?:\/\/[^\s<>"']+)/ig).map((part,i)=>{
   if(i%2)return `<a href="${E(part)}" rel="noopener noreferrer" target="_blank">${E(part)}</a>`;
