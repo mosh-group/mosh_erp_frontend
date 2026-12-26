@@ -49,6 +49,22 @@ html body :dir(rtl) > bdi.mt54-task-number {
   border-left:1px solid #59534a;
 }
 html[data-mosh-theme="light"] body bdi.mt54-task-number { color:#805708!important; }
+html body .mt54-package-revision {
+  display:inline-flex;
+  width:fit-content;
+  max-width:100%;
+  box-sizing:border-box;
+  border-radius:8px;
+  border:1px solid #fb923c80;
+  padding:2px 8px;
+  background:#fb923c20;
+  color:#ffbe82!important;
+  font-size:12px;
+  line-height:1.5;
+  font-weight:700;
+  white-space:normal;
+}
+html[data-mosh-theme="light"] body .mt54-package-revision { background:#fff2e3; color:#963d0a!important; }
 .customer-task-entry summary > .mt54-numbered-title { display:inline-grid; width:calc(100% - 1.5em); }
 #wd51HomeRows .wd51-home-task > div:first-child:has(.mt54-numbered-title),
 #appShell #employeeSpaceV11 #wd50Task .wd50-task-head > div:has(.mt54-numbered-title) { flex:auto; min-width:0; }

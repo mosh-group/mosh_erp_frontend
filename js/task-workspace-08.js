@@ -141,6 +141,22 @@
    !t.finance21ExternalInvoice&&(!t.socialFlow||t.socialFlow.stage==='completed')&&t.keyAccountFlow?.status!=='pending'&&
    (!t.followUp||t.followUp.stage==='completed')&&!t.followUp?.pendingReviews?.length;
  }
+ // Completion of other package items can close revisions without changing this task.
+ let packageRefresh=0;
+ document.addEventListener('mosh:refreshed',()=>{packageRefresh++;});
+ function reopenAvailable(r,t){
+  const U=window.Mosh34,version=Number(t?._version);
+  if(!canReopenPackage(r,t)||!U||!Number.isSafeInteger(version)||version<1){r.reopenCheck=null;return false;}
+  const session=U.snapshot(),key=JSON.stringify([session.owner,session.epoch,t.customerPackageId,version,packageRefresh]);
+  if(r.reopenCheck?.key===key)return r.reopenCheck.allowed;
+  const check=r.reopenCheck={key,allowed:false};
+  U.request('/r34/tasks/'+encodeURIComponent(r.id)+'/package-reopen-options',{cache:'no-store'},session).then(data=>{
+   if(r.reopenCheck!==check||String(data?.id)!==r.id||Number(data.version)!==version)return;
+   check.allowed=true;
+   schedule();
+  }).catch(()=>{}); // Keep the action hidden until the server confirms eligibility.
+  return false;
+ }
  function hasTaskDraft(id,scope){
   const api=window.MoshApi,chat=window.MoshChat34?.inspect(id);
   return (typeof appIsDirty!=='undefined'&&appIsDirty)||api.hasRetainedDraft()||api.isSaving()||
@@ -360,7 +376,11 @@
  }
  async function reopenPackage(r){
   const U=window.Mosh34,id='packageReopenDialog',t=task(r.id);
-  if(!canReopenPackage(r,t)||document.getElementById(id)?.open)return;
+  if(!reopenAvailable(r,t)||document.getElementById(id)?.open)return;
+  const check=r.reopenCheck;
+  const denied=error=>{
+   if(check===r.reopenCheck&&[403,404,409,422].includes(error.status)){check.allowed=false;schedule();}
+  };
   if(hasTaskDraft(r.id,r.card)){
    window.MoshUI19.toast('احفظ أو ألغِ التعديلات والمسودات المفتوحة قبل إعادة فتح المهمة.','Save or discard open changes and drafts first.');
    return;
@@ -404,6 +424,7 @@
    department.disabled=reason.disabled=false;
    department.focus();
   }catch(error){
+   denied(error);
    if(d.open&&form.isConnected){
     department.replaceChildren(new Option(plain('الإسناد غير متاح','Assignment unavailable'),''));
     U.error(d,error);
@@ -444,6 +465,7 @@
     if(redraw)void window.renderAllTasks();
     window.MoshUI19.toast('أُعيد فتح المهمة وأُسندت إلى '+updated.assignee+'.','Task reopened and assigned to '+updated.assignee+'.');
    }catch(error){
+    denied(error);
     if([403,404,409,422].includes(error.status))refresh=true;
     if(d.open)U.error(d,error);
    }finally{
@@ -458,7 +480,7 @@
   const t=task(id);
   let message;
   if(finishedPackage(t)&&['completed','in_progress'].includes(t.status)&&!t.sharedDistributionRoot){
-   message=['لإرجاع مهمة الباقة، اختر «إعادة فتح للتعديل» من إجراءات المهمة.','Use Reopen for revision under Task actions to return this package task.'];
+   message=['يُحدَّد القسم عند إعادة فتح المهمة إذا كانت الباقة تسمح بالتعديل.','The department is selected when reopening the task if the package allows revisions.'];
   }else if(t?.sharedDistributionRoot||t?.sharedDistributionChild||t?.sharedTeamContainer){
    message=['هذه مهمة مشتركة. تُدار الأقسام من توزيع المهمة الرئيسية.','Manage the departments of this shared task from the parent task.'];
   }else if(t?.socialFlow?.stage==='publishing'&&t.socialFlow.publisherId&&((t.socialFlow.directSentBy&&t.socialFlow.keyAccountId)||t.socialFlow.packageSentBy||t.socialFlow.approvedAt&&t.socialFlow.approvedBy)){
@@ -809,7 +831,7 @@
    if(field&&!field.disabled)field.disabled=true;
   }
   if(r.adminTransfer)r.adminTransfer.hidden=!sendFromBoard;
-  const reopen=canReopenPackage(r,t);
+  const reopen=reopenAvailable(r,t);
   if(reopen&&!r.reopen){
    r.reopen=button('إعادة فتح للتعديل',()=>reopenPackage(r));
    setUi(r.reopen,'إعادة فتح للتعديل','Reopen for revision');
@@ -845,7 +867,8 @@
   const hasParentTitle=!!(t.parentTaskId&&parentName);
   const taskNumber=t.taskNo||t.number||t.id;
   const viewer=window.MoshApi?.user;
-  const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
+  const packageRevision=window.MoshTaskUI?.packageRevisionHtml?.(t)||'';
+  const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,packageRevision,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
   const flow=window.MoshTaskFollowUp;
   const taskSignature=signature+JSON.stringify([canRoute,(canRoute||t.handoffAvailable)&&t._version,t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
@@ -857,6 +880,8 @@
    r.follow.innerHTML=followHtml;
   }else if(r.follow){r.follow.remove();r.follow=null;}
   $('.customer-package-link',r.readHead)?.remove();
+  $('.mt54-package-revision',r.readHead)?.remove();
+  if(packageRevision)r.readHead.insertAdjacentHTML('beforeend',packageRevision);
   const packageLink=window.MoshCustomerPackageTasks?.taskLink(t);
   if(packageLink)r.readHead.append(packageLink);
   if(r.title.hidden!==hasParentTitle)r.title.hidden=hasParentTitle;

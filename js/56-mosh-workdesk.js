@@ -414,7 +414,8 @@ function actionButtons(t){
 }
 function taskNotice(t){
  const followUpNote=window.MoshTaskFollowUp?.summary?.(t);
- return (followUpNote?'<div class="wd50-return">'+followUpNote+'</div>':t.socialFlow?.revisionNote?'<div class="wd50-return"><b>'+labels('التعديل المطلوب','Requested changes')+'</b><p dir="auto" data-mosh-record>'+esc(t.socialFlow.revisionNote)+'</p></div>':
+ return (window.MoshTaskUI?.packageRevisionHtml?.(t)||'')+
+  (followUpNote?'<div class="wd50-return">'+followUpNote+'</div>':t.socialFlow?.revisionNote?'<div class="wd50-return"><b>'+labels('التعديل المطلوب','Requested changes')+'</b><p dir="auto" data-mosh-record>'+esc(t.socialFlow.revisionNote)+'</p></div>':
    t.returnedForRevision?'<div class="wd50-return"><b>'+labels('↩ مُعادة من المدير','↩ Returned by manager')+'</b><p>'+esc(R.reason(t)||'راجع ملاحظات المدير.')+'</p></div>':'');
 }
 // Selecting or filtering other work must never move the live clock onto that row.

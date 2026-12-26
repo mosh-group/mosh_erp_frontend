@@ -606,6 +606,7 @@
     const controls=t.followUpWaiting?'':'<div class="mr49-task-actions"><button type="button" data-mr49-open="'+esc(t.id)+'" '+(disabled?'disabled title="لا توجد صلاحية فتح التفاصيل"':opinion?'':'aria-label="فتح '+esc(t.title||'المهمة')+'"')+'>'+(opinion?opinionCaption():'فتح ←')+'</button>'+
       (tab!=='review'&&!opinion?'<button type="button" data-wd50-select="'+esc(t.id)+'" '+(disabled?'disabled':'')+'>لوحة عملي</button>':'')+'</div>';
     return '<div class="mr49-task-row'+(returned?' mr49-returned':'')+'"><div class="mr49-task-copy"><b>'+taskTitleHtml(t)+'</b>'+
+      (window.MoshTaskUI?.packageRevisionHtml?.(t)||'')+
       '<small class="wd53-task-client">'+esc(t.customer||'لم يُحدَّد عميل')+'</small>'+
       (t.dueDate?'<small class="wd53-task-due"><span data-mosh-language-label="Due:"><span data-mosh-arabic-source>الموعد:</span></span> '+esc(t.dueDate)+'</small>':'')+
       followUpInfo(t)+'</div>'+controls+'</div>';
@@ -771,6 +772,7 @@
       kind==='new'?mark('جديدة','New'):kind==='returned'?mark('معادة للمتابعة','Returned for follow-up'):mark('بانتظار الرد','Awaiting a response');
     return '<article class="wd51-home-task" data-task-id="'+id+'" data-kind="'+kind+'"><div class="wd51-description">'+
       (t.followUpWaiting?'<b class="wd51-task-title">'+title+'</b>':'<button type="button" class="wd51-task-title" data-mr49-open="'+id+'" '+(disabled?'disabled':'')+'>'+title+'</button>')+
+      (window.MoshTaskUI?.packageRevisionHtml?.(t)||'')+
       (viewNote?'':note)+'</div><div class="wd53-task-client">'+(t.customer?esc(t.customer):mark('لم يُحدَّد عميل','No customer specified'))+'</div>'+
       '<div class="wd51-status">'+homeIcon(kind)+'<span>'+status+'</span></div><div class="wd51-review-actions">'+controls+'</div></article>';
   }

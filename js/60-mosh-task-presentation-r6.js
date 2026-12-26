@@ -14,6 +14,12 @@
   return '<span class="mt54-numbered-title"><bdi class="mt54-task-number" dir="ltr" data-mosh-record>'+
    esc(ref)+'</bdi><span class="mt54-title-text" data-mosh-record>'+name+'</span></span>';
  }
+ function packageRevisionHtml(t){
+  if(!t?.customerPackageId||t.status!=='in_progress'||t.employeeState==='finished'||t.deletedAt||t.archivedAt||
+   !Array.isArray(t.history)||!t.history.some(event=>event?.type==='package_task_reopened'))return '';
+  const label='تعديل بعد النشر';
+  return '<span class="mt54-package-revision">'+(window.MoshLanguage?.markup(label,'Post-publication revision')??label)+'</span>';
+ }
  function customerGroupingKey(customers){
   const normalize=name=>text(name).replace(/\s+/gu,' ').toLocaleLowerCase('ar');
   const idsByName=new Map();
@@ -83,7 +89,7 @@
  }
 
  window.MoshTaskUI={title,client,customerGroupingKey,label:t=>[title(t),text(t?.customer)].filter(Boolean).join(' — '),relatedTitle,
-  titleHtml,numberText,
+  titleHtml,numberText,packageRevisionHtml,
   nameHtml:t=>'<span class="mt54-task-name">'+titleHtml(t)+'</span>',
   clientHtml:t=>'<span class="mt54-client-name">'+clientDisplay(t)+'</span>',
   identityHtml:t=>'<div class="mt54-identity"><b class="mt54-task-name">'+titleHtml(t)+'</b><span class="mt54-client-name">'+clientDisplay(t)+'</span></div>',
