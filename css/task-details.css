@@ -206,3 +206,21 @@ html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mt3 .r19-task
 /* Plain-text web links in messages and task details. Inherit each surface's contrast. */
 a.mosh-autolink{color:inherit;text-decoration:underline!important;cursor:pointer;overflow-wrap:anywhere;word-break:break-word;unicode-bidi:isolate}
 a.mosh-autolink:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* UNC card: no iframe, image, network request or automatic launch. */
+.mosh-network-card{display:inline-grid!important;vertical-align:top;box-sizing:border-box;width:min(100%,340px);max-width:100%;min-width:0;gap:9px;padding:11px;border:1px solid currentColor;border-radius:12px;background:rgba(127,127,127,.10);white-space:normal;text-align:start;direction:inherit;line-height:1.5;overflow:hidden}
+.mosh-network-card .mosh-network-heading{display:flex!important;align-items:center;gap:10px;min-width:0}
+.mosh-network-card .mosh-network-icon{display:grid!important;place-items:center;flex:none;width:38px;height:34px;border-radius:8px;background:#c39a3030;color:inherit;font-size:23px;line-height:1}
+.mosh-network-card .mosh-network-title{display:grid!important;min-width:0;gap:2px;overflow-wrap:anywhere}
+.mosh-network-card .mosh-network-title b{font-size:14px;font-weight:700}
+.mosh-network-card .mosh-network-title small{font-size:12px;opacity:.8}
+.mosh-network-card .mosh-network-path{display:block!important;min-width:0;padding:6px 8px;border-radius:6px;background:rgba(127,127,127,.12);font-size:12px!important;white-space:pre-wrap!important;text-align:left;overflow-wrap:anywhere;word-break:break-word;unicode-bidi:isolate;user-select:text;cursor:text}
+.mosh-network-card .mosh-network-actions{display:flex!important;flex-wrap:wrap;gap:6px;min-width:0}
+.mosh-network-card .mosh-network-actions button{flex:1 1 auto;min-height:42px;min-width:0;padding:6px 9px!important;border:1px solid currentColor!important;border-radius:8px!important;font-size:13px!important;line-height:1.5!important;white-space:normal!important;cursor:pointer!important;background:transparent!important;color:inherit!important}
+.mosh-network-card .mosh-network-actions button[data-mosh-network-action=open]{background:#e5bb43!important;border-color:#e5bb43!important;color:#181309!important;font-weight:700}
+.mosh-network-card .mosh-network-status{display:block!important;font-size:11px!important;overflow-wrap:anywhere}
+.mosh-network-card .mosh-network-status:empty{display:none!important}
+.mosh-network-card button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+/* The mobile description summary normally clamps all nested spans. */
+.mt3 .mt3-brief:has(.mosh-network-card) span:has(.mosh-network-card),.mt3 .mt3-brief .mosh-network-card,.mt3 .mt3-brief .mosh-network-card span{-webkit-line-clamp:unset!important;-webkit-box-orient:unset!important;overflow:visible!important}
+@media(max-width:800px){.mt3[data-task-tab=messages] .mt3-brief:has(.mosh-network-card){max-height:28dvh;overflow:auto}}
