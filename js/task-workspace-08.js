@@ -4,6 +4,7 @@
  const $=(s,r=document)=>r.querySelector(s),all=(s,r=document)=>Array.from(r.querySelectorAll(s));
  const make=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const set=(n,value)=>{const v=String(value??'');if(n&&n.textContent!==v)n.textContent=v;};
+ const setLinks=(n,value)=>window.MoshLinkText?window.MoshLinkText.set(n,value):set(n,value);
  const setUi=(n,value,english)=>{if(window.MoshLanguage)window.MoshLanguage.setText(n,value,english);else set(n,value);};
  const nodeUi=(tag,cls,value)=>{const n=make(tag,cls);setUi(n,value);return n;};
  const attrUi=(n,name,value,english)=>{if(window.MoshLanguage)window.MoshLanguage.setAttribute(n,name,value,english);else if(n.getAttribute(name)!==String(value))n.setAttribute(name,value);};
@@ -638,7 +639,7 @@
     set(v.time,Number.isFinite(stamp.getTime())?stamp.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'');
     set(v.preview,m.text||m.message||m.body||m.note||m.name||englishLabel('مرفق'));
    }
-   set(v.copy,t.description||'');
+   setLinks(v.copy,t.description||'');
    v.brief.hidden=!t.description;
   }else v.last.hidden=true;
   window.MoshTaskExpand?.mount(r.root,t);
@@ -879,7 +880,7 @@
   else if(approval)setUi(r.status,...approval);
   else if(flow?.label(t))setUi(r.status,flow.label(t));
   else setUi(r.status,waitingForClient?'بانتظار موافقة العميل':typeof workflowEmployeeLabel==='function'?workflowEmployeeLabel(t):t.status,waitingForClient?'Awaiting Client Approval':undefined);
-  set(r.brief,t.description||'');r.brief.hidden=!t.description;
+  setLinks(r.brief,t.description||'');r.brief.hidden=!t.description;
   // The employee overlay already includes this note in its receipt panel.
   if(revision&&!r.card.closest('#emp47TaskStage')){
    if(!r.revision){
@@ -888,7 +889,7 @@
     setUi(heading,'التعديل المطلوب','Requested changes');
     r.revision.append(heading,body);r.info.insertBefore(r.revision,r.brief);
    }
-   set($('p',r.revision),revision);
+   setLinks($('p',r.revision),revision);
   }else if(r.revision){r.revision.remove();r.revision=null;}
   const noAssignment=finishedPackage(t);
   const facts=[['العميل',t.customer,false],['القسم',department,true,undefined,'department'],
@@ -901,7 +902,7 @@
    if(label!==dd)dd.append(label);
    item.append(nodeUi('dt','',key),dd);r.facts.append(item);
   }
-  let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}set($('p',note),t.notes||'');note.hidden=!t.notes;
+  let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}setLinks($('p',note),t.notes||'');note.hidden=!t.notes;
  }
  function decorate(){
   frame=0;all('.sales-task-card').forEach(card=>{const r=ensure(card);if(r){arrange(r);refresh(r);syncWorkflowActions(r);present(r,task(r.id));}});
