@@ -54,3 +54,31 @@ test('UNC attribute and visible folder name escape HTML characters',()=>{
  assert.match(out,/O&#39;Brien &amp; Team/);
  assert.doesNotMatch(out,/href=/);
 });
+test('file-like UNC path exposes file and containing-folder actions separately',()=>{
+ const file=sample+'\\إعلان الشركة.mp4';
+ const out=html(file);
+ assert.match(out,/data-mosh-network-action="file">فتح الملف/);
+ assert.match(out,/data-mosh-network-action="parent">فتح مجلد الملف/);
+ assert.match(out,/data-mosh-network-action="copy"/);
+ assert.doesNotMatch(out,/data-mosh-network-action="open"/);
+ for(const verb of ['file','parent','open']){
+  const uri=networkUri(file,verb);
+  assert.match(uri,new RegExp('^mosh-network:'+verb+'/[A-Za-z0-9_-]+$'));
+  assert.equal(Buffer.from(uri.split('/')[1],'base64url').toString('utf8'),file);
+ }
+ assert.equal(networkUri(file,'execute'),'');
+});
+test('folder path keeps the folder button; dotted folder with trailing slash is a folder',()=>{
+ for(const dir of [sample,sample+'\\Version.2026\\',String.raw`\\fileserver\Share.name`]){
+  const out=html(dir);
+  assert.match(out,/data-mosh-network-action="open"/);
+  assert.doesNotMatch(out,/data-mosh-network-action="file"/);
+ }
+});
+test('uncertain or dangerous file-like extensions never become native hrefs',()=>{
+ for(const file of [sample+'\\report.exe',sample+'\\report.lnk',sample+'\\report.docm']){
+  const out=html(file);
+  assert.match(out,/data-mosh-network-action="parent"/);
+  assert.doesNotMatch(out,/href=|src=|<iframe|mosh-network:/);
+ }
+});

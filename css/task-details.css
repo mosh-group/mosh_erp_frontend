@@ -224,3 +224,15 @@ a.mosh-autolink:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 /* The mobile description summary normally clamps all nested spans. */
 .mt3 .mt3-brief:has(.mosh-network-card) span:has(.mosh-network-card),.mt3 .mt3-brief .mosh-network-card,.mt3 .mt3-brief .mosh-network-card span{-webkit-line-clamp:unset!important;-webkit-box-orient:unset!important;overflow:visible!important}
 @media(max-width:800px){.mt3[data-task-tab=messages] .mt3-brief:has(.mosh-network-card){max-height:28dvh;overflow:auto}}
+
+/* First-use IT help and direct source-package download, shared by all UNC cards. */
+.mosh-network-card .mosh-network-help-message{display:block!important;font-size:12px!important;line-height:1.6!important;white-space:normal!important;overflow-wrap:anywhere}
+.mosh-network-card .mosh-network-help-actions{display:flex!important;flex-wrap:wrap;align-items:stretch;gap:6px;margin-top:7px}
+.mosh-network-card .mosh-network-help-actions :is(a,button){box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;min-height:42px;max-width:100%;flex:1 1 auto;padding:7px 9px!important;border:1px solid currentColor!important;border-radius:8px!important;font-size:12px!important;line-height:1.5!important;white-space:normal!important;text-align:center!important;cursor:pointer!important}
+.mosh-network-card .mosh-network-help-actions a{background:#e5bb43!important;color:#181309!important;border-color:#e5bb43!important;text-decoration:none!important;font-weight:700}
+.mosh-network-card .mosh-network-help-actions button{background:transparent!important;color:inherit!important}
+.mosh-network-card .mosh-network-help-actions :is(a,button):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* Direct file open is primary; the containing folder and copy remain distinct. */
+.mosh-network-card .mosh-network-actions button[data-mosh-network-action=file]{background:#e5bb43!important;border-color:#e5bb43!important;color:#181309!important;font-weight:700}
+.mosh-network-card .mosh-network-actions:has([data-mosh-network-action=file]) [data-mosh-network-action=copy]{flex-basis:100%}
