@@ -137,12 +137,12 @@
     root.dataset.page = view.records ? 'records' : view.type;
     root.dir = t('rtl','ltr');
     const back = view.type !== 'list' && !view.fromTask && !view.records;
-    const backLabel = t('العودة للباقات','Back to packages');
+    const backLabel = view.type === 'revision' ? t('العودة للباقة','Back to package') : t('العودة للباقات','Back to packages');
     root.innerHTML = `<div class="cp-head">
       ${back && !view.inline ? tool('back', backLabel) : icon('stack')}
       <h2 tabindex="-1" id="${heading}">${title}</h2>
       ${back && view.inline ? button('back', icon('back') + backLabel) : ''}
-      ${view.inline || ['compose','price'].includes(view.type) ? '' : tool('refresh', t('تحديث','Refresh'))}
+      ${view.inline || ['compose','price','revision'].includes(view.type) ? '' : tool('refresh', t('تحديث','Refresh'))}
       ${view.inline ? '' : tool('close',t('إغلاق','Close'))}
       </div><div class="cp-body">${html}</div>`;
     if (!view.inline && !dialog.open) dialog.showModal();
@@ -249,7 +249,18 @@
     </section>`;
   }
 
-  function taskRow(task) {
+  function canRequestRevision(view, task) {
+    if (task?.canRequestRevision !== true || !Number.isSafeInteger(task.version) || task.version < 1 ||
+        task.id == null || !String(task.id).trim()) return false;
+    const pkg = view.data;
+    return !view.inline && !view.archived && !pkg.archive && !pkg.archivedAt && !pkg.archived &&
+      Object.keys(kinds).some(kind => {
+        const {done, total} = count(pkg, kind);
+        return done < total;
+      });
+  }
+
+  function taskRow(task, view) {
     const status = task.done ? t('منجزة','Done') :
       task.employeeState === 'submitted' ? t('بانتظار الاعتماد','Awaiting approval') :
       task.employeeState === 'finished' ? t('بانتظار المتابعة','Awaiting follow-up') :
@@ -259,8 +270,94 @@
     const body = `<span class="cp-identity"><strong>${numbered || value(title)}</strong>
       <small>${[!numbered && task.taskNo, t(...kinds[task.packageItemType]), task.department, task.assignee].filter(Boolean).map(value).join(' · ')}</small></span>
       <span class="cp-badge ${task.done ? 'cp-done' : ''}">${status}</span>`;
-    return task.canOpen ? button('task',body+icon('back'),`data-id="${E(task.id)}"`,'cp-task') :
+    const row = task.canOpen ? button('task',body+icon('back'),`data-id="${E(task.id)}"`,'cp-task') :
       `<div class="cp-task">${body}</div>`;
+    if (!canRequestRevision(view, task)) return row;
+    const action = t('طلب تعديل بعد النشر','Request a post-publication revision');
+    const number = task.taskNo || task.id;
+    return `<div class="cp-revisable">${row}
+      ${button('revision',action,`data-id="${E(task.id)}" aria-label="${action} · ${E(number)}"`)}
+    </div>`;
+  }
+
+  function revision(source, task) {
+    if (!canRequestRevision(source, task)) return false;
+    const {version} = task, id = String(task.id);
+    const view = page = {type:'revision', session:source.session, id:source.id, data:source.data};
+    layout(view, t('طلب تعديل بعد النشر','Request a post-publication revision'), `
+      <div class="cp-identity">
+        <small>${value(view.data.name)} · ${t('المهمة','Task')} ${value(task.taskNo || id)}</small>
+        ${task.canOpen && task.title ? `<h3>${value(task.title)}</h3>` : ''}
+      </div>
+      <form id="cpRevisionForm">
+        <label class="cp-field">${t('سبب التعديل المطلوب','Reason for the revision')}
+          <textarea name="reason" required maxlength="1000" rows="4" dir="auto" aria-describedby="cpRevisionHint"></textarea>
+        </label>
+        <p class="cp-notes" id="cpRevisionHint">${t('ستعود المهمة إلى «مهامي» لتوزيعها من جديد. يمكنك إرفاق الملفات في محادثة المهمة.',
+          'The task will return to My Tasks for reassignment. You can attach files in the task conversation.')}</p>
+        <p role="alert" hidden></p>
+        <div class="cp-footer">
+          <button type="submit" class="cp-btn cp-gold r35-ui-navigation" disabled>${t('إرسال الطلب','Submit request')}</button>
+          ${button('back',t('إلغاء','Cancel'))}
+        </div>
+      </form>`);
+    const form = byId('cpRevisionForm'), field = form.elements.reason;
+    const send = form.querySelector('[type=submit]'), error = form.querySelector('[role=alert]');
+    const valid = () => /[^\s\p{C}]/u.test(field.value) && field.value.length <= 1000;
+    const success = ['عادت المهمة إلى «مهامي». يمكنك إرفاق الملفات في محادثتها.',
+      'The task is back in My Tasks. You can attach files in its conversation.'];
+    let stale = false;
+    field.oninput = () => {
+      view.dirty = !!field.value.trim();
+      send.disabled = view.saving || stale || !valid();
+      if (!stale && !view.pending) error.hidden = true;
+    };
+    field.focus();
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (!current(view) || !form.isConnected || view.saving || stale || !valid()) return;
+      const reason = field.value.trim();
+      view.saving = true;
+      ui.busy(dialog, true);
+      error.hidden = true;
+      send.textContent = t('جارٍ الإرسال…','Submitting…');
+      const changed = t('تغيّرت المهمة أو صلاحياتك. حدّث البيانات للتحقق.', 'The task or your access changed. Refresh to check.');
+      try {
+        if (!canRequestRevision(view, task) || !view.data.tasks.includes(task) || String(task.id) !== id || task.version !== version) {
+          stale = true;
+          throw new Error(changed);
+        }
+        const result = await ui.commit(view, '/r34/tasks/' + encodeURIComponent(id) + '/package-revision',
+          {version, reason}, 'POST', view.session);
+        if (!current(view)) return;
+        if (String(result?.id) !== id || String(result?.task?.id) !== id || !(Number(result.task._version) > version)) {
+          stale = true;
+          throw new Error(t('تعذّر تأكيد النتيجة. حدّث البيانات للتحقق.', 'Could not confirm the result. Refresh to check.'));
+        }
+      } catch (e) {
+        if (!current(view)) return;
+        stale ||= [403,404,409,410].includes(e.status);
+        error.textContent = e.message || changed;
+        error.hidden = false;
+        error.scrollIntoView({block:'nearest'});
+        return;
+      } finally {
+        view.saving = false;
+        if (current(view)) {
+          ui.busy(dialog, false);
+          field.readOnly = stale || !!view.pending;
+          send.disabled = stale || !valid();
+          send.textContent = view.pending ? t('إعادة المحاولة','Retry') : t('إرسال الطلب','Submit request');
+          if (stale) {
+            view.dirty = false;
+            form.querySelector('[data-cp=back]').textContent = t('تحديث الباقة','Refresh package');
+          }
+        }
+      }
+      void load(view.id,t(...success));
+      void refreshTasks(view, ['تم إرسال الطلب. حدّث قائمة المهام.','Request submitted. Refresh your tasks.']);
+    };
+    return true;
   }
 
   function archiveCounts(info) {
@@ -347,13 +444,17 @@
     }
     filter = {};
     void load(null,t('انتقلت الباقة ومهامها إلى الأرشيف.','Package and tasks moved to the archive.'));
+    void refreshTasks(view, ['تمت الأرشفة. حدّث قائمة المهام.','Archived. Refresh your tasks.']);
+  }
+
+  async function refreshTasks(view, fallback) {
     if (!window.MoshApi.hasRetainedDraft?.() && !window.MoshApi.isSaving?.()) {
       try {
         await window.MoshApi.refresh();
         ui.guard(view.session);
         if (document.querySelector('#tasksApp.active')) void window.renderAllTasks?.();
       } catch {
-        if (ui.owner() === view.session.owner) window.MoshUI19?.toast('تمت الأرشفة. حدّث قائمة المهام.','Archived. Refresh your tasks.');
+        if (ui.owner() === view.session.owner) window.MoshUI19?.toast(...fallback);
       }
     }
   }
@@ -509,7 +610,7 @@
       <h3>${t('محتوى الباقة','Deliverables')}</h3>
       <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
       <h3>${t('المهام المرتبطة','Linked tasks')} <small>(${stats.created})</small></h3>
-      <div>${pkg.tasks.map(taskRow).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير التسويق لإنشاء أول مهمة.','Waiting for the marketing manager to create the first task.')}</p>`}</div>
+      <div>${pkg.tasks.map(task => taskRow(task, view)).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير التسويق لإنشاء أول مهمة.','Waiting for the marketing manager to create the first task.')}</p>`}</div>
       ${pkg.archivePreview ? button('archive',t('حذف الباقة ونقلها للأرشيف','Remove and archive package')) : ''}`);
   }
 
@@ -652,17 +753,18 @@
   function exitForm(toList = false) {
     if (!current(page) || page.saving) return;
     const fromTask = page.fromTask;
-    if (page.dirty && !window.confirm(fromTask
+    if (page.dirty && !window.confirm(page.type === 'revision'
+      ? t('تجاهل سبب التعديل والرجوع؟','Discard the revision reason and go back?') : fromTask
       ? t('ترجع للمهمة وتتجاهل بيانات الباقة غير المحفوظة؟','Return to the task and discard unsaved package details?')
       : t('تجاهل بيانات الباقة غير المحفوظة؟','Discard unsaved package details?'))) return;
-    if (toList) return void load(page.type === 'price' ? page.id : null, '', page.archived);
+    if (toList) return void load(['price','revision'].includes(page.type) ? page.id : null, '', page.archived);
     close();
     if (fromTask) mode.querySelector('[data-cp=service]').focus();
   }
 
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    exitForm();
+    exitForm(page?.type === 'revision');
   });
   archivePanel.addEventListener('click', event => {
     const action = event.target.closest('[data-cp]');
@@ -679,6 +781,7 @@
     const {cp, id, kind} = action.dataset;
     if (cp === 'close' || (cp === 'service' && page.fromTask)) return exitForm();
     if (cp === 'back') return exitForm(true);
+    if (page.type === 'revision') return;
     if (cp === 'refresh') return void (page.records
       ? window.MoshGovernance34.refreshCancelled(dialog) : load(page.id, '', page.archived));
     if (cp === 'current' || cp === 'archives') {
@@ -687,6 +790,7 @@
       return void load(null, '', cp === 'archives');
     }
     if (cp === 'archive') return confirmArchive(page);
+    if (cp === 'revision' && page.type === 'detail') return revision(page, page.data?.tasks?.find(task => String(task.id) === id));
     if (cp === 'price') return editPrice(page);
     if (cp === 'invoice') return void saveBilling(page);
     if (cp === 'keep') return detail(page);

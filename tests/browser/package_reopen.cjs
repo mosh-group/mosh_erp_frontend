@@ -24,8 +24,10 @@ const {setup,origin} = require('./manager_distribution.cjs');
     await page.route('**/api/tasks?*',route=>route.fulfill({json:{
       success:true,data:tasks,meta:{total:1,lastPage:1,customers:[]}
     }}));
-    let mode='blocked';
+    let mode='completed', checks=0;
     await page.route('**/api/r34/tasks/941/package-reopen-options',route=>{
+      checks++;
+      if(mode==='completed')return route.fulfill({status:409,json:{success:false,message:'اكتملت الباقة.'}});
       if(mode==='blocked')return route.fulfill({status:409,json:{success:false,message:'ترتبط الباقة بفاتورة أو مسودة.'}});
       return route.fulfill({json:{success:true,data:{id:'941',version:mode==='stale'?2:1,marketingEmployeeId:mode==='owner'?'m1':'',
         teams:{'التسويق':[{id:'m1',name:'موظف التسويق'},{id:'m2',name:'موظفة التسويق'}],
@@ -45,11 +47,34 @@ const {setup,origin} = require('./manager_distribution.cjs');
     await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
     await page.evaluate(()=>goApp('tasks'));
     const list=page.locator('#allTasksContainer');
+    const firstCheck=page.waitForResponse(res=>res.url().endsWith('/package-reopen-options'));
     await list.locator('.mt54-task-name').first().click();
     const details=list.locator('.mw08-workspace');
     const action=details.getByRole('button',{name:'إعادة فتح للتعديل',exact:true});
+    const refresh=()=>page.evaluate(()=>document.dispatchEvent(new Event('mosh:refreshed')));
+    assert.equal((await firstCheck).status(),409);
+    await page.evaluate(()=>{for(let i=0;i<8;i++)MoshTaskWorkspace08.decorate();});
+    assert.equal(await details.locator('.mw08-native-actions button').filter({hasText:'إعادة فتح للتعديل'}).count(),0);
+    assert.equal(checks,1);
+    mode='contact';
+    await refresh();
     await details.locator('.mw08-management summary').click();
     await action.waitFor();
+    assert.equal(checks,2);
+    const badges=await page.evaluate(()=>{
+      const row=state.salesTasks[0],original={...row};
+      row.history=[...row.history,{type:'package_task_reopened'}];
+      const check=changes=>{
+        Object.assign(row,changes);
+        MoshTaskWorkspace08.decorate();
+        return document.querySelector('#allTasksContainer .mw08-section-head .mt54-package-revision')?.innerText||'';
+      };
+      const values=[check({}),check({status:'in_progress'}),check({employeeState:'new'}),check({deletedAt:'2026-12-26'})];
+      delete row.deletedAt;
+      values.push(check(original));
+      return values;
+    });
+    assert.deepEqual(badges,['','','تعديل بعد النشر','','']);
     assert.equal(await details.locator('.mw08-status').innerText(),'منجزة');
     assert.match(await details.locator('.mw08-facts').innerText(),/لا يوجد تكليف حالي/);
     assert.match(await details.innerText(),/احتُسبت ضمن الباقة/);
@@ -89,6 +114,7 @@ const {setup,origin} = require('./manager_distribution.cjs');
     const contact=dialog.locator('[name=marketingEmployeeId]'),reason=dialog.locator('textarea');
     const close=()=>dialog.locator('[data-r34=close]').click();
     for (const [test,message] of [['blocked','فاتورة'],['stale','تغيّرت المهمة']]) {
+      await action.waitFor();
       mode=test;
       await action.click();
       const alert=dialog.locator('[role=alert]');
@@ -96,6 +122,8 @@ const {setup,origin} = require('./manager_distribution.cjs');
       assert.match(await alert.innerText(),new RegExp(message));
       assert.ok(await submit.isDisabled());
       await close();
+      mode='contact';
+      await refresh();
     }
     mode='contact';
     await action.click();
@@ -112,6 +140,7 @@ const {setup,origin} = require('./manager_distribution.cjs');
     assert.equal(task.status,'completed');
     await close();
     mode='owner';
+    await refresh();
     await action.click();
     await dept.selectOption('التصميم');
     await recipient.selectOption('d1');
