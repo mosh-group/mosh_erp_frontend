@@ -1,0 +1,31 @@
+dialog.mosh-file-share[open]{
+ --ms-bg:#17252c;--ms-fg:#edf4f3;--ms-sub:#bdcbce;--ms-line:#415056;--ms-action:#47dcaf;
+ position:fixed!important;inset:0!important;margin:auto!important;padding:24px!important;
+ width:min(455px,94vw)!important;max-height:90vh!important;max-height:90dvh!important;height:fit-content!important;
+ overflow:auto!important;background:var(--ms-bg)!important;color:var(--ms-fg)!important;box-sizing:border-box;
+ font:15px/1.65 Tahoma,Arial,sans-serif!important;text-align:start;border:1px solid var(--ms-line)!important;
+ border-radius:19px!important;box-shadow:0 24px 80px #0006!important;
+}
+html[data-mosh-theme=light] dialog.mosh-file-share[open]{
+ --ms-bg:#fff;--ms-fg:#142225;--ms-sub:#43565e;--ms-line:#d2dedf;--ms-action:#08765f;
+}
+dialog.mosh-file-share::backdrop{background:#050e16a8}
+dialog.mosh-file-share[open] h2{font-size:19px!important;margin:0;color:var(--ms-fg)!important}
+dialog.mosh-file-share[open] p{margin:10px 0!important;color:var(--ms-sub)!important;line-height:1.7!important}
+dialog.mosh-file-share[open] ol{margin:15px 0;padding:0;max-height:36vh;overflow:auto;border-block:1px solid var(--ms-line)}
+dialog.mosh-file-share[open] li,dialog.mosh-file-share[open] footer{display:flex;gap:8px;align-items:center;padding:10px 0}
+dialog.mosh-file-share[open] li+li{border-top:1px solid var(--ms-line)}
+dialog.mosh-file-share[open] bdi{flex:1;min-width:0;overflow-wrap:anywhere;text-align:start}
+dialog.mosh-file-share[open] footer{flex-wrap:wrap;justify-content:space-between;padding-bottom:0}
+dialog.mosh-file-share[open] :is(a,button){
+ background:transparent!important;border:1px solid var(--ms-line)!important;color:var(--ms-fg)!important;
+ border-radius:12px!important;width:auto!important;height:auto!important;min-height:40px!important;
+ margin:0!important;padding:6px 12px!important;cursor:pointer;font:inherit!important;text-decoration:none!important;
+}
+dialog.mosh-file-share[open] :is(a,button):hover{border-color:var(--ms-action)!important}
+dialog.mosh-file-share[open] button[data-share-send]{background:#31d69d!important;color:#05221c!important;font-weight:700!important}
+dialog.mosh-file-share[open] button[hidden]{display:none!important}
+@media(max-width:500px){dialog.mosh-file-share[open]{padding:17px!important;font-size:14px!important}}
+html dialog.mosh-file-share[data-task-share][open]{--ms-bg:#242931;--ms-fg:#f4f6f9;--ms-sub:#cdd3dc;--ms-line:#515a68;--ms-action:#efca6b}
+html[data-mosh-theme=light] dialog.mosh-file-share[data-task-share][open]{--ms-bg:#fff;--ms-fg:#272218;--ms-sub:#554e45;--ms-line:#ddd8cf;--ms-action:#805b11}
+dialog.mosh-file-share[data-task-share][open] button[data-share-send]{background:#edc357!important;border-color:#edc357!important;color:#241b08!important}
