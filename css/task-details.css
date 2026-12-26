@@ -1,0 +1,204 @@
+/* Task details. Scope all layout and color overrides to the upgraded workspace. */
+#emp47TaskOverlay.mw08-overlay:has(.mt3) #emp47TaskDialog{width:min(1190px,calc(100vw - 36px))!important;height:min(810px,calc(100dvh - 56px))!important;max-height:calc(100dvh - 24px)!important;background:#101112!important;border:1px solid #38393b!important;border-radius:18px!important;overflow:hidden!important}
+#emp47TaskOverlay.mw08-overlay:has(.mt3) #emp47TaskStage{height:100%!important;padding:18px!important;overflow:hidden!important;min-height:0}
+#emp47TaskStage:has(.mt3 .mt3-read:not([hidden]))>.emp47-readonly-note{display:none!important}
+.mw08-workspace.mt3{--mw08-panel:#191a1c;--mw08-line:#38393b;--mw08-muted:#bcb9b3;--mw08-field:#0b0c0e;--mt3-gold:#f1d58e;display:flex!important;flex-direction:column;gap:14px;height:clamp(570px,calc(100dvh - 175px),825px);min-width:0;min-height:0;background:#101112;color:#f5f1ea;overflow:hidden;isolation:isolate;line-height:1.55}
+#emp47TaskStage .mw08-workspace.mt3{height:100%!important}
+.mt3:not(#emp47TaskStage .mt3){padding:14px;border-radius:14px}
+.mt3 .mw08-header{flex:none;display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:14px!important;margin:0!important;padding:14px 18px!important;border:1px solid var(--mw08-line)!important;background:var(--mw08-panel)!important;max-height:30%;overflow:auto}
+.mt3 .mw08-header .mw08-identity{flex:0 1 auto!important;min-width:0}
+.mt3 .mw08-header h2{margin:0!important;font-size:22px!important;line-height:1.45!important;color:inherit!important;overflow-wrap:anywhere}
+.mt3 .mw08-header .mw08-meta{display:inline-block;font-size:12px!important;color:var(--mw08-muted)!important;margin:5px 0 0!important}
+.mt3 .mw08-header .mt3-ref{padding-inline-end:10px;margin-inline-end:10px!important;border-inline-end:1px solid #555}
+.mt3 .mw08-header .mw08-status{align-self:flex-start;flex:none;font-size:12px!important;color:var(--mt3-gold)!important;background:#302918!important;padding:5px 9px!important;border:0!important;border-radius:6px!important}
+.mt3 .mw08-header .mw08-chrome{position:static!important;display:flex!important;align-items:center;min-width:0!important;gap:6px;flex:none;margin:0!important;margin-inline-start:auto!important;padding:0!important;border:0!important;background:none!important}
+.mt3 .mw08-chrome>span:first-child{display:none}
+.mt3 .mw08-chrome button{min-height:40px!important;min-width:40px!important;border-radius:9px!important;color:inherit!important;background:#191a1c!important;border:1px solid #444!important}
+.mw08-workspace.mt3>.sales-task-card{flex:1!important;min-height:0!important;display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;margin:0!important;padding:0!important;gap:0!important;background:transparent!important;overflow:hidden!important}
+.mw08-workspace.mt3.mt3-has-chat>.sales-task-card{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important;column-gap:18px!important;row-gap:12px!important}
+.mt3 .mt3-side{grid-area:1/1/-1/2;display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;gap:10px}
+.mt3 .mt3-body{min-height:0;min-width:0;overflow:auto;flex:1;scrollbar-width:thin;scrollbar-color:#666 #18191a;overscroll-behavior:contain}
+.mt3 .mt3-body .mw08-top{display:flex!important;flex-direction:column!important;gap:12px!important;min-width:0}
+.mt3 .mt3-body .mw08-info,.mt3 .mt3-log,.mt3 .mt3-sub{background:var(--mw08-panel)!important;border:1px solid var(--mw08-line)!important;border-radius:12px!important}
+.mt3 .mt3-body .mw08-info{padding:17px 19px!important}
+.mt3 .mw08-section-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+.mt3 .mw08-section-head h3{margin:0!important;color:inherit!important;font-size:17px!important}
+.mt3 .mt3-read{display:inline-flex;align-items:center;gap:6px;color:#ccba8c;font-size:12px!important}
+.mt3 .mw08-brief{margin:12px 0 15px!important;font-size:15px!important}
+.mt3 .mw08-info .mw08-facts{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;margin:0!important}
+.mt3 .mw08-info .mw08-facts dd{font-size:14px!important}
+.mt3 .mw08-info .r19-task-status-panel{margin:10px 0 0!important;padding:7px 0 0!important}
+.mt3.mt3-has-log .task-activities,.mt3.mt3-has-log .mr49-history,.mt3 .mw08-chat-head,.mt3 .mw08-execution .emp48-actions{display:none!important}
+.mt3 .mw08-execution .emp48-workflow{padding:0!important;margin:0!important;border:none!important;background:none!important}
+.mt3 .mt3-body>.mw08-management{margin-top:12px!important}
+.mt3 .mt3-log>summary,.mt3 .mt3-sub>summary,.mt3 .mt3-more>summary{cursor:pointer;display:flex!important;align-items:center;gap:10px;list-style:none;padding:12px 16px!important;min-height:46px;font-size:14px!important;font-weight:700!important;color:inherit!important}
+.mt3 summary::-webkit-details-marker{display:none}
+.mt3 .mt3-count{margin-inline-start:auto;color:var(--mt3-gold);font-weight:500}
+.mt3 .mt3-log>summary:after,.mt3 .mt3-sub>summary:after{content:"";width:7px;height:7px;transform:rotate(45deg);border-bottom:1.5px solid #bbb;border-right:1.5px solid #bbb;margin:0 4px 4px}
+.mt3 .mt3-sub>summary:after{margin-inline-start:auto}
+.mt3 :is(.mt3-log,.mt3-sub)[open]>summary:after{transform:rotate(225deg);margin-bottom:-3px}
+.mt3 .mt3-log>summary{color:var(--mt3-gold)!important}
+.mt3 .mt3-sub .mw08-children{border:0!important;padding:10px!important}
+.mt3 .mt3-filters{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 10px}
+.mt3 .mt3-items,.mt3 .mt3-delegated{list-style:none;padding:0 15px;margin:0}
+.mt3 .mt3-log:has(.mt3-delegated:not([hidden]) .mw08-event) .mt3-empty{display:none!important}
+.mt3 .mt3-text{white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
+.mt3 .mt3-event,.mt3 .mt3-empty{border-top:1px solid #36393b;padding:12px 0;line-height:1.55}
+.mt3 .mt3-meta{font-size:12px;color:var(--mw08-muted);margin-top:4px}
+.mt3 .mt3-bar:not([hidden]){flex:none;display:flex;align-items:center;gap:8px;justify-content:space-between;position:relative;padding-top:14px;border-top:1px solid var(--mw08-line)}
+.mt3 .mt3-bar .mw08-workflow-actions:not([hidden]){display:flex!important;align-items:center;flex-direction:row-reverse;gap:8px!important;margin-inline-start:auto;flex-wrap:wrap;justify-content:flex-start;max-height:135px;overflow:auto}
+.mt3 .mt3-more{position:relative}
+.mt3 .mt3-more>summary{background:#191a1c!important;border:1px solid #38393b!important;border-radius:9px;min-height:44px;padding:0 12px!important;font-size:13px!important;gap:7px}
+.mt3 .mt3-more>summary:before{content:'•••';font-size:11px;letter-spacing:1px}
+.mt3 .mt3-more .mw08-head-actions{position:absolute!important;bottom:calc(100% + 9px);inset-inline-start:0;z-index:9;display:flex;flex-direction:column;background:#191a1c;padding:7px;min-width:175px;border:1px solid #424449;border-radius:10px;box-shadow:0 8px 24px #0008}
+.mt3 .mt3-bar .btn{border-radius:9px!important;min-height:44px!important;white-space:normal!important;padding:8px 14px!important}
+.mt3 .mt3-bar .mw08-workflow-button{min-width:130px;font-weight:700!important;font-size:14px!important;line-height:1.5!important;border:1px solid #595b5f!important;color:#f5f1ea!important;background:#1d2023!important}
+.mt3 .mt3-bar .mw08-workflow-primary{background:#e5bb43!important;color:#181309!important;border-color:#e5bb43!important}
+.mt3 .mt3-bar [data-workflow-action="finish"]:before{content:'✓';margin-inline-end:6px}
+.mt3 .mt3-bar [data-workflow-action="pause"]:before{content:'Ⅱ';margin-inline-end:6px}
+.mt3 .mw08-task-tabs{display:flex;gap:8px;grid-area:1/2;align-items:center;min-width:0;margin:0!important;padding:0!important}
+.mt3 :is(.mw08-task-tabs,.mt3-filters) button{background:#191a1c!important;border:1px solid var(--mw08-line)!important;border-radius:9px!important;color:inherit!important;line-height:1.5!important;font-weight:700;min-height:42px;padding:8px 13px!important;cursor:pointer}
+.mt3 :is(.mw08-task-tabs,.mt3-filters) button[aria-pressed=true],.mt3[data-task-tab=details] .mw08-task-tabs [data-panel=messages]{color:var(--mt3-gold)!important;border-color:#816939!important;background:#252117!important}
+.mt3 .mw08-task-tabs [data-panel=details],.mt3 .mt3-brief,.mt3 .mt3-last{display:none!important}
+.mt3 .mw08-task-files{grid-area:2/2;min-width:0;overflow:auto}
+.mt3:not([data-task-tab=files]) .mw08-task-files,.mt3[data-task-tab=files] .r34-chat{display:none!important}
+.mt3 .mw08-task-files>section{background:#191a1c;border:1px solid #38393b;border-radius:12px;margin-bottom:10px;padding:12px;overflow-wrap:anywhere}
+/* Chat and files share the second column. Keep the live feed and composer mounted. */
+.mw08-workspace.mt3 .sales-task-card>.r34-chat{grid-area:2/2;height:100%!important;max-height:none!important;background:#242931!important;border:1px solid #515a68!important}
+.mt3 .r34-chat .r34-chat-toolbar{align-items:center;display:flex!important;gap:7px!important;padding:8px 12px!important;margin:0!important;flex-wrap:wrap}
+.mt3 .mt3-chat-title{margin-inline-end:auto;overflow-wrap:anywhere;min-width:0;flex:1 1 106px}
+.mt3 .mt3-chat-title strong{font-size:15px!important}
+.mt3 .mt3-chat-title small{display:block;font-size:12px;color:#c9cdd2}
+.mt3 .r34-chat .r34-chat-toolbar .r34-btn,.mt3 .r34-chat .task-chat-media-actions .r34-btn{background:#3b4350!important;color:#f3f4f6!important;min-height:42px!important;min-width:42px;border:1px solid #535e6e!important;border-radius:8px!important}
+.mt3 .r34-chat .r34-chat-toolbar button.mt3-expand{display:grid;place-items:center;width:44px!important;min-height:44px!important;background:#393328!important;border-color:#867142!important;color:#f5d67f!important;padding:0!important}
+.mt3 .r34-chat .mw08-feed-area{background:#2d323a;border-block:1px solid #515a68;min-height:0}
+.mt3 .r34-chat .task-running-thread{display:flex!important;flex-direction:column!important;gap:10px!important;scrollbar-width:thin;scrollbar-color:#5a636e #2d323a;scrollbar-gutter:auto!important;padding:12px!important;margin:0!important}
+.mt3 .task-running-thread>*{flex:none}
+.mt3 .task-running-thread>:first-child{margin-block-start:auto!important}
+.mt3 .r34-chat .task-chat-row{display:flex!important;align-items:flex-start!important;max-width:88%!important;width:fit-content!important;min-width:0;align-self:flex-end;border:0!important;border-radius:16px 16px 16px 4px!important;padding:9px 13px!important;background:#424b59!important;color:#f4f6f9!important;overflow:visible!important}
+.mt3 .r34-chat .task-chat-row.mine{align-self:flex-start;border-radius:16px 16px 4px 16px!important;background:#f1dfb5!important;color:#2e2516!important}
+.mt3 .r34-chat .task-chat-row :is(.task-chat-line,.task-chat-bubble,.r34-message-text){color:inherit!important;overflow-wrap:anywhere;white-space:pre-wrap;font-size:15px!important;line-height:1.65!important;min-width:0}
+.mt3 .r34-chat .task-chat-row .r34-message-meta{padding-inline-end:32px!important;font-size:12px!important;color:#c4ddf4!important;margin-bottom:4px!important}
+.mt3 .r34-chat .mine .r34-message-meta{color:#755321!important}
+.mt3 .r34-chat .task-chat-row .r36-message-more{color:inherit!important;border:none!important;background:none!important;min-height:26px!important;padding:0 4px!important}
+.mt3 .r34-chat .task-chat-composer{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-rows:auto auto;gap:8px!important;align-items:center!important;padding:12px!important;background:transparent!important;border:0!important;flex:none}
+.mt3 .r34-chat .task-chat-input{grid-column:1/-1!important;grid-row:1!important;height:54px!important;min-height:44px!important;padding:9px 12px!important;color:#eee!important;background:#0b0d0f!important;border:none!important;border-radius:9px!important;line-height:1.5!important;margin:0!important}
+.mt3 .r34-chat .task-chat-media-actions{grid-area:2/1;justify-content:flex-start!important}
+.mt3 .r34-chat [data-chat34=send]{grid-area:2/2;padding:8px 20px!important;min-height:44px!important;background:#d8ad3c!important;color:#1d170a!important;font-weight:700!important;border:0!important;border-radius:9px!important}
+.mt3 .r34-chat .r34-staged{max-height:min(110px,18dvh)!important}
+.mt3 :is(summary,button,textarea):focus-visible{outline:2px solid #e5bb43!important;outline-offset:-2px}
+.mt3 .r34-chat .r34-progress:empty,.mt3 .r34-chat .r34-error:empty,.mt3 [hidden]{display:none!important}
+@media(max-width:800px){
+ #emp47TaskOverlay.mw08-overlay:has(.mt3){padding:8px!important}
+ #emp47TaskOverlay.mw08-overlay:has(.mt3) #emp47TaskDialog{height:calc(100dvh - 18px)!important;width:calc(100vw - 18px)!important;max-height:calc(100dvh - 18px)!important;border-radius:14px!important}
+ #emp47TaskOverlay.mw08-overlay:has(.mt3) #emp47TaskStage{padding:8px!important}
+ .mw08-workspace.mt3{gap:11px}
+ .mt3 .mw08-header{position:relative;gap:8px!important;padding:12px!important;padding-inline-end:58px!important;align-items:flex-start;flex-wrap:wrap!important}
+ .mt3 .mw08-header .mw08-identity{display:contents}
+ .mt3 .mw08-header h2{font-size:20px!important}
+ .mt3 .mw08-header .mw08-meta{font-size:12px!important;order:3!important;margin:0!important}
+ .mt3 .mw08-header .mw08-status{font-size:11px!important;padding:4px 7px!important;max-width:100%}
+ .mt3 .mw08-header .mw08-chrome:not(:has(button+button)){position:absolute!important;inset-inline-end:10px;top:9px}
+ .mt3 .mw08-header .mw08-chrome:has(button+button){flex-wrap:wrap}
+ .mw08-workspace.mt3.mt3-has-chat>.sales-task-card{display:flex!important;flex-direction:column!important;gap:11px!important}
+ .mt3 .mw08-task-tabs{order:-5;gap:7px;flex:none}
+ .mt3 .mw08-task-tabs button{flex:1 1 auto;min-height:44px!important;padding:6px!important;font-size:13px!important}
+ .mt3 .mw08-task-tabs [data-panel=details]{display:block!important}
+ .mt3[data-task-tab=details] .mw08-task-tabs [data-panel=messages]{background:#191a1c!important;color:inherit!important;border-color:var(--mw08-line)!important}
+ .mt3 .mt3-side{flex:1;gap:10px}
+ .mt3 .mt3-body .mw08-info{padding:14px 16px!important}
+ .mt3 .mw08-info .mw08-brief{margin:10px 0 13px!important}
+ .mt3 .mw08-info .mw08-facts{gap:10px!important}
+ .mt3 .mt3-side .mt3-bar{gap:6px;padding:12px 0 4px}
+ .mt3 .mt3-bar .mw08-workflow-actions:not([hidden]){flex:1;gap:6px!important}
+ .mt3 .mt3-bar .mw08-workflow-button{flex:1 1 96px!important;min-width:0!important;padding:7px 4px!important;font-size:13px!important}
+ .mt3 .mt3-more>summary{padding:0 9px!important}
+ .mt3 .mt3-body .mt3-filters{gap:4px;padding-inline:8px}
+ .mt3 .mt3-body .mt3-filters button{padding-inline:6px!important;flex:auto;font-size:12px!important}
+ .mt3.mt3-has-chat .mt3-last:not([hidden]){display:grid!important;grid-template-columns:1fr auto;gap:5px!important;color:#f3f4f6!important;background:#242a32!important;border:1px solid #45505f!important;border-radius:12px!important;text-align:start;cursor:pointer;padding:12px 15px!important;line-height:1.65!important;width:100%;white-space:normal!important}
+ .mt3 .mt3-last b{font-size:13px;color:#bde3ff}
+ .mt3 .mt3-last time{font-size:12px;color:#c6cdd6}
+ .mt3 .mt3-last time:after{content:"‹";margin-inline-start:10px;font-size:17px;line-height:1}
+ .mt3 .mt3-last span,.mt3 .mt3-brief span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;grid-column:1/-1;font-size:14px;overflow-wrap:anywhere}
+ .mt3[data-task-tab=messages] .mt3-brief:not([hidden]){display:block!important;background:#191a1c;border:1px solid #38393b;padding:11px 14px;border-radius:12px;flex:none;order:-4}
+ .mt3 .mt3-brief b{font-size:13px;color:#f1d58e;display:block;margin-bottom:3px}
+ .mw08-workspace.mt3.mt3-has-chat:not([data-task-tab=details]) .mt3-side,.mw08-workspace.mt3.mt3-has-chat[data-task-tab=details] .sales-task-card>.r34-chat{display:none!important}
+ .mw08-workspace.mt3 .sales-task-card>.r34-chat{height:auto!important;flex:1!important;min-height:0!important}
+ .mt3 .r34-chat .r34-chat-toolbar .r34-btn{min-height:44px!important}
+}
+@media(max-width:360px),(max-height:625px){
+ .mt3 .mt3-more>summary:before,.mt3 .mt3-bar .btn:before{display:none}
+ .mt3 .mw08-header h2{font-size:17px!important}
+ .mt3 .mt3-bar .mw08-workflow-button{flex-basis:82px!important;font-size:12px!important}
+ .mt3 .r34-chat .task-chat-composer{padding:7px!important;gap:5px!important}
+ .mt3 .r34-chat .task-chat-input{height:44px!important}
+ .mt3 .r34-chat .r34-chat-toolbar{padding:5px 7px!important}
+ .mt3[data-task-tab=messages] .mt3-brief:not([hidden]){display:none!important}
+}
+@media(max-height:480px){
+ .mt3.mt3-has-chat[data-task-tab=messages]>.mw08-header{display:none!important}
+ .mt3 .r34-chat .task-chat-composer{display:flex!important}
+ .mt3 .r34-chat .task-chat-media-actions{max-width:38%;overflow:auto}
+}
+/* Use the app viewport on phones too, without depending on OS fullscreen support. */
+html:has(.mw08-workspace.mt3-full),body:has(.mw08-workspace.mt3-full){overflow:hidden!important}
+#emp47TaskOverlay.mt3-full.mw08-overlay{padding:0!important}
+#emp47TaskOverlay.mw08-overlay.mt3-full:has(.mt3) #emp47TaskDialog{inset:0!important;width:100vw!important;height:100dvh!important;max-height:none!important;transform:none!important;border:0!important;border-radius:0!important}
+#emp47TaskOverlay.mw08-overlay.mt3-full:has(.mt3) #emp47TaskStage{padding:0!important}
+.mw08-workspace.mt3.mt3-full{position:fixed!important;inset:0!important;width:100vw!important;height:100dvh!important;z-index:10000;padding:0!important;border-radius:0!important}
+.mw08-workspace.mt3.mt3-full>:not(.sales-task-card),.mw08-workspace.mt3.mt3-full>.sales-task-card>:not(.mt3-full-chat){display:none!important}
+.mw08-workspace.mt3.mt3-full>.sales-task-card{display:flex!important;flex-direction:column!important;padding:0!important}
+.mw08-workspace.mt3.mt3-full .sales-task-card>.r34-chat.mt3-full-chat{display:flex!important;width:100%!important;height:100%!important;flex:1;border:0!important;border-radius:0!important}
+.mt3 .mt3-full-chat .mt3-chat-title strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mt3 .mt3-full-chat .task-running-thread,.mt3 .mt3-full-chat .task-chat-composer{padding-inline:max(14px,calc((100vw - 900px)/2))!important}
+.mt3 .mt3-full-chat .task-chat-composer{padding-bottom:max(10px,env(safe-area-inset-bottom))!important}
+@media(min-width:801px){.mt3 .mt3-full-chat .task-chat-row{max-width:min(620px,85%)!important}}
+/* The department app also sets a viewport height on legacy .pv-task-card chats. */
+html body #appShell .mw08-workspace.mt3 .sales-task-card>.r34-chat{height:100%!important;min-height:0!important;max-height:none!important;background:#242931!important}
+html body #appShell .mw08-workspace.mt3 .task-running-thread{min-height:0!important;height:100%!important;background:transparent!important}
+html body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 .task-chat-row :is(.task-chat-line,.task-chat-bubble){max-width:100%!important;background:transparent!important;padding:0!important;border:0!important;box-shadow:none!important}
+html body #appShell .mw08-workspace.mt3 .r34-chat button.mt3-expand{background:#393328!important;border-color:#867142!important;color:#f5d67f!important;height:44px!important;min-height:44px!important}
+html body #appShell .mw08-workspace.mt3 .mt3-bar button{min-height:44px!important;height:auto!important}
+html body #appShell .mw08-workspace.mt3 .mt3-bar .mw08-workflow-primary{background:#e5bb43!important;color:#181309!important}
+html body #appShell .mw08-workspace.mt3 .sales-task-card .mw08-task-tabs button[aria-pressed=true],html body #appShell .mw08-workspace.mt3[data-task-tab=details] .mw08-task-tabs [data-panel=messages]{color:#f1d58e!important;border-color:#816939!important;background:#252117!important}
+@media(max-width:800px){
+ html body #appShell .mw08-workspace.mt3[data-task-tab=details] .mw08-task-tabs [data-panel=messages]{background:#191a1c!important;color:#f5f1ea!important;border-color:var(--mw08-line)!important}
+ .mt3 .mt3-last time:after{content:'❮';font-size:12px}
+}
+.mt3 .mt3-read:before{content:'';width:14px;height:14px;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Crect x='5' y='10' width='14' height='11' rx='2'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3m-4 4v3'/%3E%3C/svg%3E") center/contain no-repeat}
+/* Preserve row coordinates for R34’s scroll-anchor binary search. Offset the feed gap. */
+.mt3.mt3-has-log .r34-chat .task-chat-row[data-message34^="MR49/"]:is([data-message34^="MR49/start/"],[data-message34^="MR49/receive/"],[data-message34^="MR49/pause/"],[data-message34^="MR49/submit/"],[data-message34^="MR49/return/"]){visibility:hidden!important;pointer-events:none;flex:0 0 0!important;min-height:0!important;height:0!important;overflow:hidden!important;padding:0!important;margin:0 0 -10px!important}
+.mt3 .mt3-log .mt3-event[data-mt3-group="execution"]{border-inline-start:2px solid #b49345;padding-inline-start:10px}
+.mt3 .mt3-log .mt3-event[data-mt3-group="admin"]{border-inline-start:2px solid #547b91;padding-inline-start:10px}
+.mt3 .r34-chat .task-running-thread>.task-chat-row:not([data-message34^="MR49/"]):nth-child(1 of .task-chat-row:not([data-message34^="MR49/"])){margin-block-start:auto!important}
+/* Native scroll restoration runs synchronously after resizing and replacing a feed. */
+html body :is(#appShell,#emp47TaskOverlay) .mt3 .r34-chat .task-running-thread{scroll-behavior:auto!important}
+/* The legacy running-task card uses display:flex !important even on inactive tabs. */
+html body #appShell .mw08-workspace.mt3[data-task-tab=files] .sales-task-card>.r34-chat{display:none!important}
+@media(max-width:800px){
+ html body #appShell .mw08-workspace.mt3[data-task-tab=details] .sales-task-card>.r34-chat{display:none!important}
+}
+/* Light theme: keep the existing application surfaces and contrast in the task overlay. */
+html[data-mosh-theme=light] #emp47TaskOverlay.mw08-overlay:has(.mt3) #emp47TaskDialog,
+html[data-mosh-theme=light] .mw08-workspace.mt3{background:#f6f5f1!important;color:#29251e!important;--mw08-panel:#fff;--mw08-line:#d6d2ca;--mw08-field:#fff;--mw08-muted:#635d52;--mt3-gold:#76520a}
+html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 :is(.mw08-header,.mw08-info,.mw08-facts dd,.mw08-brief,.mw08-identity,.mt3-log,.mt3-sub,.mw08-management,.mw08-editor,.mw08-task-files>section,.mt3-brief,.mw08-chrome button,.mt3-more .mw08-head-actions,.mt3-more summary,.mt3-filters button,.mw08-task-tabs button){background:#fff!important;color:#29251e!important;border-color:#d6d2ca!important}
+html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 :is(.mt3-brief b,.mw08-meta,.mw08-notes,.mt3-read,.mt3-meta,.mw08-editor summary,.mk29-task-guide summary,.r19-task-status-panel,.r19-task-status-panel>*,.mr49-cycle-hint,.mw08-workflow-feedback,.mw08-facts dt){color:#665b47!important}
+html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 :is(.mw08-status,.mt3-filters button[aria-pressed=true],.mw08-task-tabs button[aria-pressed=true]){background:#fcf3dc!important;color:#684804!important;border-color:#ad8b43!important}
+@media(min-width:801px){
+ html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3[data-task-tab=details] .mw08-task-tabs button[data-panel=messages]{background:#fcf3dc!important;color:#684804!important;border-color:#ad8b43!important}
+}
+html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 .sales-task-card>.r34-chat,
+html[data-mosh-theme=light] .mw08-workspace.mt3 .mt3-last:not([hidden]){background:#eef3f8!important;color:#24354c!important;border-color:#b6c7d6!important}
+html[data-mosh-theme=light] .mw08-workspace.mt3 :is(.mt3-last b,.mt3-last time,.mt3-chat-title small){color:#325277!important}
+html[data-mosh-theme=light] .mw08-workspace.mt3 .mw08-feed-area{background:#e9edf1!important;border-color:#bcc5cf!important}
+html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 .r34-chat .task-chat-row:not(.mine){background:#fff!important;color:#28374a!important}
+html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 .r34-chat .task-chat-row:not(.mine) .r34-message-meta{color:#384e65!important}
+html[data-mosh-theme=light] .mw08-workspace.mt3 .mt3-event{border-top-color:#dfdcd6}
+html[data-mosh-theme=light] body :is(#appShell,#emp47TaskOverlay) .mt3 .r19-task-status-panel :is(.r19-task-normal,.r19-task-status-label){color:#62543b!important}
+@media(max-width:800px){
+ .mt3 .mt3-body .mw08-top{gap:9px!important}
+ .mt3 .mt3-body .mw08-info{padding-block:11px!important}
+ .mt3 .mt3-body .mw08-info .mw08-editor:not([open]){margin:7px 0 0!important;padding:5px 0 0!important}
+ .mt3 .mt3-body .mw08-info .mk29-task-guide:not([open]){margin:5px 0 0!important}
+ .mt3 .mt3-body .mw08-info .mw08-editor>summary{display:flex;align-items:center;min-height:42px}
+}

@@ -318,13 +318,13 @@ html[data-mosh-theme=light] .mgr28-classified[data-intent=finish]{--intent-color
 .mw08-task-files{padding:16px;overflow-wrap:anywhere}
 .mw08-file-row{padding:12px 0;border-bottom:1px solid var(--line)}
 /* The compact shell also forces the conversation to display with !important. */
-:is(#appShell,#emp47TaskOverlay) .mw08-workspace[data-task-tab]:not([data-task-tab=messages]) .r34-chat,
-.mw08-workspace[data-task-tab]:not([data-task-tab=messages]) .r34-chat,
-.mw08-workspace[data-task-tab]:not([data-task-tab=files]) .mw08-task-files,
-.mw08-workspace[data-task-tab=files]>.sales-task-card>:not(.mw08-task-files),
-.mw08-workspace[data-task-tab=messages]>.sales-task-card>:not(.r34-chat),
-.mw08-workspace[data-task-tab]:not([data-task-tab=details])>.mw08-execution,
-.mw08-workspace[data-task-tab] .r34-chat>.mw08-chat-head{display:none!important}
+:is(#appShell,#emp47TaskOverlay) .mw08-workspace:not(.mt3)[data-task-tab]:not([data-task-tab=messages]) .r34-chat,
+.mw08-workspace:not(.mt3)[data-task-tab]:not([data-task-tab=messages]) .r34-chat,
+.mw08-workspace:not(.mt3)[data-task-tab]:not([data-task-tab=files]) .mw08-task-files,
+.mw08-workspace:not(.mt3)[data-task-tab=files]>.sales-task-card>:not(.mw08-task-files),
+.mw08-workspace:not(.mt3)[data-task-tab=messages]>.sales-task-card>:not(.r34-chat),
+.mw08-workspace:not(.mt3)[data-task-tab]:not([data-task-tab=details])>.mw08-execution,
+.mw08-workspace:not(.mt3)[data-task-tab] .r34-chat>.mw08-chat-head{display:none!important}
 
 /* A review stays available alongside the task conversation and attachments. */
 .mw08-workspace .task-follow-panel {

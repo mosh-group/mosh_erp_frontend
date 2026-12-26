@@ -21,7 +21,7 @@ function fixture(employeeState='new'){
  const r={id:t.id,root:new Element(),card:new Element(),execution:new Element(),workflowActions:new Element(),workflowFeedback:new Element()};r.card.sources=[];r.execution.sources=[];
  const context={state:{salesTasks:[t]},PRODUCTIVE_DEPARTMENTS:{marketing:{department:'التسويق'}},document:{body:{},createElement:()=>new Element(),querySelectorAll:()=>[],addEventListener(){}},MutationObserver:class{observe(){}},requestAnimationFrame:()=>1};
  context.window={MoshAuth37:{current:()=>({id:'USR/1'}),canModule:(app,k)=>app==='marketing'&&permissions[k]},MoshEmployeeTasks41:{isMine:()=>mine},MoshTaskInbox49:{isBusy:()=>busy},MoshReceiptModel49:{category:()=>groupOverride||({new:'new',received:'active',working:'active',paused:'active',submitted:'review'})[t.employeeState],label:()=>''}};
- vm.createContext(context);vm.runInContext(source.replace('window.MoshTaskWorkspace08={','window.testWorkflow={workflowActions,syncWorkflowActions};window.MoshTaskWorkspace08={'),context);
+ vm.createContext(context);vm.runInContext(source.replace('window.MoshTaskWorkspace08={','window.testWorkflow={workflowActions,syncWorkflowActions,guardSubtask};window.MoshTaskWorkspace08={'),context);
  const api=context.window.testWorkflow;
  function native(handler,kind,id=t.id,overlay=false){const b=new Element();b.workspace=r.root;b.textContent=handler;b.listeners.click=()=>clicks.push(handler);if(overlay){b.dataset.emp48Action=kind;b.workflow={dataset:{taskId:id}};r.execution.sources.push(b);}else{b.attrs.onclick=handler+'('+JSON.stringify(id)+',"content","التسويق")';r.card.sources.push(b);}return b;}
  return {t,r,permissions,context,api,native,clicks,kinds:()=>Array.from(api.workflowActions(r),x=>x.kind),setMine:v=>mine=v,setBusy:v=>busy=v,setGroup:v=>groupOverride=v};
@@ -84,4 +84,25 @@ test('header buttons update in place and disappear when no longer relevant',()=>
 test('actual native approval markup prefixed with return is promoted to the header',()=>{
  const f=fixture('submitted');const b=f.native('managerFinishAndInvoice');b.attrs.onclick='return managerFinishAndInvoice("TASK/1","content","التسويق")';assert.deepEqual(f.kinds(),['approve']);
  b.attrs.onclick='return window.managerFinishAndInvoice("TASK/1","content","التسويق")';assert.deepEqual(f.kinds(),['approve']);
+});
+
+test('subtask controls follow the child department grants, even outside the parent stage',()=>{
+ for(const edit of [false,true]){
+  const {r,t,permissions,api,context}=fixture();
+  const save=new Element(),field=new Element(),remove=new Element(),approve=new Element();
+  const actions=new Element();
+  actions.sources=[save];
+  r.saveActions=actions;
+  r.stage={id:'subTaskDetailsWorkspace'};
+  r.editorBody={querySelectorAll:()=>[field]};
+  r.nativeActions={querySelectorAll:s=>s==='.delete-task-btn'?[remove]:[approve]};
+  t.parentTaskId='PARENT';
+  Object.assign(permissions,{edit,delete:false,approve:true});
+  api.guardSubtask(r,t,context.window.MoshAuth37);
+  assert.equal(actions.hidden,!edit);
+  assert.equal(field.disabled,!edit);
+  assert.equal(save.disabled,!edit);
+  assert.ok(remove.disabled&&remove.hidden);
+  assert.ok(!approve.disabled&&!approve.hidden);
+ }
 });

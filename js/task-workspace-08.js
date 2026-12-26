@@ -513,6 +513,138 @@
    setUi(notice,'تعذّر تحميل إجراءات التفويض. أعد فتح السجل للمحاولة مجدداً.','Unable to load delegated actions. Reopen the log to retry.');
   }
  }
+ // The workspace owns the layout only. Native controls, the chat composer and
+ // the delegated work log continue to own permissions and mutations.
+ const isReceipt=m=>/^MR49\/(receive|start|submit|pause|return)\//.test(m?.id||'');
+ function positionChat(r){
+  const chat=$('.r34-chat',r.card);
+  if(!chat||!chat.getClientRects().length)return;
+  if(window.MoshChat34?.layout)window.MoshChat34.layout(chat);
+  else if(!r.mt.lastFeed){
+   const feed=$('.task-running-thread',chat);
+   if(feed){
+    feed.scrollTop=feed.scrollHeight;
+    requestAnimationFrame(()=>{if(feed.isConnected&&feed.clientHeight)feed.scrollTop=feed.scrollHeight;});
+   }
+  }
+  r.mt.lastFeed=chat;
+ }
+ function setupDetails(r){
+  const side=make('div','mt3-side'),content=make('div','mt3-body'),bar=make('div','mt3-bar');
+  const more=disclosure('المزيد','mt3-more'),last=make('button','mt3-last r35-ui-navigation');
+  more.firstElementChild.setAttribute('aria-label',englishLabel('المزيد'));
+  last.type='button';
+  const sender=make('b'),time=make('time'),preview=make('span');
+  last.append(sender,time,preview);last.hidden=true;
+  last.addEventListener('click',()=>{
+   const b=r.taskTabs?.nav.querySelector('[data-panel="messages"]');
+   if(b){b.click();b.focus({preventScroll:true});}
+  });
+  const log=make('div','mt3-timeline'),delegated=make('div','mt3-delegated');
+  const read=nodeUi('small','mt3-read','البيانات الأساسية للقراءة فقط');
+  setUi(read,'البيانات الأساسية للقراءة فقط','Basic details are read-only');
+  r.readHead.append(read);
+  const sub=disclosure('المهام الفرعية','mt3-sub');
+  const brief=make('div','mt3-brief'),label=make('b'),copy=make('span');
+  setUi(label,'المطلوب','Task brief');brief.append(label,copy);
+  const ref=$('.mw08-meta',r.header);
+  if(ref)ref.classList.add('mt3-ref');
+  // Reuse the original close/back controls as well as the existing transfer handler.
+  r.header.append(r.chrome);
+  more.append(r.actions);
+  bar.append(more,r.workflowActions);
+  more.addEventListener('click',event=>{if(event.target.closest('button'))more.open=false;});
+  more.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&more.open){event.preventDefault();event.stopPropagation();more.open=false;more.firstElementChild.focus();}
+  });
+  more.addEventListener('focusout',event=>{if(event.relatedTarget&&!more.contains(event.relatedTarget))more.open=false;});
+  r.root.addEventListener('pointerdown',event=>{if(more.open&&!more.contains(event.target))more.open=false;});
+  r.root.classList.add('mt3');
+  r.card.prepend(side);
+  side.append(content,bar);
+  content.append(r.top,r.execution,r.workflowFeedback,r.management);
+  r.top.append(last,sub,log);
+  r.mt={side,content,bar,more,last,preview,sender,time,log,sub,delegated,brief,copy,read,filter:'all'};
+  log.addEventListener('click',e=>{
+   const b=e.target.closest('[data-mt3-filter]');if(!b)return;
+   r.mt.filter=b.dataset.mt3Filter;
+   const record=task(r.id);if(record)updateLog(r,record);
+   $('[aria-pressed="true"]',log)?.focus({preventScroll:true});
+  });
+ }
+ function updateLog(r,t){
+  const v=r.mt,model=window.MoshTaskTimeline;
+  if(!model)return;
+  const key=JSON.stringify([v.filter,document.documentElement.lang,t._workDelegated,t.history,
+   (t.workChat||[]).filter(m=>m.system||isReceipt(m)).map(m=>[m.id,m.by,m.time,m.text])]);
+  if(key!==v.logKey){
+   const open=$('details',v.log)?.open||false;
+   v.logKey=key;
+   v.log.innerHTML=model.render(t,v.filter);
+   const details=$('details',v.log);
+   if(t._workDelegated){
+    details.append(v.delegated);
+    v.delegated.hidden=v.filter==='execution';
+   }
+   details.open=open;
+   details.addEventListener('toggle',()=>{
+    if(!details.open&&v.delegated.dataset.workLoadFailed)delete v.delegated.dataset.loadedWorkActions;
+    if(details.open&&v.filter!=='execution')void showWorkActions(task(r.id),v.delegated);
+   });
+   r.root.classList.add('mt3-has-log');
+  }
+  if(t._workDelegated&&$('details',v.log)?.open&&v.filter!=='execution')void showWorkActions(t,v.delegated);
+ }
+ function present(r,t){
+  if(!t)return;
+  if(!r.mt)setupDetails(r);
+  const v=r.mt,chat=$('.r34-chat',r.card),tabs=r.taskTabs;
+  // A hidden panel may be selected without making its underlying controls available.
+  const hasChat=!!(tabs&&chat&&permitted(chat)&&String(chat.dataset.chat34Task)===String(t.id));
+  r.root.classList.toggle('mt3-has-chat',hasChat);
+  if(tabs&&tabs.nav.parentNode!==r.card){
+   v.side.after(tabs.nav,v.brief);
+   tabs.nav.addEventListener('click',()=>{v.more.open=false;});
+  }
+  if(tabs&&tabs.nav.hidden===hasChat)tabs.nav.hidden=!hasChat;
+  if(r.follow&&r.follow.parentNode!==v.content)v.content.insertBefore(r.follow,r.top);
+  if(!r.workflowFeedback.hidden&&r.workflowFeedback.textContent&&v.content.firstElementChild!==r.workflowFeedback)v.content.prepend(r.workflowFeedback);
+  v.read.hidden=!r.readOnly;
+  setUi($('h3',r.readHead),'المطلوب','Task brief');
+  const available=all('button',r.actions).some(b=>!b.hidden&&!b.classList.contains('mosh-auth-hidden')&&b.style.display!=='none');
+  v.more.hidden=!available;
+  if(!available&&v.more.open)v.more.open=false;
+  v.bar.hidden=!available&&r.workflowActions.hidden;
+  const sub=$(':scope>.mw08-children:not(.sd32-root-panel,.sd32-child-context)',r.top);
+  if(sub&&sub!==v.subPanel){
+   v.subPanel=sub;
+   v.sub.append(sub);
+   if($('tr.data,[data-board-child]',sub))v.sub.open=true;
+  }
+  v.sub.hidden=!v.subPanel||v.subPanel.hidden;
+  if(v.subPanel){
+   const count=all('tr.data,[data-board-child]',v.subPanel).length;
+   setUi($('summary',v.sub),'المهام الفرعية ('+count+')','Subtasks ('+count+')');
+  }
+  updateLog(r,t);
+  if(hasChat){
+   const messages=t.workChat||[];
+   const m=messages.slice().reverse().find(m=>m&&!m.system&&!m.deletedAt&&!isReceipt(m));
+   v.last.hidden=!m;
+   if(m){
+    const author=m.by||m.author||m.userName||m.sender||'';
+    set(v.sender,document.documentElement.lang==='en'?'Last message'+(author?' from '+author:''):'آخر رسالة'+(author?' من '+author:''));
+    const stamp=new Date(m.time||m.at||m.createdAt);
+    set(v.time,Number.isFinite(stamp.getTime())?stamp.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'');
+    set(v.preview,m.text||m.message||m.body||m.note||m.name||englishLabel('مرفق'));
+   }
+   set(v.copy,t.description||'');
+   v.brief.hidden=!t.description;
+  }else v.last.hidden=true;
+  window.MoshTaskExpand?.mount(r.root,t);
+  if(hasChat&&chat!==v.lastFeed&&chat.getClientRects().length)positionChat(r);
+ }
+
  function updateTaskTabs(r,t,chat){
   if(!chat||!t)return;
   if(!r.taskTabs){
@@ -525,36 +657,15 @@
     const b=button(label,()=>{
      r.root.dataset.taskTab=key;
      if(overlay)overlay.dataset.taskPanel=key;
-     if(key==='messages')window.MoshChat34?.layout?.($('.r34-chat',r.card));
+     if(key==='messages')positionChat(r);
      for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab===b));
     });
     b.dataset.panel=key;b.setAttribute('aria-pressed',String(key===initial));nav.append(b);
    }
    r.header.after(nav);r.card.append(files);r.root.dataset.taskTab=initial;
-   const history=disclosure('سجل العمل','mw08-editor'),events=make('div');
-   const delegated=make('div');
-   history.append(delegated,events);r.info.append(history);
-   history.addEventListener('toggle',()=>{
-    if(!history.open&&delegated.dataset.workLoadFailed)delete delegated.dataset.loadedWorkActions;
-    if(history.open)void showWorkActions(task(r.id),delegated);
-   });
-   r.taskTabs={nav,files,history,events,delegated};
+   r.taskTabs={nav,files};
   }
   const {nav,files}=r.taskTabs;
-  const history=t.history||[],signature=JSON.stringify([history,t._workDelegated]);
-  if(r.taskTabs.history.open)void showWorkActions(t,r.taskTabs.delegated);
-  if(r.historySignature!==signature){
-   r.historySignature=signature;
-   r.taskTabs.history.hidden=!history.length&&!t._workDelegated;
-   r.taskTabs.events.replaceChildren(...history.map(h=>{
-    const entry=make('article','mw08-event');
-    const caption=make('span');
-    if(window.MoshTaskUI?.historyMarkup)caption.innerHTML=window.MoshTaskUI.historyMarkup(h.text);
-    else caption.textContent=h.text||'';
-    entry.append(make('small','',[h.by,h.time].filter(Boolean).join(' · ')),caption);
-    return entry;
-   }));
-  }
   const keyOf=item=>item.attachmentKey||item.key||item.fileKey||item.storageKey||item.id||item;
   const creation=new Map(),conversation=new Map();
   for(const item of t.attachments||[])if(!item.deletedAt)creation.set(keyOf(item),item);
@@ -565,7 +676,7 @@
    if(message.deletedAt)conversation.delete(key);
    else conversation.set(key,{...metadata,...message});
   }
-  const messageCount=(t.workChat||[]).length,fileCount=creation.size+conversation.size;
+  const messageCount=(t.workChat||[]).filter(m=>!isReceipt(m)).length,fileCount=creation.size+conversation.size;
   setUi(nav.children[1],`المحادثة (${messageCount})`,`Conversation (${messageCount})`);
   setUi(nav.children[2],`المرفقات (${fileCount})`,`Attachments (${fileCount})`);
   const section=(label,items,empty)=>`<section><h3>${uiLabel(label+' ('+items.size+')',englishLabel(label)+' ('+items.size+')')}</h3>${items.size
@@ -622,6 +733,26 @@
   root.addEventListener('input',e=>{if(e.target.closest('.mw08-editor'))schedule();});
   return r;
  }
+ // A subtask is mounted next to the parent stage. Its controls cannot inherit
+ // the parent's overlay lock. Check the child's own department instead.
+ function guardSubtask(r,t,auth){
+  if(r.stage.id!=='subTaskDetailsWorkspace'||!t?.parentTaskId)return;
+  const app=workflowApp(t);
+  const can=action=>!!(app&&auth?.canModule?.(app,action,'work'));
+  if(!can('edit')){
+   r.saveActions.hidden=true;
+   for(const el of all('input,select,textarea,button',r.editorBody).concat(all('button',r.saveActions))){
+    if(!el.disabled)el.disabled=true;
+   }
+  }
+  for(const [selector,permission] of [['.delete-task-btn','delete'],['button[onclick*="finishSubTask"]','approve']]){
+   if(can(permission))continue;
+   for(const el of all(selector,r.nativeActions)){
+    if(!el.disabled)el.disabled=true;
+    if(!el.hidden)el.hidden=true;
+   }
+  }
+ }
  function arrange(r){
   const {card,editorBody,info,top,management,nativeActions,execution}=r;
   // Preserve original field IDs and listeners, including deadline controls and permission locks.
@@ -635,25 +766,32 @@
   const support=$('.task-support-panel',card);if(support&&support.parentElement!==management)management.append(support);
   const shared=$('.sd32-root-panel,.sd32-child-context',card);if(shared&&shared.parentElement!==top){shared.classList.add('mw08-children');top.append(shared);}
   const childPanel=all('.panel',card).find(p=>!p.closest('.mw08-management')&&(p.hasAttribute('data-board-children')||$('button[onclick*="openSubTaskModal"]',p)||$('h3',p)?.textContent.trim()==='المهام الفرعية'));
-  if(childPanel&&childPanel.parentElement!==top){childPanel.classList.add('mw08-children');top.append(childPanel);}
+  if(childPanel&&childPanel.parentElement!==top&&childPanel.parentElement!==r.mt?.sub){childPanel.classList.add('mw08-children');top.append(childPanel);}
   if(childPanel){const packageInfo=all(':scope>div',card).find(n=>n!==top&&n.textContent.trim().startsWith('تقدم الباقة:'));if(packageInfo){packageInfo.classList.add('mw08-package-info');childPanel.append(packageInfo);}const table=$('table',childPanel),headers=table?all('th',table).map(n=>n.textContent.trim()):[];if(table)all('tr.data',table).forEach(row=>all('td',row).forEach((cell,i)=>{if(headers[i])attrUi(cell,'data-mw08-label',headers[i]);}));}
   let chat=$('.r34-chat',card);const sourceTask=task(r.id);
   if(!chat&&sourceTask&&window.MoshAlerts19?.canViewTask(sourceTask)&&window.MoshChat34){card.insertAdjacentHTML('beforeend',window.MoshChat34.html(sourceTask));chat=$('.r34-chat',card);}
   if(chat&&chat.parentElement!==card)card.append(chat);
   updateTaskTabs(r,sourceTask,chat);
   // Existing subtask completion and package information remain available, with original actions.
-  all(':scope>div',card).filter(n=>n!==top&&!n.classList.contains('r19-task-status-panel')&&!n.classList.contains('r34-chat')&&!n.classList.contains('mw08-management')).forEach(n=>{
+  all(':scope>div',card).filter(n=>n!==top&&n!==r.mt?.side&&!n.classList.contains('r19-task-status-panel')&&!n.classList.contains('r34-chat')&&!n.classList.contains('mw08-management')).forEach(n=>{
    if(n.querySelector('button[onclick*="finishSubTask"]'))nativeActions.append(n);
    else if(n.classList.contains('panel')&&!n.children.length&&!n.textContent.trim())n.classList.add('mw08-empty-wrapper');
   });
-  const hasChildren=all(':scope>.mw08-children',top).some(p=>!p.hidden);r.root.classList.toggle('mw08-has-children',hasChildren);
+  const hasChildren=all(':scope>.mw08-children,:scope>.mt3-sub>.mw08-children',top).some(p=>!p.hidden);r.root.classList.toggle('mw08-has-children',hasChildren);
   const auth=window.MoshAuth37;
+  guardSubtask(r,sourceTask,auth);
+  const deadline=taskInput(editorBody,'taskEditDueDate_',r.id);
+  if(deadline?.disabled||deadline?.readOnly){
+   for(const el of all('.r34-deadline select,.r34-deadline input',editorBody))if(!el.disabled)el.disabled=true;
+  }
   const marketingEmployee=auth?.taskScope?.()==='mine'&&auth?.departmentApp?.()==='marketing';
   if(marketingEmployee){
    all('input,textarea,select,button',editorBody).forEach(control=>{if(!control.disabled)control.disabled=true;});
    r.saveActions.hidden=true;
   }
-  const editable=!marketingEmployee&&all('input,textarea,select',editorBody).some(n=>!n.disabled&&!n.readOnly&&!n.hidden&&!n.closest('[hidden]'));
+  r.readOnly=marketingEmployee||!!r.root.closest('.emp47-readonly')||r.saveActions.hidden||
+   !all('.save-btn',r.saveActions).some(b=>permitted(b)&&!b.disabled);
+  const editable=!r.readOnly&&all('input,textarea,select',editorBody).some(n=>!n.disabled&&!n.readOnly&&!n.hidden&&!n.closest('[hidden]'));
   setUi($('summary',r.editor),editable?'تعديل التفاصيل':'عرض التفاصيل');
   const target=$('[id^="managerTransferDept_"]',card)||taskInput(card,'taskEditDepartment_',r.id);
   const transferAction=$('button[onclick*="managerTransferTask"]',card),t=task(r.id);
@@ -766,7 +904,7 @@
   let note=$(':scope>.mw08-notes',r.info);if(!note){note=disclosure('ملاحظات قبل التنفيذ','mw08-notes');note.append(make('p'));r.info.insertBefore(note,r.editor);}set($('p',note),t.notes||'');note.hidden=!t.notes;
  }
  function decorate(){
-  frame=0;all('.sales-task-card').forEach(card=>{const r=ensure(card);if(r){arrange(r);refresh(r);syncWorkflowActions(r);}});
+  frame=0;all('.sales-task-card').forEach(card=>{const r=ensure(card);if(r){arrange(r);refresh(r);syncWorkflowActions(r);present(r,task(r.id));}});
   if(routeMenu&&!routeMenu.trigger.getClientRects().length)closeRoute();
  }
  function schedule(){if(!frame)frame=requestAnimationFrame(decorate);}
