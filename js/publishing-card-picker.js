@@ -7,6 +7,7 @@
   const label = (ar,en) => window.MoshLanguage?.markup(ar,en) ?? text(ar,en);
   const units = new Intl.NumberFormat('en-US');
   const money = (n,code) => {
+    if (n < 0n) return '−' + money(-n,code);
     const scale = code === 'JOD' ? 1000n : 100n;
     return units.format(n/scale) + '.' + String(n%scale).padStart(code === 'JOD' ? 3 : 2,'0') + ' ' + code;
   };
@@ -18,12 +19,17 @@
     const [whole,part=''] = amount.split('.');
     return BigInt(whole + part.padEnd(2,'0'));
   };
+  const validReserves = c => (c.allocations == null && !c.reservedCents) ||
+    (Array.isArray(c.allocations) && Number.isSafeInteger(c.version) &&
+      c.allocations.every(a => typeof a?.customerId === 'string' && a.customerId && typeof a.customer === 'string' &&
+        Number.isSafeInteger(a.amountCents) && a.amountCents > 0) &&
+      c.allocations.reduce((n,a) => n+a.amountCents,0) === c.reservedCents);
   const valid = c => typeof c?.id === 'string' && c.id && typeof c.bank === 'string' &&
     /^\d{4}$/.test(c.last4) && /^[A-Z]{3}$/.test(c.currency) &&
     Number.isInteger(c.feeBps) && c.feeBps >= 0 && c.feeBps <= 10000 &&
-    (c.balanceCents == null || Number.isSafeInteger(c.balanceCents));
+    (c.balanceCents == null || Number.isSafeInteger(c.balanceCents)) && validReserves(c);
 
-  function attach(form,session,fixedCurrency) {
+  function attach(form,session,fixedCurrency,customerId) {
     if (!allowed()) return null;
     const root = form.querySelector('[data-funding-picker]');
     const amount = form.elements.spentAmount;
@@ -47,12 +53,20 @@
       '<div class="funding-balances">' +
       '<span>' + label('رصيد البطاقة الحالي','Current card balance') + '<bdi dir="ltr" data-card-current></bdi><bdi dir="ltr" data-card-usd hidden></bdi></span>' +
       '<span data-card-projection hidden>' + label('المتبقي بعد الخصم','Balance after debit') +
-      '<bdi dir="ltr" data-card-remaining></bdi><bdi dir="ltr" data-card-usd hidden></bdi></span></div></div>';
+      '<bdi dir="ltr" data-card-remaining></bdi><bdi dir="ltr" data-card-usd hidden></bdi></span></div>' +
+      '<div class="funding-balances" data-card-reserves hidden>' +
+      '<span>' + label('من مخصّص العميل','From customer funds') + '<bdi dir="ltr" data-card-covered></bdi></span>' +
+      '<span>' + label('المتبقي للعميل','Customer funds left') + '<bdi dir="ltr" data-card-customer-left></bdi></span>' +
+      '<span>' + label('على الشركة مع العمولة','Company debit incl. fee') + '<bdi dir="ltr" data-card-company></bdi></span>' +
+      '<span>' + label('المتاح للشركة بعد الخصم','Company funds left') + '<bdi dir="ltr" data-card-available></bdi></span>' +
+      '</div></div><div data-card-warning hidden></div>';
     const select = root.querySelector('select');
     const retry = root.querySelector('[data-card-retry]');
     const message = root.querySelector('[data-card-message]');
     const preview = root.querySelector('[data-card-preview]');
     const projection = preview.querySelector('[data-card-projection]');
+    const reserves = preview.querySelector('[data-card-reserves]');
+    const warning = root.querySelector('[data-card-warning]');
     let cards = null, loading = false, renderedCurrency;
 
     function showBalance(field,amount,card) {
@@ -66,10 +80,45 @@
       }
     }
 
-    function update() {
+    function showReserves(card,base,fee,remaining,code,confirmation) {
+      const helper = window.MoshCardReserves;
+      if (!helper) {
+        message.textContent = text('تعذّرت مراجعة مخصّصات العملاء. أعد تحميل الصفحة.',
+          'Unable to check customer funds. Reload the page.');
+        message.hidden = false;
+        submit.disabled = true;
+        return;
+      }
+      // Match only the task's customer ID. The card's fee always belongs to the company.
+      const allocation = card.allocations.find(a => a.customerId === String(customerId ?? ''));
+      const held = BigInt(allocation?.amountCents || 0);
+      const covered = held < base ? held : base;
+      const changes = allocation ? [{...allocation,deltaCents:-Number(covered)}] : [];
+      const after = helper.project(card,Number(remaining),changes);
+      reserves.hidden = false;
+      reserves.querySelector('[data-card-covered]').textContent = money(covered,card.currency);
+      reserves.querySelector('[data-card-customer-left]').textContent = money(held-covered,card.currency);
+      reserves.querySelector('[data-card-company]').textContent = money(base+fee-covered,card.currency);
+      const free = reserves.querySelector('[data-card-available]');
+      free.textContent = money(BigInt(after.availableCents),card.currency);
+      free.toggleAttribute('data-shortfall',after.availableCents < 0);
+      if (!after.shortfallCents) return;
+      const quote = JSON.stringify([card.id,card.version,code,amount.value]);
+      warning.innerHTML = helper.warning(after,card.currency);
+      warning.hidden = false;
+      const check = warning.querySelector('[data-confirm-reserved]');
+      check.checked = confirmation === quote;
+      check.value = quote;
+      check.onchange = () => { submit.disabled = !check.checked; };
+      check.onchange();
+    }
+
+    function update(confirmation) {
       const cents = value(amount.value);
       root.hidden = !cents || cards?.length === 0;
       preview.hidden = true;
+      reserves.hidden = warning.hidden = true;
+      warning.replaceChildren();
       if (root.hidden) {
         select.required = false;
         select.disabled = true;
@@ -82,7 +131,8 @@
         const matches = cards?.filter(c => supports(c,code)) || [];
         select.replaceChildren(new Option(text('اختر البطاقة','Select a card'),''));
         for (const c of matches) {
-          const option = new Option(c.bank+' · \u2066•••• '+c.last4+' · '+c.currency+'\u2069',c.id);
+          // Keep the identifying digits visible on narrow screens with long bank names.
+          const option = new Option('\u2066•••• '+c.last4+' · '+c.currency+'\u2069 · '+c.bank,c.id);
           if (c.openingPending) option.text += text(' · بانتظار الرصيد الافتتاحي',' · Opening balance pending');
           option.dataset.moshRecord = '';
           select.add(option);
@@ -138,6 +188,7 @@
         return;
       }
       showBalance('[data-card-remaining]',remaining,card);
+      if (card.allocations?.length) showReserves(card,base,fee,remaining,code,confirmation);
       return card;
     }
 
@@ -167,15 +218,18 @@
     return {
       apply(input) {
         if (!current()) return false;
-        const card = update();
+        // Recheck the exact quote on submit. Any change or refresh resets confirmation.
+        const card = update(warning.querySelector('[data-confirm-reserved]:checked')?.value);
         if (value(input.spentAmount) === 0n || cards?.length === 0) return true;
-        if (!card || input.currency !== currency()) {
+        if (!card || submit.disabled || input.currency !== currency() || value(input.spentAmount) !== value(amount.value)) {
           if (select.disabled) retry.focus();
           else select.reportValidity();
           return false;
         }
         input.paymentCardId = card.id;
         input.paymentFeeBps = card.feeBps;
+        if (Number.isSafeInteger(card.version)) input.paymentCardVersion = card.version;
+        if (warning.querySelector('[data-confirm-reserved]:checked')) input.paymentConfirmReserved = true;
         if (card.currency !== input.currency) input.paymentUsdRateMicros = card.usdRateMicros;
         return true;
       }

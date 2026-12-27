@@ -763,7 +763,7 @@
       command = action;
       form.querySelectorAll('[data-social-command]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.socialCommand === action)));
       recipients(form,data,action,t.socialFlow);
-      v.cardPicker = action === 'publish' ? window.MoshPublishingCardPicker?.attach(form,v.session,data.currency) : null;
+      v.cardPicker = action === 'publish' ? window.MoshPublishingCardPicker?.attach(form,v.session,data.currency,t.customerId) : null;
       const draft = drafts.get(action);
       if (draft?.recipient && form.elements.employeeId) form.elements.employeeId.value = draft.recipient;
       const retry = form.querySelector('[data-refresh-marketing]');

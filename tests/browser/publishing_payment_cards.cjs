@@ -122,6 +122,8 @@ async function check(browser,accounting) {
   await capture(accounting?'cards-accounting':'cards-report-mobile');
   if(accounting) {
     assert.equal(writes.length,0);
+    assert.equal(await button('print').isEnabled(),true);
+    assert.equal(await button('correct').count(),0);
     assert.equal(await dialog.locator('[data-pc=add],[data-pc=deposit],[data-pc=expense],[data-pc=rate]').count(),0);
     await page.setViewportSize({width:320,height:820});
     await capture('cards-report-320');

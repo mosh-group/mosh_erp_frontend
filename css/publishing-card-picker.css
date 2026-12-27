@@ -25,4 +25,16 @@
 [data-funding-picker] .funding-balances [data-card-usd] {font-size:13px;font-weight:500}
 [data-funding-picker] .funding-balances [data-card-projection] {justify-items:end}
 [data-funding-picker] [data-card-remaining] {color:var(--dialog-gold,#edc260)}
+[data-funding-picker] [data-card-reserves] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-funding-picker] [data-card-reserves] > span {align-content:space-between}
+[data-funding-picker] [data-card-reserves] > span:nth-child(even) {justify-items:end;text-align:end}
+[data-funding-picker] [data-card-reserves] bdi {font-size:14px}
+[data-funding-picker] [data-card-available][data-shortfall] {color:var(--danger,#ef988c)}
+:is(#taskFollowUpDialog,#moshSocialHandoff) [data-card-warning] label {
+  display:flex;flex-direction:row;align-items:center;min-height:44px;gap:9px;margin:0;cursor:pointer
+}
+:is(#taskFollowUpDialog,#moshSocialHandoff) [data-confirm-reserved] {
+  flex:none;width:18px!important;height:18px!important;min-height:0!important;
+  align-self:center;padding:0;margin:0;accent-color:var(--gold,#efc446);cursor:pointer
+}
 [data-funding-picker] bdi {font-variant-numeric:tabular-nums;white-space:nowrap}

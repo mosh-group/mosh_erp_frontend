@@ -496,7 +496,7 @@
     form.querySelector('[data-follow-cancel]').onclick = () => ui().close(dialogId);
     if (command === 'publish') {
       const amount = form.elements.spentAmount;
-      v.cardPicker = window.MoshPublishingCardPicker?.attach(form,v.session);
+      v.cardPicker = window.MoshPublishingCardPicker?.attach(form,v.session,null,t.customerId);
       amount.oninput = () => amount.setCustomValidity(spend(amount.value) ? '' :
         plain('أدخل مبلغاً من 0 حتى 999999999999.99 بخانتين عشريتين كحد أقصى.',
           'Enter an amount from 0 to 999999999999.99 with up to two decimal places.'));
