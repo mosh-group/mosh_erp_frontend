@@ -87,6 +87,8 @@ function prepare({state,user}) {
     assert.ok(await visible.getByText(label).isHidden());
     await visible.getByText('تغيير قرار النشر').click();
     await publish.waitFor();
+    assert.equal(await page.evaluate(()=>state.customers.find(c=>c.id==='client')?.marketingProfile),undefined,
+      'Manager review must work without creating a marketing profile for a new client');
     assert.ok(await finish.isHidden());
     await dialog.locator('[data-switch-decision]').click();
     assert.ok(await finish.isVisible());

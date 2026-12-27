@@ -60,7 +60,13 @@ function completedDiscovery(m){const qs=m?.discoveryQuestions||[];if(!qs.length)
 function guideScore(m){const g=m?.guide||{};const keys=['audience','brandEssence','tone','keyMessages','likes','dislikes','competitors','colors'];return keys.filter(k=>clean(g[k])).length/keys.length}
 function approvedPlan(m){return (m?.plans||[]).find(p=>p.status==='approved')||null}
 function latestPlan(m){return (m?.plans||[]).slice().sort((a,b)=>String(b.updatedAt||b.createdAt||'').localeCompare(String(a.updatedAt||a.createdAt||'')))[0]||null}
-function progress(c){const m=c.marketingProfile||{},qs=m.discoveryQuestions||[];const d=qs.length?completedDiscovery(m)/qs.length:0;const g=guideScore(m);const p=approvedPlan(m)?1:(m.plans.length?.55:0);return Math.round(((d+g+p)/3)*100)}
+function progress(c){
+ const m=c.marketingProfile||{},qs=m.discoveryQuestions||[];
+ const d=qs.length?completedDiscovery(m)/qs.length:0;
+ const g=guideScore(m);
+ const p=approvedPlan(m)?1:(m.plans?.length ? 0.55 : 0);
+ return Math.round(((d+g+p)/3)*100);
+}
 function statusText(c){const p=progress(c);return p>=85?'مكتمل':p>0?'قيد الاستكمال':'لم يبدأ'}
 function pendingPlans(){const out=[];customers().forEach(c=>{const m=c.marketingProfile||{};(m.plans||[]).filter(p=>p.status==='review').forEach(p=>out.push({c,p}))});return out}
 function root(){return document.getElementById('marketingExecV29')}
