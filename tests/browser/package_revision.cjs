@@ -1,7 +1,9 @@
 // Only Customer Packages offers requests. My Tasks still marks reopened work.
 const assert = require('node:assert/strict');
+const path = require('node:path');
 const {chromium} = require('playwright');
 const {setup, origin} = require('./manager_distribution.cjs');
+const output = process.argv[2];
 
 async function fits(locator) {
   await locator.waitFor();
@@ -39,11 +41,11 @@ async function check(browser, width, restricted) {
     state.staffProfiles.find(person => person.id==='M').department = user.department;
     state.salesTasks.length = 0;
   });
-  const task = {id:'941', version:5, title:'تعديل ريل تعريفي', taskNo:'TEST/00941', customer:'عميل اختبار',
+  const task = {id:'941', version:5, title:'ريل رقم 9 — مقابلات حفل الإطلاق', taskNo:'TASK/00941', customer:'استوديو نور',
     department:'المهمات', packageItemType:'reel', status:'completed', employeeState:'finished',
     canRequestRevision:true, done:true, canOpen:false};
   const pkg = {id:'01JHQ85D1E8N5V4QXJHN8XAWQV', name:'باقة شهرية', customer:task.customer, customerId:'client',
-    number:'PKG-000001', targets:{reel:1}, counts:{reel:{created:1,done:1}}, tasks:[task]};
+    number:'PKG-000001', createdBy:'مدير التسويق', createdAt:'2026-12-01', targets:{reel:1}, counts:{reel:{created:1,done:1}}, tasks:[task]};
   const ok = (route,data) => route.fulfill({json:{success:true,data}});
   await page.route('**/api/customer-packages**', route => ok(route,
     new URL(route.request().url()).pathname.endsWith(pkg.id) ? pkg : {items:[pkg]}));
@@ -98,15 +100,29 @@ async function check(browser, width, restricted) {
   await dialog.locator('[data-cp=detail]').click();
   await dialog.locator('.cp-task').waitFor();
   assert.equal(await action.count(), 0, 'Completed packages override a stale task grant');
+  const row = dialog.locator('.cp-task .cp-identity');
+  assert.equal(await row.locator('.mt54-title-text').innerText(), task.title);
+  assert.equal(await row.locator('.mt54-task-number').innerText(), task.taskNo);
+  assert.equal(await dialog.locator('[data-cp=task]').count(), 0);
   pkg.targets.reel = 2;
   await dialog.locator('[data-cp=refresh]').click();
   await fits(action);
   assert.equal(await dialog.locator('[data-cp=task]').count(), 0);
+  await fits(row);
+  await row.click();
+  assert.ok(!requests.some(url=>url.startsWith('/api/tasks/941')));
+  if (output) await dialog.screenshot({path:path.join(output,'package-detail-'+width+'.png')});
   const form = dialog.locator('#cpRevisionForm'), field = form.locator('textarea[name=reason]');
   const send = form.locator('[type=submit]');
   await action.click();
   await fits(field);
   await fits(send);
+  const identity = dialog.locator('.cp-identity');
+  await fits(identity);
+  assert.equal(await identity.locator('h3').textContent({timeout:1500}), task.title);
+  assert.ok((await identity.locator('small').innerText()).includes(task.taskNo));
+  assert.equal(await identity.locator('button,a').count(),0);
+  if (output) await dialog.screenshot({path:path.join(output,'package-revision-'+width+'.png')});
   assert.ok(await send.isDisabled());
   assert.equal(await form.locator('select,[name=employeeId],[name=department]').count(),0);
   await field.fill('  \u200b  ');

@@ -74,6 +74,7 @@ async function checkAllBoards(browser,errors) {
       }
     }
     if(key!=='design')continue;
+    await panel.locator('[data-work-kind=working] [data-work-id=active]').waitFor();
     assert.deepEqual(await panel.locator('[data-work-kind]').evaluateAll(nodes=>nodes.map(n=>n.dataset.workKind)),['assign','review','late','working']);
     await panel.locator('[data-work-id=review] [onclick*="approve"]:visible').first().waitFor();
     await app.locator('.db9-follow select[data-field=filter]').evaluate(el=>{el.value='nodate';el.dispatchEvent(new Event('change',{bubbles:true}));});

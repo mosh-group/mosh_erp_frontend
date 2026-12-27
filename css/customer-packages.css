@@ -197,6 +197,20 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
 :is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview strong {font-size:19px}
 :is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview .cp-progress {grid-column:1/-1}
 #customerPackagesDialog .cp-current {grid-template-columns:1fr auto}
+#customerPackagesDialog .cp-completion {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px 16px;
+  padding:12px 16px;
+  color:var(--cp-done);
+  background:color-mix(in srgb,var(--cp-done) 6%,var(--dialog-panel));
+  border:1px solid color-mix(in srgb,var(--cp-done) 25%,var(--dialog-line));
+  border-radius:12px;
+}
+#customerPackagesDialog .cp-completion span {flex:1 1 238px;overflow-wrap:anywhere}
+#customerPackagesDialog .cp-completion [role=alert] {flex-basis:100%}
 #customerPackagesDialog .cp-balance {
   grid-column:1/-1;
   display:flex;
@@ -283,6 +297,8 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
 
 @media (max-width:680px) {
   #customerPackagesDialog .cp-head {gap:8px;padding-block:12px}
+  #customerPackagesDialog .cp-mode .cp-btn {padding-inline:3px!important;white-space:normal;font-size:13px!important;line-height:1.4!important}
+  #customerPackagesDialog .cp-completion button {width:100%}
   :is(#customerPackagesDialog,#customerPackagesArchive) .cp-overview {grid-template-columns:1fr auto;gap:12px;padding:14px}
   #customerPackagesDialog .cp-current .cp-badge {grid-column:1/-1;justify-self:start}
   :is(#customerPackagesDialog,#customerPackagesArchive) .cp-identity {grid-column:1/-1}
@@ -296,6 +312,7 @@ html[data-mosh-theme="light"] #customerPackagesDialog {
   :is(#customerPackagesDialog,#customerPackagesArchive) .cp-card dl {display:flex;justify-content:space-around;gap:6px}
   :is(#customerPackagesDialog,#customerPackagesArchive) .cp-card dl div {flex-direction:column;text-align:center}
   #customerPackagesDialog .cp-filters {grid-template-columns:1fr auto;gap:8px}
+  #customerPackagesDialog .cp-filters:has(#cpYear) {grid-template-columns:1fr 1fr}
   #customerPackagesDialog #cpSearch {grid-column:1/-1}
   #customerPackagesDialog .cp-pair {grid-template-columns:1fr}
   #customerPackagesDialog .cp-grid {grid-auto-flow:row;gap:10px}

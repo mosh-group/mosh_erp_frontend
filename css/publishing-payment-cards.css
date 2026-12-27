@@ -1,0 +1,107 @@
+/* Publishing and Accounting share a scoped, read-only capable transaction view. */
+#publishingCardsDialog {
+  --pc-plus:#94ddbc; --pc-minus:#ffb38c; --pc-pad:clamp(14px,3vw,24px);
+  box-sizing:border-box; width:min(860px,calc(100% - 24px)); max-width:none; max-height:90dvh;
+  overflow:auto; overscroll-behavior:contain; margin:auto; padding:0; color-scheme:dark;
+  background:var(--dialog-bg); color:var(--dialog-text); font:var(--dialog-input);
+  border:1px solid var(--dialog-line); border-radius:var(--dialog-radius);
+  text-align:start; box-shadow:var(--dialog-shadow)
+}
+#publishingCardsDialog::backdrop {background:var(--dialog-backdrop)}
+#publishingCardsDialog[data-screen=form] {width:min(520px,calc(100% - 24px))}
+html[data-mosh-theme=light] #publishingCardsDialog {color-scheme:light;--pc-plus:#14724d;--pc-minus:#a94318}
+#publishingCardsDialog * {box-sizing:border-box;min-width:0}
+#publishingCardsDialog [hidden] {display:none!important}
+#publishingCardsDialog :is(p,h2,h3,form) {margin:0;line-height:1.5}
+#publishingCardsDialog h2 {font:var(--dialog-title);flex:1;outline:none}
+#publishingCardsDialog h3 {font-size:16px}
+#publishingCardsDialog small {font-size:13px;color:var(--dialog-muted);line-height:1.6}
+#publishingCardsDialog svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#publishingCardsDialog button {min-height:42px;background:var(--dialog-panel);border:1px solid var(--dialog-line);border-radius:10px;
+  color:var(--dialog-text);display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font:var(--dialog-button);padding:9px 14px;cursor:pointer;white-space:normal;box-shadow:none}
+#publishingCardsDialog button:enabled:hover {border-color:var(--dialog-gold)}
+#publishingCardsDialog button:disabled {opacity:.5;cursor:default}
+#publishingCardsDialog button.pc-gold {background:var(--dialog-primary)!important;color:#1b160b!important;border-color:#efc34f}
+#publishingCardsDialog button.pc-icon {width:38px;min-height:38px;padding:0}
+#publishingCardsDialog[dir=ltr] button[data-pc=back] svg {transform:rotate(180deg)}
+#publishingCardsDialog :is(input,select) {width:100%;min-height:44px;border:1px solid var(--dialog-line);border-radius:10px;
+  background:var(--dialog-field);color:var(--dialog-text);padding:8px 12px;font:var(--dialog-input);text-overflow:ellipsis}
+#publishingCardsDialog :is(button,input,select):focus-visible {outline:2px solid var(--dialog-gold);outline-offset:2px}
+#publishingCardsDialog label {font:var(--dialog-label);display:grid;gap:6px}
+#publishingCardsDialog .pc-header {position:sticky;top:0;z-index:2;background:var(--dialog-bg);display:flex;align-items:center;
+  gap:10px;border-bottom:1px solid var(--dialog-line);padding:14px var(--pc-pad)}
+#publishingCardsDialog .pc-header>svg {color:var(--dialog-gold);width:24px;height:24px}
+#publishingCardsDialog :is(.pc-body,form,.pc-actions) {display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+#publishingCardsDialog .pc-body {padding:var(--pc-pad)}
+#publishingCardsDialog .pc-empty {display:grid;justify-items:center;gap:12px;padding:22px;color:var(--dialog-muted)}
+#publishingCardsDialog .pc-empty svg {width:36px;height:36px}
+#publishingCardsDialog .pc-tools {display:flex;align-items:center;gap:12px}
+#publishingCardsDialog .pc-tools select {flex:1}
+#publishingCardsDialog :is(.pc-two,.pc-overview) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#publishingCardsDialog .pc-overview {gap:20px}
+#publishingCardsDialog .pc-plastic {
+  position:relative; isolation:isolate; overflow:hidden; padding:20px 22px; text-align:start;
+  display:grid;grid-template-columns:minmax(0,1fr); align-content:space-between; gap:20px; min-height:205px;
+  background:radial-gradient(ellipse at 5% 0,#5d5039 0,transparent 62%),linear-gradient(140deg,#282623,#141619 77%);
+  border-radius:19px;border:1px solid #826c40;color:#fff8e6;box-shadow:inset 0 1px 0 #fff2;
+}
+#publishingCardsDialog .pc-plastic::before {content:"";position:absolute;inset:0;z-index:-1;opacity:.38;
+  background:repeating-radial-gradient(circle at -15% 134%,transparent 0 10px,#e5b65b69 10px 11px,transparent 11px 13px);
+  mask-image:linear-gradient(100deg,black,transparent 75%)}
+#publishingCardsDialog .pc-bank {display:flex;align-items:center;gap:12px;justify-content:space-between;font-size:18px;font-weight:700}
+#publishingCardsDialog .pc-chip {width:39px;height:30px;flex:none;border-radius:7px;border:1px solid #f6da95;
+  background:linear-gradient(90deg,transparent 25%,#725427 26% 28%,transparent 29% 71%,#725427 72% 74%,transparent 75%),
+  linear-gradient(transparent 32%,#725427 33% 36%,transparent 37% 63%,#725427 64% 67%,transparent 68%),linear-gradient(135deg,#ba8e41,#fae4a3,#bd904b)}
+#publishingCardsDialog .pc-digits {font:600 clamp(15px,3vw,20px) ui-monospace,monospace;letter-spacing:1.6px;justify-self:end;color:#f4ddb1}
+#publishingCardsDialog .pc-funds {display:grid;gap:3px;font-size:15px;color:#eee2c5}
+#publishingCardsDialog .pc-funds strong {font-size:clamp(24px,3vw,30px);color:#ffefbf;line-height:1.3}
+#publishingCardsDialog .pc-funds .pc-pending {font-size:18px}
+#publishingCardsDialog .pc-equiv {display:block;color:var(--dialog-muted);font-size:13px}
+#publishingCardsDialog .pc-remaining {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+#publishingCardsDialog .pc-funds .pc-equiv {font-weight:600;font-size:17px;color:#b1ebd4}
+#publishingCardsDialog .pc-summary {display:grid;gap:5px;font-size:14px;line-height:1.5}
+#publishingCardsDialog .pc-summary strong {font-size:16px;color:var(--dialog-gold)}
+#publishingCardsDialog .pc-import {display:flex;align-items:center;gap:10px;cursor:pointer;line-height:1.6}
+#publishingCardsDialog .pc-import input {width:20px;height:20px;min-height:20px;flex:none;accent-color:var(--dialog-gold)}
+#publishingCardsDialog .pc-actions:has([data-pc=opening]) {gap:12px}
+#publishingCardsDialog bdi {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#publishingCardsDialog .pc-actions {align-content:center}
+#publishingCardsDialog .pc-rate {display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between}
+#publishingCardsDialog .pc-rate bdi {color:var(--dialog-gold);font-weight:700}
+#publishingCardsDialog .pc-rate button {font-size:13px;min-height:36px;padding:6px 10px}
+#publishingCardsDialog .pc-credit {color:var(--pc-plus)!important}
+#publishingCardsDialog :is(.pc-debit,[role=alert]) {color:var(--pc-minus)}
+#publishingCardsDialog .pc-period {display:grid;grid-template-columns:1fr 1fr auto;align-items:end;gap:12px}
+#publishingCardsDialog #pcTotals {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;
+  overflow:hidden;border:1px solid var(--dialog-line);border-radius:12px;background:var(--dialog-line)}
+#publishingCardsDialog #pcTotals>div {display:grid;align-content:start;gap:4px;background:var(--dialog-panel);padding:12px 16px}
+#publishingCardsDialog #pcTotals>div:last-child {color:var(--dialog-gold)}
+#publishingCardsDialog #pcTotals [role=alert] {grid-column:1/-1;background:var(--dialog-panel);padding:12px}
+#publishingCardsDialog #pcLedger h3 {padding:8px 0 12px}
+#publishingCardsDialog .pc-entry {display:grid;align-items:center;gap:8px 18px;grid-template-columns:1.6fr 1fr .8fr;
+  border-block-start:1px solid var(--dialog-line);padding:14px 0;font-size:14px;overflow-wrap:anywhere}
+#publishingCardsDialog .pc-entry small {display:block;font-size:12px}
+#publishingCardsDialog .pc-subject strong {color:var(--dialog-gold);margin-inline-end:6px}
+#publishingCardsDialog .pc-after {text-align:end}
+#publishingCardsDialog #pcPreview:empty {display:none}
+#publishingCardsDialog #pcPreview {display:grid;gap:5px;padding:12px 14px;background:var(--dialog-panel);border:1px solid var(--dialog-line);border-radius:12px}
+#publishingCardsDialog #pcPreview strong {color:var(--dialog-gold)}
+@media(max-width:700px) {
+  #publishingCardsDialog .pc-overview {grid-template-columns:1fr;gap:14px}
+  #publishingCardsDialog .pc-plastic {min-height:175px;padding:16px;gap:14px}
+  #publishingCardsDialog .pc-actions {gap:10px}
+  #publishingCardsDialog .pc-period, #publishingCardsDialog :is(#pcTotals,.pc-entry) {grid-template-columns:1fr 1fr}
+  #publishingCardsDialog :is(.pc-subject,.pc-period button) {grid-column:1/-1}
+  #publishingCardsDialog .pc-period input {padding:6px;font-size:14px}
+  #publishingCardsDialog #pcTotals>div {padding:9px;font-size:14px}
+  #publishingCardsDialog button {padding-inline:9px;gap:5px;font-size:14px}
+  #publishingCardsDialog .pc-header {gap:6px}
+  #publishingCardsDialog h2 {font-size:18px}
+}
+@media(max-width:410px) {
+  #publishingCardsDialog .pc-tools {display:grid;grid-template-columns:1fr}
+}
+@media(max-width:379px) {
+  #publishingCardsDialog .pc-period {grid-template-columns:minmax(0,1fr)}
+}

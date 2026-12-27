@@ -537,7 +537,7 @@ function activitiesForPreview(){
  const e=employee(),n=now(),items=M.taskIntervals(arr(state.salesTasks),e,n).concat(observed),r=presence().record;
  for(const t of running()){
   const share=myShare(t);
-  if(share)items.push({id:'share:'+t.id,kind:'task',taskId:String(t.id),taskTitle:t.title,startAt:share.timing.activeStartedAt,endAt:n,open:true});
+  if(share)items.push({id:'share:'+t.id,kind:'task',taskId:String(t.id),taskTitle:t.title,taskNo:t.taskNo||t.number,customer:t.customer,startAt:share.timing.activeStartedAt,endAt:n,open:true});
  }
  const {kind,start}=presenceActivity(r);
  if(kind!=='none')items.push({id:'current-presence',kind,startAt:start,endAt:n,open:true});
@@ -626,8 +626,23 @@ function ensureLog(){
 }
 function showLog(){const d=ensureLog();reportDate=today();$('wd50LogDate').value=reportDate;$('wd50LogDate').max=today();lastReportSig='';if(!d.open)d.showModal();renderLog();loadReport(reportDate,true);}
 function clock(ts){try{return new Intl.DateTimeFormat('en-GB',{timeZone:zone(),hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(ts));}catch(_){return '—';}}
+// A historical label is plain text, even after the task has left this inbox.
+const logNumber=t=>t.taskNo?'<bdi data-mosh-record dir="ltr">'+esc(t.taskNo)+'</bdi>':'';
+const logCustomer=t=>t.customer?'<bdi data-mosh-record dir="auto">'+esc(t.customer)+'</bdi>':'';
+const logTitle=t=>t.title?'<b data-mosh-record dir="auto">'+esc(t.title)+'</b>':labels('تنفيذ مهمة','Task work');
+function logTasks(tasks){
+ if(!tasks.length)return '<p class="wd50-empty">'+labels('لا توجد فترات تنفيذ مسجّلة قابلة للحساب في هذا اليوم.','No logged work periods can be calculated for this day.')+'</p>';
+ return '<table><thead><tr><th scope="col">'+labels('المهمة','Task')+'</th><th scope="col">'+labels('العميل','Client')+
+  '</th><th scope="col">'+labels('رقم المهمة','Task number')+'</th><th scope="col">'+labels('المدة','Duration')+'</th></tr></thead><tbody>'+
+  tasks.map(t=>'<tr class="wd50-log-task"><td>'+logTitle(t)+'</td><td>'+(logCustomer(t)||'—')+'</td><td>'+(logNumber(t)||'—')+
+   '</td><td><bdi dir="ltr">'+M.duration(t.durationMs)+'</bdi></td></tr>').join('')+'</tbody></table>';
+}
 function activityName(s){
- if(s.kind!=='direct')return s.kind==='task'&&s.title?esc(s.title):labels(s.kind==='task'?'تنفيذ مهمة':M.labels[s.kind]);
+ if(s.kind==='task'){
+  const detail=[logCustomer(s),logNumber(s)].filter(Boolean).join(' · ');
+  return '<div class="wd50-log-label">'+logTitle(s)+(detail?'<small>'+detail+'</small>':'')+'</div>';
+ }
+ if(s.kind!=='direct')return labels(M.labels[s.kind]);
  return '<div class="wd-direct-log"><b>'+labels('مهمة جانبية','Side task')+'</b>'+
   (s.directWorkTitle&&s.directWorkTitle!==s.description?'<span data-mosh-record dir="auto">'+esc(s.directWorkTitle)+'</span>':'')+
   (s.description?'<span data-mosh-record dir="auto">'+esc(s.description)+'</span>':'')+
@@ -650,7 +665,7 @@ function renderLog(){
  if(!d.presenceMs)note+=' '+noPunch;
  updateText('wd50LogNote',note,baseEnglish+(d.presenceMs?'':' '+toEnglish(noPunch)));$('wd50LogNote').className=full&&!d.issues.length?'wd50-log-valid':'wd50-log-warning';
  $('wd50LogMetrics').innerHTML=Object.entries(d.totals).filter(([k,v])=>!['review','direct'].includes(k)||v>0).map(([k,v])=>'<div><span>'+labels(M.labels[k],k==='direct'?'Side task':undefined)+'</span><bdi dir="auto">'+(k==='waste'&&(!full||!d.presenceComplete)?labels(!d.presenceMs?'بانتظار الحضور':'بحاجة إلى مراجعة'):M.duration(v))+'</bdi></div>').join('');
- $('wd50LogTasks').innerHTML=d.byTask.length?d.byTask.map(t=>'<div class="wd50-log-task"><b>'+esc(t.title)+'</b><bdi dir="ltr">'+M.duration(t.durationMs)+'</bdi></div>').join(''):'<p class="wd50-empty"><span data-mosh-language-label="No logged work periods can be calculated for this day."><span data-mosh-arabic-source>لا توجد فترات تنفيذ مسجّلة قابلة للحساب في هذا اليوم.</span></span></p>';
+ $('wd50LogTasks').innerHTML=logTasks(d.byTask);
  $('wd50LogRows').innerHTML=d.segments.map(s=>'<tr data-kind="'+s.kind+'"><td dir="ltr">'+clock(s.start)+'</td><td dir="ltr">'+clock(s.end)+'</td><td>'+activityName(s)+'</td><td dir="ltr">'+M.duration(s.end-s.start)+'</td></tr>').join('')||'<tr><td colspan="4"><span data-mosh-language-label="No periods logged for this day."><span data-mosh-arabic-source>لا توجد فترات مسجّلة لهذا اليوم.</span></span></td></tr>';
  if(d.background.length){
   const summary=labels('عمل بالخلفية · خارج مجموع الإنجاز','Background work · excluded from primary time');

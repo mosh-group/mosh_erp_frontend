@@ -316,6 +316,12 @@ html.mosh-meta #appShell .topbar .top-action-group #o18QuickNew svg { color: var
 .department-work [data-work-kind="review"]{--accent:#92c7ff}
 .department-work [data-work-kind="late"]{--accent:#ff998b}
 .department-work [data-work-kind="working"]{--accent:#8bd7ad}
+.department-work .dw-running{max-height:min(440px,55vh);overflow-y:auto;scrollbar-width:thin}
+.department-work .dw-running b{color:var(--ink,#f6f3ea)}
+.department-work .dw-kind{padding:2px 7px;border-radius:6px;background:#92c7ff18;color:#aaceef}
+.department-work [data-activity-kind="direct"] .dw-kind{background:#69d6bd18;color:#80dbc6}
+html[data-mosh-theme="light"] .department-work .dw-kind{color:#215384}
+html[data-mosh-theme="light"] .department-work [data-activity-kind="direct"] .dw-kind{color:#116351}
 .department-work .dw-heading,.department-work .dw-row,.department-work .dw-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .department-work .dw-heading{padding:10px 16px;color:var(--accent);background:#ffffff04}
 .department-work .dw-heading strong{margin-inline-end:auto}

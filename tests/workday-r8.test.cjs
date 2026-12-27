@@ -5,6 +5,22 @@ const stamp=s=>Date.parse(s),ms=t=>stamp('2026-09-29T'+t+':00+03:00');
 const base={date:'2026-09-29',now:ms('18:00'),timeZone:'Asia/Damascus',attendance:[],complete:false};
 const act=(kind,a,b,taskId='')=>({kind,taskId,startAt:ms(a),endAt:ms(b)});
 const calc=p=>M.dailyAccount({...base,...p});
+test('Personal task labels survive handoff, repeated sessions and background work without merging tasks by name',()=>{
+ const first={taskTitle:'بوست الافتتاح',customer:'استوديو نور',taskNo:'TASK/00470'};
+ const second={...first,customer:'شركة الأفق',taskNo:'TASK/00471'};
+ const r=calc({activities:[
+  {...act('task','09:00','09:12','T1'),...first},
+  {...act('task','09:12','09:20','T2'),...second},
+  {...act('task','09:20','09:23','T1'),...first}
+ ],backgroundActivities:[{...act('task','09:00','09:08','T2'),...second}]});
+ assert.deepEqual(r.byTask.map(t=>[t.title,t.customer,t.taskNo,t.durationMs]),[
+  [first.taskTitle,first.customer,first.taskNo,15*60000],[second.taskTitle,second.customer,second.taskNo,8*60000]
+ ]);
+ assert.deepEqual(r.segments.map(s=>s.taskNo),[first.taskNo,second.taskNo,first.taskNo]);
+ assert.equal(r.background[0].customer,second.customer);
+ assert.equal(r.background[0].taskNo,second.taskNo);
+ assert.equal(r.totals.task,23*60000);
+});
 test('R8: 30 minutes task + 10 break + 5 no-work display without punches',()=>{
  const r=calc({activities:[act('task','09:00','09:30','T1'),act('break','09:30','09:40'),act('no_work','09:40','09:45')]});
  assert.deepEqual(r.totals,{task:1800000,direct:0,break:600000,no_work:300000,waste:0,review:0});assert.equal(r.activityMs,2700000);assert.equal(r.presenceMs,0);assert.equal(r.presenceComplete,false);

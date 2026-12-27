@@ -122,12 +122,16 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
    else if(hits.length){kind=hits[0].kind;taskId=kind==='task'?str(hits[0].taskId):'';title=hits[0].taskTitle||'';}
    else if(!cv.some(r=>r.start<=start&&r.end>=end))kind='review';
    const ms=end-start;totals[kind]+=ms;
-   if(kind==='task'){const row=byTask.get(taskId)||{taskId,title:title||'مهمة',durationMs:0};row.durationMs+=ms;byTask.set(taskId,row);}
+   const details=kind==='task'?{taskNo:str(hits[0].taskNo),customer:str(hits[0].customer)}:null;
+   if(details){
+    const row=byTask.get(taskId)||{taskId,title:title||'مهمة',...details,durationMs:0};
+    row.durationMs+=ms;byTask.set(taskId,row);
+   }
    // Each direct assignment has its own explanation, even when two touch.
    const last=segments.at(-1),direct=kind==='direct'?hits[0]:null;
    if(last&&last.end===start&&last.kind===kind&&last.taskId===taskId&&(!direct||last.id===direct.id))last.end=end;
    else{
-    const segment={start,end,kind,taskId,title};
+    const segment={start,end,kind,taskId,title,...details};
     if(direct){
      segment.id=direct.id;
      if(direct.directWorkTitle)segment.directWorkTitle=str(direct.directWorkTitle);
@@ -172,8 +176,9 @@ function dailyAccount(options={}){
 }
 function ownsSession(session,employee){const id=str(session.workerId||session.employeeId),eid=str(employee?.id);if(id)return !!eid&&id===eid;return !!str(employee?.name)&&str(session.worker||session.employeeName)===str(employee.name);}
 function taskIntervals(tasks,employee,now){const out=[];for(const t of list(tasks)){
- for(const s of list(t.workTiming?.sessions)){if(ownsSession(s,employee))out.push({id:'task:'+t.id+':'+(s.id||s.startAt),kind:'task',taskId:String(t.id),taskTitle:t.title,startAt:s.startAt,endAt:s.endAt});}
- const w=t.workTiming||{};if(t.employeeState==='working'&&ownsSession({workerId:w.activeWorkerId,worker:w.activeWorker||t.assignee},employee))out.push({id:'task:'+t.id+':'+w.activeStartedAt,kind:'task',taskId:String(t.id),taskTitle:t.title,startAt:w.activeStartedAt,endAt:now,open:true});
+ const task={kind:'task',taskId:String(t.id),taskTitle:t.title,taskNo:t.taskNo||t.number,customer:t.customer};
+ for(const s of list(t.workTiming?.sessions)){if(ownsSession(s,employee))out.push({...task,id:'task:'+t.id+':'+(s.id||s.startAt),startAt:s.startAt,endAt:s.endAt});}
+ const w=t.workTiming||{};if(t.employeeState==='working'&&ownsSession({workerId:w.activeWorkerId,worker:w.activeWorker||t.assignee},employee))out.push({...task,id:'task:'+t.id+':'+w.activeStartedAt,startAt:w.activeStartedAt,endAt:now,open:true});
  }return out;}
 function directText(value,limit){
  const text=typeof value==='string'?value.trim():'';

@@ -34,6 +34,9 @@ function handover(boot,active) {
     boot.state.salesTasks.push(own);
     handover(boot,true);
   });
+  await page.route('**/api/task-views/department-activity?*',route=>route.fulfill({json:{success:true,data:{
+    department,rows:[{employeeId:'M',employeeName:'مدير الاختبار',kind:'direct',taskId:null,title:'متابعة التعليقات',elapsedMs:60000}]
+  }}}));
   await page.route('**/api/work-delegations/task-actions?*',route=>route.fulfill({json:{success:true,data:{actions:[{
    at:'2026-03-01T10:00:00Z',actorName:'موظف التصميم',managerName:'مدير الاختبار',action:'اعتماد المهمة',department,selfApproval:true
   }]}}}));
@@ -48,6 +51,7 @@ function handover(boot,active) {
     MoshManagerApprovals28.countFor(dept)
   ],department),['M','D',false,true,false,false,'department',true,false,1]);
   await page.locator('#designApp [data-department-work] [data-work-id="queue"] [data-work-assign]:visible').waitFor();
+  await page.locator('#designApp [data-work-kind="working"] [data-worker-id="M"]').getByText('متابعة التعليقات',{exact:false}).waitFor();
   await page.locator('#designApp [data-department-work] [data-work-id="review"] [onclick*="approve"]:visible').first().waitFor();
   await page.locator('#designApp [data-department-action="workApprove"]:visible').click();
   await page.locator('#mgr28Modal .mgr28-task-review-item:visible').first().waitFor();
@@ -64,8 +68,8 @@ function handover(boot,active) {
   await page.waitForFunction(()=>state.salesTasks.find(t=>t.id==='queue')?.assigneeId==='D');
   assert.equal(writes.length,2);
   await page.evaluate(()=>openProductiveTaskDetails('design','queue','running'));
-  const log=page.locator('#designApp details.mw08-editor').filter({hasText:'سجل العمل'}).first();
-  await log.locator('summary').first().click();
+  const log=page.locator('#designApp details.mt3-log:visible').first();
+  await log.locator(':scope > summary').click();
   await log.getByText('اعتمد مهمته بنفسه').waitFor();
   assert.match(await log.innerText(),/بتفويض من.*مدير الاختبار/);
   handover(boot,false);
