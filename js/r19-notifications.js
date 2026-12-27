@@ -147,11 +147,13 @@
   const taskTitlePrefixes = ["مهمة جديدة:","تحديث مهمة:","مهمة مستعجلة:","مهمة بانتظار اعتمادك:","مطلوب تعديل:"];
   const taskBodyPhrases = new Set(["تم إسناد المهمة إليك.","تم تعديل تفاصيل المهمة المسندة إليك.","تم تحديد المهمة كمستعجلة","وصلتك مهمة مستعجلة","راجع ملاحظات المدير ثم أكد استلام دورة التعديل.","أعيدت المهمة للتعديل. راجع ملاحظات المدير قبل الاستلام.","أُرسلت المهمة للمراجعة. افتح تفاصيلها للاعتماد أو الإعادة للتعديل."]);
   const viewLabel = (source,translated) => window.MoshLanguage?.markup(source,translated) ?? E(source);
-  const sourceLabel = value => Object.hasOwn(deptMap,str(value)) || str(value)==='تكنولوجيا المعلومات' ? viewLabel(str(value)) : E(value);
+  const sourceLabel = value => value === 'متابعة وقت المهام' ? viewLabel(value,'Task time tracking')
+    : Object.hasOwn(deptMap,str(value)) || str(value)==='تكنولوجيا المعلومات' ? viewLabel(str(value)) : E(value);
   const setLabel = (node,source,translated) => { if(window.MoshLanguage)window.MoshLanguage.setText(node,source,translated);else node.textContent=source; };
   const setLabelAttr = (node,name,source,translated) => { if(window.MoshLanguage)window.MoshLanguage.setAttribute(node,name,source,translated);else node.setAttribute(name,source); };
   const isDistribution = n => n?.type === 'task' && n.taskEvent === 'distribution';
   const isPendingPackage = n => n?.type === 'customer-package-distribution';
+  const isLongPrimary = n => n?.type === 'long-primary';
   const canOpenPackage = n => isPendingPackage(n) && !!n.sourceId && belongsToCurrent(n)
     && window.MoshApi?.user?.customerPackagePermissions?.link === true
     && window.MoshCustomerPackages?.available?.();
@@ -219,6 +221,10 @@
     const title = notice.taskEvent === 'assignment'
       ? str(notice.title).replace(/^مطلوب مراجعتك:/,'تم تسليم العمل إليك:').replace(/^مهمة بانتظار موافقتك:/,'تم التسليم للتسويق:')
       : str(notice.title);
+    if (isLongPrimary(notice)) {
+      const english = 'A primary task ran for over 8 hours straight';
+      return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title,english)) ?? title : viewLabel(title,english);
+    }
     if (notice.type === 'work-delegation-ending') {
       const dept = title.replace(/^اقترب انتهاء تفويض إدارة العمل في قسم /,'');
       const english = 'Work delegation ending soon · ' + (window.MoshLanguage?.translation(dept) || dept);
@@ -246,6 +252,16 @@
   }
   function noticeBody(notice, fallback = '', plain = false) {
     const message = str(notice.body);
+    if (isLongPrimary(notice)) {
+      const {employeeName, taskTitle, side, startAt} = notice.details ?? {};
+      const start = new Date(startAt);
+      if (employeeName && startAt != null && Number.isFinite(start.getTime())) {
+        const date = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',dateStyle:'medium',timeStyle:'short'}).format(start);
+        const subject = (side ? 'side task' : 'task') + (taskTitle ? ' “' + taskTitle + '”' : '');
+        const english = employeeName + '’s ' + subject + ' became the primary task on ' + date + '.';
+        return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(message,english)) ?? message : viewLabel(message,english);
+      }
+    }
     if (notice.type === 'work-delegation-ending') {
       const grant = window.MoshApi?.departmentManagerCoverage?.workDelegation?.departments?.find(row=>row.active?.id===notice.sourceId)?.active;
       if (grant) {
@@ -321,7 +337,7 @@
     const number = info?.number ? ' · <bdi dir="ltr">' + E(info.number) + '</bdi>' : '';
     const meta = info ? '<div class="r19-popup-task-client">' + customer + number + '</div>' : '';
     const important = grouped && n.urgent ? '<span class="r19-popup-urgent">' + viewLabel('مهم','Important') + '</span>' : '';
-    const source = E(n.source || typeLabels[n.type] || 'MOSH');
+    const source = isLongPrimary(n) ? sourceLabel(n.source) : E(n.source || typeLabels[n.type] || 'MOSH');
     const button = '<button type="button" class="r35-ui-navigation" data-r19-alert-open="' + E(n.id) + '">' + action + '</button>';
     return '<div class="r19-popup-item">' + meta + '<h3>' + important + noticeTitle(n,'إشعار جديد') + '</h3>' +
       '<p>' + noticeBody(n) + '</p><footer><small>' + source + '</small>' + button + '</footer></div>';
@@ -896,6 +912,7 @@
   }
   function badge(n) {
     const label = n.type === 'work-delegation-ending' ? viewLabel('تفويض إدارة العمل','Work delegation')
+      : isLongPrimary(n) ? viewLabel('وقت المهمة','Task timer')
       : isPendingPackage(n) ? viewLabel('باقة سوشال ميديا','Social media package') : viewLabel(typeLabels[n.type]);
     return '<span class="r19-alert-type ' + E(n.type) + '">' + label + '</span>' + (n.urgent ? '<span class="r19-urgent-badge"><span data-mosh-language-label="Important"><span data-mosh-arabic-source>مهم</span></span></span>' : '');
   }
@@ -1001,6 +1018,10 @@
   }
 
   function taskReceiptHint(n, canOpen) {
+    if (isLongPrimary(n)) {
+      return '<small>' + viewLabel('هذا التنبيه للمتابعة فقط. تسجيل الاطلاع لا يوقف العدّاد ولا يغيّر الوقت المسجّل.',
+        'This reminder is for follow-up only. Acknowledging it does not stop the timer or change the recorded time.') + '</small>';
+    }
     if (n.type !== 'task' || n.taskEvent === 'approval' || isDistribution(n)) return '';
     if (n.taskEvent === 'assignment') {
       const title = str(n.title);
@@ -1021,7 +1042,7 @@
     const linkedTask = n ? task(n.taskId) : null;
     const assignmentApp = distributionApp(n);
     const canOpenLinkedTask = !!n?.taskId && n.taskEvent !== 'approval' && !isDistribution(n) && (
-      linkedTask ? canViewTask(linkedTask) : n.type === 'task' && ['assignment','update','deadline'].includes(n.taskEvent)
+      linkedTask ? canViewTask(linkedTask) : isLongPrimary(n) || (n.type === 'task' && ['assignment','update','deadline'].includes(n.taskEvent))
     );
     const taskInfo = currentId ? null : new Map(all.filter(x => x.type === 'task').map(x => [x.id, noticeTaskInfo(x)]));
     const snapshot = currentId
@@ -1084,7 +1105,9 @@
       pushBtn.setAttribute('aria-pressed',str(push.active));
     }
     const q = query.trim().toLocaleLowerCase('ar');
-    const filtered = all.filter(x => (tab === 'all' || tab === 'archive' && isRead(x) || tab === 'unread' && !isRead(x)) && (type === 'all' || x.type === type || (type === 'hr' && ['r24-alert','r24-admin-reply','r24-decision'].includes(x.type))) && (!q || [x.title,x.body,x.source,taskInfo.get(x.id)?.customer,taskInfo.get(x.id)?.number].join(' ').toLocaleLowerCase('ar').includes(q)));
+    const filtered = all.filter(x => (tab === 'all' || tab === 'archive' && isRead(x) || tab === 'unread' && !isRead(x))
+      && (type === 'all' || x.type === type || (type === 'task' && isLongPrimary(x)) || (type === 'hr' && ['r24-alert','r24-admin-reply','r24-decision'].includes(x.type)))
+      && (!q || [x.title,x.body,x.source,taskInfo.get(x.id)?.customer,taskInfo.get(x.id)?.number].join(' ').toLocaleLowerCase('ar').includes(q)));
     prepareReadAll(body, filtered.filter(x => !isRead(x)), !!q || type !== 'all');
     const panels = groupTaskNotices(filtered, taskInfo);
     if (focusId) {
@@ -1424,11 +1447,12 @@
   let stripSignature = '';
   function homeNotice(n) {
     const number = n.taskNumber ? '<bdi dir="ltr" data-mosh-record>' + E(n.taskNumber) + '</bdi>' : '';
-    const customer = n.customer ? '<bdi data-mosh-record>' + E(n.customer) + '</bdi>' : '';
+    const name = isLongPrimary(n) ? n.details?.employeeName : n.customer;
+    const person = name ? '<bdi data-mosh-record>' + E(name) + '</bdi>' : '';
     return '<button type="button" class="r19-notice-title" data-r19-alert-open="' + E(n.id) + '">' +
       '<span class="r19-notice-meta">' + badge(n) + number + '</span>' +
       '<span class="r19-notice-subject">' + noticeTitle(n,'إشعار جديد') + '</span>' +
-      customer + '<time>' + E(formatDate(n.createdAt)) + '</time></button>';
+      person + '<time>' + E(formatDate(n.createdAt)) + '</time></button>';
   }
   function mountStrip() {
     const header = $('employeeSpaceV11')?.querySelector('.es11-header');
@@ -1446,7 +1470,7 @@
     if (!content) { content = document.createElement('div'); content.className = 'r19-notice-content'; strip.append(content); }
     const fresh = rows().filter(n => !isRead(n)).sort((a,b) => Number(!!b.urgent) - Number(!!a.urgent));
     const signature = JSON.stringify([identity(), document.documentElement.lang, loaded, loadError,
-      fresh.map(n => [n.id,n.type,n.title,n.urgent,n.taskNumber,n.customer,n.createdAt])]);
+      fresh.map(n => [n.id,n.type,n.title,n.urgent,n.taskNumber,n.customer,n.details?.employeeName,n.createdAt])]);
     if (stripSignature !== signature || !content.firstElementChild) {
       const previous = content.querySelector('.r19-notice-list');
       const scroll = previous?.scrollTop || 0;

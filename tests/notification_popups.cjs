@@ -220,6 +220,80 @@ test('new assignment notices trigger one dashboard refresh only for the current 
  assert.deepEqual(batches,[['T1','T2']]);
 });
 
+const longPrimary=notice('long-1',{type:'long-primary',source:'متابعة وقت المهام',taskId:'T1',
+ title:'تجاوزت مهمة أساسية ٨ ساعات متواصلة',body:'نور تعمل على مهمة <تصميم> منذ 22/11/2026.',
+ details:{employeeName:'نور',taskTitle:'<تصميم>',side:false,startAt:Date.parse('2026-11-22T00:00:00Z')}});
+function reminderDialog(f){
+ const attach=id=>f.document.body.appendChild(Object.assign(f.document.createElement('div'),{id}));
+ const dialog=attach('r19Alerts'),body=attach('r19AlertBody');
+ dialog.classList={remove(){},toggle(){}};
+ f.context.window.MoshPreview19.dialog=()=>{dialog.open=true;};
+ return body;
+}
+test('a long primary reminder belongs to the addressed manager and is acknowledged separately from the task',async()=>{
+ const f=await fixture([longPrimary,{...longPrimary,id:'other',recipientIds:['EMP-B']}]);
+ assert.deepEqual(popupRows(f),['long-1']);
+ assert.match(f.popup.innerHTML,/نور تعمل على مهمة &lt;تصميم&gt;/);
+ const body=reminderDialog(f);
+ f.openPopup();
+ assert.match(body.innerHTML,/وقت المهمة/);
+ assert.match(body.innerHTML,/تسجيل الاطلاع لا يوقف العدّاد/);
+ assert.doesNotMatch(body.innerHTML,/استلام المهمة وبدء/);
+ assert.equal(f.alerts.unread(),1);
+ const readAt='2026-11-22T11:00:00Z';
+ f.setRequest(()=>({readAt,inbox:{_version:2,items:[{...longPrimary,readAt}]}}));
+ assert.equal(await f.alerts.acknowledge('long-1'),true);
+ assert.equal(f.alerts.unread(),0);
+ assert.deepEqual(f.calls.filter(c=>c.opts.method==='POST').map(c=>c.route),['/r19/notifications/long-1/acknowledge']);
+});
+test('the task filter includes timer reminders without grouping them under a customer',async()=>{
+ const f=await fixture([longPrimary,notice('admin')]),body=reminderDialog(f);
+ const rows=f.document.body.appendChild(Object.assign(f.document.createElement('div'),{id:'r19AlertRows'}));
+ f.document.body.appendChild(Object.assign(f.document.createElement('div'),{id:'r19AlertPage'}));
+ body.querySelector=()=>f.document.createElement('button');
+ f.context.window.MoshTaskUI={customerGroupingKey:()=>()=>assert.fail('private timer grouped under a customer')};
+ f.alerts.open();
+ assert.match(rows.innerHTML,/عنوان admin/);
+ f.document.dispatchEvent({type:'change',target:{id:'r19AlertType',value:'task'}});
+ assert.match(rows.innerHTML,/data-r19-alert-open="long-1"/);
+ assert.doesNotMatch(rows.innerHTML,/عنوان admin/);
+});
+test('long primary reminders can open an accessible uncached task and respect local access checks',async()=>{
+ const f=await fixture([longPrimary]),body=reminderDialog(f),opened=[];
+ const {window,state}=f.context;
+ const task={id:'T1',title:'تصميم',department:'التصميم',assigneeId:'EMP-X'};
+ f.api.user.workPermissions={design:{assign:true}};
+ f.api.hydrateTaskFamily=async id=>{if(id==='T1')state.salesTasks=[task];};
+ f.context.openAppWith=(app,enter)=>enter();
+ window.openProductiveTaskDetails=(app,id)=>opened.push([app,id]);
+ f.openPopup();
+ assert.match(body.innerHTML,/data-r19-alert-task="T1"/);
+ const button=f.document.createElement('button');
+ button.setAttribute('data-r19-alert-task','T1');button.dataset.r19AlertTask='T1';
+ f.document.dispatchEvent({type:'click',target:{closest:()=>button},preventDefault(){},stopImmediatePropagation(){}});
+ await new Promise(setImmediate);
+ assert.deepEqual(opened,[['design','T1']]);
+ assert.equal(f.alerts.unread(),1);
+ f.api.user.workPermissions.design.assign=false;
+ f.alerts.open('long-1');
+ assert.doesNotMatch(body.innerHTML,/data-r19-alert-task/);
+});
+test('a side task reminder translates in-app and on desktop without a task link or private details',async()=>{
+ const f=await fixture([],{language:'en',desktopPermission:'granted',focused:false});
+ const translated=(source,english)=>english||source;
+ f.context.window.MoshLanguage={markup:translated,uiCaption:translated,uiPlain:value=>value,locale:()=>'en-GB'};
+ f.setItems([{...longPrimary,taskId:'',body:'تجاوزت مهمة جانبية للموظفة نور ٨ ساعات.',
+  details:{...longPrimary.details,side:true,taskTitle:''}}]);
+ await f.refresh();await f.soundTick();
+ assert.match(f.popup.innerHTML,/Task time tracking/);
+ assert.match(f.popup.innerHTML,/primary task ran for over 8 hours/);
+ assert.match(f.native.items[0].settings.body,/نور.*side task.*22 Nov 2026.*03:00/);
+ const body=reminderDialog(f);
+ f.openPopup();
+ assert.match(body.innerHTML,/does not stop the timer/);
+ assert.doesNotMatch(body.innerHTML,/data-r19-alert-task|تصميم/);
+});
+
 const distribution=notice('queue',{type:'task',taskEvent:'distribution',source:'المونتاج',taskId:'P1',
  title:'مهمة بانتظار التوزيع: تجهيز الريل',body:'القسم: المونتاج · افتح توزيع المهام لاختيار المنفّذ.'});
 function installDistribution(f){
