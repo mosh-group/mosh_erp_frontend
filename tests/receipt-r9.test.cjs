@@ -7,6 +7,37 @@ function fixture(){
  a.request=async(url,options)=>{sent.push({url,...JSON.parse(JSON.stringify(options))});return {changes:options.body.operations.map(op=>({resource:op.resource,id:op.id,data:{id:op.id,_version:(op.version||0)+1,employeeState:'received',...op.data}}))}};
  return {c,a,events,sent};
 }
+test('side assignment fields survive workdesk transport including false, and clear on the server-confirmed end',async()=>{
+ const {a,c,sent}=fixture();
+ const id='id:E1',assignment={directWorkAssignedBy:'وليد',directWorkBillable:false};
+ c.state.workEvidence[id]={id,mode:'active',directWork:false,_version:2};
+ a.initialize();
+ const commit=data=>a.commitWorkdesk(()=>[{resource:'work-presence',id,action:'update',data}]);
+ const start={mode:'active',directWork:true,directWorkTitle:'متابعة',...assignment};
+ await commit(start);
+ assert.deepEqual(sent[0].body.operations[0].data,start);
+ assert.equal(c.state.workEvidence[id].directWorkAssignedBy,'وليد');
+ assert.equal(c.state.workEvidence[id].directWorkBillable,false);
+ const end={mode:'active',directWork:false,directWorkDetails:{description:'تمت المتابعة'}};
+ for(const [field,value] of [['directWorkAssignedBy','بديل'],['directWorkBillable',true]]){
+  c.state.workEvidence[id][field]=value;
+  await assert.rejects(commit(end),/تعديلات غير محفوظة/);
+  await a.save();
+  assert.equal(sent.length,1,'ordinary saves must not change a recorded assignment');
+  c.state.workEvidence[id][field]=assignment[field];
+ }
+ const request=a.request;
+ a.request=(...args)=>{
+  Object.assign(c.state.workEvidence[id],{directWorkAssignedBy:'بديل',directWorkBillable:true});
+  return request(...args);
+ };
+ await commit(end);
+ assert.deepEqual(sent[1].body.operations[0].data,end);
+ assert.equal(sent[1].body.operations[0].version,3);
+ for(const field of Object.keys(assignment))assert.equal(Object.hasOwn(c.state.workEvidence[id],field),false);
+ await a.save();
+ assert.equal(sent.length,2);
+});
 const saved=()=>({id:'CREATED-SERVER-ID',_version:1,title:'New task',employeeState:'new',status:'in_progress',assigneeId:'E1',workChat:[],workTiming:{totalMs:0,activeStartedAt:0,sessions:[]}});
 test('R9 confirmed creation is immediately receivable using its saved version',async()=>{const {a,c,sent}=fixture();a.acceptCreatedTask(saved(),'U1');await a.commitWorkdesk(()=>[{resource:'tasks',action:'update',id:'CREATED-SERVER-ID',data:{employeeState:'received'}}]);assert.equal(sent[0].body.operations[0].version,1);assert.equal(c.state.salesTasks[0].employeeState,'received');});
 test('R9 direct creation is not repeated by the next global save',async()=>{const {a,sent}=fixture();a.acceptCreatedTask(saved(),'U1');await a.save();assert.equal(sent.length,0);});

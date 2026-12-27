@@ -175,8 +175,21 @@ function taskIntervals(tasks,employee,now){const out=[];for(const t of list(task
  for(const s of list(t.workTiming?.sessions)){if(ownsSession(s,employee))out.push({id:'task:'+t.id+':'+(s.id||s.startAt),kind:'task',taskId:String(t.id),taskTitle:t.title,startAt:s.startAt,endAt:s.endAt});}
  const w=t.workTiming||{};if(t.employeeState==='working'&&ownsSession({workerId:w.activeWorkerId,worker:w.activeWorker||t.assignee},employee))out.push({id:'task:'+t.id+':'+w.activeStartedAt,kind:'task',taskId:String(t.id),taskTitle:t.title,startAt:w.activeStartedAt,endAt:now,open:true});
  }return out;}
-function directDetails(input){
+function directText(value,limit){
+ const text=typeof value==='string'?value.trim():'';
+ return /[^\s\p{C}]/u.test(text)&&[...text].length<=limit?text:'';
+}
+function hasDirectAssignment(presence){
+ return typeof presence?.directWorkBillable==='boolean'&&!!directText(presence.directWorkAssignedBy,160);
+}
+function directDetails(input,presence){
  const description=typeof input?.description==='string'?input.description.trim():'';
+ // The server keeps the original assignment across breaks. Older sessions
+ // still need both fields collected at completion.
+ if(hasDirectAssignment(presence)){
+  if(!directText(description,1000))throw new Error('اكتب ما أنجزته بما لا يتجاوز 1000 حرف.');
+  return {description};
+ }
  const assignedBy=typeof input?.assignedBy==='string'?input.assignedBy.trim():'';
  if(!description||!assignedBy)throw new Error('اكتب العمل الذي أنجزته واسم من كلّفك به قبل إنهاء المهمة الجانبية.');
  if([...description].length>1000||[...assignedBy].length>160)throw new Error('الحد الأقصى لوصف العمل 1000 حرف ولاسم من كلّفك 160 حرفاً.');
@@ -201,7 +214,7 @@ function slotOrder(current,kind,id,requested){
     next.some(k=>!k||!order.includes(k)))throw new Error('تغيّرت قائمة المهام قيد العمل. حدّث اللوحة وأعد المحاولة.');
  return order;
 }
-function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel,canTask,directWorkDetails,workSlots,slots,directWorkTitle}={}){
+function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel,canTask,directWorkDetails,workSlots,slots,directWorkTitle,directWorkAssignedBy,directWorkBillable}={}){
  if(!employee?.id||!presenceId)throw new Error('يجب ربط الحساب بملف الموظف قبل تسجيل وقت العمل.');
  const direct=!!presence?.directWork||(kind==='work_end'&&presence?.mode==='break'&&list(presence.breakSlots).includes('@direct'));
  if(!direct&&(kind==='direct_end'||directWorkDetails!=null))throw new Error('لا توجد مهمة جانبية قيد التنفيذ. حدّث حالة العمل.');
@@ -217,15 +230,23 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
   if(!order&&!closing&&!opening&&presence&&presence.mode===mode&&!!presence.noWork===noWork&&str(presence.pausedTaskId)===pausedTaskId)return;
   const data={mode,noWork,pausedTaskId};
   if(order)data.workOrder=order;
-  if(opening)data.directWork=true;
-  if(opening&&parallel){
-   const title=typeof directWorkTitle==='string'?directWorkTitle.trim():'';
-   if(!title||[...title].length>160)throw new Error('اكتب عنوان المهمة الجانبية بما لا يتجاوز 160 حرفاً.');
-   data.directWorkTitle=title;
+  if(opening){
+   data.directWork=true;
+   const assigned=directWorkAssignedBy!==undefined||directWorkBillable!==undefined;
+   if(parallel||assigned){
+    data.directWorkTitle=directText(directWorkTitle,160);
+    if(!data.directWorkTitle)throw new Error('اكتب عنوان المهمة الجانبية بما لا يتجاوز 160 حرفاً.');
+   }
+   if(assigned){
+    data.directWorkAssignedBy=directText(directWorkAssignedBy,160);
+    if(!data.directWorkAssignedBy)throw new Error('اكتب اسم من كلّفك بالمهمة بما لا يتجاوز 160 حرفاً.');
+    if(typeof directWorkBillable!=='boolean')throw new Error('حدّد إذا كانت المهمة تحتاج إلى فوترة.');
+    data.directWorkBillable=directWorkBillable;
+   }
   }
   if(closing){
    data.directWork=false;
-   data.directWorkDetails=directDetails(directWorkDetails);
+   data.directWorkDetails=directDetails(directWorkDetails,presence);
   }
   const op={resource:'work-presence',action:presence?'update':'create',id:presenceId,data};
   // Legacy transitions close direct work before a new start. With slots,
@@ -285,5 +306,5 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
  }else throw new Error('إجراء غير معروف.');
  return ops;
 }
-return {version:'workdesk-r8',labels,epoch,elapsed,taskTiming,LIVE_LIMIT,duration,dateKey,nextDate,wallTime,union,attendanceWindows,account,dailyAccount,taskIntervals,ownsSession,slotOrder,plan};
+return {version:'workdesk-r8',labels,epoch,elapsed,taskTiming,LIVE_LIMIT,duration,dateKey,nextDate,wallTime,union,attendanceWindows,account,dailyAccount,taskIntervals,ownsSession,slotOrder,hasDirectAssignment,plan};
 });

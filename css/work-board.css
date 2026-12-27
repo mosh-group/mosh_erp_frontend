@@ -25,7 +25,7 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard bdi{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
 #workBoard [data-wb-note]{padding:8px 12px;border-radius:10px;margin-bottom:9px;color:var(--aqua);background:var(--box)}
 #workBoard [data-wb-note].wb-error{color:var(--orange);position:sticky;top:calc(var(--wb-offset,0px) + 8px);z-index:4;box-shadow:0 4px 18px var(--lift)}
-:is(#workBoard,#wbPickerHost) .row,:is(#workBoard,#wbPickerHost) .wb-links,:is(#workBoard,#wbPickerHost) .wb-metrics>div,:is(#workBoard,#wbPickerHost) .wb-head,:is(#workBoard,#wbPickerHost) h3,:is(#workBoard,#wbPickerHost) .wb-btn,:is(#workBoard,#wbPickerHost) .wb-card,:is(#workBoard,#wbPickerHost) .wb-role,:is(#workBoard,#wbPickerHost) .wb-vacant,:is(#workBoard,#wbPickerHost) .wb-idle>div,:is(#workBoard,#wbPickerHost) .wb-pick-head{display:flex;align-items:center;gap:8px}
+:is(#workBoard,#wbPickerHost) .row,:is(#workBoard,#wbPickerHost) .wb-links,:is(#workBoard,#wbPickerHost) .wb-metrics>div,:is(#workBoard,#wbPickerHost) .wb-head,:is(#workBoard,#wbPickerHost) h3,:is(#workBoard,#wbPickerHost) .wb-btn,:is(#workBoard,#wbPickerHost) .wb-card,:is(#workBoard,#wbPickerHost) .wb-role,:is(#workBoard,#wbPickerHost) .wb-idle>div,:is(#workBoard,#wbPickerHost) .wb-pick-head{display:flex;align-items:center;gap:8px}
 #workBoard .wb-links{justify-content:flex-start;gap:12px;flex-wrap:wrap;padding:8px 3px}
 #workBoard .wb-links:empty{display:none}
 #workBoard .wb-links .wb-btn,#workBoard .wb-links button{background:none;color:var(--sub);font-size:13px;padding:4px}
@@ -48,6 +48,28 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard .wb-head h3 svg{color:var(--tone);width:18px;height:18px}
 #workBoard .wb-num{background:color-mix(in srgb,var(--tone) 11%,var(--shell));color:var(--tone);font:600 12px/1.5 Arial,sans-serif;min-width:22px;border-radius:7px;padding:2px 6px;direction:ltr;text-align:center}
 #workBoard .wb-items{display:grid;align-content:start;gap:11px}
+/* The column header stays in place. Wheel, trackpad, keyboard and touch all
+   use the native scroll container, including when scrollbars are always on. */
+#workBoard .wb-scroll,#workBoard .wb-priorities .wb-items{
+ overflow-y:auto;overflow-x:hidden;scrollbar-width:none;min-height:0
+}
+#workBoard .wb-scroll::-webkit-scrollbar,#workBoard .wb-priorities .wb-items::-webkit-scrollbar{display:none}
+#workBoard .wb-scroll{
+ --day-card:85px;max-height:226px;
+ mask-image:linear-gradient(transparent,#000 var(--fade-top,0px),#000 calc(100% - var(--fade-bottom,0px)),transparent)
+}
+#workBoard .wb-scroll.wb-above{--fade-top:24px}
+#workBoard .wb-scroll.wb-below{--fade-bottom:26px}
+#workBoard.receiving-drag .wb-work .wb-scroll{mask-image:none}
+@media(max-height:720px){
+ #workBoard .wb-scroll{max-height:clamp(116px,24dvh,170px)}
+}
+#workBoard .wb-scroll:focus-visible{outline:1px solid var(--tone);outline-offset:3px;border-radius:var(--rad)}
+#workBoard .wb-scroll :focus-visible{outline-offset:-2px}
+#workBoard .wb-work .wb-scroll{grid-template-columns:minmax(0,1fr)}
+#workBoard .wb-zoom{display:grid;place-items:center;width:32px;height:32px;border-radius:8px;flex:none;-webkit-tap-highlight-color:transparent;border:1px solid var(--edge);color:var(--gold)}
+#workBoard .wb-zoom:hover{background:var(--quiet)}
+#workBoard .wb-zoom svg{width:18px;height:18px}
 #workBoard .wb-strip{grid-column:1/-1;display:grid;grid-template-columns:minmax(175px,205px) minmax(0,1fr);padding:12px 14px;gap:14px;align-items:center;background:color-mix(in srgb,var(--tone) 3%,var(--shell));border-color:color-mix(in srgb,var(--tone) 12%,var(--shell))}
 #workBoard .wb-strip .wb-items{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 #workBoard .wb-strip .wb-head{flex-direction:column;align-items:start;padding:0;justify-content:center;gap:3px}
@@ -73,13 +95,65 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard .wb-card.wb-primary{background:var(--mainfill);border-color:color-mix(in srgb,var(--gold) 60%,var(--rule));box-shadow:inset -3px 0 var(--gold)}
 #workBoard .wb-btn.wb-transfer,#workBoard .wb-transfer:hover{background:#e5c272;color:#261c09}
 #workBoard .wb-running:not(.wb-primary){--tone:var(--blue)}
+/* The side task uses the workday accent. Gold and blue still identify the active clock. */
+#workBoard .wb-side-task{
+ --side-fill:color-mix(in srgb,#0d6359 30%,var(--box));
+ --side-border:color-mix(in srgb,var(--aqua) 54%,var(--side-fill))
+}
+html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in srgb,var(--aqua) 8%,var(--box))}
+#workBoard .wb-card.wb-side-task,#workBoard .received-ghost.wb-side-task{
+ background:var(--side-fill);border-color:var(--side-border);box-shadow:inset -3px 0 var(--side-border)
+}
+#workBoard .wb-kind{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:650;line-height:1.35;white-space:nowrap;
+ padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--side-border) 22%,var(--side-fill));color:var(--aqua)}
+#workBoard .wb-kind svg{width:12px;height:12px;stroke-width:2}
+#workBoard .wb-side-meta{display:flex;align-items:center;gap:2px 7px;max-width:100%;font-size:12px;line-height:1.4}
+#workBoard .wb-side-meta .wb-kind{flex:none}
+#workBoard .wb-assigned{color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#workBoard .wb-assigned bdi{font:inherit;font-weight:600;color:var(--ink)}
+#workBoard .wb-priorities .wb-side-meta{flex-wrap:wrap;font-size:13px}
+#workBoard .wb-priorities .wb-assigned{white-space:normal;overflow-wrap:anywhere}
+@container work-lane (max-width:350px){
+ #workBoard .wb-side-meta{flex-wrap:wrap}
+ #workBoard .wb-work .wb-side-task{height:auto;min-height:var(--day-card);padding-block:4px}
+ #workBoard .wb-work .wb-side-task .wb-open{height:auto}
+}
+#workBoard .wb-side-task .wb-btn{--tone:var(--aqua)}
+#workBoard .wb-work .wb-side-task .wb-open .wb-role svg,#workBoard .wb-priorities .wb-side-task .wb-role svg{display:block}
+#workBoard .received-ghost.wb-side-task :is(svg,.ghost-meta){color:var(--aqua)}
 #workBoard .wb-role{color:var(--tone);font-size:12px;font-weight:600;line-height:1.3;gap:5px}
 #workBoard .wb-role bdi{font-size:13px}
 #workBoard .wb-role svg{width:12px;height:12px}
 #workBoard .wb-card.wb-running .wb-open{display:flex;flex-direction:column;align-items:start;justify-content:center;gap:0}
 #workBoard .wb-card.wb-running .wb-open :is(strong,small){max-width:100%}
 #workBoard .wb-card.wb-running .wb-open small{display:block;font-size:12px}
-#workBoard .wb-vacant,#workBoard .wb-idle{min-height:var(--day-card);border-radius:var(--rad);justify-content:center;border:1px dashed var(--edge);color:var(--sub);font-size:13px}
+#workBoard .wb-priorities{
+ --tone:var(--gold);position:fixed;inset:0;margin:auto;width:min(670px,94vw);max-width:94vw;
+ max-height:90dvh;padding:22px;border:1px solid var(--edge);border-radius:20px;
+ background:var(--shell);color:var(--ink);box-shadow:0 20px 62px #0005;direction:inherit;text-align:start;font:inherit
+}
+#workBoard .wb-priorities[open]{display:flex;flex-direction:column;gap:14px}
+#workBoard .wb-priorities:not([open]){display:none!important}
+#workBoard .wb-priorities::backdrop{background:#030509a8}
+#workBoard .wb-priorities h3{font-weight:650;font-size:20px}
+#workBoard .wb-priorities .pick-close{min-width:40px;min-height:40px;padding:0}
+#workBoard .wb-priorities p{font-size:14px;color:var(--sub)}
+#workBoard .wb-priorities p:empty{display:none}
+#workBoard .wb-priorities [role=status]{color:var(--orange)}
+#workBoard .wb-priorities .wb-card{padding:14px 16px;height:auto;min-height:102px;gap:14px}
+#workBoard .wb-position{color:var(--tone);font-size:18px;font-weight:650}
+#workBoard .wb-priorities .wb-card .wb-open{gap:4px;height:auto}
+#workBoard .wb-priorities .wb-card .wb-open :is(strong,small){white-space:normal;overflow-wrap:anywhere}
+#workBoard .wb-priorities .wb-role{font-size:14px;gap:7px}
+#workBoard .wb-priorities .wb-card[data-drag]{padding-inline-start:6px;gap:12px}
+#workBoard .wb-priorities .wb-card[data-drag] .grab{color:var(--tone)}
+@media(max-width:540px){
+ #workBoard .wb-priorities{padding:14px;gap:10px}
+ #workBoard .wb-priorities .wb-card{padding:8px 11px;gap:9px}
+ #workBoard .wb-priorities .wb-card[data-drag]{padding-inline-start:0;gap:3px}
+ #workBoard .wb-priorities .wb-role svg{display:none}
+}
+#workBoard .wb-idle{min-height:var(--day-card);border-radius:var(--rad);justify-content:center;border:1px dashed var(--edge);color:var(--sub);font-size:13px}
 #workBoard .wb-idle{min-height:222px;display:grid;gap:16px;place-items:center;align-content:center;text-align:center;--tone:var(--aqua);padding:12px}
 #workBoard .wb-idle>svg{width:30px;height:30px;color:var(--gold)}
 #workBoard .wb-idle>div{flex-wrap:wrap;justify-content:center}
@@ -89,7 +163,18 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard .wb-quick input{width:100%;height:35px;border:1px solid var(--edge);padding:0 30px 0 5px;font:inherit;font-size:13px;background:var(--field);color:var(--ink);border-radius:8px}
 #workBoard .wb-tabs{display:none}
 :is(#workBoard,#wbPickerHost) .wb-pick-head{justify-content:space-between}
-:is(#workBoard,#wbPickerHost) .wb-title-field{display:grid;gap:8px}
+:is(#workBoard,#wbPickerHost) .inbox-picker form{display:grid;gap:12px;margin:0}
+:is(#workBoard,#wbPickerHost) .wb-title-field{display:grid;gap:6px}
+:is(#workBoard,#wbPickerHost) .inbox-picker fieldset{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0;padding:0;border:0}
+:is(#workBoard,#wbPickerHost) .inbox-picker legend{padding:0;margin:0 0 6px;color:inherit}
+:is(#workBoard,#wbPickerHost) .inbox-picker fieldset label{
+ display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;
+ background:var(--field);border:1px solid var(--edge);border-radius:9px;cursor:pointer
+}
+:is(#workBoard,#wbPickerHost) .inbox-picker input[type=radio]{appearance:auto;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--aqua)}
+:is(#workBoard,#wbPickerHost) .inbox-picker fieldset label:has(:checked){color:var(--aqua);border-color:var(--aqua);background:color-mix(in srgb,var(--aqua) 10%,var(--field))}
+:is(#workBoard,#wbPickerHost) .inbox-picker :is(.wb-title-field input:focus-visible,fieldset label:has(:focus-visible)){outline:2px solid var(--aqua);outline-offset:1px}
+:is(#workBoard,#wbPickerHost) .inbox-picker [data-direct-hint]{font-size:13px;color:var(--sub);margin-top:-5px}
 :is(#workBoard,#wbPickerHost) .wb-title-field input{padding:10px;border:1px solid var(--edge);background:var(--field);border-radius:9px;color:var(--ink);font:inherit;font-size:16px}
 #workBoard[aria-busy=true]{cursor:progress}
 /* Start a touch drag on the grip. A swipe elsewhere on the card still scrolls. */
@@ -101,13 +186,12 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard.receiving-drag [data-drag],#workBoard.receiving-drag [data-drag] button{cursor:grabbing}
 #workBoard .wb-moving{opacity:.4}
 #workBoard.receiving-drag{min-height:var(--rx-height);touch-action:none}
-#workBoard.receiving-drag .wb-work{outline:2px solid var(--gold);outline-offset:1px}
-#workBoard.receiving-drag .wb-work .wb-vacant{border-color:var(--gold);color:var(--gold)}
-#workBoard.receiving-drag .wb-over{outline:2px solid var(--aqua);border-radius:var(--rad)}
-#workBoard.receiving-drag.wb-return-drag .wb-ready{border-color:var(--violet)}
-#workBoard.receiving-drag.wb-return-drag .wb-ready.wb-over{border-color:var(--aqua);background:color-mix(in srgb,var(--aqua) 12%,var(--shell))}
-#workBoard.receiving-drag .wb-over .wb-vacant{background:color-mix(in srgb,var(--aqua) 14%,var(--shell));color:var(--aqua);border-color:transparent}
-#workBoard.receiving-drag.wb-full .wb-work{outline-color:var(--orange)}
+#workBoard.receiving-drag .wb-over{border-color:var(--aqua);background:color-mix(in srgb,var(--aqua) 12%,var(--shell))}
+#workBoard.receiving-drag.wb-full .wb-work{border-color:var(--orange)}
+#workBoard .wb-insert-line{pointer-events:none;position:absolute;height:3px;transform:translateY(-50%);border-radius:3px;z-index:13;background:var(--gold);box-shadow:0 0 0 1px var(--shell)}
+#workBoard .wb-insert-line::before,#workBoard .wb-insert-line::after{content:"";position:absolute;top:-2px;width:7px;height:7px;border-radius:50%;background:inherit}
+#workBoard .wb-insert-line::before{right:-3px}
+#workBoard .wb-insert-line::after{left:-3px}
 :is(#workBoard,#wbPickerHost) .inbox-picker::backdrop{background:#050608a8}
 :is(#workBoard,#wbPickerHost) .inbox-picker[open]{margin:auto;position:fixed;inset:0;max-height:95dvh;overflow:auto;color:var(--ink);font:inherit;direction:inherit;text-align:start}
 @container mosh-board (max-width:1000px){
@@ -128,7 +212,6 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
  #workBoard .wb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  #workBoard .wb-work{order:-1;grid-column:1/-1}
  #workBoard .wb-strip{order:-2}
- #workBoard .wb-work .wb-items{grid-template-columns:repeat(3,minmax(0,1fr))}
  #workBoard .wb-idle{grid-column:1/-1;min-height:110px}
  #workBoard .wb-work .wb-open small{display:none!important}
  #workBoard .wb-work .wb-open .wb-role svg{display:none}
@@ -138,7 +221,7 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
  #workBoard .wb-grid{display:flex;flex-direction:column;gap:12px}
  #workBoard .wb-strip{display:flex;align-items:stretch;padding:0 10px 10px}
  #workBoard .wb-strip .wb-head{align-items:center;flex-direction:row;justify-content:space-between;min-height:40px}
- #workBoard .wb-strip .wb-items,#workBoard .wb-work .wb-items{grid-template-columns:1fr}
+ #workBoard .wb-strip .wb-items{grid-template-columns:1fr}
  #workBoard .wb-strip .wb-items article:nth-child(2){display:none}
  #workBoard .wb-strip{gap:0}
  #workBoard .wb-strip .wb-all{margin:0}
@@ -151,13 +234,6 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
  #workBoard .wb-returned{padding-top:11px}
  #workBoard .wb-work .wb-open small{display:block!important}
  #workBoard .wb-work .wb-open .wb-role svg{display:block}
- #workBoard.receiving-drag .wb-work{order:-3}
- #workBoard.receiving-drag .wb-strip{order:-4;opacity:.5}
- /* Both tabs share a single drop target directly beneath the running tasks. */
- #workBoard.receiving-drag.wb-return-drag .wb-ready{display:flex;order:-2;padding:0;border-style:dashed}
- #workBoard.receiving-drag.wb-return-drag .wb-ready .wb-head{justify-content:center;min-height:64px}
- #workBoard.receiving-drag.wb-return-drag .wb-ready .wb-head h3{display:flex}
- #workBoard.receiving-drag.wb-return-drag .wb-ready :is(.wb-items,.wb-quick,.wb-all){display:none}
  :is(#workBoard,#wbPickerHost) .inbox-picker[open]{position:fixed;margin:auto 0 0;inset:auto 0 0;max-width:none;width:100%;padding-bottom:max(16px,env(safe-area-inset-bottom))}
  #workBoard .wb-quick input{font-size:16px;height:44px}
 }
@@ -167,9 +243,10 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 }
 @media (pointer:coarse){
  #workBoard .wb-btn,#workBoard .wb-btn.wb-all{min-width:44px;min-height:44px}
+ #workBoard .wb-zoom{width:44px;height:44px}
 }
 
-/* Separate received view and move choices. */
+/* Separate received view and side task entry. */
 #workBoard .received-screen{--inset:22px;--lineup:44px minmax(170px,1.55fr) minmax(134px,1fr) minmax(88px,.61fr) minmax(100px,.63fr);position:relative;background:var(--shell);color:var(--ink);border-radius:15px;overflow:hidden;text-align:right;isolation:isolate}
 #workBoard .inbox-top{padding:20px var(--inset) 17px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 #workBoard .inbox-top h2{font-size:21px;color:var(--ink);line-height:1.4;font-weight:650}
@@ -202,19 +279,27 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
  #workBoard .wb-btn.wb-side,#workBoard .wb-btn.wb-break{padding-inline:7px}
  #wd50Panel #workBoard .wb-head h3{gap:4px;font-size:14px!important}
 }
-@container work-lane (max-width:354px){
+@container work-lane (max-width:395px){
  #workBoard .wb-head:has(.wb-side) .wb-continue svg{display:none}
-}
-@container work-lane (max-width:327px){
  #workBoard .wb-head:has(.wb-side) .wb-break svg{display:none}
+ #workBoard .wb-scroll .wb-transfer svg{display:none}
+}
+@container work-lane (max-width:365px){
  #wd50Panel #workBoard .wb-head:has(.wb-continue) .wb-side{font-size:0!important;gap:0;min-width:44px}
  #workBoard .wb-head:has(.wb-continue) .wb-side svg{display:block}
 }
-@container work-lane (max-width:304px){
+@container work-lane (max-width:348px){
  #wd50Panel #workBoard .wb-btn.wb-side{font-size:0!important;gap:0;min-width:44px}
  #workBoard .wb-btn.wb-side svg{display:block}
- #workBoard .wb-head:has(.wb-side) .wb-num{display:none}
+ #workBoard .wb-scroll .wb-open .wb-role svg{display:none}
+ #workBoard .wb-scroll .wb-role{gap:0 4px;flex-wrap:wrap}
+}
+@container work-lane (max-width:304px){
  #workBoard .wb-paused{font-size:0;gap:0}
+}
+@container work-lane (max-width:266px){
+ #workBoard .wb-head:has(.wb-side) .wb-num{display:none}
+ #workBoard .wb-scroll .wb-role bdi{font-size:12px}
 }
 @container work-lane (max-width:247px){
  #workBoard .wb-head .wb-num,#workBoard .wb-btn.wb-break svg{display:none}
@@ -223,7 +308,6 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #wd50Panel #workBoard .wb-card .wb-open strong{font-size:15px!important}
 #wd50Panel :is(#workBoard,#wbPickerHost) button[data-place=focus]{color:var(--gold)!important}
 #wd50Panel :is(#workBoard,#wbPickerHost) button[data-place=back]{color:var(--blue)!important}
-#wd50Panel #workBoard button[data-place=ready]{color:var(--violet)!important}
 #wd50Panel #workBoard .wb-head .wb-quick input{height:36px!important;min-height:36px!important}
 #workBoard .rx-time.rx-blank{color:var(--soft);font-size:13px}
 #workBoard .inbox-field option{color:var(--ink);background:var(--field)}
@@ -258,9 +342,6 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 :is(#workBoard,#wbPickerHost) .inbox-picker{width:min(92%,400px);border-radius:18px;background:var(--box);border:1px solid var(--edge);padding:18px;box-shadow:0 14px 48px var(--lift);display:grid;gap:12px}
 :is(#workBoard,#wbPickerHost) .inbox-picker h3{font-size:18px;font-weight:630}
 :is(#workBoard,#wbPickerHost) .inbox-picker .pick-close{padding:0;min-height:36px;width:36px}
-:is(#workBoard,#wbPickerHost) .pick-summary{display:grid;gap:2px;padding-bottom:12px;border-bottom:1px solid var(--edge)}
-:is(#workBoard,#wbPickerHost) .pick-summary strong{font-size:16px}
-:is(#workBoard,#wbPickerHost) .pick-summary span{font-size:13px;color:var(--sub)}
 :is(#workBoard,#wbPickerHost) button[data-place]{display:flex;align-items:center;gap:12px;width:100%;padding:14px;background:var(--field);border:1px solid var(--edge);border-radius:12px}
 :is(#workBoard,#wbPickerHost) button[data-place] .place-ico{width:37px;height:37px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,currentColor 12%,var(--field));border-radius:11px}
 :is(#workBoard,#wbPickerHost) button[data-place] .place-ico svg{width:20px;height:20px}
@@ -272,9 +353,9 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 :is(#workBoard,#wbPickerHost) button[data-place]:hover{border-color:currentColor}
 #workBoard.receiving-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
 #workBoard.receiving-drag .received-screen{visibility:hidden;position:absolute;inset:0 0 auto;pointer-events:none}
-#workBoard.receiving-drag [data-slot]{position:relative;border-radius:10px}
-#workBoard .received-ghost{pointer-events:none;position:absolute;z-index:12;display:flex;align-items:center;gap:10px;max-width:245px;min-height:52px;padding:10px 14px;background:var(--box);color:var(--ink);border:1px solid var(--violet);box-shadow:0 7px 24px #0004;border-radius:12px;transform:rotate(-2deg);font-size:14px;font-weight:600}
-#workBoard .received-ghost svg{color:var(--violet)}
+#workBoard .received-ghost{pointer-events:none;position:absolute;z-index:12;display:flex;align-items:center;gap:10px;max-width:245px;min-height:52px;padding:10px 14px;background:var(--box);color:var(--ink);border:1px solid var(--gold);box-shadow:0 7px 24px #0006;border-radius:12px;font-size:14px;font-weight:600}
+#workBoard .received-ghost svg{color:var(--gold)}
+#workBoard .received-ghost span,#workBoard .received-ghost small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #workBoard .received-ghost .ghost-meta{display:block;font-weight:400;font-size:12px;color:var(--sub)}
 #workBoard .rx-narrow{display:none}
 @container mosh-board (max-width:850px){
