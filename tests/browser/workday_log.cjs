@@ -29,7 +29,10 @@ async function check(browser,mobile){
   page.on('request',req=>{if(/\/api\/tasks\/(428|429|430|431|432|433|434)/.test(req.url()))opens.push(req.url())});
   await page.clock.setFixedTime(new Date(now));
   await page.addInitScript(()=>Object.defineProperty(navigator,'onLine',{get:()=>true}));
-  const writes=await fixture(page,({state})=>{state.salesTasks.length=0});
+  const writes=await fixture(page,({state})=>{
+    state.salesTasks.length=0;
+    state.workEvidence['id:D'].startedAt=at('09:00:00');
+  });
   const report={date,timeZone,employeeId:'D',asOf:now,live:true,complete:true,issues:[],coverage:[],workSlots:[],
     attendance:[{date,inTime:'09:00',outTime:'11:00:06'}],activities,backgroundActivities};
   let legacy=false;
@@ -70,6 +73,30 @@ async function check(browser,mobile){
     await page.evaluate(()=>MoshWorkdesk50.loadReport(undefined,true));
     assert.equal(await list.locator('strong').count(),0);
     assert.match(await list.innerText(),/<strong>تصميم<\/strong>/);
+    // No attendance. A first-day worker has explicit, live workday coverage.
+    legacy=false;
+    const window={startAt:at('09:00:00'),endAt:now,open:true};
+    Object.assign(report,{attendance:[],complete:false,historyPartial:true,coverage:[window],workdayWindows:[window]});
+    const checkIdle=async expected=>{
+      await page.evaluate(()=>MoshWorkdesk50.render());
+      await page.waitForFunction(value=>document.querySelector('[data-wb-total="waste"]')?.textContent===value,expected);
+      assert.equal(await daily.locator('[data-kind=waste] td').last().innerText(),expected);
+      assert.ok((await dialog.locator('#wd50LogMetrics').innerText()).includes(expected));
+      assert.equal(await page.evaluate(()=>MoshWorkdesk50.report().presenceMs),0);
+    };
+    await page.evaluate(()=>MoshWorkdesk50.loadReport(undefined,true));
+    await checkIdle('00:41:54');
+    await page.clock.setFixedTime(new Date(now+10000));
+    await checkIdle('00:42:04');
+    // End of the employee's workday, no punch-out required.
+    assert.equal(await page.evaluate(end=>{
+      Object.assign(state.workEvidence['id:D'],{mode:'off',endedAt:end});
+      return MoshWorkdesk50.report().wasteKnown;
+    },now),false,'do not extend an old open shift after ending work');
+    report.workdayWindows=[{...window,open:false}];
+    await page.evaluate(()=>MoshWorkdesk50.loadReport(undefined,true));
+    await page.clock.setFixedTime(new Date(now+600000));
+    await checkIdle('00:41:54');
     assert.deepEqual(opens,[]);assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
     console.log('PASS personal log',width);
   }finally{await page.close()}

@@ -37,6 +37,47 @@ test('R8: activity outside attendance counts but does not inflate presence',()=>
 });
 test('R8: unobserved gaps outside attendance never become waste',()=>{
  const r=calc({complete:true,coverage:[{startAt:ms('08:00'),endAt:ms('17:00')}],activities:[act('task','08:00','08:10','T1'),act('task','16:00','16:10','T2')]});assert.equal(r.totals.waste,0);assert.equal(r.totals.review,0);assert.equal(r.totals.task,1200000);
+ assert.equal(r.wasteKnown,false);
+});
+test('Without punches, only gaps inside explicit work periods count as idle',()=>{
+ const workdayWindows=[{startAt:ms('09:00'),endAt:ms('10:00')},{startAt:ms('14:00'),endAt:ms('14:30')}];
+ const r=calc({complete:true,workdayWindows,activities:[
+  act('task','09:05','09:30','T1'),act('direct','09:35','09:45'),act('break','09:45','10:00'),
+  act('no_work','14:00','14:15'),act('task','16:00','16:05','T2')
+ ],backgroundActivities:[act('task','09:10','09:25','B')]});
+ assert.equal(r.wasteKnown,true);
+ assert.equal(r.totals.waste,25*60000);
+ assert.equal(r.totals.review,0);
+ assert.deepEqual(r.segments.filter(s=>s.kind==='waste').map(s=>[s.start,s.end]),[
+  [ms('09:00'),ms('09:05')],[ms('09:30'),ms('09:35')],[ms('14:15'),ms('14:30')]
+ ]);
+ assert.equal(r.activityMs,70*60000);
+ assert.equal(r.backgroundMs,15*60000);
+ assert.equal(r.presenceMs,0);
+ assert.equal(r.presenceComplete,false);
+ assert.equal(r.attendanceTotals.waste,0);
+ assert.deepEqual(r.windows,[]);
+});
+test('A first-day confirmed gap keeps ticking after the server snapshot and freezes at the end of work',()=>{
+ const window={startAt:ms('09:00'),endAt:ms('09:05'),open:true};
+ const p={live:true,asOf:ms('09:05'),now:ms('09:10'),workdayWindows:[window],coverage:[window]};
+ assert.equal(calc(p).totals.waste,10*60000);
+ assert.equal(calc(p).wasteKnown,true);
+ assert.equal(calc({...p,workdayWindows:[{...window,open:false}]}).totals.waste,5*60000);
+ assert.equal(calc({...p,activities:[{...window,kind:'break'}]}).totals.waste,0);
+ assert.equal(calc({...p,activities:[{...window,kind:'no_work'}]}).totals.waste,0);
+ assert.equal(calc({...p,coverage:[]}).wasteKnown,false);
+ assert.equal(calc({...p,coverage:[]}).totals.waste,0);
+ assert.equal(calc({...p,issues:['تغيّرت المهام النشطة.']}).totals.waste,0);
+});
+test('Recorded attendance takes precedence over broader work periods, including between punches',()=>{
+ const p={complete:true,attendance:[{date:base.date,inTime:'09:00',outTime:'10:00'},{date:base.date,inTime:'14:00',outTime:'15:00'}],
+  workdayWindows:[{startAt:ms('08:00'),endAt:ms('16:00')}],activities:[act('task','09:30','10:00','T1')]};
+ const r=calc(p);
+ assert.equal(r.wasteKnown,true);
+ assert.equal(r.totals.waste,90*60000);
+ assert.equal(r.attendanceTotals.waste,r.totals.waste);
+ assert.equal(r.presenceMs,120*60000);
 });
 test('R8: overlap is review, not double counted work',()=>{
  const r=calc({activities:[act('task','09:00','09:30','T1'),act('break','09:20','09:40')]});assert.equal(r.totals.task,1200000);assert.equal(r.totals.break,600000);assert.equal(r.totals.review,600000);assert.ok(r.issues.length);

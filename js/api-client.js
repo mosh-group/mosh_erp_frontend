@@ -87,7 +87,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const deadline=setTimeout(abort,timeout),write=method!=='GET'&&method!=='HEAD';
     // Receipts and private inbox markers never change the prepared task records.
     const affectsTasks = write && path !== '/auth/activity' && path !== '/r34/chat/receipts' && path !== '/r34/chat/deliveries'
-      && path !== '/task-views/client-waiting';
+      && path !== '/task-views/client-waiting' && path !== '/task-views/received-order';
     if(affectsTasks){
       discardPreparedDepartments();
       requestWrites++;

@@ -71,14 +71,14 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard .wb-scroll,#workBoard .wb-priorities .wb-items{
  overflow-y:auto;overflow-x:hidden;scrollbar-width:none;min-height:0
 }
-#workBoard .wb-scroll::-webkit-scrollbar,#workBoard .wb-priorities .wb-items::-webkit-scrollbar{display:none}
+#workBoard .wb-scroll::-webkit-scrollbar,#workBoard .received-list::-webkit-scrollbar,#mr49ListDialog::-webkit-scrollbar,#workBoard .wb-priorities .wb-items::-webkit-scrollbar{display:none}
 #workBoard .wb-scroll{
  --day-card:85px;max-height:226px;
  mask-image:linear-gradient(transparent,#000 var(--fade-top,0px),#000 calc(100% - var(--fade-bottom,0px)),transparent)
 }
 #workBoard .wb-scroll.wb-above{--fade-top:24px}
 #workBoard .wb-scroll.wb-below{--fade-bottom:26px}
-#workBoard.receiving-drag .wb-work .wb-scroll{mask-image:none}
+#workBoard.receiving-drag :is(.wb-work,.wb-ready) .wb-scroll{mask-image:none}
 @media(max-height:720px){
  #workBoard .wb-scroll{max-height:clamp(116px,24dvh,170px)}
 }
@@ -119,7 +119,7 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
  --side-border:color-mix(in srgb,var(--aqua) 54%,var(--side-fill))
 }
 html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in srgb,var(--aqua) 8%,var(--box))}
-#workBoard .wb-card.wb-side-task,#workBoard .received-ghost.wb-side-task{
+#workBoard .wb-card.wb-side-task,:is(#workBoard,#mr49ListDialog) .received-ghost.wb-side-task{
  background:var(--side-fill);border-color:var(--side-border);box-shadow:inset -3px 0 var(--side-border)
 }
 #workBoard .wb-kind{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:650;line-height:1.35;white-space:nowrap;
@@ -138,7 +138,7 @@ html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in 
 }
 #workBoard .wb-side-task .wb-btn{--tone:var(--aqua)}
 #workBoard .wb-work .wb-side-task .wb-open .wb-role svg,#workBoard .wb-priorities .wb-side-task .wb-role svg{display:block}
-#workBoard .received-ghost.wb-side-task :is(svg,.ghost-meta){color:var(--aqua)}
+:is(#workBoard,#mr49ListDialog) .received-ghost.wb-side-task :is(svg,.ghost-meta){color:var(--aqua)}
 #workBoard .wb-role{color:var(--tone);font-size:12px;font-weight:600;line-height:1.3;gap:5px}
 #workBoard .wb-role bdi{font-size:13px}
 #workBoard .wb-role svg{width:12px;height:12px}
@@ -198,18 +198,18 @@ html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in 
 /* Start a touch drag on the grip. A swipe elsewhere on the card still scrolls. */
 #workBoard .wb-card[data-drag]{padding-inline-start:0;gap:2px}
 #workBoard [data-drag],#workBoard [data-drag] :is(.wb-open,.rx-subject){cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#workBoard button.grab{flex:0 0 44px;width:44px;min-height:44px;align-self:stretch;display:grid;place-items:center;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;color:var(--soft)}
-#workBoard button.grab svg{width:19px;height:21px;pointer-events:none}
-#workBoard button.grab:is(:hover,:focus-visible){background:color-mix(in srgb,var(--tone,var(--violet)) 9%,transparent);color:var(--tone,var(--violet));outline-offset:-3px}
+:is(#workBoard,#mr49ListDialog) button.grab{flex:0 0 44px;width:44px;min-height:44px;align-self:stretch;display:grid;place-items:center;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:10px;color:var(--soft)}
+:is(#workBoard,#mr49ListDialog) button.grab svg{width:19px;height:21px;pointer-events:none}
+:is(#workBoard,#mr49ListDialog) button.grab:is(:hover,:focus-visible){background:color-mix(in srgb,var(--tone,var(--violet)) 9%,transparent);color:var(--tone,var(--violet));outline-offset:-3px}
 #workBoard.receiving-drag [data-drag],#workBoard.receiving-drag [data-drag] button{cursor:grabbing}
-#workBoard .wb-moving{opacity:.4}
+:is(#workBoard,#mr49ListDialog) .wb-moving{opacity:.4}
 #workBoard.receiving-drag{min-height:var(--rx-height);touch-action:none}
 #workBoard.receiving-drag .wb-over{border-color:var(--aqua);background:color-mix(in srgb,var(--aqua) 12%,var(--shell))}
 #workBoard.receiving-drag.wb-full .wb-work{border-color:var(--orange)}
-#workBoard .wb-insert-line{pointer-events:none;position:absolute;height:3px;transform:translateY(-50%);border-radius:3px;z-index:13;background:var(--gold);box-shadow:0 0 0 1px var(--shell)}
-#workBoard .wb-insert-line::before,#workBoard .wb-insert-line::after{content:"";position:absolute;top:-2px;width:7px;height:7px;border-radius:50%;background:inherit}
-#workBoard .wb-insert-line::before{right:-3px}
-#workBoard .wb-insert-line::after{left:-3px}
+:is(#workBoard,#mr49ListDialog) .wb-insert-line{pointer-events:none;position:absolute;height:3px;transform:translateY(-50%);border-radius:3px;z-index:13;background:var(--gold);box-shadow:0 0 0 1px var(--shell)}
+:is(#workBoard,#mr49ListDialog) .wb-insert-line::before,:is(#workBoard,#mr49ListDialog) .wb-insert-line::after{content:"";position:absolute;top:-2px;width:7px;height:7px;border-radius:50%;background:inherit}
+:is(#workBoard,#mr49ListDialog) .wb-insert-line::before{right:-3px}
+:is(#workBoard,#mr49ListDialog) .wb-insert-line::after{left:-3px}
 :is(#workBoard,#wbPickerHost) .inbox-picker::backdrop{background:#050608a8}
 :is(#workBoard,#wbPickerHost) .inbox-picker[open]{margin:auto;position:fixed;inset:0;max-height:95dvh;overflow:auto;color:var(--ink);font:inherit;direction:inherit;text-align:start}
 @container mosh-board (max-width:1000px){
@@ -335,7 +335,7 @@ html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in 
 #workBoard .inbox-body{margin:0 var(--inset);border:1px solid var(--rule);border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--box) 32%,var(--shell))}
 #workBoard .received-columns,#workBoard .received-task{display:grid;grid-template-columns:var(--lineup);align-items:center;column-gap:9px;padding:0 10px 0 18px}
 #workBoard .received-columns{min-height:39px;font-weight:500;color:var(--sub);font-size:13px;background:var(--box);border-bottom:1px solid var(--rule)}
-#workBoard .received-list{position:relative;height:408px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;overscroll-behavior:contain;scroll-behavior:auto;overflow-anchor:none}
+#workBoard .received-list{position:relative;height:408px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain;scroll-behavior:auto;overflow-anchor:none}
 #workBoard .received-task{min-height:68px;position:relative;border-bottom:1px solid var(--rule);touch-action:pan-y}
 #workBoard .received-task:last-child{border-bottom:none}
 #workBoard .received-task:is(:focus-within,:hover){background:color-mix(in srgb,var(--violet) 6%,var(--field))}
@@ -370,11 +370,11 @@ html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in 
 :is(#workBoard,#wbPickerHost) button[data-place]>svg{margin-inline-start:auto}
 :is(#workBoard,#wbPickerHost) button[data-place]:hover{border-color:currentColor}
 #workBoard.receiving-drag{cursor:grabbing;user-select:none;-webkit-user-select:none}
-#workBoard.receiving-drag .received-screen{visibility:hidden;position:absolute;inset:0 0 auto;pointer-events:none}
-#workBoard .received-ghost{pointer-events:none;position:absolute;z-index:12;display:flex;align-items:center;gap:10px;max-width:245px;min-height:52px;padding:10px 14px;background:var(--box);color:var(--ink);border:1px solid var(--gold);box-shadow:0 7px 24px #0006;border-radius:12px;font-size:14px;font-weight:600}
-#workBoard .received-ghost svg{color:var(--gold)}
-#workBoard .received-ghost span,#workBoard .received-ghost small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#workBoard .received-ghost .ghost-meta{display:block;font-weight:400;font-size:12px;color:var(--sub)}
+#workBoard.wb-reveal-board .received-screen{visibility:hidden;position:absolute;inset:0 0 auto;pointer-events:none}
+:is(#workBoard,#mr49ListDialog) .received-ghost{pointer-events:none;position:absolute;z-index:12;display:flex;align-items:center;gap:10px;max-width:245px;min-height:52px;padding:10px 14px;background:var(--box);color:var(--ink);border:1px solid var(--gold);box-shadow:0 7px 24px #0006;border-radius:12px;font-size:14px;font-weight:600}
+:is(#workBoard,#mr49ListDialog) .received-ghost svg{color:var(--gold)}
+:is(#workBoard,#mr49ListDialog) .received-ghost span,:is(#workBoard,#mr49ListDialog) .received-ghost small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:is(#workBoard,#mr49ListDialog) .received-ghost .ghost-meta{display:block;font-weight:400;font-size:12px;color:var(--sub)}
 #workBoard .rx-narrow{display:none}
 @container mosh-board (max-width:850px){
  #workBoard .received-screen{--inset:14px;--lineup:44px minmax(153px,1.28fr) minmax(116px,1fr) 78px 88px}
@@ -417,7 +417,7 @@ html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in 
  :is(#workBoard,#wbPickerHost) .inbox-picker .pick-close{width:44px;min-height:44px}
  :is(#workBoard,#wbPickerHost) .inbox-picker button[data-place]{padding:13px 10px}
  #workBoard .received-list{height:clamp(180px,100dvh - var(--wb-offset,180px) - 260px,490px)}
- #workBoard .received-ghost{max-width:198px}
+ :is(#workBoard,#mr49ListDialog) .received-ghost{max-width:198px}
 }
 @container mosh-board (max-width:410px){
  #workBoard .inbox-back{width:44px;min-height:44px}
@@ -488,3 +488,12 @@ html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in 
  #workBoard .has-wait-filter .received-task:has(.rx-blank) .rx-customer{grid-row:2/4}
  #workBoard .has-wait-filter .received-task .wait-toggle{grid-area:2/4/4/5;align-self:center}
 }
+
+/* Keep the existing My Tasks dialog and its actions. Only received rows get a grip. */
+#mr49ListDialog{scrollbar-width:none;--gold:#e8c471;--box:#1b1d21;--ink:#f5f4f1;--sub:#b3b6bf;--soft:#a1a8b5;--violet:#c4b7ec;--shell:#0f1012}
+html[data-mosh-theme="light"] #mr49ListDialog{--gold:#865408;--box:#fff;--ink:#1d2835;--sub:#526171;--soft:#596779;--violet:#6843a5;--shell:#f7f8fb}
+#mr49ListDialog [data-ready-id]{position:relative;padding-inline-start:46px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:pan-y}
+#mr49ListDialog [data-ready-id] .grab{position:absolute;inset-inline-start:0;inset-block:0;padding:0;border:0;background:transparent}
+#mr49ListDialog :is(.grab,.received-ghost) svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-linecap:round}
+#mr49ListDialog.receiving-drag [data-ready-id]{cursor:grabbing}
+#mr49ListDialog [data-order-notice]{position:sticky;top:90px;z-index:2}

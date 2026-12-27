@@ -91,9 +91,18 @@ function attendanceWindows(records,{date,now=Date.now(),timeZone}={}){
  const sorted=rows.slice().sort((a,b)=>a.start-b.start);let maxEnd=-Infinity;for(const r of sorted){if(r.start<maxEnd){issues.push('تداخل في سجلات البصمة؛ احتُسب الوقت مرة واحدة فقط.');break;}maxEnd=Math.max(maxEnd,r.end);}
  return {windows:union(rows),issues:[...new Set(issues)],live,start,end:cutoff};
 }
-function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),timeZone,complete=false,issues:given=[],includeOutsideAttendance=false}={}){
+function account({attendance=[],activities=[],coverage=[],workdayWindows=[],asOf,live=false,date,now=Date.now(),timeZone,complete=false,issues:given=[],includeOutsideAttendance=false}={}){
  const a=attendanceWindows(attendance,{date,now,timeZone});const issues=[...a.issues,...given];const totals={task:0,direct:0,break:0,no_work:0,waste:0,review:0};const byTask=new Map();
- let cov=complete?a.windows:union(list(coverage).map(r=>({start:epoch(r.startAt??r.start),end:epoch(r.endAt??r.end)})));
+ // Only a window still open at the server snapshot advances between reads.
+ // An employee without punches can have several separate shifts in one day.
+ const windows=rows=>union(list(rows).map(r=>{
+  const start=epoch(r?.startAt??r?.start),end=epoch(r?.endAt??r?.end);
+  const advancing=r?.open===true&&live&&end===epoch(asOf)&&start<=end;
+  const until=advancing?now:end;
+  return {start:Math.max(a.start,start),end:Math.min(a.end,until)};
+ }));
+ const gapWindows=includeOutsideAttendance&&!a.windows.length&&!issues.length?windows(workdayWindows):a.windows;
+ let cov=complete?gapWindows:windows(coverage);
  const intervals=[],seen=new Set();let invalidHistory=false;
  for(const r of list(activities)){
   if(!r||r.cancelled||r.voided||r.supersededBy)continue;
@@ -111,7 +120,7 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
  const segments=[];
  // R8: daily activity is independent of attendance. These are calculation
  // windows only; a.windows and presenceMs remain the real attendance records.
- const scopeWindows=includeOutsideAttendance?union(a.windows.concat(intervals.map(r=>({start:Math.max(a.start,r.start),end:Math.min(a.end,r.end)})))):a.windows;
+ const scopeWindows=includeOutsideAttendance?union(gapWindows.concat(intervals.map(r=>({start:Math.max(a.start,r.start),end:Math.min(a.end,r.end)})))):a.windows;
  for(const w of scopeWindows){
   const relevant=intervals.filter(r=>r.end>w.start&&r.start<w.end),cv=cov.filter(r=>r.end>w.start&&r.start<w.end);
   const cuts=[...new Set([w.start,w.end,...relevant.flatMap(r=>[Math.max(w.start,r.start),Math.min(w.end,r.end)]),...cv.flatMap(r=>[Math.max(w.start,r.start),Math.min(w.end,r.end)])])].sort((x,y)=>x-y);
@@ -147,7 +156,8 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
  const presenceMs=a.windows.reduce((s,r)=>s+r.end-r.start,0),taskWindows=union(intervals.filter(r=>r.kind==='task').map(r=>({start:Math.max(a.start,r.start),end:Math.min(a.end,r.end)}))),taskRaw=taskWindows.reduce((s,r)=>s+r.end-r.start,0);
  // Conflicting recorded activities INSIDE attendance are review time, not work outside attendance.
  const taskInside=taskWindows.reduce((sum,r)=>sum+a.windows.reduce((n,w)=>n+Math.max(0,Math.min(r.end,w.end)-Math.max(r.start,w.start)),0),0);
- return {date,timeZone,presenceMs,totals,segments,byTask:[...byTask.values()].sort((x,y)=>y.durationMs-x.durationMs),windows:a.windows,issues:[...new Set(issues)],live:a.live,complete:totals.review===0&&issues.length===0&&a.windows.length>0,outsideTaskMs:Math.max(0,taskRaw-taskInside),generatedAt:now};
+ const wasteKnown=gapWindows.length>0&&issues.length===0&&totals.review===0;
+ return {date,timeZone,presenceMs,wasteKnown,totals,segments,byTask:[...byTask.values()].sort((x,y)=>y.durationMs-x.durationMs),windows:a.windows,issues:[...new Set(issues)],live:a.live,complete:totals.review===0&&issues.length===0&&a.windows.length>0,outsideTaskMs:Math.max(0,taskRaw-taskInside),generatedAt:now};
 }
 // Parallel intervals are informational. They never extend attendance, earn
 // a second minute of work or hide an uncovered interval in the main timeline.
