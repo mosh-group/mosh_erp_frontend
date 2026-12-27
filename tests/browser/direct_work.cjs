@@ -57,7 +57,17 @@ async function run(browser,width,next,billable) {
       await button.click();
     };
     await status('ready');
-    assert.equal(await page.locator('#wdTodayState').innerText(),'أنا أعمل');
+    const waiting='بانتظار بدء مهمة',hint='ابدأ مهمة أو حدّد حالتك';
+    assert.equal(await page.locator('#wdTodayState').innerText(),waiting);
+    assert.equal(await page.locator('#wd50StatusNote').innerText(),hint);
+    if(width===1440){
+      await page.evaluate(()=>MoshMini18.show());
+      assert.equal(await page.locator('#mini18Status').innerText(),waiting);
+      assert.equal(await page.locator('#mini18TaskTitle').innerText(),hint);
+      await page.locator('[data-mini18="compact"]').click();
+      assert.equal(await page.locator('#mini18CompactTask').innerText(),waiting);
+      await page.evaluate(()=>MoshMini18.hide());
+    }
     await action('direct_start');
     await status('direct');
     assert.equal(await page.locator('#wdTodayState').innerText(),'أُنجز مهمة جانبية');
@@ -97,6 +107,7 @@ async function run(browser,width,next,billable) {
     await submit.evaluate(b=>{b.click(); b.click();});
     await dialog.waitFor({state:'hidden'});
     await status(({direct_end:'ready',work_end:'off',break:'break',no_work:'no_work'})[next]);
+    if(next==='direct_end')assert.equal(await page.locator('#wdTodayState').innerText(),waiting);
     if(next==='work_end')assert.equal(await page.locator('#wdTodayState').innerText(),'انتهيت من العمل اليوم');
     assert.equal(sent.length,next==='direct_end'?3:2);
     assert.equal(sent.at(-1).length,1);

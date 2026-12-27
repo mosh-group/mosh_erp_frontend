@@ -51,6 +51,8 @@ async function scenario(browser,role) {
       && !document.getElementById('moshEntry36'));
     assert.equal(await page.evaluate(()=>MoshDirectWorkSettings.allowed()),admin);
     const entry = page.locator('#hrApp [data-direct-work-settings]');
+    const shortcut = page.locator('#topPreferences #wdgShortcut + #directWorkShortcut');
+    assert.equal(await shortcut.evaluate(b=>b.hidden),!admin);
     if (root) {
       await page.locator('#appSidebar [href="?section=hr"]').click();
       await page.waitForFunction(()=>window.MoshHR13 && document.querySelector('#hrApp.active'));
@@ -110,6 +112,13 @@ async function scenario(browser,role) {
         assert.deepEqual(body,{department:design, employeeId:'D', expectedEnabled,policy,expectedPolicy});
       }
       assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().width<=innerWidth));
+      await dialog.locator('[data-r19-close]').click();
+      await page.setViewportSize({width:390,height:844});
+      await page.locator('#topMoreBtn').click();
+      await shortcut.click();
+      await dialog.locator('[data-dws-people]').first().waitFor();
+      assert.equal(await page.locator('#topAccount').isVisible(),false);
+      assert.equal(writes.length,7,'opening from More is read-only');
       await dialog.locator('[data-r19-close]').click();
     } else {
       assert.equal(await entry.count(),0);

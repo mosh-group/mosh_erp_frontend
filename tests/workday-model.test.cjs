@@ -51,7 +51,7 @@ test('start switches tasks atomically and preserves history',()=>{const A=task('
 test('break pauses running task and marks break together',()=>{const ops=plan('break',[task('T1','working')]);assert.equal(ops.length,2);assert.equal(ops[1].data.mode,'break');assert.equal(ops[0].data.employeeState,'paused');});
 test('no-work pauses the task without finishing',()=>{const ops=plan('no_work',[task('T1','working')]);assert.equal(ops[1].data.noWork,true);assert.equal(ops[0].data.employeeState,'paused');});
 test('work-end pauses but never submits task',()=>{const ops=plan('work_end',[task('T1','working')]);assert.equal(ops[0].data.employeeState,'paused');assert.equal(ops[1].data.mode,'off');});
-test('work-start after break never auto-resumes task',()=>{const ops=plan('work_start',[task('T1','paused')],{presence:{...p,mode:'break'}});assert.equal(ops.length,1);assert.equal(ops[0].resource,'work-presence');});
+test('a legacy work-start without a saved board does not resume tasks',()=>{const ops=plan('work_start',[task('T1','paused')],{presence:{...p,mode:'break'}});assert.equal(ops.length,1);assert.equal(ops[0].resource,'work-presence');});
 test('resume closes break and starts task in one transaction',()=>{const ops=plan('start',[task('T1','paused')],{presence:{...p,mode:'break'}});assert.equal(ops.length,2);assert.equal(ops[0].data.employeeState,'working');assert.equal(ops[1].data.mode,'active');});
 test('pause task alone is not break',()=>{const ops=plan('pause',[task('T1','working')]);assert.equal(ops.length,1);assert.equal(ops[0].resource,'tasks');});
 test('finish goes to review but keeps day open',()=>{const ops=plan('finish',[task('T1','working')]);assert.equal(ops.length,1);assert.equal(ops[0].data.employeeState,'submitted');});
@@ -95,6 +95,16 @@ test('direct work rejects empty, invalid or overlong details and never sends cli
  }
  const [op]=plan('direct_end',[],{presence,directWorkDetails:{...directWorkDetails,directWorkAt:1,endAt:2}});
  assert.deepEqual(op.data.directWorkDetails,{description:'ترتيب الملفات',assignedBy:'وليد',billable:false});
+});
+test('ending the day during a break requires side-task details and never reopens the board',()=>{
+ const held={...p,mode:'break',breakSlots:['T1','@direct'],directWork:false,directWorkAt:0,directWorkElapsedMs:5000};
+ const end=details=>plan('work_end',[task('T1','paused')],{presence:held,workSlots:[],directWorkDetails:details});
+ assert.throws(()=>end(null));
+ const ops=end(directWorkDetails);
+ assert.equal(ops.length,1);
+ assert.equal(ops[0].resource,'work-presence');
+ assert.deepEqual(ops[0].data,{mode:'off',noWork:false,pausedTaskId:'',directWork:false,
+  directWorkDetails:{description:'ترتيب الملفات',assignedBy:'وليد',billable:false}});
 });
 test('an employee gives a billing opinion without setting the client, price or status',()=>{
  const details=patch=>plan('direct_end',[],{presence,directWorkDetails:{...directWorkDetails,...patch}})[0].data.directWorkDetails;

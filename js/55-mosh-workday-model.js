@@ -203,7 +203,7 @@ function slotOrder(current,kind,id,requested){
 }
 function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel,canTask,directWorkDetails,workSlots,slots,directWorkTitle}={}){
  if(!employee?.id||!presenceId)throw new Error('يجب ربط الحساب بملف الموظف قبل تسجيل وقت العمل.');
- const direct=!!presence?.directWork;
+ const direct=!!presence?.directWork||(kind==='work_end'&&presence?.mode==='break'&&list(presence.breakSlots).includes('@direct'));
  if(!direct&&(kind==='direct_end'||directWorkDetails!=null))throw new Error('لا توجد مهمة جانبية قيد التنفيذ. حدّث حالة العمل.');
  const own=list(tasks),target=own.find(t=>str(t.id)===str(taskId)),running=own.filter(t=>t.status==='in_progress'&&t.employeeState==='working'),ops=[];
  const check=t=>{if(!t||!canTask(t))throw new Error('لا تملك صلاحية تنفيذ هذه المهمة أو لم تعد مسندة إليك.');if(t.status!=='in_progress')throw new Error('المهمة ليست متاحة للتنفيذ حالياً.');};

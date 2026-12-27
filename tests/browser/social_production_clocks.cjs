@@ -26,6 +26,12 @@ const {setup,origin} = require('./manager_distribution.cjs');
     });
     const task = tasks[0], flow = task.socialFlow;
     const ok = (route,data) => route.fulfill({json:{success:true,data}});
+    // Legacy single-share day, before workSlots and atomic group breaks were introduced.
+    await page.route('**/api/workday*',route => {
+      const asOf=Date.now(),timeZone='Asia/Damascus';
+      const date=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(asOf);
+      return ok(route,{serverNow:asOf,workday:{employeeId:'D',date,timeZone,asOf,live:true,activities:[],attendance:[],issues:[]}});
+    });
     await page.route('**/api/task-views/mine*',route => ok(route,{tasks:flow.pendingProductionIds.includes('D')?tasks:[]}));
     await page.route('**/api/transactions',route => {
       const operations = route.request().postDataJSON().operations;

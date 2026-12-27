@@ -130,6 +130,24 @@
   document.addEventListener('click', event => {
     if (event.target.closest?.('[data-direct-work-settings]')) open();
   });
+  const shortcut = document.getElementById('directWorkShortcut');
+  function syncShortcut() {
+    if (shortcut) shortcut.hidden = !allowed();
+  }
+  shortcut?.addEventListener('click', () => {
+    document.getElementById('topAccount')?.hidePopover?.();
+    open();
+  });
+  for (const name of ['mosh:ui-ready','mosh:refreshed','mosh:login-complete','mosh:permissions-applied']) {
+    document.addEventListener(name,syncShortcut);
+  }
+  for (const name of ['mosh:logout-complete','mosh:session-expired']) {
+    document.addEventListener(name,()=>{
+      if (shortcut) shortcut.hidden = true;
+      if (view?.dialog.open) U.close(dialogId);
+    });
+  }
+  syncShortcut();
   document.addEventListener('mosh:permissions-applied', () => {
     if (view && !current(view)) U.close(dialogId);
     if (!allowed()) document.querySelectorAll('[data-direct-work-settings]').forEach(button => button.remove());

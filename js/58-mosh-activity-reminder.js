@@ -78,7 +78,7 @@
  function render(e){
   if(!prompt||!$('wd51Reminder'))return;
   const c=D.reminderContext(),blocked=c.busy||c.uncertain||c.error||!c.online;
-  $('wd51DirectStart').hidden=A.directWorkEnabled!==true||c.currentKind!=='ready';
+  $('wd51DirectStart').hidden=Array.isArray(c.snapshot?.workSlots)||A.directWorkEnabled!==true||c.currentKind!=='ready';
   (window.MoshLanguage?window.MoshLanguage.writeUiText($('wd51ReminderMessage'),((blocked)?(window.MoshLanguage.uiCaption('تعذر التأكد من حالتك الآن. تحقّق من الحفظ والاتصال قبل تسجيل نشاط جديد.',"Could not verify your status. Check the save and connection before logging another activity.")):(window.MoshLanguage.uiCaption('مرّت ٥ دقائق من وقت الحضور دون نشاط مسجّل. تُحتسب هذه الفترة وقتاً مهدوراً غير مسجّل. ما حالة عملك الآن؟',"Five minutes of attendance passed without a logged activity. This period counts as unlogged idle time. What is your current work status?"))),"textContent"):($('wd51ReminderMessage').textContent=blocked?'تعذر التأكد من حالتك الآن. تحقّق من الحفظ والاتصال قبل تسجيل نشاط جديد.':'مرّت ٥ دقائق من وقت الحضور دون نشاط مسجّل. تُحتسب هذه الفترة وقتاً مهدوراً غير مسجّل. ما حالة عملك الآن؟'));
   $('wd51ReminderElapsed').textContent=blocked?'—':duration(Math.max(0,time()-prompt.gapStart));
   for(const b of $('wd51Reminder').querySelectorAll('.wd51-reminder-actions button'))b.disabled=inFlight||blocked;
@@ -103,7 +103,7 @@
    write(local(),scopeKey,{...schedule(),...P.postpone(e,time())});hide('task_picker_opened');D.openPicker();return true;
   }
   if(!['break','no_work','direct_start'].includes(choice))return false;
-  if(choice==='direct_start'&&(A.directWorkEnabled!==true||c.currentKind!=='ready'))return false;
+  if(choice==='direct_start'&&(Array.isArray(c.snapshot?.workSlots)||A.directWorkEnabled!==true||c.currentKind!=='ready'))return false;
   const reference=prompt,owner=identity;inFlight=true;render();
   try{
    const ok=await D.perform(choice);

@@ -24,6 +24,11 @@ const start = now - 7 * 60000;
       state.workEvidence['id:M']={id:'id:M',employeeId:'M',mode:'active',noWork:false,directWork:true,
         directWorkAt:start,startedAt:start-60000,updatedAt:start,pausedTaskId:'',_version:1};
     });
+    // Legacy workdays have no parallel slots. Break still requires a side-work note there.
+    await page.route('**/api/workday*',route=>route.fulfill({json:{success:true,data:{serverNow:now,
+      workday:{employeeId:'M',date:'2026-12-23',timeZone:'Asia/Damascus',asOf:now,live:true,
+        activities:[{id:'run',kind:'direct',startAt:start,endAt:now,open:true}],attendance:[],issues:[]}
+    }}}));
     await page.route('**/api/r24/admin/overview',route=>route.fulfill({json:{success:true,data:{
       employees:[
         {id:'M',name:'مدير الاختبار',department:'التصميم',status:'direct',sinceAt:start},

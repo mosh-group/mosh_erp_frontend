@@ -87,6 +87,8 @@ html[data-mosh-theme="light"] #wd50Panel {
  --day-state:var(--day-live);grid-area:status;display:flex;align-items:center;
  gap:16px;min-width:0;color:var(--day-ink);padding-inline-start:18px;border-inline-start:1px solid var(--day-line)
 }
+#wd50Panel #wd50Status[data-kind="ready"] {--day-state:#ffb270}
+html[data-mosh-theme="light"] #wd50Panel #wd50Status[data-kind="ready"] {--day-state:#924400}
 #wd50Panel #wd50Status[data-kind="break"] {--day-state:var(--day-rest)}
 #wd50Panel #wd50Status[data-kind="off"] {--day-state:var(--day-muted)}
 #wd50Panel #wd50Status[data-kind="no_work"] {--day-state:var(--day-wait)}
