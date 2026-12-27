@@ -1,7 +1,10 @@
 // Exercise the dashboard and local prayer alarm settings in isolated browser contexts.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const {chromium} = require('playwright');
 const {setup, origin} = require('./manager_distribution.cjs');
+const release=process.env.MOSH_TEST_FRONTEND_RELEASE;
 
 async function check(browser, width) {
   const mobile = width < 600;
@@ -12,6 +15,12 @@ async function check(browser, width) {
   page.on('pageerror', error => errors.push(error.message));
   try {
     const {writes} = await setup(page);
+    if (release) {
+      // Keep the synthetic sign-in and API. Use the release manifest and audio as shipped.
+      await page.route(url=>url.origin===origin && (url.pathname==='/api-map.json' ||
+        /^\/vendor\/prayer-[a-zA-Z0-9-]+\.txt$/.test(url.pathname)), route=>
+        route.fulfill({path:path.join(release, new URL(route.request().url()).pathname)}));
+    }
     // Observe the actual media element, including audio created outside the document.
     await page.addInitScript(() => {
       const play = HTMLMediaElement.prototype.play;
@@ -29,6 +38,12 @@ async function check(browser, width) {
     const sound = event => dialog.locator('select[data-alarm-sound="'+event+'"]');
     const pressed = minutes => lead(minutes).getAttribute('aria-pressed');
     const checkAudio = async file => {
+      if (release) {
+        const original=fs.readFileSync(path.resolve(__dirname,'../../vendor/prayer',file));
+        const actual=await page.evaluate(()=>window.previewAudio.currentSrc);
+        assert.ok(actual==='data:audio/mpeg;base64,'+original.toString('base64'),file+' matches source');
+        return;
+      }
       const url = new URL(await page.evaluate(() => window.previewAudio.currentSrc));
       assert.equal(url.origin + url.pathname, origin + '/vendor/prayer/' + file);
     };

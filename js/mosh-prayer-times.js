@@ -156,6 +156,7 @@
 
  function stopAudio() {
    if (!playback) return;
+   playback.request?.abort();
    playback.observer?.disconnect();
    playback.button.remove();
    playback=null;
@@ -175,7 +176,12 @@
    return 'vendor/prayer/voice/'+clip+'.mp3';
  }
 
- function playAudio(sound,key,kind,receipt='') {
+ function bundledPath(file) {
+   const path=window.MoshApi?.prayerAssets?.[file];
+   return typeof path==='string' && /^vendor\/prayer-[a-zA-Z0-9-]+\.txt$/.test(path) ? path : '';
+ }
+
+ async function playAudio(sound,key,kind,receipt='') {
    stopAudio();
    const owner=signedIn();
    if (!owner || sound==='silent') return;
@@ -205,11 +211,22 @@
      else setStatus('تعذّر تشغيل الصوت. تأكّد من السماح بتشغيل الصوت بالموقع.','Audio unavailable. Allow sound for this site.');
    };
    try {
+     let source=file;
+     const path=bundledPath(file);
+     if (path) {
+       current.request=new AbortController();
+       const response=await fetch(path,{signal:current.request.signal,credentials:'omit'});
+       if (!response.ok) throw new Error('Missing prayer recording');
+       source=await response.text();
+       if (playback!==current) return;
+       if (owner!==signedIn() || !alerts.soundEnabled()) return stopAudio();
+       if (!source.startsWith('data:audio/mpeg;base64,')) throw new Error('Invalid prayer recording');
+     }
      player ||= new Audio();
      player.onended=()=>{ if (playback===current) stopAudio(); };
      player.onerror=failure;
-     player.src=file;
-     void player.play().catch(failure);
+     player.src=source;
+     await player.play();
    } catch (_) { failure(); }
  }
 
@@ -264,7 +281,7 @@
      (merged?'<small>'+caption('تنبيه نهاية الوقت مدمج مع منبّه '+next.name[0]+' قبل الأذان بخمس دقائق.','The ending reminder uses the 5-minute '+next.name[1]+' reminder.')+'</small>':'')+
      (customVoice?'<small>'+caption('للمدد المخصّصة تسمع «اقترب موعد الأذان» وتظهر الدقائق في الإشعار.','Custom intervals play a general Arabic reminder. The notification shows the minutes.')+'</small>':'')+
      '<div data-alarm-status role="status">'+caption('تُحفظ اختياراتك تلقائياً على هذا الجهاز.','Changes are saved on this device.')+'</div>'+
-     '<a class="pr-credit" href="vendor/prayer/SOURCES.txt" target="_blank" rel="noopener">'+caption('مصادر التسجيلات','Recording credits')+'</a>';
+     '<a class="pr-credit" href="'+(bundledPath('vendor/prayer/SOURCES.txt') || 'vendor/prayer/SOURCES.txt')+'" target="_blank" rel="noopener">'+caption('مصادر التسجيلات','Recording credits')+'</a>';
    editor.querySelector('form').onsubmit=event=>{
      event.preventDefault();
      const input=editor.querySelector('input');
