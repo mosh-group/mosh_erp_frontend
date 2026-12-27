@@ -45,12 +45,12 @@ function prepare(boot) {
   state.workEvidence['id:D']={id:'id:D',employeeId,mode:'active',noWork:false,directWork:false,pausedTaskId:'',startedAt:now-9180000,updatedAt:now-1500000,_version:1};
 }
 
-async function fixture(page){
+async function fixture(page,configure=()=>{}){
   let record,slots=['471'],at=now;
   const history=[];
   const live=new Map([['471',{id:'first',kind:'task',taskId:'471',startAt:now-1334000,background:false}]]);
   const requests=[];
-  const {tasks}=await setup(page,boot=>{prepare(boot);record=boot.state.workEvidence['id:D']});
+  const {tasks}=await setup(page,boot=>{prepare(boot);configure(boot);record=boot.state.workEvidence['id:D']});
   await page.route(origin+'/api/r19/notifications*',route=>route.fulfill({json:{success:true,data:{items:[],directWorkEnabled:true}}}));
   await page.route(origin+'/api/workday*',route=>{
     const rows=[...history,...Array.from(live.values(),r=>({...r,open:true,endAt:at}))];
@@ -605,7 +605,8 @@ async function exercise(browser,mobile){
     throw e;
   }finally{await page.close()}
 }
-(async()=>{
+module.exports={fixture,origin,now,timeZone};
+if(require.main===module)(async()=>{
   const browser=await chromium.launch({channel:'chrome',headless:true,args:['--disable-background-networking','--disable-sync','--disable-component-update','--host-resolver-rules=MAP * ~NOTFOUND']});
   try{for(const mobile of [false,true])await exercise(browser,mobile)}finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

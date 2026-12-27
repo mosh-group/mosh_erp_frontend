@@ -158,14 +158,15 @@
   }
 
   function summary(pkg) {
-    let total = 0, created = 0, done = 0;
+    let total = 0, created = 0, done = 0, complete = true;
     for (const kind of Object.keys(kinds)) {
       const row = count(pkg, kind);
       total += row.total;
       created += row.created;
       done += row.done;
+      if (row.total !== row.created || row.created !== row.done) complete = false;
     }
-    const status = !created ? 'new' : done === total ? 'done' : 'active';
+    const status = !created ? 'new' : complete ? 'done' : 'active';
     return {status, total, created, done, percent:total ? Math.floor(100 * done / total) : 0};
   }
 
@@ -185,51 +186,81 @@
     </span><span class="cp-badge">${t('المهام','Tasks')} ${total}</span>`;
   }
 
+  function periodFilters(items) {
+    const years = [...new Set(items.map(pkg => new Date(pkg.finishedAt).getFullYear()))].sort((a,b) => b-a);
+    const months = Array.from({length:12}, (_,i) => new Date(2000,i,1).toLocaleString(t('ar-SY','en-GB'), {month:'long'}));
+    return `<select id="cpYear" data-mosh-select-search="off" aria-label="${t('سنة الإنهاء','Year finished')}">
+      <option value="">${t('كل السنوات','All years')}</option>
+      ${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select>
+      <select id="cpMonth" data-mosh-select-search="off" aria-label="${t('شهر الإنهاء','Month finished')}">
+      <option value="">${t('كل الأشهر','All months')}</option>
+      ${months.map((name,i) => `<option value="${i+1}">${name}</option>`).join('')}</select>`;
+  }
+
   function list(view, notice) {
     const filters = view.inline ? archiveFilter : filter;
     const prefix = view.inline ? 'cpArchive' : 'cp';
-    layout(view, view.inline ? t('باقات مؤرشفة','Archived packages') : t('باقات العملاء','Customer packages'), `
+    const finished = !view.archived && filters.scope === 'finished';
+    // Accounting's queue covers both tabs. Filing a package never removes it from billing.
+    const invoicing = !view.archived && filters.scope === 'billing';
+    const items = view.archived || invoicing ? view.data.items
+      : view.data.items.filter(pkg => Boolean(pkg.finishedAt) === finished);
+    if (finished) items.sort((a,b) => Date.parse(b.finishedAt) - Date.parse(a.finishedAt));
+    const title = invoicing ? t('فوترة الباقات','Package billing') : t('باقات العملاء','Customer packages');
+    layout(view, view.inline ? t('باقات مؤرشفة','Archived packages') : title, `
       ${notice ? `<p class="cp-success" role="status">${E(notice)}</p>` : ''}
-      ${view.inline ? '' : `<div class="cp-mode">
-        ${button('current',t('الباقات الحالية','Current packages'),`aria-pressed="${!view.archived}"`)}
+      ${view.inline ? '' : invoicing ? `<small>${t('تشمل القائمة الباقات الحالية والمنتهية.','Includes current and finished packages.')}</small>` : `<div class="cp-mode">
+        ${button('current',t('الباقات الحالية','Current packages'),`aria-pressed="${!view.archived && !finished}"`)}
+        ${button('finished',t('الباقات المنتهية','Finished packages'),`aria-pressed="${finished}"`)}
         ${button('archives',t('أرشيف الباقات','Archived packages'),`aria-pressed="${view.archived}"`)}
       </div>`}
       <div class="cp-filters">
       <input id="${prefix}Search" type="search" aria-label="${t('بحث في الباقات','Search packages')}"
         placeholder="${t('اسم العميل أو الباقة أو رقمها','Customer, package or number')}" value="${E(filters.query || '')}">
-      ${view.archived ? '' : `<select id="cpStage" data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
+      ${finished ? periodFilters(items) : view.archived ? '' : `<select id="cpStage" data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
         <option value="">${t('كل الحالات','All statuses')}</option>
         ${Object.entries(labels).map(([key,title]) => `<option value="${key}" ${key === filters.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
         ${allowed('pricing') ? `<optgroup label="${t('الفوترة','Billing')}">
           ${Object.entries(billingLabels).map(([key,title]) => `<option value="${key}" ${key === filters.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
         </optgroup>` : ''}
       </select>`}
-      ${!view.archived && allowed('create') ? button('compose', t('+ باقة جديدة','+ New package'), '', 'cp-gold') : ''}
+      ${!view.archived && !finished && !invoicing && allowed('create') ? button('compose', t('+ باقة جديدة','+ New package'), '', 'cp-gold') : ''}
       </div><div id="${prefix}Rows"></div>`);
     const search = byId(prefix + 'Search');
-    const stage = view.archived ? null : byId('cpStage');
+    const stage = view.archived || finished ? null : byId('cpStage');
+    const year = finished && byId('cpYear'), month = finished && byId('cpMonth');
+    if (finished) {
+      year.value = filters.year || '';
+      month.value = filters.month || '';
+    }
     const render = () => {
       filters.query = search.value;
       filters.status = stage?.value || '';
       const query = filters.query.trim().toLocaleLowerCase();
-      const matches = view.data.items.filter(pkg =>
+      if (finished) {filters.year = year.value; filters.month = month.value;}
+      const matches = items.filter(pkg =>
         (!filters.status || summary(pkg).status === filters.status || billingState(pkg) === filters.status)
+        && (!filters.year || new Date(pkg.finishedAt).getFullYear() === Number(filters.year))
+        && (!filters.month || new Date(pkg.finishedAt).getMonth()+1 === Number(filters.month))
         && [pkg.name,pkg.customer,pkg.number].some(s => String(s).toLocaleLowerCase().includes(query)));
       byId(prefix + 'Rows').innerHTML = matches.map(pkg => {
         const stats = !view.archived && summary(pkg);
         return button('detail', `<span class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
           <strong>${value(pkg.name)}</strong>
+          ${pkg.finishedAt && !view.archived ? `<small>${t('أنهاها','Finished by')} ${value(pkg.finishedBy)} · ${date(pkg.finishedAt)}</small>` : ''}
           ${!view.archived && billingState(pkg) ? `<small>${t(...billingLabels[pkg.billingStatus])}</small>` : ''}</span>${view.archived
             ? archiveSummary(pkg.archive)
             : progress(stats)+badge(stats)}${icon('back')}${view.archived ? '' : balance(pkg)}`,
           `data-id="${E(pkg.id)}"`, 'cp-row');
-      }).join('') || `<p class="cp-empty" role="status">${view.data.items.length
+      }).join('') || `<p class="cp-empty" role="status">${items.length
         ? t('ما في باقات مطابقة للبحث.','No matching packages.')
         : view.archived ? t('لا توجد باقات مؤرشفة.','No archived packages.')
-        : t('لا توجد باقات بعد. ستظهر الباقات هنا فور إنشائها.','New packages will appear here as soon as they are created.')}</p>`;
+        : finished ? t('لا توجد باقات منتهية.','No finished packages.')
+        : invoicing ? t('لا توجد باقات للفوترة.','No packages to invoice.')
+        : t('لا توجد باقات حالية.','No current packages.')}</p>`;
     };
     search.oninput = render;
-    if (stage) stage.onchange = render;
+    for (const field of [stage,year,month]) if (field) field.onchange = render;
     render();
   }
 
@@ -287,7 +318,7 @@
     layout(view, t('طلب تعديل بعد النشر','Request a post-publication revision'), `
       <div class="cp-identity">
         <small>${value(view.data.name)} · ${t('المهمة','Task')} ${value(task.taskNo || id)}</small>
-        ${task.canOpen && task.title ? `<h3>${value(task.title)}</h3>` : ''}
+        ${task.title ? `<h3>${value(task.title)}</h3>` : ''}
       </div>
       <form id="cpRevisionForm">
         <label class="cp-field">${t('سبب التعديل المطلوب','Reason for the revision')}
@@ -593,6 +624,52 @@
       : t('مسودة فاتورة الباقة متاحة في المحاسبة.','Package invoice draft available in Accounting.'));
   }
 
+  function canFinish(view) {
+    const pkg = view.data;
+    return view.type === 'detail' && !view.inline && !view.archived && !pkg?.archive && !pkg?.finishedAt &&
+      Number.isSafeInteger(pkg?.finishVersion) && pkg.finishVersion > 0 && summary(pkg).status === 'done';
+  }
+
+  function completion(view) {
+    const pkg = view.data;
+    if (pkg.finishedAt) return `<div class="cp-completion">
+      <span>${t('أنهاها','Finished by')} ${value(pkg.finishedBy)} · ${date(pkg.finishedAt)}</span>
+    </div>`;
+    if (!canFinish(view)) return '';
+    return `<div class="cp-completion">
+      <span>${t('اكتملت كل البنود. يمكنك نقل الباقة إلى المنتهية.','All deliverables are complete. You can move this package to Finished.')}</span>
+      ${button('finish',t('إنهاء الباقة','Finish package'), '', 'cp-gold')}
+      <p id="cpFinishError" role="alert" hidden></p>
+    </div>`;
+  }
+
+  async function finish(view) {
+    if (!current(view) || view.saving || !canFinish(view)) return;
+    const pkg = view.data;
+    if (!window.confirm(t('نقل باقة «'+pkg.name+'» إلى الباقات المنتهية؟ ستبقى كل المهام محفوظة ولن تتغيّر حالة الفوترة.',
+      'Move “'+pkg.name+'” to Finished? All tasks will be kept and billing will stay unchanged.'))) return;
+    const error = byId('cpFinishError');
+    error.hidden = true;
+    view.saving = true;
+    ui.busy(dialog,true);
+    try {
+      const result = await ui.commit(view, endpoint+'/'+encodeURIComponent(pkg.id)+'/finish',
+        {version:pkg.finishVersion}, 'POST', view.session);
+      if (!current(view)) return;
+      if (result?.id !== pkg.id || !result.finishedAt) throw new Error(t('حدّث الباقة للتحقق من الإنهاء.','Refresh the package to check the result.'));
+    } catch (e) {
+      if (current(view)) {
+        error.textContent = e.message;
+        error.hidden = false;
+      }
+      return;
+    } finally {
+      view.saving = false;
+      if (current(view)) ui.busy(dialog,false);
+    }
+    void load(null,t('انتقلت الباقة إلى الباقات المنتهية.','Package moved to Finished.'));
+  }
+
   function detail(view, notice) {
     const pkg = view.data, stats = summary(pkg);
     layout(view, t('تفاصيل الباقة','Package details'), `
@@ -605,6 +682,7 @@
         </div>
         ${badge(stats)}${progress(stats)}${balance(pkg)}
       </section>
+      ${completion(view)}
       ${billing(pkg)}
       ${pkg.notes ? `<p class="cp-notes" data-mosh-record>${E(pkg.notes)}</p>` : ''}
       <h3>${t('محتوى الباقة','Deliverables')}</h3>
@@ -784,11 +862,12 @@
     if (page.type === 'revision') return;
     if (cp === 'refresh') return void (page.records
       ? window.MoshGovernance34.refreshCancelled(dialog) : load(page.id, '', page.archived));
-    if (cp === 'current' || cp === 'archives') {
-      if (page.archived === (cp === 'archives')) return;
-      filter = {};
+    if (['current','finished','archives'].includes(cp)) {
+      if ((page.archived ? 'archives' : filter.scope || 'current') === cp) return;
+      filter = {scope:cp};
       return void load(null, '', cp === 'archives');
     }
+    if (cp === 'finish') return void finish(page);
     if (cp === 'archive') return confirmArchive(page);
     if (cp === 'revision' && page.type === 'detail') return revision(page, page.data?.tasks?.find(task => String(task.id) === id));
     if (cp === 'price') return editPrice(page);
@@ -867,7 +946,7 @@
     available, refreshMode, open:() => load(), show:id => load(id),
     openBilling:() => {
       if (!allowed('bill') || !allowed('pricing') || page?.saving) return;
-      filter = {status:'ready'};
+      filter = {scope:'billing', status:'ready'};
       return load();
     },
     openArchive, clearArchive,

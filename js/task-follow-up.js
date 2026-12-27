@@ -160,8 +160,10 @@
     if (from?.name) parts.push(markup('المرسل','Sender')+' · '+esc(from.name)+' — '+esc(from.department));
     if (route?.assignedByName) parts.push(markup('وزّعها','Assigned by')+' · '+esc(route.assignedByName));
     if (from && (route.handoffNote || route.note)) parts.push(esc(route.handoffNote || route.note));
-    return (parts.length ? '<div class="task-follow-note"><span dir="auto">'+parts.join(' · ')+'</span></div>' : '') +
-      (from ? '' : originalSummary(t));
+    const note = parts.length ? '<div class="task-follow-note"><span dir="auto">'+parts.join(' · ')+'</span></div>' : '';
+    if (!from) return note + originalSummary(t);
+    // A handoff after publication keeps the original spend visible on return to Marketing.
+    return note + (route.stage === 'published' && !t.followUpWaiting ? publicationSummary(route) : '');
   }
   function originalSummary(t) {
     const f = t?.followUp;
@@ -210,13 +212,19 @@
       (f.publisherName ? '<span>' + markup('نشرها','Published by') + ' · <bdi data-mosh-record>' +
         esc(f.publisherName) + '</bdi></span>' : '') + '</div>';
   }
-  function publishFields(to) {
-    return '<div class="task-publish-spend"><label>' + markup('مبلغ التمويل المصروف','Amount spent') +
+  function publishFields(to, additional) {
+    const title = additional ? markup('مبلغ التمويل الإضافي','Additional amount spent') : markup('مبلغ التمويل المصروف','Amount spent');
+    const hint = additional
+      ? markup('أدخل المبلغ الإضافي لهذا النشر فقط. إذا لم تُنفق مبلغاً إضافياً، أدخل 0.',
+        'Enter only the additional spend for this publication. Enter 0 if there was no additional spend.')
+      : markup('أدخل 0 إذا لم يُصرف أي مبلغ. تعود المهمة لموظف التسويق لتأكيد الإنهاء.',
+        'Enter 0 if nothing was spent. The task returns to Marketing for final confirmation.');
+    return '<div class="task-publish-spend"><label>' + title +
       '<input name="spentAmount" type="text" dir="ltr" inputmode="decimal" required autocomplete="off" placeholder="0.00"></label>' +
       '<label>' + markup('العملة','Currency') + '<select required name="currency" dir="ltr" data-mosh-select-search="off">' +
       SALES_CATALOG_CURRENCIES.map(code => '<option data-mosh-record>'+esc(code)+'</option>').join('') + '</select></label></div>' +
-      '<small>' + markup('أدخل 0 إذا لم يُصرف أي مبلغ. تعود المهمة لموظف التسويق لتأكيد الإنهاء.',
-        'Enter 0 if nothing was spent. The task returns to Marketing for final confirmation.') + '</small>' +
+      '<div data-funding-picker hidden></div>' +
+      '<small>' + hint + '</small>' +
       (to ? '<p>' + markup('المستلم','Recipient') + ' · <bdi data-mosh-record>' + to + '</bdi></p>' : '');
   }
   function formHtml(t, command, menu) {
@@ -239,7 +247,7 @@
       markup('سيستلم مدير قسم النشر المهمة لتوزيعها على موظفيه.', 'The publishing manager will receive this task for assignment.') + '</p>' + footer;
     if (command === 'manager_finish') return header + '<p>' +
       markup('ستُغلق المهمة وتُرسل للمدير التنفيذي لاعتماد السعر دون نشر.', 'Close this task and send it for executive pricing approval without publishing.') + '</p>' + footer;
-    if (command === 'publish') return header + publishFields(to) + footer;
+    if (command === 'publish') return header + publishFields(to, t.followUp?.additionalPublication === true) + footer;
     if (command === 'confirm_published') return header + publicationSummary(t.followUp) +
       '<small>' + markup('بعد التأكيد تنتهي المهمة وتنتقل لاعتماد السعر لدى المدير التنفيذي.',
         'Confirmation closes the task and sends it for executive pricing approval.') + '</small>' + footer;
@@ -488,6 +496,7 @@
     form.querySelector('[data-follow-cancel]').onclick = () => ui().close(dialogId);
     if (command === 'publish') {
       const amount = form.elements.spentAmount;
+      v.cardPicker = window.MoshPublishingCardPicker?.attach(form,v.session);
       amount.oninput = () => amount.setCustomValidity(spend(amount.value) ? '' :
         plain('أدخل مبلغاً من 0 حتى 999999999999.99 بخانتين عشريتين كحد أقصى.',
           'Enter an amount from 0 to 999999999999.99 with up to two decimal places.'));
@@ -509,6 +518,7 @@
         input.spentAmount = spend(form.elements.spentAmount.value);
         input.currency = form.elements.currency.value;
         if (!input.spentAmount || !SALES_CATALOG_CURRENCIES.includes(input.currency)) return;
+        if (v.cardPicker && !v.cardPicker.apply(input)) return;
       }
       if (command === 'handoff') {
         input.department = form.elements.department.value;

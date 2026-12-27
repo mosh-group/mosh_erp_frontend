@@ -66,6 +66,13 @@ async function setup(page, prepare = () => {}, options = {}) {
     const ok = data => route.fulfill({json:{success:true,data}});
     if (p === '/api/bootstrap') return ok(boot);
     if (p === '/api/auth/me') return ok({user:boot.user});
+    if (p === '/api/task-views/department-activity') {
+      const department = url.searchParams.get('department');
+      const rows = tasks.filter(t=>t.department===department && t.status==='in_progress' && t.employeeState==='working')
+        .map(t=>({employeeId:t.assigneeId, employeeName:t.assignee, kind:'task', taskId:t.id,
+          title:t.title, taskNo:t.taskNo, customer:t.customer, dueDate:t.dueDate, elapsedMs:t.workTiming?.totalMs}));
+      return ok({department,rows});
+    }
     if (p === '/api/task-views/mine') {
       const mine = tasks.filter(t => t.assigneeId === boot.user.employeeId && !t.pendingManagerDistribution);
       return ok(url.searchParams.has('withWaiting') ? {tasks:mine,followUpWaiting:boot.state.followUpWaiting||[]} : mine);

@@ -718,41 +718,142 @@
   }
   // Keep the live queue visible across task filters, including acknowledged alerts.
   function distributionHtml(tasks,notices){
-    const departments=new Map(),buttons=[];
+    const departments=new Map(),buttons=[],links=[];
+    const queueFor=department=>{
+      if(!departments.has(department))departments.set(department,{id:'',tasks:new Map()});
+      return departments.get(department);
+    };
     let remaining=0,approvals=0,reviews=0;
-    const button=(action,id,label)=>'<button type="button" class="mr49-all r35-ui-navigation" '+action+'="'+esc(id)+'">'+label+'</button>';
+    const button=(action,id,label)=>'<button type="button" class="r35-ui-navigation" '+action+'="'+esc(id)+'">'+label+'</button>';
+    const assignment=(t,department,options,notice='')=>{
+      const id=esc(t.id),title=window.MoshTaskUI?.titleHtml?.(t)??esc(t.title);
+      const action=options?'<select data-mosh-select-search="off" aria-label="'+esc('اختر المنفذ · '+t.title)+'">'+options+'</select>'+
+        button('data-home-assign',t.id,mark('توزيع','Assign')):button('data-social-open',t.id,mark('توزيع','Assign'));
+      return '<div class="home-assignment" data-home-assignment="'+id+'" data-department="'+esc(department)+'" data-home-notice="'+esc(notice)+'">'+
+        '<div class="home-subject">'+title+(t.customer?'<small data-mosh-record>'+esc(t.customer)+'</small>':'')+'</div>'+
+        '<div class="home-actions">'+action+button('data-home-details',t.id,mark('التفاصيل','Details'))+'</div></div>';
+    };
     for(const n of notices){
-      if(n.type==='task'&&n.taskEvent==='distribution'){
-        if(!departments.has(n.source))departments.set(n.source,{id:n.id,tasks:new Set()});
-        departments.get(n.source).tasks.add(n.taskId);
+      if(n.type==='task'&&n.taskEvent==='distribution'&&n.taskId){
+        const queue=queueFor(n.source),id=String(n.taskId);
+        if(!queue.id)queue.id=n.id;
+        if(!queue.tasks.has(id))queue.tasks.set(id,{notice:n});
       }else if(n.type==='customer-package-distribution'){
         remaining+=Number(n.details.pendingCount);
-        buttons.push(button('data-r19-alert-open',n.id,mark('باقة بانتظار التوزيع','Package awaiting assignment')+
+        links.push(button('data-r19-alert-open',n.id,mark('باقة بانتظار التوزيع','Package awaiting assignment')+
           ' · '+esc(n.details.number)+' · '+esc(n.details.name)+' ('+esc(n.details.pendingCount)+')'));
       }
     }
-    for(const [department,queue] of departments){
-      remaining+=queue.tasks.size;
-      buttons.push(button('data-r19-alert-open',queue.id,mark('مهام بانتظار التوزيع','Tasks awaiting assignment')+
-        ' · '+mark(department)+' ('+queue.tasks.size+')'));
-    }
-    // Managed social tasks already receive a personal assignment notice.
+    // Social and publishing queues keep their own assignment and multi-recipient commands.
     for(const t of tasks){
-      const step=t.socialFlow?.stage;
+      const step=t.socialFlow?.stage||t.legacySocialStage;
       const assigning=step==='distribution'||step==='production_assignment';
       const reviewing=['production_review','requester_review','production_approval'].includes(step);
       if((!assigning&&!reviewing&&step!=='approval')||!allowed(t,'view')||!allowed(t,'details')||!window.MoshSocialSubtask?.entry?.(t))continue;
+      if(assigning&&t.department){
+        if(!allowed(t,'assign')||!allowed(t,'list'))continue;
+        queueFor(t.department).tasks.set(String(t.id),{social:t});
+        continue;
+      }
       if(assigning)remaining++;else if(reviewing)reviews++;else approvals++;
       const label=assigning?mark('بانتظار التوزيع','Awaiting assignment'):reviewing
         ?mark(...window.MoshSocialSubtask.stage(t)):mark('بانتظار اعتماد النشر','Awaiting publishing approval');
-      buttons.push(button('data-social-open',t.id,label+' · '+esc(t.title)));
+      links.push(button('data-social-open',t.id,label+' · '+esc(t.title)));
     }
-    if(buttons.length<2)return buttons.join('');
+    for(const [department,queue] of departments){
+      const module=window.MoshAuth37?.departmentApp?.(department);
+      if(module&&String(getDepartmentManager(department,'work')?.id||'')!==String(window.MoshApi?.user?.employeeId))continue;
+      const options=queue.id&&module&&window.productiveAssigneeOptions?.(module);
+      remaining+=queue.tasks.size;
+      const heading=mark(department)+' ('+queue.tasks.size+')';
+      buttons.push('<div class="home-queue-head">'+(queue.id?button('data-r19-alert-open',queue.id,
+        mark('توزيع القسم','Department assignments')+' · '+heading):heading)+'</div>');
+      for(const [id,{notice:n,social}] of queue.tasks){
+        if(social){buttons.push(assignment(social,department,null));continue;}
+        if(!options)continue;
+        const title=text(n.title).replace(/^مهمة بانتظار التوزيع\s*[:：]\s*/,'')||n.taskNumber||id;
+        buttons.push(assignment({id,title,taskNo:n.taskNumber,customer:n.customer},department,options,n.id));
+      }
+    }
+    if(!buttons.length&&links.length<2)return links.join('');
+    buttons.push(...links);
     const counts=[];
     if(remaining)counts.push(mark('مهام بانتظار التوزيع','Tasks awaiting assignment')+' ('+remaining+')');
     if(reviews)counts.push(mark('بانتظار مراجعة التنفيذ','Awaiting production review')+' ('+reviews+')');
     if(approvals)counts.push(mark('بانتظار اعتماد النشر','Awaiting publishing approval')+' ('+approvals+')');
-    return '<details><summary class="mr49-all">'+counts.join(' · ')+'</summary>'+buttons.join(' ')+'</details>';
+    return '<details><summary>'+counts.join(' · ')+'</summary><div class="home-queue" data-manager-tasks>'+buttons.join(' ')+'</div></details>';
+  }
+  // Preserve choices only for the same pending assignment, while the assignee is still eligible.
+  function preserveDistribution(container){
+    const queue=container.querySelector('.home-queue');
+    if(!queue)return;
+    const expanded=queue.closest('details').open,top=queue.scrollTop,choices=new Map();
+    for(const select of queue.querySelectorAll('[data-home-notice] select')){
+      if(select.value)choices.set(select.closest('[data-home-notice]').dataset.homeNotice,select.value);
+    }
+    return ()=>{
+      const next=container.querySelector('.home-queue');
+      if(!next)return;
+      next.closest('details').open=expanded;
+      for(const select of next.querySelectorAll('[data-home-notice] select')){
+        const value=choices.get(select.closest('[data-home-notice]').dataset.homeNotice);
+        if(value&&Array.from(select.options).some(o=>o.value===value&&!o.disabled))select.value=value;
+      }
+      next.scrollTop=top;
+    };
+  }
+  // A distribution alert may refer to a task outside the personal task dataset.
+  // Recheck its current queue and work manager before using the department's save command.
+  async function homeAssignment(button){
+    const row=button.closest('[data-home-assignment]'),api=window.MoshApi,U=window.Mosh34;
+    if(!row||!api?.user||!U)return;
+    const {homeAssignment:id,department}=row.dataset,session=U.snapshot();
+    const key=window.MoshAuth37.departmentApp(department);
+    const authorized=()=>window.getProductiveConfig(key)?.department===department&&
+      String(getDepartmentManager(department,'work')?.id||'')===String(api.user?.employeeId||'')&&
+      ['view','list','details','assign'].every(a=>window.MoshAuth37.canModule(key,a,'work'));
+    const notify=(ar,en)=>window.MoshUI19?.toast?.(ar,en);
+    const stale=()=>{
+      notify('تغيّر توزيع المهمة. تم طلب تحديث القائمة.','Assignment changed. Refreshing the queue.');
+      void window.MoshAlerts19?.refresh?.(true);requestRefresh();
+    };
+    if(busy.has(id)||!authorized())return;
+    if(api.isSaving()||api.hasRetainedDraft()||(typeof appIsDirty!=='undefined'&&appIsDirty)){
+      notify('احفظ التعديلات المفتوحة أولاً.','Save open edits first.');return;
+    }
+    const details=button.hasAttribute('data-home-details');
+    const select=row.querySelector('select'),selected=select?.value;
+    if(!details&&!selected){select?.focus();notify('اختر المنفذ أولاً.','Select the assignee first.');return;}
+    busy.add(id);U.busy(row,true);
+    try{
+      if(details){
+        await openAppWith(key,()=>{
+          U.guard(session);
+          if(!authorized()||task(id)?.department!==department)return stale();
+          openProductiveTaskDetails(key,id,'distribution');
+        });
+        return;
+      }
+      const loaded=await api.hydrateTaskFamily(id);
+      U.guard(session);
+      if(!$('dashboardApp')?.classList.contains('active'))return;
+      const pending=window.MoshAlerts19?.pendingAssignments?.().some(n=>String(n.id)===row.dataset.homeNotice&&
+        String(n.taskId)===id&&n.source===department);
+      const fresh=task(id);
+      if(!loaded||!pending||!authorized()||!fresh||!needsDepartmentDistribution(fresh,key))return stale();
+      if(needsSocialDistribution(fresh))return window.MoshSocialSubtask.open(id);
+      if(await saveDepartmentTaskAssignment(key,fresh,selected)){
+        U.guard(session);
+        await window.MoshAlerts19?.refresh?.(true);
+      }
+    }catch(error){
+      try{U.guard(session);}catch{return;}
+      if([403,404,409].includes(error.status))stale();
+      else api.showError(error);
+    }finally{
+      busy.delete(id);U.busy(row,false);
+      if(!details&&String(api.user?.id)===session.owner)requestRefresh();
+    }
   }
   // A selection from the full list or a reminder can belong to a different filter.
   function revealTask(id){
@@ -895,10 +996,10 @@
     const clientFlow=window.MoshKeyAccountFlow?.button(null,'mr49-all')||'';
     const sig=JSON.stringify([uid,homeTab,homeQuery,homeCustomer,selectedId,runningId,locked,opinions,!!window.MoshWorkdesk50,all.map(t=>[t.id,t._version,t.title,t.customer,t.taskNo,t.number,t.employeeState,t.returnedForRevision,model.reason(t),t.socialFlow?.stage,t.followUpWaiting,t.followUp,t.followUpActions,allowed(t,'view'),allowed(t,'details'),allowed(t,'status')]),approvals,refreshError,allowCompleted,clientFlow,distribution]);
     if(sig===cardSignature)return;cardSignature=sig;
-    const slot=$('wd51Distribution'),expanded=slot.querySelector('details')?.open;
+    const slot=$('wd51Distribution'),restore=preserveDistribution(slot);
     slot.hidden=!distribution;
     slot.innerHTML=distribution;
-    if(expanded&&slot.querySelector('details'))slot.querySelector('details').open=true;
+    restore?.();
     showCustomerFilter('wd51HomeCustomer',all,homeCustomer);
     const toolbar=$('wd51ListMenu'),options=toolbar.querySelector('.wd51-options'),allButton=$('wd51HomeAll');
     options.querySelector('[data-key-account-open]')?.remove();
@@ -1167,6 +1268,8 @@
     }
   }
   window.addEventListener('click',e=>{
+    const assignment=e.target.closest?.('[data-home-assign],[data-home-details]');
+    if(assignment&&!assignment.disabled){e.preventDefault();void homeAssignment(assignment);return;}
     const b=e.target.closest?.('[data-mr49-open],[data-mr49-list],[data-mr49-refresh],[data-mr49-track-refresh],[data-mr49-completed-refresh],[data-mr49-list-close],[data-mr49-tab],[data-mr49-page],[data-mr49-return-close]');
     if(!b||b.disabled)return;e.preventDefault();e.stopImmediatePropagation();
     if(b.hasAttribute('data-mr49-open'))openTask(b.dataset.mr49Open);
@@ -1270,7 +1373,7 @@
       distribution:distributionHtml(allRows(g),window.MoshAlerts19?.pendingAssignments?.()||[]),
       clientFlow:window.MoshKeyAccountFlow?.button(null,'mr49-all')||'',refreshError};
   }
-  window.MoshTaskInbox49={version:'task-inbox-r1',model,renderHome,revealTask,showList,renderList,openTask,perform,needsMarketingApproval,chooseMarketingIntent,nextReceiptAction,requestReturn,actionHtml,cyclePanel,finishMessage,canTrackMarketing,isBusy:id=>busy.has(String(id)),error:id=>errors.get(String(id))||'',refreshTasks,requestRefresh,boardProjection,listReceiptAction};
+  window.MoshTaskInbox49={version:'task-inbox-r1',model,renderHome,revealTask,showList,renderList,openTask,perform,needsMarketingApproval,chooseMarketingIntent,nextReceiptAction,requestReturn,actionHtml,cyclePanel,finishMessage,canTrackMarketing,isBusy:id=>busy.has(String(id)),error:id=>errors.get(String(id))||'',refreshTasks,requestRefresh,boardProjection,preserveDistribution,listReceiptAction};
   renderHome();
   setInterval(()=>{if(pendingRead)void refreshTasks();renderHome();renderList();},1500);
   setInterval(()=>refreshTasks(false),30000);

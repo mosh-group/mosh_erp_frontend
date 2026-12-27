@@ -411,7 +411,7 @@
     return window.MoshTaskFollowUp?.transferMenu?.(data.transferEmployees,(data.departments || []).map(d=>d.name));
   }
 
-  function recipients(form, data, command) {
+  function recipients(form, data, command, flow) {
     const fields = form.querySelector('[data-social-fields]');
     const confirm = form.querySelector('[type=submit]');
     confirm.disabled = false;
@@ -516,13 +516,19 @@
     } else if (command === 'publish') {
       const currency = data.currency;
       const balance = packageBalance(data);
-      fields.innerHTML = (balance?.html || '') + field(currency ? ['مبلغ التمويل المصروف ('+currency+')','Amount spent ('+currency+')']
-        : ['مبلغ التمويل المصروف','Amount spent'],
+      const additional = data.additionalPublication === true || flow?.additionalPublication === true;
+      const title = additional ? ['مبلغ التمويل الإضافي','Additional amount spent'] : ['مبلغ التمويل المصروف','Amount spent'];
+      const guidance = additional
+        ? hint('أدخل المبلغ الإضافي لهذا النشر فقط. إذا لم تُنفق مبلغاً إضافياً، أدخل 0.',
+          'Enter only the additional spend for this publication. Enter 0 if there was no additional spend.')
+        : hint('أدخل 0 إذا لم يُصرف أي مبلغ. بعد تأكيد النشر تعود المهمة إلى موظف التسويق لإغلاقها.',
+          'Enter 0 if nothing was spent. After publishing, the task returns to Marketing for final confirmation.');
+      fields.innerHTML = (balance?.html || '') + field(currency ? title.map(text => text+' ('+currency+')') : title,
         '<input name="spentAmount" type="text" dir="ltr" inputmode="decimal" required autocomplete="off" placeholder="0.00">') +
         (currency ? '' : field(['العملة','Currency'],select('currency',currencies.map(code => option(code,code)).join('')))) +
+        '<div data-funding-picker hidden></div>' +
         (balance ? '<div class="social-hint" role="status" data-publishing-projection hidden></div>' : '') +
-        hint('أدخل 0 إذا لم يُصرف أي مبلغ. بعد تأكيد النشر تعود المهمة إلى موظف التسويق لإغلاقها.',
-          'Enter 0 if nothing was spent. After publishing, the task returns to Marketing for final confirmation.');
+        guidance;
       const amount = form.elements.spentAmount;
       const projection = fields.querySelector('[data-publishing-projection]');
       const message = caption('أدخل مبلغاً من 0 حتى 999999999999.99 بخانتين عشريتين كحد أقصى.',
@@ -687,6 +693,7 @@
     if (find(v.id)?._version !== v.data.version) return stale(v);
     const input = payload(v.data,form,command);
     if (!input || input.employeeIds?.length === 0) return;
+    if (command === 'publish' && v.cardPicker && !v.cardPicker.apply(input)) return;
     v.busy = true;
     ui.busy(v.dialog,true);
     try {
@@ -755,7 +762,8 @@
       }
       command = action;
       form.querySelectorAll('[data-social-command]').forEach(b => b.setAttribute('aria-pressed',String(b.dataset.socialCommand === action)));
-      recipients(form,data,action);
+      recipients(form,data,action,t.socialFlow);
+      v.cardPicker = action === 'publish' ? window.MoshPublishingCardPicker?.attach(form,v.session,data.currency) : null;
       const draft = drafts.get(action);
       if (draft?.recipient && form.elements.employeeId) form.elements.employeeId.value = draft.recipient;
       const retry = form.querySelector('[data-refresh-marketing]');

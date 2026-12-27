@@ -31,7 +31,25 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard .wb-links .wb-btn,#workBoard .wb-links button{background:none;color:var(--sub);font-size:13px;padding:4px}
 #workBoard .wb-links button:hover{color:var(--gold)}
 #workBoard .wb-distribution{padding:5px 12px;margin:0 0 12px;background:var(--box);border:1px solid var(--edge);border-radius:12px;color:var(--gold)}
-#workBoard .wb-distribution :is(summary,button){cursor:pointer;padding:6px}
+:is(#workBoard,#wd51Distribution) .home-queue>button{display:block;width:100%;text-align:start;padding:9px 4px;border-block-start:1px solid var(--edge,#383d45);color:var(--sub,#b3b6bf);font-size:13px}
+:is(#workBoard .wb-distribution,#wd51Distribution) summary{font-size:14px;font-weight:700;cursor:pointer;padding:8px 4px}
+:is(#workBoard,#wd51Distribution) .home-queue{max-height:min(46vh,360px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+:is(#workBoard,#wd51Distribution) .home-queue-head{font-size:13px;padding:4px;color:var(--gold,#e8c471)}
+:is(#workBoard,#wd51Distribution) .home-queue-head button{font-weight:600;padding:5px 0}
+:is(#workBoard,#wd51Distribution) .home-queue-head button:hover{text-decoration:underline}
+:is(#workBoard,#wd51Distribution) .home-assignment{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 4px;border-block-start:1px solid var(--edge,#383d45);color:var(--ink,#f5f4f1)}
+:is(#workBoard,#wd51Distribution) .home-subject{flex:1 1 235px;min-width:0;overflow-wrap:anywhere}
+:is(#workBoard,#wd51Distribution) .home-subject small{display:block;color:var(--sub,#b3b6bf);margin-top:3px}
+:is(#workBoard,#wd51Distribution) .home-actions{display:flex;align-items:center;gap:6px;max-width:100%;flex-wrap:wrap}
+:is(#workBoard,#wd51Distribution) .home-actions :is(select,button){width:auto;text-align:center;min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid var(--edge,#383d45);color:var(--ink,#f5f4f1);background:var(--field,#0d0e11);font-size:13px;white-space:nowrap}
+:is(#workBoard,#wd51Distribution) .home-actions select{width:186px;max-width:100%;text-overflow:ellipsis;cursor:pointer}
+#wd50Panel :is(#workBoard,#wd51Distribution) .home-actions :is([data-home-assign],[data-social-open]){background:#eac350;color:#1b170d!important;border-color:#eac350;font-weight:700}
+#wd50Panel :is(#workBoard,#wd51Distribution) .home-actions button span{color:inherit!important}
+@container mosh-board (max-width:620px){
+ #workBoard .home-actions{width:100%}
+ #workBoard .home-actions select{flex:1 1 114px;width:0}
+ #workBoard .home-actions :is(select,button){min-height:42px;padding-inline:8px}
+}
 #workBoard .wb-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:14px 5px;border-block:1px solid var(--rule)}
 #workBoard .wb-metrics>div{justify-content:center;flex-wrap:wrap;gap:4px 10px;font-size:14px;color:var(--sub)}
 #workBoard .wb-metrics>div+div{border-inline-start:1px solid var(--edge)}
@@ -413,4 +431,60 @@ html[data-mosh-theme="light"] #workBoard .wb-side-task{--side-fill:color-mix(in 
  #workBoard .received-task{padding-inline-end:7px}
  #workBoard .inbox-field input::placeholder{font-size:13px}
  #workBoard .rx-subject strong{font-size:14px}
+}
+
+/* A personal label in Received only. Keep a full touch target around the compact badge. */
+#workBoard .client-filter{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#workBoard .wb-ready .client-filter{margin:-1px 0 9px}
+#workBoard .wb-ready:has([data-wait-count]) .wb-items{gap:8px;--day-card:57px}
+#wd50Panel #workBoard .client-filter [data-wb=client-filter]{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ min-height:31px;padding-inline:10px;border-radius:8px;border:1px solid transparent;
+ font-size:13px!important;font-weight:540;line-height:1.4;color:var(--sub)!important
+}
+#wd50Panel #workBoard .client-filter [data-id=all][aria-pressed=true]{
+ color:var(--violet)!important;background:color-mix(in srgb,var(--violet) 10%,var(--shell));border-color:color-mix(in srgb,var(--violet) 34%,var(--rule))
+}
+#wd50Panel #workBoard .client-filter [data-id=waiting]{color:var(--gold)!important}
+#wd50Panel #workBoard .client-filter [data-id=waiting][aria-pressed=true]{
+ background:color-mix(in srgb,var(--gold) 12%,var(--shell));border-color:color-mix(in srgb,var(--gold) 50%,var(--rule))
+}
+#workBoard [data-wait-count]{min-width:19px;border-radius:6px;padding:0 4px;font-size:12px;font-weight:670;line-height:20px;text-align:center;background:color-mix(in srgb,var(--gold) 12%,var(--box))}
+#workBoard [aria-pressed=true] [data-wait-count]{background:var(--gold);color:var(--field)}
+#workBoard .client-filter button svg{height:15px;width:15px;stroke-width:2}
+#wd50Panel #workBoard .wait-toggle{flex:none;display:inline-flex;align-items:center;justify-content:center;height:44px;min-width:44px;border:0;background:none}
+#wd50Panel #workBoard .wait-chip{
+ display:inline-flex;align-items:center;justify-content:center;gap:3px;height:25px;padding-inline:6px;
+ border:1px solid var(--edge);border-radius:7px;color:var(--sub)!important;background:var(--box);
+ font:600 12px/1.3 Arial,sans-serif!important;white-space:nowrap
+}
+#wd50Panel #workBoard .wait-chip svg{width:13px;height:13px;stroke-width:2;color:inherit!important}
+#wd50Panel #workBoard .wait-toggle[aria-pressed=true] .wait-chip{
+ color:var(--gold)!important;background:color-mix(in srgb,var(--gold) 13%,var(--box));border-color:color-mix(in srgb,var(--gold) 45%,var(--rule))
+}
+#workBoard .wb-ready .wb-card:has(.wait-toggle[aria-pressed=true]){border-color:color-mix(in srgb,var(--gold) 28%,var(--rule))}
+#workBoard .received-screen .client-filter{margin:0 var(--inset) 16px}
+#wd50Panel #workBoard .received-screen .client-filter [data-wb=client-filter]{min-height:37px;padding-inline:14px}
+#workBoard .received-screen.has-wait-filter .inbox-filters{padding-bottom:12px}
+#workBoard .has-wait-filter .received-columns span:last-child{text-align:center}
+#workBoard .has-wait-filter .received-list{max-height:408px;height:auto}
+#workBoard .has-wait-filter .inbox-empty{min-height:140px}
+#workBoard .has-wait-filter .received-task .wait-toggle{justify-self:center}
+#workBoard .received-task:has(.wait-toggle[aria-pressed=true]){background:linear-gradient(90deg,color-mix(in srgb,var(--gold) 4%,transparent),transparent 68%)}
+@container mosh-board (min-width:690px){
+ #workBoard .received-screen.has-wait-filter{--lineup:44px minmax(135px,1.42fr) minmax(98px,1fr) minmax(75px,.56fr) minmax(76px,.6fr) 110px}
+}
+@container mosh-board (max-width:689px){
+ #wd50Panel #workBoard .client-filter [data-wb=client-filter],#wd50Panel #workBoard .received-screen .client-filter [data-wb=client-filter]{min-height:38px;padding-inline:8px}
+ #workBoard .wb-ready:has([data-wait-count]) .wb-items{--day-card:65px}
+ #wd50Panel #workBoard .wb-ready:has([data-wait-count]) .wb-open strong{font-size:14px!important}
+ #wd50Panel #workBoard .wb-ready .wait-chip{font-size:11.5px!important;padding-inline:5px}
+ #workBoard .has-wait-filter .received-list{max-height:clamp(180px,100dvh - var(--wb-offset,180px) - 310px,450px)}
+ #workBoard .has-wait-filter .received-task{grid-template-columns:34px minmax(0,1fr) auto 94px;row-gap:4px;min-height:89px}
+ #workBoard .has-wait-filter .received-task .grab{grid-area:1/1/4/2}
+ #workBoard .has-wait-filter .rx-subject{grid-area:1/2/2/5}
+ #workBoard .has-wait-filter .rx-customer{grid-area:2/2/3/4;align-self:center}
+ #workBoard .has-wait-filter .rx-time{grid-area:3/2/4/4;align-self:center}
+ #workBoard .has-wait-filter .received-task:has(.rx-blank) .rx-customer{grid-row:2/4}
+ #workBoard .has-wait-filter .received-task .wait-toggle{grid-area:2/4/4/5;align-self:center}
 }

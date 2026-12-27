@@ -31,6 +31,7 @@
     break:'<path d="M3 9h15v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM18 10h1a3 3 0 0 1 0 6h-1M6 3v2m4-2v2m4-2v2"/>',
     waste:'<path d="M5 3h14M5 21h14M7 3v4l10 10v4M17 3v4L7 17v4"/>',
     list:'<path d="M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11"/>',
+    hourglass:'<path d="M5 3h14M5 21h14M6.5 3v2.7c0 3.1 3.6 4.7 5.5 6.3-1.9 1.6-5.5 3.2-5.5 6.3V21M17.5 3v2.7c0 3.1-3.6 4.7-5.5 6.3 1.9 1.6 5.5 3.2 5.5 6.3V21"/><path stroke="none" fill="currentColor" d="m8.5 6.2 3.5 3.3 3.5-3.3ZM8.3 19l3.7-3.6 3.7 3.6Z"/>',
     plus:'<path d="M12 5v14M5 12h14"/>'
   };
   const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[k]+'</svg>';
@@ -56,6 +57,109 @@
   const $=s=>root.querySelector(s);
   const titleOf=(s,id)=>id===side?(s.presence?.directWorkTitle||label('مهمة جانبية','Side task')):plain(s.byId.get(id));
   const hasHeldTasks=s=>s?.presence?.mode==='break'&&!!s.breakSlots?.length;
+  // This is a private inbox marker. It never enters a task edit or a timer transaction.
+  const waitPath='/task-views/client-waiting';
+  let waits=null;
+  function canMarkWaiting(){
+    const account=api()?.user,staff=window.MoshEmployeeTasks41?.profile?.();
+    if(!account?.employeeId||!staff||String(staff.id)!==String(account.employeeId)||staff.active===false||staff.archivedAt)return false;
+    return ['marketing','sales'].includes(window.MoshAuth37?.departmentApp?.(staff.department||''));
+  }
+  function syncWaiting(rows){
+    if(!canMarkWaiting()){waits=null;return}
+    waits??={owner:user,ids:null,only:false,pending:new Set(),failed:false,dirty:true};
+    const receipts=JSON.stringify(rows.map(t=>[key(t),snapshot.workState(t),t.workTiming?.lastReceivedAt??t.workTiming?.receivedAt]));
+    if(waits.rows!==receipts){
+      waits.rows=receipts;waits.dirty=true;
+    }
+    if(waits.dirty&&!waits.pending.size&&!waits.loading&&rows.length)loadWaiting(waits);
+  }
+  const currentWaits=state=>state===waits&&owner()===state.owner&&canMarkWaiting();
+  async function loadWaiting(state){
+    state.loading=true;state.dirty=false;
+    try{
+      const data=await api().request(waitPath,{cache:'no-store',timeoutMs:12000});
+      if(!currentWaits(state)||state.dirty)return;
+      if(!Array.isArray(data?.taskIds))throw new Error();
+      state.ids=new Set(data.taskIds.map(String));
+      state.failed=false;
+    }catch(error){
+      if(!currentWaits(state)||state.dirty)return;
+      if(error.status===403||error.status===404){
+        state.ids=null;state.only=false;state.failed=false;
+      }else state.failed=true;
+    }finally{
+      state.loading=false;
+      if(state===waits)queue();
+    }
+  }
+  function refreshWaiting(){
+    if(waits)waits.dirty=true;
+    queue();
+  }
+  const waitingLabel=()=>label('بانتظار موافقة العميل','Awaiting client approval');
+  // A shared production task can be startable before this employee takes their part.
+  const received=t=>t.status==='in_progress'&&['received','paused'].includes(snapshot.workState(t));
+  const isWaiting=t=>received(t)&&waits.ids.has(key(t));
+  const matchesWaiting=t=>!waits?.only||isWaiting(t);
+  function waitingFilters(){
+    if(!waits)return '';
+    const retry=waits.failed?'<div class="client-filter">'+button('client-retry','',label('تعذّر تحديث علامات الانتظار · إعادة المحاولة','Could not refresh waiting labels · Retry'))+'</div>':'';
+    if(!waits.ids)return retry;
+    const count=snapshot.lanes.ready.filter(isWaiting).length;
+    return retry+'<div class="client-filter" role="group" aria-label="'+waitingLabel()+'">'+
+      '<button type="button" data-wb="client-filter" data-id="all" aria-pressed="'+!waits.only+'">'+label('الكل','All')+'</button>'+
+      '<button type="button" data-wb="client-filter" data-id="waiting" aria-pressed="'+waits.only+'">'+icon('hourglass')+waitingLabel()+
+      '<bdi data-wait-count>'+count+'</bdi></button></div>';
+  }
+  function waitingButton(t){
+    if(!waits?.ids||!received(t))return '';
+    const id=key(t),active=waits.ids.has(id),pending=waits.pending.has(id);
+    const hint=active?label('إزالة علامة انتظار موافقة العميل','Remove waiting label'):waitingLabel();
+    return '<button type="button" class="wait-toggle" data-wb="client-wait" data-id="'+esc(id)+'" aria-pressed="'+active+
+      '" title="'+hint+'" aria-label="'+esc(waitingLabel()+' · '+plain(t))+'"'+(pending||busy()?' disabled':'')+'>'+
+      '<span class="wait-chip">'+(active?icon('hourglass')+label('بانتظار العميل','Waiting'):icon('plus')+label('انتظار','Wait'))+'</span></button>';
+  }
+  function setWaitingFilter(only){
+    if(!waits?.ids)return;
+    waits.only=only;
+    if(pane)$('.received-list').scrollTop=0;
+    render();
+    (pane?screen:board)?.querySelector('[data-wb=client-filter][data-id='+(only?'waiting':'all')+']')?.focus({preventScroll:true});
+  }
+  async function toggleWaiting(button,id){
+    const state=waits;
+    if(!state?.ids||state.pending.has(id)||!currentWaits(state))return;
+    const task=project()?.lanes.ready.find(t=>key(t)===id);
+    if(!task||!received(task)||String(task._version)!==button.closest('[data-rev]')?.dataset.rev){
+      notify(label('تغيّرت المهمة، حدّث القائمة.','The task changed. Refresh the list.'),true);refreshWaiting();return;
+    }
+    const waiting=!state.ids.has(id),keyboard=button.matches(':focus-visible');
+    state.pending.add(id);button.disabled=true;
+    // A read begun before this click must not overwrite its confirmed result.
+    if(state.loading)state.dirty=true;
+    try{
+      const data=await api().request(waitPath,{method:'POST',body:{taskId:id,waiting,version:task._version}});
+      if(!currentWaits(state))return;
+      if(String(data?.taskId)!==id||data?.waiting!==waiting)throw new Error();
+      if(waiting)state.ids.add(id);else state.ids.delete(id);
+    }catch(error){
+      if(!currentWaits(state))return;
+      state.dirty=true;
+      if(error.status===404||error.status===409)inbox().requestRefresh?.();
+      notify(error.message||label('تعذّر تأكيد علامة الانتظار.','Could not confirm the waiting label.'),true);
+    }finally{
+      state.pending.delete(id);
+      if(currentWaits(state)){
+        signature='';render();
+        if(keyboard&&root){
+          const view=pane?screen:board;
+          (view.querySelector('[data-wb=client-wait][data-id="'+CSS.escape(id)+'"]')||
+            view.querySelector('[data-wb=client-filter][aria-pressed=true]'))?.focus({preventScroll:true});
+        }
+      }
+    }
+  }
   function project(){
     const wd=desk(),s=wd?.boardState?.();
     if(!s?.supported||!api()?.user||!wd.employee()?.id||!inbox()?.boardProjection)return null;
@@ -115,12 +219,13 @@
     const id=esc(key(t)),from=(t.socialFlow||t.followUp)?.opinionFrom?.name;
     const title=plain(t),client=lane==='opinion'&&from?from:t.customer;
     const movable=!snapshot.held&&lane!=='opinion'&&snapshot.canStart(t);
+    const marker=lane==='ready'?waitingButton(t):'';
     const note=lane==='returned'?(window.MoshTaskFollowUp?.label(t)||inbox().model.reason(t)):'';
     return '<article class="wb-card" data-id="'+id+'" data-rev="'+esc(t._version)+'"'+(movable?' data-drag="start"':'')+'>'+
       (movable?grip(key(t),title):'')+
       '<button type="button" class="wb-open" data-wb="open" data-id="'+id+'" title="'+esc([title,number(t),client,note].filter(Boolean).join(' · '))+'">'+
       '<strong data-mosh-record dir="auto">'+esc(title)+'</strong><small><span data-mosh-record>'+esc(client||number(t))+'</span>'+
-      (date(t)?'<bdi>'+esc(due(t))+'</bdi>':'')+'</small></button>'+(movable?'':action(t,lane))+'</article>';
+      (date(t)?'<bdi>'+esc(due(t))+'</bdi>':'')+'</small></button>'+(marker||(movable?'':action(t,lane)))+'</article>';
   }
   function liveCard(id,index,expanded=false){
     const t=snapshot.byId.get(id),direct=id===side,primary=index===0,title=titleOf(snapshot,id);
@@ -146,8 +251,8 @@
   })[k];
   const badge=n=>'<bdi class="wb-num">'+n+'</bdi>';
   function readyPreview(){
-    const rows=snapshot.lanes.ready.filter(t=>queryMatch(t,compact));
-    return rows.slice(0,3).map(t=>card(t,'ready')).join('')||empty(compact);
+    const rows=snapshot.lanes.ready.filter(t=>matchesWaiting(t)&&queryMatch(t,compact));
+    return rows.slice(0,3).map(t=>card(t,'ready')).join('')||empty(compact||waits?.only);
   }
   function empty(search=false){
     return '<p class="wb-empty">'+(search?label('لا توجد نتائج مطابقة','No matching tasks'):label('لا توجد مهام','No tasks'))+'</p>';
@@ -180,7 +285,7 @@
     }else body=(row?data.slice(0,3):data).map(t=>card(t,k)).join('')||empty();
     const scroll=(work||k==='returned')&&data.length>1;
     const list=scroll?' class="wb-items wb-scroll" tabindex="0" role="region" aria-label="'+laneTitle(k)+'"':' class="wb-items"';
-    return '<section class="wb-lane wb-'+k+(row?' wb-strip':'')+'" data-lane="'+k+'"><div class="wb-head"><h3>'+icon(row&&k==='new'||ready?'tray':k)+laneTitle(k)+badge(work?data.length+' / 3':data.length)+'</h3>'+extra+'</div><div'+list+'>'+body+'</div></section>';
+    return '<section class="wb-lane wb-'+k+(row?' wb-strip':'')+'" data-lane="'+k+'"><div class="wb-head"><h3>'+icon(row&&k==='new'||ready?'tray':k)+laneTitle(k)+badge(work?data.length+' / 3':data.length)+'</h3>'+extra+'</div>'+(ready?waitingFilters():'')+'<div'+list+'>'+body+'</div></section>';
   }
   function scrollEdges(el){
     el.classList.toggle('wb-above',el.scrollTop>1);
@@ -198,7 +303,7 @@
     const top='<div class="wb-metrics">'+time.map(([k,i,n])=>'<div>'+icon(i)+'<span>'+n+'</span><bdi dir="ltr" data-wb-total="'+k+'">—</bdi></div>').join('')+'</div>';
     const tabs=['returned','ready'].map(k=>'<button type="button" data-wb="tab" data-id="'+k+'" aria-pressed="'+(activeTab===k)+'">'+laneTitle(k)+badge(s.lanes[k].length)+'</button>').join('');
     const before=board.querySelector('[data-wb-search]'),focused=before&&document.activeElement===before,caret=before?.selectionStart;
-    const unfolded=board.querySelector('.wb-distribution details')?.open;
+    const restoreDistribution=inbox().preserveDistribution?.(board);
     const offsets=[...board.querySelectorAll('.wb-scroll')].map(el=>[el.parentElement.dataset.lane,el.scrollTop]);
     board.dataset.tab=activeTab;
     board.innerHTML=top+tools+(g.refreshError?'<p role="alert">'+esc(g.refreshError)+'</p>':'')+
@@ -207,7 +312,7 @@
       lane('returned')+lane('ready')+lane('work')+'</div>';
     for(const [k,y] of offsets)board.querySelector('.wb-'+k+' .wb-items').scrollTop=y;
     updateEdges();
-    if(unfolded&&board.querySelector('.wb-distribution details'))board.querySelector('.wb-distribution details').open=true;
+    restoreDistribution?.();
     if(focused){const input=$('[data-wb-search]');input.focus({preventScroll:true});input.setSelectionRange(caret,caret)}
   }
   function elapsed(t){
@@ -225,9 +330,9 @@
       '<div class="rx-customer"><span class="rx-monogram" aria-hidden="true" style="--client-color:var(--'+tint+')">'+esc([...client][0])+'</span><span data-mosh-record>'+esc(client)+'</span>'+
       '<span class="rx-narrow'+hot+'">'+esc(due(t))+'</span></div>'+
       '<div class="rx-date rx-wide'+hot+'">'+icon('calendar')+'<span dir="auto">'+esc(due(t))+'</span></div>'+
-      '<div class="rx-time'+(timed?'':' rx-blank')+'">'+(timed?icon('pause')+'<bdi dir="ltr">'+duration(elapsed(t))+'</bdi>':paused?'—':label('لم تبدأ','Not started'))+'</div></article>';
+      '<div class="rx-time'+(timed?'':' rx-blank')+'">'+(timed?icon('pause')+'<bdi dir="ltr">'+duration(elapsed(t))+'</bdi>':paused?'—':label('لم تبدأ','Not started'))+'</div>'+waitingButton(t)+'</article>';
   }
-  const matchesFilter=t=>(!filter.client||str(t.customer)===filter.client)&&queryMatch(t,filter.query);
+  const matchesFilter=t=>matchesWaiting(t)&&(!filter.client||str(t.customer)===filter.client)&&queryMatch(t,filter.query);
   function fillList(reset=false){
     const list=$('.received-list');
     const y=reset?0:filter.y;
@@ -237,7 +342,9 @@
       (snapshot.lanes.ready.length?label('لا توجد نتائج مطابقة','No matches')+button('clear','',label('مسح البحث والفلتر','Clear filters')):label('لا توجد مهام مستلمة','No received tasks'))+'</div>';
     $('[data-inbox-clear]').hidden=!filter.query;
     $('.inbox-count').textContent=rows.length;
-    $('.inbox-total').textContent=rows.length===snapshot.lanes.ready.length?label('مرتبة حسب الموعد','Sorted by due date'):rows.length+' / '+snapshot.lanes.ready.length;
+    const total=snapshot.lanes.ready.length;
+    $('.inbox-total').textContent=rows.length===total?label('مرتبة حسب الموعد','Sorted by due date'):
+      label(rows.length+' من '+total+' مهمة',rows.length+' of '+total+' tasks');
     list.scrollTop=y;filter.y=list.scrollTop;
   }
   function readyScreen(){
@@ -250,13 +357,15 @@
     const tip=snapshot.held?icon('break')+label('أنهِ الاستراحة من اللوحة لنقل المهام','End your break on the board to move tasks'):
       icon('grip')+'<span class="rx-wide">'+label('اسحب المهمة لتظهر اللوحة وأفلِتها في «قيد العمل»','Drag a task onto the board and drop it in In progress')+'</span>'+
       '<span class="rx-narrow">'+label('اسحب من النقاط إلى «قيد العمل»','Drag from the dots to In progress')+'</span>';
+    screen.classList.toggle('has-wait-filter',!!waits?.ids);
     screen.innerHTML='<div class="inbox-top"><div class="inbox-title"><span class="inbox-mark">'+icon('tray')+'</span><h2>'+label('المهام المستلمة','Received tasks')+'</h2><span class="inbox-count" aria-live="polite"></span></div>'+
       '<button type="button" data-wb="back" class="inbox-back" aria-label="'+back+'"><span>'+back+'</span>'+icon('prev')+'</button></div>'+
       '<div class="inbox-filters"><div class="inbox-field">'+icon('find')+'<input type="search" data-inbox-search maxlength="90" autocomplete="off" spellcheck="false" aria-label="'+search+'" placeholder="'+search+'" value="'+esc(filter.query)+'">'+
       '<button type="button" data-wb="clearQuery" data-inbox-clear aria-label="'+label('مسح البحث','Clear search')+'">'+icon('close')+'</button></div>'+
       select('client',label('تصفية حسب العميل','Client filter'),'clients',[['',label('كل العملاء','All clients')],...clients.map(c=>[c,c])])+
       select('sort',label('الترتيب حسب الموعد','Sort by deadline'),'sort',[['soon',label('الأقرب موعداً','Earliest due')],['late',label('الأبعد موعداً','Latest due')]])+'</div>'+
-      '<div class="inbox-body"><div class="received-columns" aria-hidden="true"><span></span><span>'+label('المهمة','Task')+'</span><span>'+label('العميل','Client')+'</span><span>'+label('الموعد','Due')+'</span><span>'+label('الوقت المحفوظ','Elapsed')+'</span></div>'+
+      waitingFilters()+'<div class="inbox-body"><div class="received-columns" aria-hidden="true"><span></span><span>'+label('المهمة','Task')+'</span><span>'+label('العميل','Client')+'</span><span>'+label('الموعد','Due')+'</span><span>'+label('الوقت المحفوظ','Elapsed')+'</span>'+
+      (waits?.ids?'<span>'+label('موافقة العميل','Client approval')+'</span>':'')+'</div>'+
       '<div role="list" aria-label="'+label('المهام المستلمة','Received tasks')+'" class="received-list"></div></div>'+
       '<div class="inbox-foot"><span class="row">'+tip+'</span><span class="inbox-total"></span></div>';
     fillList();
@@ -376,6 +485,7 @@
     activeTab='ready';
     const row=snapshot.lanes.ready.find(t=>key(t)===id);
     if(row&&!queryMatch(row,compact))compact='';
+    if(row&&!matchesWaiting(row))waits.only=false;
     drawBoard();updateTimers();
     if(row&&!$('.wb-ready .wb-items').querySelector('[data-id="'+CSS.escape(id)+'"]')){
       notify(label('انتقلت إلى المستلمة · ','Moved to Received · ')+plain(row));
@@ -422,6 +532,9 @@
     const {wb:kind,id}=b.dataset;
     if(kind==='collapse')return priorities.close();
     if(busy())return;
+    if(kind==='client-wait')return toggleWaiting(b,id);
+    if(kind==='client-filter')return setWaitingFilter(id==='waiting'&&!waits?.only);
+    if(kind==='client-retry')return refreshWaiting();
     if(kind==='open')return inbox().openTask(id);
     if(kind==='claim'||kind==='receive'){
       const t=desk().boardState().rows.find(t=>key(t)===id);
@@ -432,7 +545,8 @@
     if(kind==='claim')return window.MoshSocialSubtask?.open(id,null,'claim');
     if(kind==='receive')return change('receive',id).then(ok=>{
       if(!ok)return;
-      compact='';activeTab='ready';signature='';render();
+      compact='';activeTab='ready';if(waits)waits.only=false;
+      signature='';render();
     });
     if(kind==='all'||kind==='completed')return inbox().showList(kind);
     if(kind==='tab'){activeTab=id;drawBoard();updateTimers();return}
@@ -442,8 +556,12 @@
     if(kind==='direct_end')return desk().perform('direct_end');
     if(['work_start','break','no_work'].includes(kind))return desk().perform(kind);
     if(kind==='clearQuery'||kind==='clear'){
-      if(kind==='clear')filter.client=$('[data-inbox-client]').value='';
-      filter.query=$('[data-inbox-search]').value='';fillList(true);$('[data-inbox-search]').focus();
+      filter.query=$('[data-inbox-search]').value='';
+      if(kind==='clear'){
+        filter.client=$('[data-inbox-client]').value='';
+        if(waits?.only)setWaitingFilter(false);
+      }
+      fillList(true);$('[data-inbox-search]').focus();
     }
     if(kind==='cancel')dialog.close();
     if(kind==='place'){
@@ -664,7 +782,7 @@
     cancelDrag();clearTimeout(noticeTimer);
     priorities?.close();priorities=null;
     dialog?.close();root?.parentElement?.classList.remove('wb-enabled');root?.remove();
-    root=null;board=null;screen=null;dialog=null;user='';snapshot=null;signature='';
+    root=null;board=null;screen=null;dialog=null;user='';snapshot=null;signature='';waits=null;
     filter=defaultFilter();compact='';activeTab='ready';trigger=null;previousFocus=null;pane='';
   }
   function render(){
@@ -679,12 +797,13 @@
     if(!s){if(root)clear();return}
     if(!root||root.parentElement!==panel){if(root)clear();mount(panel)}
     user=owner();snapshot=s;
+    syncWaiting(s.lanes.ready);
     if(dialog.open&&s.held)dialog.close();
     if(dialog.open&&api().directWorkEnabled!==true){
       dialog.close();
       notify(label('لم تعد صلاحية بدء مهمة جانبية متاحة.','You can no longer start a side task.'),true);
     }
-    const sig=JSON.stringify([user,language(),busy(),s.held,s.slots,s.presence?._version,s.presence?.mode,s.presence?.directWork,
+    const sig=JSON.stringify([user,language(),busy(),waits&&[waits.only,waits.failed,waits.ids&&[...waits.ids]],s.held,s.slots,s.presence?._version,s.presence?.mode,s.presence?.directWork,
       s.presence?.directWorkTitle,s.presence?.directWorkAssignedBy,s.presence?.directWorkBillable,s.presence?.noWork,api().directWorkEnabled,s.g.completed,s.g.showOpinions,s.g.requests,
       s.g.distribution,s.g.refreshError,s.g.clientFlow,s.day?.date,
       Object.values(s.lanes).map(rows=>rows.map(t=>[key(t),t._version,t.title,t.customer,t.dueDate,t.employeeState,t.followUpActions,t.handoffAvailable])),
@@ -724,7 +843,8 @@
     if(e.key!=='Escape'||!root||dialog?.open||document.querySelector('dialog[open]'))return;
     if(pane&&root.getClientRects().length){e.preventDefault();closeReceived()}
   });
-  for(const name of ['mosh:board-render','mosh:tasks-refreshed','mosh:direct-work-setting','mosh:language-changed','mosh:work-manager-changed'])document.addEventListener(name,queue);
+  for(const name of ['mosh:tasks-refreshed','mosh:refreshed'])document.addEventListener(name,refreshWaiting);
+  for(const name of ['mosh:board-render','mosh:direct-work-setting','mosh:language-changed','mosh:work-manager-changed'])document.addEventListener(name,queue);
   for(const name of ['mosh:session-expired','mosh:logout-complete'])document.addEventListener(name,clear);
   queue();
 })();

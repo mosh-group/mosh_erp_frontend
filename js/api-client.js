@@ -85,8 +85,9 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const abort=()=>controller.abort();
     if(external?.aborted)abort();else external?.addEventListener('abort',abort,{once:true});
     const deadline=setTimeout(abort,timeout),write=method!=='GET'&&method!=='HEAD';
-    // Chat acknowledgements update their own ledger and never invalidate prepared task data.
-    const affectsTasks = write && path !== '/auth/activity' && path !== '/r34/chat/receipts' && path !== '/r34/chat/deliveries';
+    // Receipts and private inbox markers never change the prepared task records.
+    const affectsTasks = write && path !== '/auth/activity' && path !== '/r34/chat/receipts' && path !== '/r34/chat/deliveries'
+      && path !== '/task-views/client-waiting';
     if(affectsTasks){
       discardPreparedDepartments();
       requestWrites++;
@@ -928,7 +929,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
       'marketingTasksOnly','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
       'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
-      'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive'];
+      'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive',
+      'canManagePublishingCards','canUsePublishingCards','canViewPublishingCards'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();
     const acting=assigned(coverage?.acting);
     return [fields.map(field => user?.[field]), roles.find(role => role.id === user?.roleId),
