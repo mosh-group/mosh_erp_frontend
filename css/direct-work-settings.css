@@ -22,3 +22,30 @@
   background:color-mix(in srgb,var(--dialog-gold) 9%,var(--dialog-panel));
 }
 #directWorkSettingsDialog [aria-checked=true]::before {content:'✓'}
+#directWorkSettingsDialog .dws-people {margin:-6px 0 8px}
+#directWorkSettingsDialog .dws-people summary {
+  color:var(--dialog-muted);
+  cursor:pointer;
+  font-size:14px;
+  padding-block:10px;
+}
+#directWorkSettingsDialog .dws-people[open] summary {color:var(--dialog-gold)}
+#directWorkSettingsDialog .dws-person {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(120px,42%);
+  align-items:center;
+  gap:10px;
+  padding:8px;
+  margin:0;
+  border-top:1px solid var(--dialog-line);
+  color:var(--dialog-text);
+  background:var(--dialog-panel);
+}
+#directWorkSettingsDialog .dws-person small {display:block;color:var(--dialog-muted)}
+#directWorkSettingsDialog .dws-person select {
+  min-width:0;
+  width:100%;
+  min-height:44px;
+  margin:0;
+}
+#directWorkSettingsDialog .dws-person select:not([data-policy=default]) {border-color:var(--dialog-gold)}

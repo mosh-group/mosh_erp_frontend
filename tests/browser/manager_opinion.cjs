@@ -105,12 +105,58 @@ async function check(browser, manager) {
   await page.close();
 }
 
+async function deliver(browser,team) {
+  const page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width:team?390:1440,height:900}});
+  const sent=[],errors=[],command=team?'deliver':'send_requester';
+  page.setDefaultTimeout(10000);
+  page.on('pageerror',e=>errors.push(e.message));
+  const {tasks,writes}=await setup(page,({user,state})=>{
+    Object.assign(user,{employeeId:'D',name:'موظف التصميم',roleId:'role_employee',taskScope:'mine'});
+    const task=state.salesTasks.find(t=>t.id==='queue');
+    Object.assign(task,{assigneeId:'D',assignee:user.name,assignmentMode:'direct',employeeState:'received',
+      handoffAvailable:true,customerPackageId:'P',packageItemType:'reel',
+      socialFlow:{stage:'production',productionDepartment:'التصميم',keyAccountId:'C',directProduction:true,
+        ...(team?{productionIds:['M','D'],pendingProductionIds:['D']}:{producerId:'D'})}});
+    state.salesTasks.splice(0,state.salesTasks.length,task);
+  });
+  await page.route(origin+'/api/r34/social-subtasks/queue',route=>{
+    const request=route.request(),ok=data=>route.fulfill({json:{success:true,data}});
+    if(request.method()==='GET')return ok({id:'queue',stage:'production',version:1,packageTask:true,
+      requesterName:'موظف التسويق',actions:[command,'send_manager','request_info']});
+    sent.push(request.postDataJSON());
+    tasks.length=0;
+    return ok({id:'queue',task:null});
+  });
+  await page.goto(origin);
+  await page.waitForFunction(()=>window.MoshTaskWorkspace08&&!document.getElementById('moshEntry36'));
+  await page.evaluate(()=>MoshEmployeeTaskOverlay47.open('queue'));
+  const button=page.locator('#emp47TaskStage [data-workflow-action="social"]');
+  assert.match(await button.innerText(),team?/تسليم حصتي/:/تسليم للتسويق/);
+  await button.click();
+  const dialog=page.locator('#moshSocialHandoff[open]');
+  await dialog.locator('button[type="submit"]').waitFor();
+  assert.match(await dialog.innerText(),/مباشرةً إلى موظف التسويق/);
+  assert.doesNotMatch(await dialog.innerText(),/قبول العمل|الاعتماد النهائي/);
+  assert.equal(await dialog.locator('[data-social-command="accept"]').count(),0);
+  await dialog.locator('button[type="submit"]').click();
+  await dialog.waitFor({state:'hidden'});
+  await page.locator('#emp47TaskOverlay.show').waitFor({state:'hidden'});
+  assert.equal(sent.length,1);
+  const {requestId,...body}=sent[0];
+  assert.ok(requestId);
+  assert.deepEqual(body,{version:1,command});
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
+
 (async()=>{
   const browser = await chromium.launch({channel:process.env.MOSH_TEST_BROWSER||'chrome',headless:true,
     args:['--disable-background-networking','--disable-component-update','--disable-sync']});
   try {
     await check(browser,false);
     await check(browser,true);
-    console.log('PASS: manager feedback, return, self assignment and regular handoff options');
+    for(const team of [false,true])await deliver(browser,team);
+    console.log('PASS: manager feedback, return, self assignment and direct delivery for both single employees and teams');
   } finally { await browser.close(); }
 })().catch(e=>{ console.error(e); process.exitCode=1; });

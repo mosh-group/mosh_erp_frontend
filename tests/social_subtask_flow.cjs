@@ -219,14 +219,14 @@ test('only the assigned requester can review tracked work with current server ac
   const t={id:123,status:'in_progress',employeeState:'new',department:social,assigneeId:'A',
     keyAccountFlow:{status:'tracking',ownerEmployeeId:'A',destination:'design'},
     followUp:{stage:'review',senderId:'A',senderDepartment:social,workerId:'B',productionDepartment:'التصميم'},
-    followUpActions:['request_changes','approve_review']};
+    followUpActions:['request_changes']};
   for(const action of ['view','details'])assert.equal(flow.marketingAssignment(t,action),true);
   for(const action of ['status','assign','approve','edit','list','attachments'])assert.equal(flow.marketingAssignment(t,action),false);
   for(const change of [
     {assigneeId:'B'},{assigneeId:undefined,employeeId:'A'},{status:'new'},{status:'completed'},{archivedAt:1},{deletedAt:1},
     {pendingManagerDistribution:true},{followUpWaiting:true},{sharedTeamContainer:true},{customerPackageId:'P'},
     {sharedDistributionChild:true},{sharedRootTaskId:'P'},{sharedDistributionRoot:true},{socialMediaTask:true},
-    {followUp:undefined},{followUpActions:[]},{followUpActions:undefined},{followUpActions:['request_changes']},
+    {followUp:undefined},{followUpActions:[]},{followUpActions:undefined},{followUpActions:['approve_review']},
     {followUpActions:['reroute']},{followUpActions:'approve_review'},
     {followUp:{...t.followUp,senderId:'B'}},{followUp:{...t.followUp,senderDepartment:'التصوير'}},
     {followUp:{...t.followUp,stage:'final'}},{keyAccountFlow:{status:'pending'}},{keyAccountFlow:{status:'approved'}}
@@ -333,15 +333,15 @@ test('assigned Marketing tasks open from the inbox and notifications with the se
   assert.deepEqual(header(),[]);
 });
 
-test('only the assigned worker can request review and existing publisher receipts still render',()=>{
+test('only the assigned worker can deliver to Marketing and existing publisher receipts still render',()=>{
   const {flow,task,actor} = load();
   const t = task('production','employee');
   t.department = 'التصوير';
   actor('employee');
-  assert.match(flow.entry(t)[0],/للمراجعة/);
+  assert.equal(flow.entry(t)[0],'تسليم للتسويق');
   assert.equal(flow.handoffOnly(t),false);
   t.socialFlow.producerId='employee';
-  assert.match(flow.entry(t)[0],/للمراجعة/);
+  assert.equal(flow.entry(t)[0],'تسليم للتسويق');
   t.socialFlow.revisionNote='تغيير لون الشعار';
   assert.match(flow.stage(t)[0],/للتعديل/);
   actor('photo-manager');
@@ -461,7 +461,7 @@ test('only pending production employees can deliver and the last one returns the
   assert.equal(flow.queued(t),false);
   assert.equal(flow.entry(t),null);
   actor('A');
-  assert.match(flow.entry(t)[0],/للمراجعة/);
+  assert.equal(flow.entry(t)[0],'تسليم للتسويق');
 });
 
 test('a team member sees only their own timer through the final delivery',()=>{
@@ -870,7 +870,7 @@ test('command bodies preserve the task version and use employee IDs for distribu
   assert.deepEqual(body('assign'),{version:7,command:'assign',employeeIds:['E'],note:'note'});
   delete data.canAssignTeam;
   assert.deepEqual(body('assign'),{version:7,command:'assign',employeeId:'E',note:'note'});
-  for (const command of ['send_requester','send_manager','accept','revise','finalize']) {
+  for (const command of ['send_requester','send_manager','revise','finalize']) {
     assert.deepEqual(body(command),{version:7,command,note:'note'});
   }
   form.querySelectorAll=()=>[{value:'one'}];
@@ -1028,7 +1028,7 @@ test('only the current individual or last contributor can request missing inform
   assert.deepEqual({...f.writes[0]},{version:3,command:'request_info',note:'نحتاج القياس'});
 });
 
-test('only the original Marketing employee sees acceptance and revision, never a publishing action',()=>{
+test('only the original Marketing employee can open revisions on legacy requester reviews',()=>{
   const {flow,task,actor} = load();
   const t=task('requester_review','one',['one']);
   t.socialFlow.keyAccountId='one';
@@ -1037,7 +1037,7 @@ test('only the original Marketing employee sees acceptance and revision, never a
   assert.equal(flow.handoffOnly(t),true);
   actor('one',true);
   assert.match(flow.entry(t)[0],/مراجعة العمل/);
-  assert.doesNotMatch(flow.button(t,'btn'),/النشر|التوزيع/);
+  assert.doesNotMatch(flow.button(t,'btn'),/النشر|التوزيع|قبول العمل/);
   for (const id of ['manager','photo-manager','two','worker']) {
     actor(id,true);
     assert.equal(flow.entry(t),null);
@@ -1127,7 +1127,7 @@ test('Marketing selects only a department and only the receiving manager selects
     assert.ok(!productionDetails({...data,...extra},{socialFlow:{}}).includes(data.producerName));
   }
   note.value='';
-  for(const command of ['send_requester','send_manager','accept','finalize']) {
+  for(const command of ['send_requester','send_manager','finalize']) {
     recipients(form,data,command);
     assert.equal(note.required,false);
     assert.equal(note.error,'');
@@ -1135,9 +1135,11 @@ test('Marketing selects only a department and only the receiving manager selects
     assert.doesNotMatch(fields.innerHTML,/select|input|checkbox/);
   }
   recipients(form,{...data,directProduction:true},'deliver');
-  assert.match(fields.innerHTML,/بعد آخر تسليم يراجع موظف التسويق.*الاعتماد النهائي/);
+  assert.match(fields.innerHTML,/آخر حصة.*مباشرةً إلى موظف التسويق/);
+  assert.doesNotMatch(fields.innerHTML,/الاعتماد النهائي|مدير القسم المنفّذ/);
   recipients(form,{...data,directProduction:true},'send_requester');
-  assert.match(fields.innerHTML,/يراجع موظف التسويق.*للاعتماد النهائي/);
+  assert.match(fields.innerHTML,/مباشرةً إلى موظف التسويق/);
+  assert.doesNotMatch(fields.innerHTML,/الاعتماد النهائي|مدير القسم المنفّذ/);
 });
 
 function productionReview(stage,extra={}) {
@@ -1147,7 +1149,7 @@ function productionReview(stage,extra={}) {
   f.window.MoshApi.user={employeeId:owner,canReceiveSocialTasks:requester};
   Object.assign(f.item,{department:requester?social:'التصوير',assigneeId:owner,
     socialFlow:{stage,keyAccountId:'one',productionDepartment:'التصوير',directProduction:true,...extra}});
-  const actions=[requester?'accept':'finalize','revise'];
+  const actions=requester?['revise']:['finalize','revise'];
   return {f,open:options=>f.open({...f.item.socialFlow,actions,...options})};
 }
 
@@ -1210,6 +1212,9 @@ test('post-delivery revision shortcut belongs only to the current Marketing requ
 test('a flexible handoff removes the old manager request while keeping the revision action',async()=>{
   const f=deliveredSocial();
   f.item.handoffAvailable=true;
+  const buttons=f.flow.button(f.item,'btn');
+  assert.match(buttons,/data-social-initial-command="revise"/);
+  assert.doesNotMatch(buttons,/قبول العمل|إجراءات التسويق|طلب اعتماد/);
   await f.open({stage:'key_account',producerName:'المصوّر السابق',actions:['route','review','revise']});
   assert.doesNotMatch(f.body.html,/data-social-command="(review|route)"|إرسال للاعتماد/);
   assert.match(f.fields.innerHTML,/مباشرة إلى.*المصوّر السابق/);
@@ -1235,7 +1240,7 @@ test('old deliveries fetch revise via the normal workflow if supported, and neve
   }
 });
 
-test('after manager delivery request changes directly from an eligible contributor or through the manager when unavailable',async()=>{
+test('after direct delivery request changes directly from an eligible contributor or through the manager when unavailable',async()=>{
   for (const target of ['single','team','unavailable','empty']) {
     const f=deliveredSocial(target==='single'?{producerId:'A'}:{productionIds:['A','B']});
     const options=target==='single'?{}:target==='team'?{revisionEmployees:[{id:'A',name:'مصوّر متاح'}]}:
@@ -1265,16 +1270,45 @@ test('after manager delivery request changes directly from an eligible contribut
   }
 });
 
-test('both approvals can request a revision from previous contributors only, without implying a new assignment',async()=>{
+test('the requester never sees an acceptance button, even with a stale action list',async()=>{
+  for (const packageTask of [false,true]) {
+    const {f,open}=productionReview('requester_review',{producerId:'A'});
+    await open({packageTask,actions:['accept','revise']});
+    assert.doesNotMatch(f.body.html+f.fields.innerHTML,/قبول العمل|الاعتماد النهائي|data-social-command="(accept|finalize)"/);
+    assert.match(f.confirm.innerHTML,/تعديل/);
+    assert.equal(f.form.elements.note.required,true);
+    assert.deepEqual(f.writes,[]);
+  }
+});
+
+test('a designer can deliver directly to Marketing without sending anything for manager feedback',async()=>{
+  for(const packageTask of [false,true])for(const team of [false,true]){
+    const f=handoffDialog();
+    f.window.MoshApi.user.employeeId='worker';
+    Object.assign(f.item,{department:'التصميم',assigneeId:'worker',handoffAvailable:true,
+      socialFlow:{stage:'production',directProduction:true,keyAccountId:'one',productionDepartment:'التصميم',
+        ...(team?{productionIds:['other','worker'],pendingProductionIds:['worker']}:{producerId:'worker'})}});
+    const command=team?'deliver':'send_requester';
+    await f.open({...f.item.socialFlow,packageTask,actions:[command,'send_manager','request_info']});
+    assert.match(f.confirm.innerHTML,team?/تسليم حصتي/:/تسليم للتسويق/);
+    assert.match(f.fields.innerHTML,/مباشرةً إلى موظف التسويق/);
+    assert.doesNotMatch(f.fields.innerHTML,/الاعتماد النهائي|قبول العمل/);
+    await f.submit();
+    assert.deepEqual(JSON.parse(JSON.stringify(f.writes)),[{version:3,command}]);
+  }
+});
+
+test('requester review and legacy pending manager approval can request a revision from previous contributors only',async()=>{
   for (const stage of ['requester_review','production_approval']) {
     for (const ids of [['A'],['A','B']]) {
       const {f,open}=productionReview(stage,{productionIds:['A','B']});
       await open({employees:[{id:'C',name:'موظف آخر'}],revisionEmployees:[
         {id:'A',name:'مصوّر أول'},{id:'B',name:'مصوّر ثان'}]});
-      const approve=stage==='requester_review'?'accept':'finalize';
-      assert.match(f.body.html,new RegExp('data-social-command="'+approve+'"'));
-      assert.doesNotMatch(f.body.html,/data-social-command="(review|publish|approve|assign)"/);
-      f.change('revise');
+      assert.doesNotMatch(f.body.html,/data-social-command="(accept|review|publish|approve|assign)"/);
+      if(stage==='production_approval'){
+        assert.match(f.body.html,/data-social-command="finalize"/);
+        f.change('revise');
+      }
       assert.match(f.fields.innerHTML,/مصوّر أول.*مصوّر ثان/);
       assert.doesNotMatch(f.fields.innerHTML,/موظف آخر|\schecked\b/);
       assert.equal(f.confirm.disabled,true);
@@ -1285,10 +1319,12 @@ test('both approvals can request a revision from previous contributors only, wit
       assert.equal(f.writes.length,0,'Changes require a reason');
       note.value='  تعديل الألوان  ';
       note.oninput();
-      f.change(approve);
-      assert.equal(note.value,'');
-      f.change('revise');
-      assert.equal(note.value,'  تعديل الألوان  ');
+      if(stage==='production_approval'){
+        f.change('finalize');
+        assert.equal(note.value,'');
+        f.change('revise');
+        assert.equal(note.value,'  تعديل الألوان  ');
+      }
       for (const invalid of [[],['C']]) {
         f.choose(invalid);
         assert.equal(f.confirm.disabled,true);
@@ -1307,7 +1343,7 @@ test('single contributor revisions need no employee IDs, explicit empty team ros
   for (const stage of ['requester_review','production_approval']) {
     const {f,open}=productionReview(stage,{producerId:'A'});
     await open({});
-    f.change('revise');
+    if(stage==='production_approval') f.change('revise');
     assert.doesNotMatch(f.fields.innerHTML,/checkbox/);
     f.form.elements.note.value='أعد التصدير';
     f.form.elements.note.oninput();
@@ -1316,17 +1352,18 @@ test('single contributor revisions need no employee IDs, explicit empty team ros
 
     const team=productionReview(stage,{productionIds:['A','B']});
     await team.open({revisionEmployees:[]});
-    team.f.change('revise');
+    if(stage==='production_approval') team.f.change('revise');
     assert.equal(team.f.confirm.disabled,true);
     assert.match(team.f.fields.innerHTML,/لا يتوفر/);
     team.f.form.elements.note.value='راجع الألوان';
     team.f.form.elements.note.oninput();
     await team.f.submit();
     assert.equal(team.f.writes.length,0);
-    const approve=stage==='requester_review'?'accept':'finalize';
-    team.f.change(approve);
-    await team.f.submit();
-    assert.deepEqual({...team.f.writes[0]},{version:3,command:approve});
+    if(stage==='production_approval'){
+      team.f.change('finalize');
+      await team.f.submit();
+      assert.deepEqual({...team.f.writes[0]},{version:3,command:'finalize'});
+    }else assert.doesNotMatch(team.f.body.html,/data-social-command="accept"/);
   }
 });
 
@@ -1357,7 +1394,7 @@ test('a reviewing manager explicitly chooses a new employee or team instead of r
   }
 });
 
-test('the manager return opens its own confirmation and cannot fall back to another action',async()=>{
+test('optional manager feedback opens its own confirmation and cannot fall back to another action',async()=>{
   for(const allowed of [true,false]) {
     const f=handoffDialog();
     f.window.MoshApi.user.employeeId='worker';
@@ -1366,7 +1403,7 @@ test('the manager return opens its own confirmation and cannot fall back to anot
     await f.open(data,'send_manager');
     assert.equal(f.writes.length,0);
     if(allowed) {
-      assert.match(f.confirm.innerHTML,/إرسال لمدير القسم/);
+      assert.match(f.confirm.innerHTML,/طلب رأي المدير/);
       assert.match(f.fields.innerHTML,/مدير قسمك/);
       f.form.elements.note.value='جاهزة للمراجعة';
       await f.submit();
@@ -1397,8 +1434,8 @@ test('direct production keeps delivery available for every remaining recipient, 
   actor('outsider'); assert.equal(flow.entry(t),null);
   delete t.socialFlow.pendingProductionIds;
   t.socialFlow.producerId='last';
-  actor('last'); assert.match(flow.entry(t)[0],/إرسال للتسويق للمراجعة/);
-  assert.match(flow.button(t,'test'),/إرسال لمدير القسم/);
+  actor('last'); assert.match(flow.entry(t)[0],/تسليم للتسويق/);
+  assert.match(flow.button(t,'test'),/طلب رأي المدير/);
   assert.equal((flow.button(t,'test').match(/data-social-open="T1"/g)||[]).length,2);
   actor('first'); assert.equal(flow.entry(t),null);
   assert.equal(flow.button(t,'test'),'');
@@ -1417,7 +1454,7 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
   const desk=vm.runInNewContext(part(workdesk,'function actionButtons(','function renderTask(')+
     part(workdesk,'async function perform(','async function refresh(')+'({actionButtons,perform})',
     {...common,busy:false,now:()=>42,R:receipts,A:{workdeskUncertain:()=>false},M:{taskTiming:()=>({valid:true})},
-      directDialogId:'wdDirectEnd',$:()=>null,presence:()=>({record:null}),resetOwner(){},running:()=>[]});
+      confirmedSlots:null,daySnapshot:null,reportLoaded:true,directDialogId:'wdDirectEnd',$:()=>null,presence:()=>({record:null}),resetOwner(){},running:()=>[]});
   const box=vm.runInNewContext(part(inbox,'function actionHtml(','function canReturn(')+'({actionHtml,nextReceiptAction,perform})',
     {...common,busy:new Set(),model:receipts});
   for(const stage of ['production_assignment','production_review','production_approval','requester_review','published']){
@@ -1448,9 +1485,9 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
   Object.assign(t.socialFlow,{directProduction:true,producerId:'worker'});
   for(const html of [desk.actionButtons(t),box.actionHtml(t)]){
     assert.match(html,/data-social-open="T1"/);
-    assert.match(html,/إرسال للتسويق للمراجعة/);
+    assert.match(html,/تسليم للتسويق/);
     assert.match(html,/data-social-initial-command="send_manager"/);
-    assert.match(html,/إرسال لمدير القسم/);
+    assert.match(html,/طلب رأي المدير/);
     assert.match(html,/action="pause"/);
     assert.doesNotMatch(html,/action="(finish|submit)"/);
   }

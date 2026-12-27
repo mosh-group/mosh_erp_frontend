@@ -123,7 +123,7 @@ function prepare({state, user}) {
       if (sent.length===1) return route.fulfill({status:409,json:{success:false,message:'يرجى التأكد من المستلم'}});
       const index=tasks.findIndex(t=>t.id===id);
       if (index>=0) tasks.splice(index,1);
-      return route.fulfill({json:{success:true,data:{id,task:null}}});
+      return route.fulfill({json:{success:true,data:{id,task:null,...(body.command==='request_review'?{stage:'delivered'}:{})}}});
     });
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshTaskWorkspace08 && !document.getElementById('moshEntry36'));
@@ -150,7 +150,7 @@ function prepare({state, user}) {
       const mine=productiveManagerList('التصميم',manager,true).tasks;
       return [team?.followUpWaiting,team&&productiveTaskStateLabel(team),mine.some(t=>t.id==='out')];
     });
-    assert.deepEqual(board,[true,'بانتظار موافقة مرسل الاختبار',false]);
+    assert.deepEqual(board,[true,'تم التسليم إلى مرسل الاختبار',false]);
     const queue=page.locator('#designApp [data-follow-task="queue"][data-follow-command="return_sender"]:visible');
     await queue.waitFor();
     assert.equal(await page.locator('#designApp [data-follow-task="queue"][data-follow-command="reroute"]:visible').count(),1);
@@ -198,7 +198,7 @@ function prepare({state, user}) {
     assert.equal(sent.at(-1).body.department,'النشر');
     assert.equal(sent.at(-1).body.note,'الملف جاهز للنشر');
     assert.deepEqual(writes,[],'Handoffs never send ordinary edits or assign a worker');
-    for (const [id,cmd] of [['revisit','approve_review'],['delivery','deliver'],['return','reroute'],
+    for (const [id,cmd] of [['revisit','request_changes'],['delivery','deliver'],['return','reroute'],
         ['info','request_info'],['direct','reroute'],
         ['after-delivery','request_changes'],['work','request_review'],['submitted','request_review']]) {
       await page.goto(origin);
@@ -206,9 +206,12 @@ function prepare({state, user}) {
       await page.evaluate(id=>window.MoshEmployeeTaskOverlay47.open(id),id);
       const panel=page.locator('#emp47TaskStage .task-follow-panel');
       await panel.waitFor();
+      // A stale server action list must not restore the obsolete acceptance button.
+      assert.equal(await panel.locator('[data-follow-command="approve_review"]').count(),0);
       if(id==='revisit'){
         await panel.locator('[data-follow-command="supplement"]').click();
-        assert.match(await dialog.innerText(),/يبقى اعتماد مدير القسم الأصلي مطلوباً/);
+        assert.match(await dialog.innerText(),/ترجع لك المهمة للمتابعة/);
+        assert.doesNotMatch(await dialog.innerText(),/اعتماد مدير القسم/);
         assert.equal(await dialog.locator('textarea').evaluate(n=>n.required),true);
         await dialog.locator('select[name="department"]').selectOption('التصوير');
         await dialog.locator('[data-follow-cancel]').click();
@@ -219,7 +222,7 @@ function prepare({state, user}) {
         assert.equal(await page.locator('#emp47TaskStage [data-workflow-action]:visible').count(),0);
         await panel.locator('[data-follow-command="request_changes"]').click();
         assert.match(await dialog.innerText(),/مصمم الاختبار/);
-        if (id==='delivery') assert.match(await dialog.innerText(),/يراجع طالب التنفيذ العمل مجدداً/);
+        if (id==='delivery') assert.match(await dialog.innerText(),/طالب التنفيذ/);
         await dialog.locator('[data-follow-cancel]').click();
       }
       if (cmd==='request_review') {
@@ -240,7 +243,11 @@ function prepare({state, user}) {
         assert.equal(await dialog.locator('select').count(),0);
         await dialog.locator('textarea').fill('  يرجى تعديل القياس بعد التسليم  ');
       }
-      if (cmd==='request_review') assert.match(await dialog.innerText(),/يراجع طالب التنفيذ العمل أولاً/);
+      if (cmd==='request_review') assert.match(await dialog.innerText(),/تسليم لطالب التنفيذ/);
+      if (id==='revisit') await dialog.locator('textarea').fill('عدّل القياس');
+      if (['request_review','request_changes'].includes(cmd)) {
+        assert.doesNotMatch(await dialog.innerText(),/قبول العمل|الاعتماد النهائي|اعتمادك النهائي/);
+      }
       if (cmd==='request_info') {
         assert.match(await dialog.innerText(),/مرسل الاختبار/);
         const note=dialog.locator('textarea');
@@ -295,6 +302,6 @@ function prepare({state, user}) {
     await page.close();
     await checkAllBoards(browser,errors);
     assert.deepEqual(errors,[]);
-    console.log('PASS: manager return, conflict recovery, review, revision, final delivery, rerouting');
+    console.log('PASS: manager return, conflict recovery, direct delivery, revisions, legacy delivery, rerouting');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

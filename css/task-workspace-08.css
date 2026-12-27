@@ -254,8 +254,9 @@ html #appShell .r34-chat .task-chat-media-actions .r36-chat-icon{padding:8px!imp
 .mw08-workspace .field[hidden],.mw08-workspace .btn[hidden],.mw08-workspace [hidden]{display:none!important}
 
 .mw08-workspace .mw08-workflow-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.social-share-time{display:inline-flex;align-items:center;gap:.45rem;align-self:center;white-space:nowrap}
-.social-share-time [role=timer]{font-variant-numeric:tabular-nums;font-weight:700;color:var(--gold,#efc860)}
+.social-share-time,.mw08-review-clock{display:inline-flex;align-items:center;gap:.45rem;align-self:center;white-space:nowrap}
+.social-share-time [role=timer],.mw08-review-clock [role=timer]{font-variant-numeric:tabular-nums;font-weight:700;color:var(--gold,#efc860)}
+.mw08-review-clock{font-size:13px;justify-content:center;flex-wrap:wrap}
 .mw08-workspace .mw08-workflow-button{min-height:42px;padding:10px 16px;font-weight:700;white-space:normal;line-height:1.5}
 .mw08-workspace .mw08-workflow-primary{background:#e4bb40!important;color:#171407!important;border-color:#e4bb40!important}
 .mw08-workspace .mw08-workflow-primary:hover:not(:disabled){background:#f0cb5a!important;border-color:#f0cb5a!important}

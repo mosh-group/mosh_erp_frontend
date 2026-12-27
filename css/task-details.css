@@ -15,7 +15,7 @@
 .mt3 .mw08-chrome>span:first-child{display:none}
 .mt3 .mw08-chrome button{min-height:40px!important;min-width:40px!important;border-radius:9px!important;color:inherit!important;background:#191a1c!important;border:1px solid #444!important}
 .mw08-workspace.mt3>.sales-task-card{flex:1!important;min-height:0!important;display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;margin:0!important;padding:0!important;gap:0!important;background:transparent!important;overflow:hidden!important}
-.mw08-workspace.mt3.mt3-has-chat>.sales-task-card{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important;column-gap:18px!important;row-gap:12px!important}
+.mw08-workspace.mt3.mt3-has-chat>.sales-task-card{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important;grid-template-rows:auto minmax(0,1fr)!important;column-gap:16px!important;row-gap:12px!important}
 .mt3 .mt3-side{grid-area:1/1/-1/2;display:flex;flex-direction:column;min-height:0;min-width:0;position:relative;gap:10px}
 .mt3 .mt3-body{min-height:0;min-width:0;overflow:auto;flex:1;scrollbar-width:thin;scrollbar-color:#666 #18191a;overscroll-behavior:contain}
 .mt3 .mt3-body .mw08-top{display:flex!important;flex-direction:column!important;gap:12px!important;min-width:0}
@@ -64,7 +64,7 @@
 .mt3:not([data-task-tab=files]) .mw08-task-files,.mt3[data-task-tab=files] .r34-chat{display:none!important}
 .mt3 .mw08-task-files>section{background:#191a1c;border:1px solid #38393b;border-radius:12px;margin-bottom:10px;padding:12px;overflow-wrap:anywhere}
 /* Chat and files share the second column. Keep the live feed and composer mounted. */
-.mw08-workspace.mt3 .sales-task-card>.r34-chat{grid-area:2/2;height:100%!important;max-height:none!important;background:#242931!important;border:1px solid #515a68!important}
+.mw08-workspace.mt3 .sales-task-card>.r34-chat{grid-area:2/2;height:100%!important;max-height:none!important;background:var(--mt3-panel-bar,#242931)!important;border:1px solid #515a68!important}
 .mt3 .r34-chat .r34-chat-toolbar{align-items:center;display:flex!important;gap:7px!important;padding:8px 12px!important;margin:0!important;flex-wrap:wrap}
 .mt3 .mt3-chat-title{margin-inline-end:auto;overflow-wrap:anywhere;min-width:0;flex:1 1 106px}
 .mt3 .mt3-chat-title strong{font-size:15px!important}
@@ -88,6 +88,44 @@
 .mt3 .r34-chat .r34-staged{max-height:min(110px,18dvh)!important}
 .mt3 :is(summary,button,textarea):focus-visible{outline:2px solid #e5bb43!important;outline-offset:-2px}
 .mt3 .r34-chat .r34-progress:empty,.mt3 .r34-chat .r34-error:empty,.mt3 [hidden]{display:none!important}
+
+/* Align the two desktop panels below one heading row. Only the details body scrolls
+   inside the right panel, so the action bar and its menu remain accessible. */
+.mt3 .mt3-details-heading{display:none}
+html[data-mosh-theme=light] .mw08-workspace.mt3 .mw08-review-clock{color:#4b4232}
+html[data-mosh-theme=light] .mw08-workspace.mt3 .mw08-review-clock [role=timer]{color:var(--mt3-gold)}
+@media(min-width:801px){
+ .mt3.mt3-has-chat:not(.mt3-full){
+  --mt3-details-bg:#1c1f23;--mt3-panel-bar:#202329;--mt3-panel-line:#454952;
+ }
+ html[data-mosh-theme=light] .mt3.mt3-has-chat:not(.mt3-full){
+  --mt3-details-bg:var(--mw08-panel);--mt3-panel-bar:#faf9f6;--mt3-panel-line:var(--mw08-line);
+ }
+ .mt3.mt3-has-chat .mt3-details-heading{
+  display:block;grid-area:1/1;align-self:center;margin:0!important;padding-inline-start:12px;
+  border-inline-start:3px solid #dbb644;color:inherit;font-family:inherit;font-size:17px;font-weight:700;line-height:1.4;
+ }
+ .mt3.mt3-has-chat .mt3-side{
+  grid-area:2/1;gap:0;border:1px solid var(--mt3-panel-line);border-radius:12px;background:var(--mt3-details-bg);
+ }
+ .mt3.mt3-has-chat .mt3-body{border-radius:11px 11px 0 0}
+ .mt3.mt3-has-chat .mw08-top{gap:0!important}
+ .mt3.mt3-has-chat .mt3-body :is(.mw08-info,.mt3-log,.mt3-sub){border:0!important;border-radius:0!important;background:transparent!important}
+ .mt3.mt3-has-chat .mt3-body .mw08-info{padding:0 20px 14px!important}
+ .mt3.mt3-has-chat .mw08-section-head{
+  min-height:61px;margin:0 -20px!important;padding:0 20px!important;background:var(--mt3-panel-bar);border-bottom:1px solid var(--mt3-panel-line);
+ }
+ .mt3.mt3-has-chat .mw08-brief{margin:18px 0 20px!important}
+ .mt3.mt3-has-chat .mw08-info .mw08-facts{padding:18px 0 6px!important;row-gap:18px!important}
+ .mt3.mt3-has-chat .mt3-body :is(.mt3-log,.mt3-sub){margin:0 20px!important;border-top:1px solid var(--mt3-panel-line)!important}
+ .mt3.mt3-has-chat :is(.mt3-log,.mt3-sub)>summary{padding:15px 0!important}
+ .mt3.mt3-has-chat .mt3-bar:not([hidden]){
+  padding:12px 14px;border-top-color:var(--mt3-panel-line);border-radius:0 0 11px 11px;background:var(--mt3-panel-bar);
+ }
+ .mt3.mt3-has-chat .mw08-review-clock{margin-inline-end:6px}
+ .mt3.mt3-has-chat:not(.mt3-full)>.sales-task-card>.r34-chat{border-radius:12px!important;border-color:var(--mt3-panel-line)!important}
+ .mt3.mt3-has-chat:not(.mt3-full) .mw08-feed-area{border-block-color:var(--mt3-panel-line)}
+}
 @media(max-width:800px){
  #emp47TaskOverlay.mw08-overlay:has(.mt3){padding:8px!important}
  #emp47TaskOverlay.mw08-overlay:has(.mt3) #emp47TaskDialog{height:calc(100dvh - 18px)!important;width:calc(100vw - 18px)!important;max-height:calc(100dvh - 18px)!important;border-radius:14px!important}
@@ -154,7 +192,7 @@ html:has(.mw08-workspace.mt3-full),body:has(.mw08-workspace.mt3-full){overflow:h
 .mt3 .mt3-full-chat .task-chat-composer{padding-bottom:max(10px,env(safe-area-inset-bottom))!important}
 @media(min-width:801px){.mt3 .mt3-full-chat .task-chat-row{max-width:min(620px,85%)!important}}
 /* The department app also sets a viewport height on legacy .pv-task-card chats. */
-html body #appShell .mw08-workspace.mt3 .sales-task-card>.r34-chat{height:100%!important;min-height:0!important;max-height:none!important;background:#242931!important}
+html body #appShell .mw08-workspace.mt3 .sales-task-card>.r34-chat{height:100%!important;min-height:0!important;max-height:none!important;background:var(--mt3-panel-bar,#242931)!important}
 html body #appShell .mw08-workspace.mt3 .task-running-thread{min-height:0!important;height:100%!important;background:transparent!important}
 html body :is(#appShell,#emp47TaskOverlay) .mw08-workspace.mt3 .task-chat-row :is(.task-chat-line,.task-chat-bubble){max-width:100%!important;background:transparent!important;padding:0!important;border:0!important;box-shadow:none!important}
 html body #appShell .mw08-workspace.mt3 .r34-chat button.mt3-expand{background:#393328!important;border-color:#867142!important;color:#f5d67f!important;height:44px!important;min-height:44px!important}

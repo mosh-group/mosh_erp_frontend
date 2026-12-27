@@ -50,7 +50,7 @@ async function checkDashboard(page,width) {
   assert.match(returns,/<المقاس>/);
   assert.match(returns,/legacy/);
   assert.doesNotMatch(returns,/queue|first|submitted/);
-  for (const [id,actions] of [['approval',['request_changes','approve_review']],['delivery',['deliver']]]) {
+  for (const [id,actions] of [['approval',['request_changes']],['delivery',['deliver']]]) {
     const commands=await slot(id).locator('[data-follow-command]').evaluateAll(buttons=>buttons.map(b=>b.dataset.followCommand));
     assert.deepEqual(commands,actions);
     assert.equal(await slot(id).locator('[data-wd50-action]').count(),0);
@@ -64,7 +64,7 @@ async function checkDashboard(page,width) {
   await tab('all').click();
   const search = page.locator('#wd51HomeSearch');
   await search.fill('waiting');
-  assert.match(await slot('waiting').innerText(),/بانتظار موافقة موظف الطلب/);
+  assert.match(await slot('waiting').innerText(),/تم التسليم إلى موظف الطلب/);
   assert.equal(await slot('waiting').locator('button').count(),0);
   await search.fill('submitted');
   assert.equal(await slot('submitted').count(),1);

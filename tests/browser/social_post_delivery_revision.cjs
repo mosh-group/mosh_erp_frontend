@@ -1,4 +1,4 @@
-// End-to-end UI against an offline fixture after the production manager has delivered the work.
+// End-to-end UI against an offline fixture after direct production delivery.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const { setup, origin } = require('./manager_distribution.cjs');
@@ -20,7 +20,9 @@ function prepare({user,state}) {
   }
   state.salesTasks.push({...template,id:'pkg',title:'تصميم للباقة',taskNo:'pkg',department:'التسويق',
     employeeState:'new',assigneeId:'C',assignee:user.name,assignmentMode:'direct',
-    socialFlow:{stage:'requester_review',keyAccountId:'C',keyAccountIds:['C'],productionDepartment:'التصميم',producerId:'D'}});
+    customerPackageId:'P',packageItemType:'reel',
+    socialFlow:{stage:'key_account',keyAccountId:'C',keyAccountIds:['C'],
+      deliveredProduction:{productionDepartment:'التصميم',producerId:'D'}}});
   for (const id of ['earlier','department']) {
     state.salesTasks.push({...template,id,title:'استكمال البيانات '+id,taskNo:id,department:'التسويق',
       employeeState:'new',assigneeId:'C',assignee:user.name,assignmentMode:'direct',
@@ -41,8 +43,8 @@ function prepare({user,state}) {
     await page.route('**/api/r34/social-subtasks/*',async route=>{
       const req=route.request(), id=new URL(req.url()).pathname.split('/').at(-1);
       const ok=data=>route.fulfill({json:{success:true,data}});
-      if(req.method()==='GET' && id==='pkg')return ok({id,version:1,stage:'requester_review',packageTask:true,
-        actions:['accept','revise','route'],productionDepartment:'التصميم',producerName:'المصمم',
+      if(req.method()==='GET' && id==='pkg')return ok({id,version:1,stage:'key_account',packageTask:true,
+        actions:['revise','route'],productionDepartment:'التصميم',producerName:'المصمم',
         departments:[{name:'التصوير',manager:{name:'مدير التصوير'}}]});
       if (req.method()==='GET' && ['earlier','department'].includes(id))
         return ok({id,version:1,stage:'key_account',actions:['route'],transferEmployees:[
@@ -136,14 +138,15 @@ function prepare({user,state}) {
     await page.locator('#emp47TaskStage [data-workflow-action="social"]').click();
     await dialog.locator('[data-social-command="route"]').click();
     await dialog.locator('select[name="department"]').selectOption('التصوير');
-    await dialog.locator('[data-social-command="accept"]').click();
-    assert.match(await fields.innerText(),/للنشر مباشرةً/);
-    assert.doesNotMatch(await fields.innerText(),/مدير القسم المنفّذ|اعتماد النشر/);
+    assert.equal(await dialog.locator('[data-social-command="accept"]').count(),0);
+    assert.doesNotMatch(await dialog.innerText(),/قبول العمل|الاعتماد النهائي/);
     await submit.click();
     await dialog.waitFor({state:'hidden'});
-    assert.equal(sent.at(-1).command,'accept');
+    const {requestId,...transfer}=sent.at(-1);
+    assert.ok(requestId);
+    assert.deepEqual(transfer,{id:'pkg',version:1,command:'route',department:'التصوير'});
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);
-    console.log('PASS: direct and team revision after final delivery, reassignment fallback and legacy Marketing approval');
+    console.log('PASS: direct and team revision after direct delivery, reassignment fallback and legacy Marketing approval');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

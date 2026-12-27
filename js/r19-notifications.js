@@ -170,7 +170,6 @@
   const distributionLabel = () => viewLabel('فتح توزيع القسم ←','Open department assignments →');
   const assignmentHeadings = [
     ['مهمة معادة للمتابعة:', 'Task returned for follow-up:'],
-    ['مطلوب مراجعتك:', 'Your review is needed:'],
     ['مطلوب الاعتماد النهائي والتسليم:', 'Final approval and delivery needed:'],
     ['تم تسليم العمل إليك:', 'Work delivered to you:'],
     ['مهمة بانتظار التوزيع:', 'Task awaiting assignment:'],
@@ -178,7 +177,7 @@
     ['مهمة جديدة للتنفيذ:', 'New production task:'],
     ['مطلوب تعديل:', 'Revision requested:'],
     ['مهمة بانتظار مراجعة القسم:', 'Task awaiting department review:'],
-    ['مهمة بانتظار موافقتك:', 'Task awaiting your approval:'],
+    ['مطلوب إبداء رأيك:', 'Feedback requested:'],
     ['مهمة بانتظار التسليم النهائي:', 'Task awaiting final delivery:'],
     ['تم التسليم للتسويق:', 'Delivered to Marketing:'],
     ['تم النشر:', 'Published:'],
@@ -187,13 +186,22 @@
   const marketingAssignment = 'اختر موظفاً أو أكثر من قسم التسويق لاستلام المهمة.';
   const deliveredToMarketing = 'سلّمك مدير القسم المنفّذ العمل. يمكنك إرساله للنشر مباشرة أو طلب رأي مديرك.';
   const previousDeliveryHint = 'اعتمد مدير القسم المنفّذ العمل وسلّمه إليك. أكمل المهمة ثم أرسلها لمدير التسويق لاعتماد النشر.';
+  const workDelivered = 'وصلك العمل من القسم المنفّذ. يمكنك متابعته أو طلب تعديل.';
+  const previousReviewHints = new Set([
+    'راجع العمل واعتمده أو اطلب تعديلاً من المنفّذ.',
+    'راجع العمل وأرسله لمدير القسم المنفّذ للاعتماد النهائي أو اطلب تعديلاً من المنفّذ.',
+    'راجع العمل ووافق عليه أو اطلب تعديلاً أو حوّله لقسم آخر.',
+    'استلمت العمل بعد المراجعة. يمكنك متابعة المهمة أو طلب تعديل.',
+  ]);
   const previousMarketingAssignments = new Set([
     'اختر موظفي السوشال ميديا لتوزيع المهمة عليهم.',
     'اختر موظفي الكي أكاونت من التسويق لتوزيع المهمة عليهم.',
   ]);
   const assignmentMessages = new Map([
     ['راجع سبب الإرجاع وأكمل المطلوب أو حوّل المهمة إلى القسم المناسب.', 'Check the reason for the return and update the task or send it to the right department.'],
-    ['راجع العمل واعتمده أو اطلب تعديلاً من المنفّذ.', 'Review the work and approve it or request changes.'],
+    [workDelivered, 'Work delivered. Continue with the task or request changes.'],
+    ['راجع ملاحظات التعديل ثم أعد تسليم العمل.', 'Check the requested changes and deliver the revised work.'],
+    ['بعد التنفيذ سلّم العمل لموظف التسويق الذي طلبه أو اطلب رأي مدير قسمك.', 'Deliver the work to the Marketing requester or ask your manager for feedback.'],
     ['راجع ملاحظات التعديل ثم أعد إرسال العمل للمراجعة.', 'Check the requested changes and resubmit the work for review.'],
     ['تمت الموافقة على العمل. اعتمده وسلّمه إلى المرسل.', 'The reviewer approved the work. Give final approval and deliver it to the sender.'],
     ['اعتمد مدير القسم العمل وأعاده إليك للمتابعة.', 'The department manager approved the work and returned it for follow-up.'],
@@ -204,12 +212,13 @@
     ['بعد التنفيذ أرسل العمل لموظف التسويق الذي طلبه أو لمدير قسمك للمراجعة.', 'When ready, send the work to the Marketing requester or your department manager for review.'],
     ['راجع ملاحظات التعديل في المهمة ثم أعد العمل للمراجعة.', 'Check the revision notes in the task and resubmit the work for review.'],
     ['راجع العمل وأرسله لموظف التسويق الذي طلبه أو أعده للمنفّذ للتعديل.', 'Review the work and send it to the Marketing requester or return it to the assignee for changes.'],
-    ['راجع العمل وأرسله لمدير القسم المنفّذ للاعتماد النهائي أو اطلب تعديلاً من المنفّذ.', 'Review the work and send it to the production manager for final approval or request changes from the assignee.'],
     ['وافق موظف التسويق على العمل. اعتمده وسلّمه للتسويق أو أعده للمنفّذ للتعديل.', 'The requester approved the work. Approve and deliver it to Marketing or return it to the assignee for changes.'],
     [deliveredToMarketing, 'The production manager delivered the work to you. Send it directly for publishing or ask your manager for feedback.'],
   ]);
   function noticeTitle(notice, fallback = '', plain = false) {
-    const title = str(notice.title);
+    const title = notice.taskEvent === 'assignment'
+      ? str(notice.title).replace(/^مطلوب مراجعتك:/,'تم تسليم العمل إليك:').replace(/^مهمة بانتظار موافقتك:/,'تم التسليم للتسويق:')
+      : str(notice.title);
     if (notice.type === 'work-delegation-ending') {
       const dept = title.replace(/^اقترب انتهاء تفويض إدارة العمل في قسم /,'');
       const english = 'Work delegation ending soon · ' + (window.MoshLanguage?.translation(dept) || dept);
@@ -259,7 +268,8 @@
           : viewLabel(prefix,english) + E(reason);
       }
       const action = previousMarketingAssignments.has(message) ? marketingAssignment
-        : message === previousDeliveryHint ? deliveredToMarketing : message;
+        : message === previousDeliveryHint ? deliveredToMarketing
+        : previousReviewHints.has(message) ? workDelivered : message;
       const english = assignmentMessages.get(action);
       if (english) return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(action, english)) ?? action : viewLabel(action, english);
     }
