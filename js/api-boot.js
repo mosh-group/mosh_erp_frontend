@@ -281,6 +281,7 @@
   window.MoshUiUpdates?.setManifest(manifest);
   window.MoshPages.configure(manifest);
   api.resources=manifest.resources;api.settingPaths=manifest.settings;
+  api.prayerAssets=manifest.prayerAssets || null;
   function set(path,value){const keys=path.split('.');let node=api.initialState;for(const key of keys.slice(0,-1))node=node[key]??={};node[keys.at(-1)]=value;}
   for(const spec of Object.values(api.resources))set(spec.statePath,spec.mode==='map'?{}:[]);
   for(const path of Object.values(api.settingPaths))set(path,{});api.initialState.salesOrders=[];

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build a public-code-only MOSH release; never load local environment settings."""
-import argparse, gzip, hashlib, io, json, re, subprocess, tarfile
+import argparse, base64, gzip, hashlib, io, json, re, subprocess, tarfile
 from pathlib import Path, PurePosixPath
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
@@ -32,7 +32,8 @@ def safe_name(name, component):
         return name in FRONT_ROOTS or (len(p.parts) > 1 and p.parts[0] in FRONT_DIRS and p.suffix in {'.js', '.css', '.html', '.txt'})
     return (name in BACK_ROOTS or (len(p.parts) > 1 and p.parts[0] in BACK_DIRS)) and not name.startswith('bootstrap/cache/')
 
-def frontend_checks(files):
+def bundle_prayer_assets(files):
+    """Build on-demand web data URLs for the static site's text asset format."""
     credits = files.get(PRAYER_SOURCES, b'').decode()
     require('Seyfula Islam' in credits and 'https://creativecommons.org/licenses/by/3.0/' in credits
             and 'https://commons.wikimedia.org/wiki/File:Adhan,_Great_Mosque_of_Mecca_-_Jan_21,_2013.webm' in credits
@@ -44,7 +45,22 @@ def frontend_checks(files):
         require(data.startswith(b'ID3') and 1024 <= len(data) <= 4 * 1024 * 1024,
                 'Missing or unexpected prayer MP3: ' + name)
         require(name.removeprefix('vendor/prayer/') in credited, 'Missing prayer audio credit: ' + name)
+    mapping = {}
+    for source in sorted(PRAYER_AUDIO | {PRAYER_SOURCES}):
+        data = files.pop(source)
+        stem = PurePosixPath(source).stem
+        fingerprint = hashlib.sha256(data).hexdigest()[:12]
+        target = f'vendor/prayer-{stem}-{fingerprint}.txt'
+        require(target not in files and safe_name(target, 'frontend'), 'Duplicate or invalid prayer asset.')
+        files[target] = data if source == PRAYER_SOURCES else b'data:audio/mpeg;base64,' + base64.b64encode(data)
+        mapping[source] = target
+    return mapping
+
+def frontend_checks(files):
     require(FRONT_ROOTS <= files.keys(), 'Required frontend files missing.')
+    manifest = json.loads(files['api-map.json'])
+    manifest['prayerAssets'] = bundle_prayer_assets(files)
+    files['api-map.json'] = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
     config = files['config.js'].decode()
     old = "window.API_BASE_URL = 'http://localhost:8000/api';"
     production = "window.API_BASE_URL = 'https://api.moshgroup.net/api';"
