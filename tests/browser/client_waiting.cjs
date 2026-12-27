@@ -84,7 +84,7 @@ async function exercise(browser,department,mobile){
     }else{
       await waitMark(compact,'470',true);
       assert.equal(await compact.locator('[data-wait-count]').innerText(),'2');
-      assert.deepEqual(await ids(compact),['470','472','476']);
+      assert.deepEqual(await ids(compact),['470','472','476','475','480','486','492','481','487','482','488','483','489','484','490','485','491']);
       assert.equal(await board.locator(':is(.wb-new,.wb-returned,.wb-work) [data-wb=client-wait]').count(),0);
       const clock=board.locator('[data-wb-clock="471"]'),before=await clock.innerText();
       await checkWidth(compact);

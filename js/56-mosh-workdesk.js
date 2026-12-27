@@ -146,7 +146,12 @@ function currentStatus(t=running()[0]){
  if(r?.mode==='active'&&r.directWork&&(!confirmedSlots||!t||confirmedSlots[0]==='@direct'))return {kind:'direct',label:'أُنجز مهمة جانبية',since:M.epoch(r.directWorkAt),note:M.hasDirectAssignment(r)?'عند الإنهاء سجّل ما أنجزته.':'عند الإنهاء سجّل ما أنجزته ومن كلّفك به.'};
  if(r?.mode==='active'&&r.noWork)return {kind:'no_work',label:'لا يوجد عمل لدي',since:M.epoch(r.noWorkAt),note:'مدة مستقلة مسجلة، وليست وقت تنفيذ مهمة.'};
  if(t)return {kind:'task',label:'أنا أُنجز',since:timingFor(t,at).startAt,task:t,note:[t.customer,'إجمالي التنفيذ — الجلسات السابقة والحالية'].filter(Boolean).join(' · ')};
- if(daySnapshot?.date===today()&&daySnapshot.complete===true){const d=report(),last=d.segments.at(-1);if(last?.kind==='waste'&&last.end>=at-2000)return {kind:r?.mode==='active'?'ready':'off',label:r?.mode==='active'?readyLabel[0]:r?.endedAt?'انتهيت من العمل اليوم':'لا يوجد نشاط مسجّل',since:last.start,note:'هذه الفترة ضمن البصمة وغير مغطّاة بنشاط؛ تُحتسب وقتاً مهدوراً غير مسجّل.'};}
+ if(daySnapshot?.date===today()){
+  const d=report(),last=d.segments.at(-1);
+  if(d.wasteKnown&&last?.kind==='waste'&&last.end>=at-2000&&(d.live||r?.mode==='active')){
+   return {kind:r?.mode==='active'?'ready':'off',label:r?.mode==='active'?readyLabel[0]:r?.endedAt?'انتهيت من العمل اليوم':'لا يوجد نشاط مسجّل',since:last.start,note:'تُحتسب هذه الفترة وقتاً مهدوراً لعدم تسجيل نشاط أثناء الدوام.'};
+  }
+ }
  if(!r||r.mode==='off')return {kind:'off',label:r?.endedAt?'انتهيت من العمل اليوم':'لم أبدأ العمل بعد',since:NaN,note:'البصمة لتسجيل الحضور. يبدأ وقت التنفيذ عند بدء المهمة.'};
  return {kind:'ready',label:readyLabel[0],since:NaN,note:readyHint[0]};
 }
@@ -571,7 +576,19 @@ function report(forDate=today()){
    if(inconsistent)reportIssues.push('الحالة النشطة لا تطابق سجل الفترات من الخادم؛ الوقت غير المغطّى بحاجة إلى مراجعة وليس وقتاً مهدوراً معتمداً.');
   }
  }
- return M.dailyAccount({date:forDate,now:full&&Number.isFinite(asOf)?Math.min(now(),asOf+(source.live===true?Math.max(0,now()-asOf):0)):now(),timeZone:source?.timeZone||zone(),attendance:full?source.attendance:arr(profile()?.attendanceRecords),activities:full?source.activities:activitiesForPreview(),backgroundActivities:full?source.backgroundActivities:[],coverage:full&&!inconsistent?source.coverage:[],complete:full&&source.complete===true&&!inconsistent,issues:reportIssues});
+ const confirmed=full&&!inconsistent;
+ // A presence change from another screen can arrive before the new report.
+ // Never advance a flexible shift that the employee has already ended.
+ const shifts=confirmed?arr(source.workdayWindows):[];
+ const staleShift=shifts.some(w=>w.open===true)&&
+  (reportError||!['active','break'].includes(presence().record?.mode));
+ return M.dailyAccount({
+  date:forDate,asOf,live:confirmed&&source.live===true,now:full&&Number.isFinite(asOf)&&source.live!==true?Math.min(now(),asOf):now(),
+  timeZone:source?.timeZone||zone(),attendance:full?source.attendance:arr(profile()?.attendanceRecords),
+  activities:full?source.activities:activitiesForPreview(),backgroundActivities:full?source.backgroundActivities:[],
+  workdayWindows:staleShift?[]:shifts,coverage:confirmed?source.coverage:[],
+  complete:confirmed&&source.complete===true,issues:reportIssues
+ });
 }
 function renderTotals(account){
  if(!$('wd50Panel'))return;
@@ -583,13 +600,13 @@ function renderTotals(account){
   updateText('wd50ReportState','جارٍ قراءة سجل اليوم…');$('wd50Review').hidden=true;renderAttendance(d);return;
  }
  for(const k of ['task','direct','break','no_work'])updateText('wd50Total_'+k,M.duration(d.totals[k]));
- const waste=full&&has&&d.presenceComplete;
- updateText('wd50Total_waste',waste?M.duration(d.totals.waste):!has?'بانتظار الحضور':'بحاجة إلى مراجعة');
+ const waste=full&&d.wasteKnown;
+ updateText('wd50Total_waste',waste?M.duration(d.totals.waste):!has&&!d.issues.length?'بانتظار بدء العمل':'بحاجة إلى مراجعة');
  $('wd50Total_waste').dir=waste?'ltr':'auto';
  $('wd50Total_waste').style.fontSize=waste?'':'16px';
  updateText('wd50ReportState',full?(daySnapshot.historyPartial?'الوقت المسجّل · السجل القديم جزئي':'الوقت المسجّل من الخادم'):'عرض جزئي · لم يتأكد سجل اليوم');
  let warning=reportError||d.issues[0]||'';
- if(!warning&&!has)warning='تُحسب الأنشطة المسجّلة حتى من دون بصمة. البصمة مطلوبة لحساب المهدور فقط.';
+ if(!warning&&!has&&!waste)warning='يتطلب حساب الوقت المهدور بصمة حضور أو بدء العمل من اللوحة.';
  else if(!warning&&!waste)warning='الأنشطة المسجّلة ظاهرة. الفترات غير المعروفة ضمن الحضور تحتاج مراجعة ولا تُنسب للموظف كوقت مهدور.';
  $('wd50Review').hidden=!warning;updateText('wd50Review',warning);
  renderAttendance(d);if($('wd50LogDialog')?.open)renderLog();
@@ -621,7 +638,7 @@ async function loadReport(date=today(),manual=false){
 function ensureLog(){
  let d=$('wd50LogDialog');if(d)return d;
  d=document.createElement('dialog');d.id='wd50LogDialog';d.className='wd50-log-dialog';d.dir='rtl';
- d.innerHTML='<header><div><small><span data-mosh-language-label="Your Personal Log · Server Data"><span data-mosh-arabic-source>سجلك الشخصي · من بيانات الخادم</span></span></small><h3><span data-mosh-language-label="Daily Log"><span data-mosh-arabic-source>سجل يومي</span></span></h3></div><button type="button" data-wd50-log-close aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}">×</button></header><div class="wd50-log-body"><div class="wd50-log-filter"><label><span data-mosh-language-label="Today"><span data-mosh-arabic-source>اليوم </span></span><input id="wd50LogDate" type="date"></label><button type="button" data-wd50-log-refresh><span data-mosh-language-label="Refresh Log"><span data-mosh-arabic-source>تحديث السجل</span></span></button><span id="wd50LogTotal"></span></div><p id="wd50LogNote"></p><div id="wd50LogMetrics" class="wd50-log-metrics"></div><h4><span data-mosh-language-label="Time by Task"><span data-mosh-arabic-source>الوقت حسب المهمة</span></span></h4><div id="wd50LogTasks"></div><h4><span data-mosh-language-label="Daily Timeline"><span data-mosh-arabic-source>تسلسل اليوم</span></span></h4><div class="wd50-table-wrap"><table><thead><tr><th><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span></th><th><span data-mosh-language-label="To"><span data-mosh-arabic-source>إلى</span></span></th><th><span data-mosh-language-label="Activity"><span data-mosh-arabic-source>النشاط</span></span></th><th><span data-mosh-language-label="Duration"><span data-mosh-arabic-source>المدة</span></span></th></tr></thead><tbody id="wd50LogRows"></tbody></table></div><small class="wd50-rule"><span data-mosh-language-label="Activities count toward the day in the company&#39;s time zone, with or without a clock-in. Clock-in is required only when calculating idle time. Overlaps and gaps are flagged for review. Attendance records are preserved."><span data-mosh-arabic-source>الأنشطة محسوبة ضمن اليوم بتوقيت الشركة، سواء وُجدت بصمة أم لا. البصمة مطلوبة للمهدور فقط. التداخل والوقت الناقص يظهران للمراجعة، ولا تتغير سجلات الحضور.</span></span></small></div><footer><button type="button" data-wd50-log-close><span data-mosh-language-label="Close"><span data-mosh-arabic-source>إغلاق</span></span></button></footer>';
+ d.innerHTML='<header><div><small><span data-mosh-language-label="Your Personal Log · Server Data"><span data-mosh-arabic-source>سجلك الشخصي · من بيانات الخادم</span></span></small><h3><span data-mosh-language-label="Daily Log"><span data-mosh-arabic-source>سجل يومي</span></span></h3></div><button type="button" data-wd50-log-close aria-label="إغلاق" data-mosh-language-attributes="{&quot;aria-label&quot;:[&quot;إغلاق&quot;,&quot;Close&quot;]}">×</button></header><div class="wd50-log-body"><div class="wd50-log-filter"><label><span data-mosh-language-label="Today"><span data-mosh-arabic-source>اليوم </span></span><input id="wd50LogDate" type="date"></label><button type="button" data-wd50-log-refresh><span data-mosh-language-label="Refresh Log"><span data-mosh-arabic-source>تحديث السجل</span></span></button><span id="wd50LogTotal"></span></div><p id="wd50LogNote"></p><div id="wd50LogMetrics" class="wd50-log-metrics"></div><h4><span data-mosh-language-label="Time by Task"><span data-mosh-arabic-source>الوقت حسب المهمة</span></span></h4><div id="wd50LogTasks"></div><h4><span data-mosh-language-label="Daily Timeline"><span data-mosh-arabic-source>تسلسل اليوم</span></span></h4><div class="wd50-table-wrap"><table><thead><tr><th><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span></th><th><span data-mosh-language-label="To"><span data-mosh-arabic-source>إلى</span></span></th><th><span data-mosh-language-label="Activity"><span data-mosh-arabic-source>النشاط</span></span></th><th><span data-mosh-language-label="Duration"><span data-mosh-arabic-source>المدة</span></span></th></tr></thead><tbody id="wd50LogRows"></tbody></table></div><small class="wd50-rule"><span data-mosh-language-label="Activities count toward the day in the company&#39;s time zone, with or without a clock-in. Idle time is calculated within attendance hours or, without a clock-in, within recorded work periods. Incomplete records are flagged for review. Attendance records are preserved."><span data-mosh-arabic-source>الأنشطة محسوبة ضمن اليوم بتوقيت الشركة، سواء وُجدت بصمة أم لا. يُحسب المهدور أثناء الحضور أو ضمن فترات العمل المسجّلة عند غياب البصمة. تظهر الفترات الناقصة للمراجعة، وتبقى سجلات الحضور كما هي.</span></span></small></div><footer><button type="button" data-wd50-log-close><span data-mosh-language-label="Close"><span data-mosh-arabic-source>إغلاق</span></span></button></footer>';
  document.body.appendChild(d);$('wd50LogDate').addEventListener('change',()=>{reportDate=$('wd50LogDate').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(reportDate)||reportDate>today()){reportDate=today();$('wd50LogDate').value=reportDate;}lastReportSig='';renderLog();loadReport(reportDate,true);});return d;
 }
 function showLog(){const d=ensureLog();reportDate=today();$('wd50LogDate').value=reportDate;$('wd50LogDate').max=today();lastReportSig='';if(!d.open)d.showModal();renderLog();loadReport(reportDate,true);}
@@ -654,17 +671,19 @@ function activityName(s){
 function renderLog(){
  if(!$('wd50LogDialog')?.open)return;
  const date=reportDate||today(),d=report(date),source=date===today()?daySnapshot:reportData,full=source?.date===date;
- const sig=JSON.stringify([date,full,d.totals,d.issues,d.segments,d.background,reportBusy,reportError]);if(sig===lastReportSig)return;lastReportSig=sig;
+ const sig=JSON.stringify([date,full,d.totals,d.wasteKnown,d.presenceMs,d.issues,d.segments,d.background,reportBusy,reportError]);if(sig===lastReportSig)return;lastReportSig=sig;
  const activity=M.duration(d.activityMs),attendance=d.presenceMs?M.duration(d.presenceMs):null;
  updateText('wd50LogTotal','الأنشطة المسجّلة: '+activity+' · الحضور: '+(attendance||'غير مسجّل'),'Logged Activity: '+activity+' · Attendance: '+(attendance||'Unrecorded'));
  let note=reportBusy?'جارٍ قراءة سجل اليوم…':reportError||d.issues.join(' · ')||
   (!full?'لم يتأكد اكتمال سجل هذا اليوم.':source.historyPartial?'المعروض هو الوقت المسجّل المعروف. الفترات القديمة الناقصة لم تُخمّن.':'الأوقات محفوظة على الخادم.');
  const toEnglish=value=>window.MoshLanguage?.translation(value)??value;
  const baseEnglish=d.issues.length&&!reportBusy&&!reportError?d.issues.map(toEnglish).join(' · '):toEnglish(note);
- const noPunch='لا توجد بصمة؛ هذا لا يمنع حساب الأنشطة. المهدور فقط بانتظار الحضور.';
- if(!d.presenceMs)note+=' '+noPunch;
- updateText('wd50LogNote',note,baseEnglish+(d.presenceMs?'':' '+toEnglish(noPunch)));$('wd50LogNote').className=full&&!d.issues.length?'wd50-log-valid':'wd50-log-warning';
- $('wd50LogMetrics').innerHTML=Object.entries(d.totals).filter(([k,v])=>!['review','direct'].includes(k)||v>0).map(([k,v])=>'<div><span>'+labels(M.labels[k],k==='direct'?'Side task':undefined)+'</span><bdi dir="auto">'+(k==='waste'&&(!full||!d.presenceComplete)?labels(!d.presenceMs?'بانتظار الحضور':'بحاجة إلى مراجعة'):M.duration(v))+'</bdi></div>').join('');
+ const noPunch=d.wasteKnown?['حُسب الوقت المهدور ضمن فترات العمل المسجّلة في موش.','Idle time is based on work periods recorded in MOSH.']
+  :['يتطلب حساب الوقت المهدور بصمة حضور أو بدء العمل من اللوحة.','Idle time requires a clock-in or starting work from the dashboard.'];
+ if(!d.presenceMs)note+=' '+noPunch[0];
+ updateText('wd50LogNote',note,baseEnglish+(d.presenceMs?'':' '+noPunch[1]));$('wd50LogNote').className=full&&!d.issues.length?'wd50-log-valid':'wd50-log-warning';
+ const unavailable=!d.presenceMs&&!d.issues.length?labels('غير متاح','Unavailable'):labels('بحاجة إلى مراجعة');
+ $('wd50LogMetrics').innerHTML=Object.entries(d.totals).filter(([k,v])=>!['review','direct'].includes(k)||v>0).map(([k,v])=>'<div><span>'+labels(M.labels[k],k==='direct'?'Side task':undefined)+'</span><bdi dir="auto">'+(k==='waste'&&(!full||!d.wasteKnown)?unavailable:M.duration(v))+'</bdi></div>').join('');
  $('wd50LogTasks').innerHTML=logTasks(d.byTask);
  $('wd50LogRows').innerHTML=d.segments.map(s=>'<tr data-kind="'+s.kind+'"><td dir="ltr">'+clock(s.start)+'</td><td dir="ltr">'+clock(s.end)+'</td><td>'+activityName(s)+'</td><td dir="ltr">'+M.duration(s.end-s.start)+'</td></tr>').join('')||'<tr><td colspan="4"><span data-mosh-language-label="No periods logged for this day."><span data-mosh-arabic-source>لا توجد فترات مسجّلة لهذا اليوم.</span></span></td></tr>';
  if(d.background.length){
@@ -953,7 +972,7 @@ async function saveWork(kind,id,confirmation,directWorkDetails,options={}){
    if(String(overlay?.current?.()?.id||'')===String(id))overlay.close();
   }
   if(finishFeedback)window.MoshUI19?.toast?.(finishFeedback);
-  info=finishFeedback||({direct_start:'بدأ توقيت المهمة الجانبية.',direct_end:'حُفظت المهمة الجانبية في سجل اليوم.',repair_timer:'حُفظ توقيت التنفيذ على الخادم. أي فترة قديمة ناقصة بقيت للمراجعة.',receive:'تم استلام المهمة؛ لم يبدأ مؤقّت التنفيذ.',start:'بدأ مؤقّت المهمة وحُفظت حالة العمل.',pause:'المهمة متوقفة. أي وقت غير مغطّى بحالة مسجلة ضمن البصمة يدخل في الوقت غير المسجّل.',work_start:'بدأ العمل؛ اختر مهمة وابدأها ليُسجّل وقت التنفيذ.',break:'بدأت الاستراحة وتوقف مؤقّت المهمة.',no_work:'سُجّلت حالة «لا يوجد عمل لدي»، وتوقّف مؤقّت المهمة.',work_end:'سُجّل انتهاء العمل. تُسجّل بصمة الخروج بصورة مستقلة.'})[kind]||'تم الحفظ.';
+  info=finishFeedback||({direct_start:'بدأ توقيت المهمة الجانبية.',direct_end:'حُفظت المهمة الجانبية في سجل اليوم.',repair_timer:'حُفظ توقيت التنفيذ على الخادم. أي فترة قديمة ناقصة بقيت للمراجعة.',receive:'تم استلام المهمة؛ لم يبدأ مؤقّت التنفيذ.',start:'بدأ مؤقّت المهمة وحُفظت حالة العمل.',pause:'المهمة متوقفة. يُحسب الوقت المهدور أثناء الدوام عند غياب أي نشاط أو حالة مسجّلة.',work_start:'بدأ العمل؛ اختر مهمة وابدأها ليُسجّل وقت التنفيذ.',break:'بدأت الاستراحة وتوقف مؤقّت المهمة.',no_work:'سُجّلت حالة «لا يوجد عمل لدي»، وتوقّف مؤقّت المهمة.',work_end:'سُجّل انتهاء العمل. تُسجّل بصمة الخروج بصورة مستقلة.'})[kind]||'تم الحفظ.';
   if(breakCommand==='pause')info='بدأت الاستراحة. توقّفت عدّادات العمل مؤقتاً.';
   if(breakCommand==='resume')info=previousSlots.length>(confirmedSlots?.length||0)?
    'انتهت الاستراحة. استؤنفت المهام التي ما زالت متاحة لك فقط.':

@@ -51,6 +51,10 @@ async function fixture(page,configure=()=>{}){
   const live=new Map([['471',{id:'first',kind:'task',taskId:'471',startAt:now-1334000,background:false}]]);
   const requests=[];
   const {tasks}=await setup(page,boot=>{prepare(boot);configure(boot);record=boot.state.workEvidence['id:D']});
+  await page.route(origin+'/api/task-views/received-order*',route=>{
+    assert.equal(route.request().method(),'GET','moving between lanes must not save a new inbox order');
+    return route.fulfill({json:{success:true,data:{taskIds:[],version:0}}});
+  });
   await page.route(origin+'/api/r19/notifications*',route=>route.fulfill({json:{success:true,data:{items:[],directWorkEnabled:true}}}));
   await page.route(origin+'/api/workday*',route=>{
     const rows=[...history,...Array.from(live.values(),r=>({...r,open:true,endAt:at}))];
@@ -159,9 +163,17 @@ async function exercise(browser,mobile){
     assert.ok(await items.evaluate(el=>getComputedStyle(el).scrollbarWidth==='none'&&el.scrollHeight>el.clientHeight));
     const p=await point(items);
     if(mobile){
+      // The native flick can outlast touchEnd and undo a programmatic scroll.
+      const gesture=await items.evaluateHandle(el=>{
+        const state={done:false};
+        el.addEventListener('scrollend',()=>{state.done=true},{once:true});
+        return state;
+      });
       await touch('touchStart',{x:p.x,y:p.y+40});
       for(let dy=20;dy>=-60;dy-=20)await touch('touchMove',{x:p.x,y:p.y+dy});
       await touch('touchEnd');
+      await page.waitForFunction(state=>state.done,gesture);
+      await gesture.dispose();
     }else{
       await move(p);await page.mouse.wheel(0,160);
     }
@@ -297,6 +309,11 @@ async function exercise(browser,mobile){
     assert.equal(requests.length,0,'scrolling returned tasks never changes their state');
     assert.deepEqual(await idsIn(returned),original);
     if(mobile)await press(button('tab','ready'));
+    const ready=board.locator('.wb-ready'),received=await idsIn(ready);
+    assert.equal(received.length,17,'all received tasks are reachable in the compact lane');
+    await checkScroll('ready');
+    assert.deepEqual(await idsIn(ready),received);
+    assert.equal(requests.length,0,'scrolling received tasks never starts a timer');
     await returned.locator('.wb-items').evaluate(el=>{el.scrollTop=0});
     await press(zoom);
     assert.deepEqual(await idsIn(expanded),['471']);
