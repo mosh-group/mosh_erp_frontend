@@ -645,6 +645,11 @@
   // A hidden panel may be selected without making its underlying controls available.
   const hasChat=!!(tabs&&chat&&permitted(chat)&&String(chat.dataset.chat34Task)===String(t.id));
   r.root.classList.toggle('mt3-has-chat',hasChat);
+  // Keep the original controls in the scrolling details pane. As grid siblings
+  // these panels create an extra row that can take all the space from chat.
+  for(const panel of all(':scope > [data-task-services-panel], :scope > .task-attachments-box',r.card)){
+   v.content.append(panel);
+  }
   if(tabs&&tabs.nav.parentNode!==r.card){
    v.side.after(tabs.nav,v.brief);
    tabs.nav.addEventListener('click',()=>{v.more.open=false;});

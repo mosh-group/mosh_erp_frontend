@@ -243,7 +243,10 @@ window.addEventListener('pagehide',clearSelection);
 function fileButton(m,view=false){return `<button type="button" class="r34-btn" data-file34-link="${E(fileKey(m))}" data-file34-name="${E(m.name||'مرفق')}" data-file34-view="${view?'1':'0'}">${label(view?'معاينة':'تحميل الملف الأصلي')}</button>`;}
 function viewButton(m){return fileKey(m)&&!m.deletedAt?fileButton(m,true):'';}
 function fileButtons(m){return fileKey(m)&&!m.deletedAt?viewButton(m)+fileButton(m):'';}
-function attachmentHtml(m){return m.deletedAt?`<span class="r34-old-message"><s>${fallbackLabel(m.name,'مرفق')}</s><small>${label('ملف محذوف')} — ${fallbackLabel(m.deletedBy,'غير مسجل')} · ${stampMarkup(m.deletedAt)}</small></span>`:`<span>${fallbackLabel(m.name,'مرفق')} ${fileButtons(m)}</span>`;}
+function attachmentHtml(m){
+ if(m.deletedAt)return `<span class="r34-old-message"><s>${fallbackLabel(m.name,'مرفق')}</s><small>${label('ملف محذوف')} — ${fallbackLabel(m.deletedBy,'غير مسجل')} · ${stampMarkup(m.deletedAt)}</small></span>`;
+ return `<span class="r34-attachment"><bdi dir="ltr">${fallbackLabel(m.name,'مرفق')}</bdi> <span>${fileButtons(m)}</span></span>`;
+}
 async function openStoredFile(b){
  const key=b.dataset.file34Link;
  if(b.dataset.file34View!=='1')return MoshPreview.download(key);
