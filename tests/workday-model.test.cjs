@@ -30,6 +30,23 @@ const e={id:'E1',name:'وليد'},task=(id='T1',st='received')=>({id,status:'in_
 const plan=(kind,ts,extra={})=>M.plan({kind,taskId:'T1',tasks:ts,presence:p,presenceId:'id:E1',employee:e,actor:e.name,receiptModel:R,canTask:t=>t.assigneeId==='E1',...extra});
 test('receipt does not start task or change presence',()=>{const ops=plan('receive',[task('T1','new')]);assert.equal(ops.length,1);assert.equal(ops[0].data.employeeState,'received');assert.equal(ops[0].data.workTiming,undefined);});
 test('cannot skip receipt',()=>assert.throws(()=>plan('start',[task('T1','new')]),/استلام/));
+test('requester work can start on review, pause for other work and resume without replacing the decision',()=>{
+ for(const flow of [{followUp:{stage:'review'}},{socialFlow:{stage:'requester_review'}}]){
+  const review={...task('T1','new'),...flow,workTiming:{totalMs:120000}};
+  assert.throws(()=>plan('start',[review],{canTask:()=>false}),/صلاحية/);
+  assert.throws(()=>plan('receive',[review]),/المراجعة/);
+  const ops=plan('start',[task('T2','working'),review]);
+  assert.deepEqual(ops.map(op=>[op.id,op.data.employeeState]),[['T2','paused'],['T1','working']]);
+  const live={...review,...ops[1].data};
+  assert.throws(()=>plan('finish',[live]),/المراجعة/);
+  const [pause,rest]=plan('break',[live]);
+  assert.equal(pause.data.employeeState,'paused');
+  const [resume]=plan('start',[{...live,...pause.data}],{presence:rest.data});
+  assert.equal(resume.data.employeeState,'working');
+  assert.deepEqual(Object.keys(resume.data).sort(),['employeeState','workChat']);
+  assert.equal(review.workTiming.totalMs,120000);
+ }
+});
 test('start switches tasks atomically and preserves history',()=>{const A=task('T2','working'),B=task();A.workTiming={totalMs:12345};const ops=plan('start',[A,B]);assert.equal(ops.find(x=>x.id==='T2').data.employeeState,'paused');assert.equal(ops.find(x=>x.id==='T1').data.employeeState,'working');assert.equal(A.workTiming.totalMs,12345);});
 test('break pauses running task and marks break together',()=>{const ops=plan('break',[task('T1','working')]);assert.equal(ops.length,2);assert.equal(ops[1].data.mode,'break');assert.equal(ops[0].data.employeeState,'paused');});
 test('no-work pauses the task without finishing',()=>{const ops=plan('no_work',[task('T1','working')]);assert.equal(ops[1].data.noWork,true);assert.equal(ops[0].data.employeeState,'paused');});
@@ -95,4 +112,80 @@ test('Invalid company timezone is explicitly flagged',()=>{const d=report({timeZ
 test('Spring clock change uses actual elapsed duration',()=>{const d=M.account({date:'2026-03-29',timeZone:'Europe/Paris',now:Date.parse('2026-03-30T12:00Z'),attendance:[{date:'2026-03-29',inTime:'00:00',outTime:'04:00'}],complete:true});assert.equal(d.presenceMs,3*3600000);});
 test('Autumn clock change uses actual elapsed duration',()=>{const d=M.account({date:'2026-10-25',timeZone:'Europe/Paris',now:Date.parse('2026-10-26T12:00Z'),attendance:[{date:'2026-10-25',inTime:'00:00',outTime:'04:00'}],complete:true});assert.equal(d.presenceMs,5*3600000);});
 test('Documented server response balances an eight-hour day',()=>{const w=require('../backend-contract/workday-response.example.json').data.workday,d=M.account({...w,now:Date.parse(w.asOf)});assert.equal(d.presenceMs,8*3600000);assert.equal(d.totals.task,5.75*3600000);assert.equal(d.totals.waste,3600000);assert.equal(d.totals.review,0);});
+test('slot start keeps the other task and side task running, choosing focus or background',()=>{
+ const workSlots=['T2','@direct'],tasks=[task(),task('T2','working')];
+ for(const [slot,slots] of [['back',['T2','T1','@direct']],['focus',['T1','T2','@direct']]]){
+  const [start,order,...rest]=plan('start',tasks,{presence,workSlots,slots});
+  assert.deepEqual(rest,[]);
+  assert.equal(start.id,'T1');
+  assert.deepEqual(start.data.workTiming,{_slot:slot});
+  assert.equal(order.resource,'work-presence');
+  assert.deepEqual(order.data,{mode:'active',noWork:false,pausedTaskId:'',workOrder:slots});
+ }
+ assert.deepEqual(workSlots,['T2','@direct']);
+ assert.equal(tasks[1].employeeState,'working');
+});
+test('slot commands reject a fourth task, stale orders, duplicates and unknown identifiers',()=>{
+ const workSlots=['T2','T3','@direct'];
+ assert.throws(()=>plan('start',[task()],{presence,workSlots}),/٤/);
+ assert.throws(()=>plan('direct_start',[],{workSlots:['T1','T2','T3'],directWorkTitle:'مهمة جانبية'}),/٤/);
+ for(const slots of [[],['T3','T2'],['T3','T3','T2'],['T2','T3','T1']]){
+  assert.throws(()=>plan('reorder',[],{presence,workSlots,slots}),/تغيّرت/);
+ }
+ assert.throws(()=>plan('promote',[],{presence,workSlots}),/التنفيذ/);
+});
+test('changing focus orders existing sessions without resetting their clocks',()=>{
+ const workSlots=['T1','T2','@direct'];
+ const ops=plan('promote',[],{taskId:'@direct',presence,workSlots});
+ assert.equal(ops.length,1);
+ assert.deepEqual(ops[0].data,{mode:'active',noWork:false,pausedTaskId:'',workOrder:['@direct','T1','T2']});
+ assert.deepEqual(plan('reorder',[],{presence,workSlots,slots:workSlots}),[]);
+ const [repair]=plan('repair_timer',[task('T2','working')],{taskId:'T2',presence,workSlots});
+ assert.deepEqual(repair.data.workTiming,{_command:'repair_missing',_slot:'back'});
+});
+test('side tasks count within three, require a title and keep a separate end record',()=>{
+ const workSlots=['T1'],tasks=[task('T1','working')];
+ for(const directWorkTitle of [undefined,'  ','a'.repeat(161),42])
+  assert.throws(()=>plan('direct_start',tasks,{workSlots,directWorkTitle}),/عنوان/);
+ const [op,...others]=plan('direct_start',tasks,{workSlots,directWorkTitle:'  رد على التعليقات '});
+ assert.equal(others.length,0);
+ assert.deepEqual(op.data,{mode:'active',noWork:false,pausedTaskId:'',directWork:true,
+  workOrder:['T1','@direct'],directWorkTitle:'رد على التعليقات'});
+ const parallel={presence,workSlots:['T1','@direct']};
+ assert.deepEqual(plan('pause',tasks,parallel).map(op=>op.resource),['tasks']);
+ assert.deepEqual(plan('direct_end',tasks,{...parallel,directWorkDetails}).map(op=>op.resource),['work-presence']);
+ assert.throws(()=>plan('break',tasks,parallel),/كلّفك/);
+ for(const kind of ['break','work_end','no_work']){
+  const ops=plan(kind,[...tasks,task('T2','working')],{presence,workSlots:['T1','T2','@direct'],directWorkDetails});
+  assert.deepEqual(ops.map(op=>op.data.employeeState||op.data.mode),['paused','paused',kind==='break'?'break':kind==='work_end'?'off':'active']);
+  assert.equal(ops[2].data.directWork,false);
+ }
+});
+test('daily work counts only primary minutes while parallel timers remain visible',()=>{
+ const side={...a('direct','11:00','12:00'),directWorkTitle:'الرد على التعليقات'};
+ const background=a('task','09:30','10:00','B');
+ const day=M.dailyAccount({...base,activities:[a('task','09:00','10:00','A'),a('task','10:00','11:00','B'),side],
+  backgroundActivities:[background,background,a('task','10:00','12:00','A'),{...side,startAt:ms('10:00'),endAt:ms('11:00')}]});
+ assert.equal(day.totals.task,2*3600000);
+ assert.equal(day.totals.direct,3600000);
+ assert.equal(day.activityMs,3*3600000);
+ assert.equal(day.totals.waste,5*3600000);
+ assert.equal(day.totals.review,0);
+ assert.equal(day.backgroundMs,3.5*3600000);
+ assert.equal(day.segments.find(row=>row.kind==='direct').directWorkTitle,side.directWorkTitle);
+ assert.equal(day.background.length,3);
+ assert.deepEqual(day.byTask.map(t=>t.durationMs),[3600000,3600000]);
+});
+test('parallel activity is clipped at midnight, ticks from server opens, and never covers an idle gap',()=>{
+ const day=M.dailyAccount({...base,backgroundActivities:[
+  {kind:'task',startAt:ms('00:00')-900000,endAt:ms('00:30')},
+  {...a('task','15:00','16:00','A'),open:true},
+  {kind:'task',startAt:'invalid',open:true},
+  {...a('task','11:00','12:00','B'),voided:true}
+ ]});
+ assert.equal(day.background.length,2);
+ assert.equal(day.backgroundMs,3.5*3600000);
+ assert.equal(day.totals.waste,8*3600000);
+ assert.equal(day.activityMs,0);
+});
 console.log('TOTAL',total);

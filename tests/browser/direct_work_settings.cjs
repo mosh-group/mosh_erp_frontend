@@ -10,6 +10,11 @@ async function scenario(browser,role) {
   const admin = role === 'admin', root = admin || role === 'other-root';
   let enabled = role === 'running' ? true : undefined, reads = 0, conflict = false;
   const departments = [{department:design,enabled:false},{department:editing,enabled:true}];
+  const employees = [
+    {department:design,id:'D',name:'موظف <تصميم>',employeeNo:'EMP-1',policy:'default'},
+    {department:design,id:'M',name:'مدير التصميم',employeeNo:'EMP-2',policy:'default'},
+    {department:editing,id:'A',name:'موظف المونتاج',employeeNo:'EMP-3',policy:'allow'}
+  ];
   try {
     page.setDefaultTimeout(7500);
     page.on('pageerror',err=>errors.push(err.message));
@@ -36,9 +41,10 @@ async function scenario(browser,role) {
         const body=req.postDataJSON();
         writes.push(body);
         if (conflict) return route.fulfill({status:409,json:{success:false,message:'تغيّر الإعداد. حدّث القائمة.'}});
-        departments.find(row=>row.department===body.department).enabled=body.enabled;
+        if (body.employeeId) employees.find(row=>row.id===body.employeeId).policy=body.policy;
+        else departments.find(row=>row.department===body.department).enabled=body.enabled;
       } else reads++;
-      return route.fulfill({json:{success:true,data:{departments,directWorkEnabled:false}}});
+      return route.fulfill({json:{success:true,data:{departments,employees:reads>1?employees:undefined,directWorkEnabled:false}}});
     });
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshDirectWorkSettings && window.MoshAlerts19 && window.MoshWorkdesk50
@@ -80,6 +86,29 @@ async function scenario(browser,role) {
       assert.equal(reads,2);
       assert.equal(writes.length,3);
       await page.setViewportSize({width:390,height:760});
+      conflict=false;
+      const group = dialog.locator('[data-dws-people="0"]');
+      const worker = group.locator('label').filter({hasText:'EMP-1'}).locator('select');
+      await group.locator('summary').click();
+      assert.ok((await group.innerText()).includes('موظف <تصميم>'));
+      assert.equal(await worker.inputValue(),'default');
+      await worker.selectOption('allow');
+      await group.locator('select[data-policy="allow"]').waitFor();
+      assert.ok(await worker.isVisible());
+      assert.equal(await toggle(design).getAttribute('aria-checked'),'false');
+      assert.equal(await group.locator('label').filter({hasText:'EMP-2'}).locator('select').inputValue(),'default');
+      await toggle(design).click();
+      await dialog.locator('[data-dws-index="0"][aria-checked="true"]').waitFor();
+      assert.equal(await worker.inputValue(),'allow');
+      await worker.selectOption('deny');
+      await group.locator('select[data-policy="deny"]').waitFor();
+      await worker.selectOption('default');
+      await group.locator('label').filter({hasText:'EMP-1'}).locator('select[data-policy="default"]').waitFor();
+      for(const [index,policy,expectedPolicy,expectedEnabled] of [[3,'allow','default',false],[5,'deny','allow',true],[6,'default','deny',true]]){
+        const {requestId,...body}=writes[index];
+        assert.ok(requestId.length>=8);
+        assert.deepEqual(body,{department:design, employeeId:'D', expectedEnabled,policy,expectedPolicy});
+      }
       assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().width<=innerWidth));
       await dialog.locator('[data-r19-close]').click();
     } else {
@@ -140,6 +169,6 @@ async function scenario(browser,role) {
     args:['--disable-background-networking','--disable-component-update','--disable-sync']});
   try {
     for(const role of ['admin','other-root','employee','running'])await scenario(browser,role);
-    console.log('PASS direct work department controls, stale updates, live changes and ongoing sessions');
+    console.log('PASS direct work department defaults, employee exceptions, stale updates, live changes and ongoing sessions');
   } finally { await browser.close(); }
 })();

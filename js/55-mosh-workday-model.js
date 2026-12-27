@@ -130,6 +130,7 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
     const segment={start,end,kind,taskId,title};
     if(direct){
      segment.id=direct.id;
+     if(direct.directWorkTitle)segment.directWorkTitle=str(direct.directWorkTitle);
      segment.description=str(direct.description);
      segment.assignedBy=str(direct.assignedBy);
      if(typeof direct.billable==='boolean')segment.billable=direct.billable;
@@ -144,9 +145,29 @@ function account({attendance=[],activities=[],coverage=[],date,now=Date.now(),ti
  const taskInside=taskWindows.reduce((sum,r)=>sum+a.windows.reduce((n,w)=>n+Math.max(0,Math.min(r.end,w.end)-Math.max(r.start,w.start)),0),0);
  return {date,timeZone,presenceMs,totals,segments,byTask:[...byTask.values()].sort((x,y)=>y.durationMs-x.durationMs),windows:a.windows,issues:[...new Set(issues)],live:a.live,complete:totals.review===0&&issues.length===0&&a.windows.length>0,outsideTaskMs:Math.max(0,taskRaw-taskInside),generatedAt:now};
 }
+// Parallel intervals are informational. They never extend attendance, earn
+// a second minute of work or hide an uncovered interval in the main timeline.
+function backgroundIntervals({backgroundActivities,date,timeZone,now=Date.now()}){
+ if(!list(backgroundActivities).length)return [];
+ const from=wallTime(date,'00:00',timeZone),until=Math.min(wallTime(nextDate(date),'00:00',timeZone),now);
+ const out=[],seen=new Set();
+ for(const row of backgroundActivities){
+  if(!row||!['direct','task'].includes(row.kind)||row.cancelled||row.voided||row.supersededBy)continue;
+  const a=epoch(row.startAt),b=row.open===true?now:epoch(row.endAt);
+  const start=Math.max(from,a),end=Math.min(until,b);
+  if(!(end>start)||b-a>LIVE_LIMIT)continue;
+  const key=JSON.stringify([row.kind,row.taskId||'',start,end]);
+  if(seen.has(key))continue;
+  seen.add(key);
+  out.push({...row,title:row.taskTitle||'',start,end,background:true});
+ }
+ return out.sort((a,b)=>a.start-b.start);
+}
 function dailyAccount(options={}){
  const attendance=account(options),day=account({...options,includeOutsideAttendance:true});
- return {...day,attendanceTotals:attendance.totals,presenceComplete:attendance.complete,
+ const background=backgroundIntervals(options);
+ return {...day,background,backgroundMs:background.reduce((ms,it)=>ms+it.end-it.start,0),
+  attendanceTotals:attendance.totals,presenceComplete:attendance.complete,
   activityMs:day.totals.task+day.totals.direct+day.totals.break+day.totals.no_work,accountingScope:'calendar-day'};
 }
 function ownsSession(session,employee){const id=str(session.workerId||session.employeeId),eid=str(employee?.id);if(id)return !!eid&&id===eid;return !!str(employee?.name)&&str(session.worker||session.employeeName)===str(employee.name);}
@@ -163,42 +184,86 @@ function directDetails(input){
  if(typeof billable!=='boolean')throw new Error('حدّد إذا كان العمل يحتاج إلى فوترة برأيك.');
  return {description,assignedBy,billable};
 }
-function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel,canTask,directWorkDetails}={}){
+// A caller can choose the order but never add/remove other work in a start
+// or promote operation. The server verifies the actual live set under lock.
+function slotOrder(current,kind,id,requested){
+ const previous=current.map(String),next=previous.slice();
+ const target=kind==='direct_start'?'@direct':str(id);
+ if(['start','direct_start','repair_timer'].includes(kind)&&!next.includes(target))next.push(target);
+ if(next.length>3)throw new Error('لا يمكنك تنفيذ ٤ مهام معاً. أوقف إحدى المهام الثلاث أولاً.');
+ if(kind==='promote'){
+  const i=next.indexOf(target);
+  if(i<0)throw new Error('المهمة ليست قيد التنفيذ.');
+  next.unshift(...next.splice(i,1));
+ }
+ const order=requested==null?next:list(requested).map(String);
+ if(!next.length||order.length!==next.length||new Set(order).size!==next.length||
+    next.some(k=>!k||!order.includes(k)))throw new Error('تغيّرت قائمة المهام قيد العمل. حدّث اللوحة وأعد المحاولة.');
+ return order;
+}
+function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel,canTask,directWorkDetails,workSlots,slots,directWorkTitle}={}){
  if(!employee?.id||!presenceId)throw new Error('يجب ربط الحساب بملف الموظف قبل تسجيل وقت العمل.');
  const direct=!!presence?.directWork;
  if(!direct&&(kind==='direct_end'||directWorkDetails!=null))throw new Error('لا توجد مهمة جانبية قيد التنفيذ. حدّث حالة العمل.');
  const own=list(tasks),target=own.find(t=>str(t.id)===str(taskId)),running=own.filter(t=>t.status==='in_progress'&&t.employeeState==='working'),ops=[];
  const check=t=>{if(!t||!canTask(t))throw new Error('لا تملك صلاحية تنفيذ هذه المهمة أو لم تعد مسندة إليك.');if(t.status!=='in_progress')throw new Error('المهمة ليست متاحة للتنفيذ حالياً.');};
  const patchTask=(t,action,patch,detail='')=>{check(t);ops.push({resource:'tasks',action:'update',id:str(t.id),data:{...patch,workChat:[...list(t.workChat),receiptModel.message(action,t,actor,detail)]}});};
+ const parallel=Array.isArray(workSlots);
+ const order=parallel&&['promote','reorder','start','direct_start','repair_timer'].includes(kind)?
+  slotOrder(workSlots,kind,taskId,slots):null;
  const patchPresence=(mode,noWork,pausedTaskId='')=>{
   const opening=kind==='direct_start';
-  if(!direct&&!opening&&presence&&presence.mode===mode&&!!presence.noWork===noWork&&str(presence.pausedTaskId)===pausedTaskId)return;
+  const closing=direct&&(!parallel||['break','no_work','work_end','direct_end'].includes(kind));
+  if(!order&&!closing&&!opening&&presence&&presence.mode===mode&&!!presence.noWork===noWork&&str(presence.pausedTaskId)===pausedTaskId)return;
   const data={mode,noWork,pausedTaskId};
+  if(order)data.workOrder=order;
   if(opening)data.directWork=true;
-  if(direct){
+  if(opening&&parallel){
+   const title=typeof directWorkTitle==='string'?directWorkTitle.trim():'';
+   if(!title||[...title].length>160)throw new Error('اكتب عنوان المهمة الجانبية بما لا يتجاوز 160 حرفاً.');
+   data.directWorkTitle=title;
+  }
+  if(closing){
    data.directWork=false;
    data.directWorkDetails=directDetails(directWorkDetails);
   }
   const op={resource:'work-presence',action:presence?'update':'create',id:presenceId,data};
-  // Stop direct work before starting any task in the same transaction.
-  if(direct)ops.unshift(op);else ops.push(op);
+  // Legacy transitions close direct work before a new start. With slots,
+  // the order is verified after every task transition in this transaction.
+  if(direct&&!parallel)ops.unshift(op);else ops.push(op);
  };
  const stopAll=(reason,except='')=>{for(const t of running)if(str(t.id)!==except)patchTask(t,'pause',{employeeState:'paused'},reason);};
- if(kind==='receive'){
+ const reviewing=target?.followUp?.stage==='review'||target?.socialFlow?.stage==='requester_review';
+ if(reviewing&&['receive','finish','submit'].includes(kind))throw new Error('استخدم إجراءات المراجعة للموافقة أو طلب تعديل.');
+ if(kind==='reorder'||kind==='promote'){
+  if(!parallel)throw new Error('الترتيب غير متاح حالياً. حدّث لوحة العمل.');
+  if(!order.every((id,i)=>id===String(workSlots[i])))patchPresence('active',false);
+ }else if(kind==='receive'){
   check(target);if(receiptModel.category(target)!=='new')throw new Error('تم استلام هذه الدورة مسبقاً.');patchTask(target,'receive',target.employeeState==='new'?{employeeState:'received'}:{});
  }else if(kind==='start'){
-  check(target);if(receiptModel.category(target)==='new')throw new Error('اضغط «تم استلام المهمة» أولاً.');
-  if(receiptModel.category(target)!=='active'||!['received','paused','working'].includes(target.employeeState))throw new Error('المهمة ليست قابلة للبدء.');
-  if(target.employeeState==='working'&&running.length===1&&presence?.mode==='active'&&!presence.noWork&&!direct)return [];
-  stopAll('انتقال إلى مهمة أخرى من لوحة عملي.',str(target.id));
-  if(target.employeeState!=='working')patchTask(target,'start',{employeeState:'working'});
+  check(target);
+  // A review has no separate receipt. The requester starts a real work session
+  // only on demand, through the same task and presence transaction.
+  if(!(reviewing&&target.employeeState==='new')){
+   if(receiptModel.category(target)==='new')throw new Error('اضغط «تم استلام المهمة» أولاً.');
+   if(receiptModel.category(target)!=='active'||!['received','paused','working'].includes(target.employeeState))throw new Error('المهمة ليست قابلة للبدء.');
+  }
+  if(target.employeeState==='working'&&(parallel||running.length===1&&presence?.mode==='active'&&!presence.noWork&&!direct))return [];
+  if(!parallel)stopAll('انتقال إلى مهمة أخرى من لوحة عملي.',str(target.id));
+  if(target.employeeState!=='working'){
+   const patch={employeeState:'working'};
+   if(order)patch.workTiming={_slot:order[0]===str(target.id)?'focus':'back'};
+   patchTask(target,'start',patch);
+  }
   patchPresence('active',false);
  }else if(kind==='repair_timer'){
   check(target);
   if(target.employeeState!=='working'||receiptModel.category(target)!=='active')throw new Error('استئناف التوقيت متاح للمهمة الجاري تنفيذها فقط.');
   // Explicit command only; timestamps/totals are never supplied by the browser.
-  stopAll('انتقال إلى جلسة توقيت مصححة.',str(target.id));
-  patchTask(target,'start',{employeeState:'working',workTiming:{_command:'repair_missing'}},'استئناف التوقيت بتأكيد الموظف؛ السجل القديم المفقود يبقى للمراجعة.');
+  if(!parallel)stopAll('انتقال إلى جلسة توقيت مصححة.',str(target.id));
+  const workTiming={_command:'repair_missing'};
+  if(order)workTiming._slot=order[0]===str(target.id)?'focus':'back';
+  patchTask(target,'start',{employeeState:'working',workTiming},'استئناف التوقيت بتأكيد الموظف؛ السجل القديم المفقود يبقى للمراجعة.');
   patchPresence('active',false);
  }else if(kind==='pause'){
   check(target);if(target.employeeState!=='working')throw new Error('المهمة ليست قيد التنفيذ.');patchTask(target,'pause',{employeeState:'paused'},'إيقاف مؤقت من لوحة عملي.');
@@ -208,8 +273,8 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
  }else if(kind==='direct_start'){
   if(!['active','break'].includes(presence?.mode))throw new Error('ابدأ يوم العمل قبل تسجيل المهمة الجانبية.');
   if(direct)throw new Error('توجد مهمة جانبية قيد التنفيذ. أنهِ المهمة الجانبية الحالية أولاً.');
-  stopAll('بدء مهمة جانبية.');
-  patchPresence('active',false,str(running[0]?.id||presence.pausedTaskId));
+  if(!parallel)stopAll('بدء مهمة جانبية.');
+  patchPresence('active',false,parallel?'':str(running[0]?.id||presence.pausedTaskId));
  }else if(kind==='work_start'||kind==='direct_end'){
   // Resuming the workday is NOT resuming a task and doesn't count as execution.
   patchPresence('active',false);
@@ -220,5 +285,5 @@ function plan({kind,taskId,tasks,presence,presenceId,employee,actor,receiptModel
  }else throw new Error('إجراء غير معروف.');
  return ops;
 }
-return {version:'workdesk-r8',labels,epoch,elapsed,taskTiming,LIVE_LIMIT,duration,dateKey,nextDate,wallTime,union,attendanceWindows,account,dailyAccount,taskIntervals,ownsSession,plan};
+return {version:'workdesk-r8',labels,epoch,elapsed,taskTiming,LIVE_LIMIT,duration,dateKey,nextDate,wallTime,union,attendanceWindows,account,dailyAccount,taskIntervals,ownsSession,slotOrder,plan};
 });

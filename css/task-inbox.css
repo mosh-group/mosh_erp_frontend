@@ -32,3 +32,28 @@
 .mr49-help{font-size:12px;color:#acb5ba}.mr49-dialog footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:14px 22px;border-top:1px solid #354048;position:sticky;bottom:0;background:#11181c}.mr49-dialog footer>span{margin-inline-end:auto;font-size:12px;color:#adb6bc}
 .mr49-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.mr49-tabs button{flex:1;white-space:nowrap}.mr49-tabs button.active{background:#302a1b;border-color:#b19959;color:#ead8a6}.mr49-tabs b{margin-inline-start:7px}.mr49-search>span{display:block;font-size:12px;margin-bottom:5px;color:#aeb8bf}.mr49-list-item{border:1px solid #354149;border-radius:12px;padding:6px 14px 11px;margin-top:12px}.mr49-list-state{color:#b0b9bf;font-size:11px}.mr49-list-empty{padding:28px;text-align:center;color:#b3bbc0}
 @media(max-width:600px){.es11-card.mr49-home-card{padding:16px!important}.mr49-task-copy>b{font-size:14px}.mr49-count{padding:10px}.mr49-count span{font-size:12px}.mr49-dialog header,.mr49-dialog-content{padding:15px}.mr49-dialog footer{padding:12px}.mr49-tabs button{flex:1 1 40%}.mr49-home-rows{max-height:360px}}
+#mr49ListRows button[data-mr49-receive]{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:40px;padding:7px 12px;font-weight:700;
+  color:#fff!important;background:#176349;border-color:#35886b;
+}
+#mr49ListRows [data-mr49-receive] span{color:inherit!important}
+#mr49ListRows button[data-mr49-receive]:enabled:hover{background:#1b7556}
+#mr49ReceiptNotice{flex-basis:100%;font-size:14px;color:#93e3bd;overflow-wrap:anywhere}
+#mr49ReceiptNotice:empty{display:none}
+#mr49ReceiptNotice.mr49-receipt-error{color:#ffb6a8}
+html[data-mosh-theme="light"] #mr49ListDialog,
+html[data-mosh-theme="light"] #mr49ListDialog :is(header,footer,.mr49-list-item){
+  background:#fff;color:#2d2a25;border-color:#d8d1c5
+}
+html[data-mosh-theme="light"] #mr49ListDialog button:not([data-mr49-receive]){background:#f6f3ed;border-color:#d8d1c5}
+html[data-mosh-theme="light"] #mr49ListDialog button:is(.active,[data-wd50-select]){background:#f4e8c7;border-color:#c6aa64}
+html[data-mosh-theme="light"] #mr49ListDialog :is(.mr49-task-copy>b,.mr49-task-copy p,small,.mr49-search>span,#mr49ListPage,.mr49-list-empty){color:#5f574b}
+html[data-mosh-theme="light"] #mr49ReceiptNotice{color:#146044!important}
+html[data-mosh-theme="light"] #mr49ReceiptNotice.mr49-receipt-error{color:#9d3027!important}
+@media(max-width:600px){
+  #mr49ListRows .mr49-task-row{flex-direction:column;align-items:stretch}
+  #mr49ListRows .mr49-task-copy>b{white-space:normal;overflow-wrap:anywhere}
+  #mr49ListRows .mr49-task-actions{flex-direction:row;flex-wrap:wrap}
+  #mr49ListRows .mr49-task-actions button{flex:1;min-height:42px}
+}

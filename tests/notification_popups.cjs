@@ -146,8 +146,22 @@ test('marketing handoffs localize the action and preserve the escaped task name'
   title:'مهمة بانتظار موافقتك: إعلان <صيف>',
   body:'راجع العمل وأرسله لمدير القسم المنفّذ للاعتماد النهائي أو اطلب تعديلاً من المنفّذ.'})]);
  assert.equal(await f.refresh(),true);
- assert.match(f.popup.innerHTML,/Task awaiting your approval: إعلان &lt;صيف&gt;/);
- assert.match(f.popup.innerHTML,/final approval or request changes/);
+ assert.match(f.popup.innerHTML,/Delivered to Marketing: إعلان &lt;صيف&gt;/);
+ assert.match(f.popup.innerHTML,/Continue with the task or request changes/);
+ assert.doesNotMatch(f.popup.innerHTML,/final approval|production manager/);
+});
+
+test('old and current handoffs tell the recipient they can continue directly',async()=>{
+ for(const body of [
+  'راجع العمل وأرسله لمدير القسم المنفّذ للاعتماد النهائي أو اطلب تعديلاً من المنفّذ.',
+  'راجع العمل واعتمده أو اطلب تعديلاً من المنفّذ.',
+  'وصلك العمل من القسم المنفّذ. يمكنك متابعته أو طلب تعديل.'
+ ]){
+  const f=await fixture([notice('review',{type:'task',taskEvent:'assignment',taskId:'T1',title:'مطلوب مراجعتك: إعلان',body})]);
+  assert.match(f.popup.innerHTML,/متابعته أو طلب تعديل/);
+  assert.match(f.popup.innerHTML,/تم تسليم العمل إليك/);
+  assert.doesNotMatch(f.popup.innerHTML,/الاعتماد النهائي|مدير القسم المنفّذ/);
+ }
 });
 
 test('both versions of the delivery alert explain direct publishing and voluntary feedback',async()=>{

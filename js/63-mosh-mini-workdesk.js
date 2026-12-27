@@ -87,18 +87,20 @@
   setText('mini18Employee',s.employee?.name||user.name||user.username||'');
   const modeText={task:caption('أنا أُنجز','I’m working on a task'),direct:caption('أُنجز مهمة جانبية','Working on a side task'),break:caption('أنا باستراحة','On a break'),no_work:caption('لا يوجد عمل لدي','No work available'),off:s.label,ready:caption('أنا أعمل','I’m working')};
   setText('mini18Status',uiBusy||s.busy?'جارٍ الحفظ…':modeText[s.kind]||s.label);
-  setText('mini18TaskTitle',direct?caption('مهمة جانبية','Side task'):task?.title||(!s.employee?'الحساب غير مربوط بموظف':'اختر مهمة للبدء'));
+  setText('mini18TaskTitle',direct?s.directTitle||caption('مهمة جانبية','Side task'):task?.title||(!s.employee?'الحساب غير مربوط بموظف':'اختر مهمة للبدء'));
   setText('mini18Client',direct?caption('عند الإنهاء، سجّل ما أنجزت ومن كلّفك.','When you finish, enter what you did and who assigned it.'):task?.customer||'');
-  const time=(direct||task)&&online()&&s.clockConfirmed?duration(direct?s.elapsedMs:task.totalMs):'—';
+  const time=(direct||task)&&online()&&s.clockConfirmed?duration(s.primaryMs??(direct?s.elapsedMs:task.totalMs)):'—';
   setText('mini18Timer',time);setText('mini18CompactTimer',time);
-  setText('mini18CompactTask',direct?modeText.direct:task?.title||s.label||'اختر مهمة');
+  setText('mini18CompactTask',direct?s.directTitle||modeText.direct:task?.title||s.label||'اختر مهمة');
   $('mini18CompactTask').title=[task?.title,s.label].filter(Boolean).join(' · ');
-  setText('mini18TimerLabel',direct?caption('مدة المهمة الجانبية','Side task time'):s.kind==='break'?'الوقت المسجّل على المهمة · في استراحة':s.kind==='no_work'?'الوقت المسجّل على المهمة · بلا عمل':'الوقت المسجّل على المهمة');
+  setText('mini18TimerLabel',s.primaryMs!=null?caption('الوقت الأساسي اليوم','Primary time today'):
+   direct?caption('مدة المهمة الجانبية','Side task time'):s.kind==='break'?'الوقت المسجّل على المهمة · في استراحة':s.kind==='no_work'?'الوقت المسجّل على المهمة · بلا عمل':'الوقت المسجّل على المهمة');
   let primary=direct?caption('إنهاء المهمة الجانبية','End side task'):'اختر مهمة';
-  if(task)primary=task.category==='new'?receiptCaption(task):task.category==='review'?'بانتظار المراجعة':task.employeeState==='working'?'إيقاف مؤقت':task.employeeState==='received'?'بدء المهمة':'استئناف المهمة';
+  if(task)primary=task.category==='new'?receiptCaption(task):task.category==='review'?'بانتظار المراجعة':task.employeeState==='working'?'إيقاف مؤقت':task.employeeState==='paused'?'استئناف المهمة':'بدء المهمة';
   setText('mini18Primary',primary);$('mini18Primary').disabled=blocked||!!task&&(!task.allowed||task.category==='review');
   $('mini18Switch').disabled=blocked;
-  $('mini18Direct').hidden=A.directWorkEnabled!==true||direct||s.kind==='off';
+  $('mini18Direct').hidden=direct||s.kind==='off'||(!s.directActive&&A.directWorkEnabled!==true);
+  setText('mini18Direct',s.directActive?caption('إنهاء المهمة الجانبية','End side task'):caption('أُنجز مهمة جانبية','Start a side task'));
   $('mini18Direct').disabled=blocked||$('mini18Direct').hidden;
   setText('mini18Break',s.kind==='break'?'إنهاء الاستراحة':'استراحة ☕');$('mini18Break').setAttribute('aria-pressed',String(s.kind==='break'));$('mini18Break').disabled=blocked;
   setText('mini18NoWork',s.kind==='no_work'?'إنهاء حالة بلا عمل':'لا يوجد عمل لدي');$('mini18NoWork').setAttribute('aria-pressed',String(s.kind==='no_work'));$('mini18NoWork').disabled=blocked;
@@ -178,6 +180,7 @@
   if(key==='compact')setCompact(true);else if(key==='expand')setCompact(false);else if(key==='hide')hide();else if(key==='popout')openPopup();
   else if(key==='picker')setPicker(!picker);else if(key==='picker-close')setPicker(false);
   else if(key==='primary'){if(s.kind==='direct')action('direct_end');else if(!task)setPicker(true);else action(task.category==='new'?'receive':task.employeeState==='working'?'pause':'start',task.id);}
+  else if(key==='direct_start'&&s.directActive)action('direct_end');
   else if(key==='direct_start'&&A.directWorkEnabled===true&&s.kind!=='direct'&&s.kind!=='off')action('direct_start');
   else if(key==='break')action(s.kind==='break'?'work_start':'break');
   else if(key==='no_work')action(s.kind==='no_work'?'work_start':'no_work');

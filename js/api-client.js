@@ -684,7 +684,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         const cur=rows(state,spec).find(r=>String(r.id)===String(op.id));
         if(op.action==='update'){
           if(!old||!cur)throw new Error('السجل غير متاح. حدّث البيانات.');
-          const fields=op.resource==='tasks'?guarded:['mode','noWork','directWork','directWorkAt','pausedTaskId'];
+          const fields=op.resource==='tasks'?guarded:['mode','noWork','directWork','directWorkAt','directWorkTitle','pausedTaskId'];
           if(fields.some(k=>!equal(old[k],cur[k])))throw new Error('توجد تعديلات غير محفوظة على المهمة أو حالة العمل. احفظها أو ألغها أولاً.');
           op.version=old._version;
         }else if(op.action==='create'){

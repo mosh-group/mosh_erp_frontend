@@ -17,9 +17,8 @@
     publish: ['تم النشر', 'Published'],
     confirm_published: ['تم الإنهاء والنشر', 'Confirm completion and publishing'],
     publish_return: ['إرجاع للتعديل في التسويق', 'Return to Marketing for revision'],
-    request_review: ['إرسال للمراجعة', 'Send for review'],
+    request_review: ['تسليم لطالب التنفيذ', 'Deliver to requester'],
     request_changes: ['طلب تعديل', 'Request changes'],
-    approve_review: ['موافقة وإرسال للاعتماد النهائي', 'Accept and request final approval'],
     deliver: ['اعتماد نهائي وتسليم', 'Approve and deliver'],
     supplement: ['تحويل لقسم آخر','Send to another department'],
     reroute: ['تحويل لقسم آخر', 'Send to another department']
@@ -33,9 +32,8 @@
     publish: ['سُجّل النشر ومبلغ التمويل. عادت المهمة لموظف التسويق لتأكيد الإنهاء.', 'Publication and spend recorded. Marketing can now confirm completion.'],
     confirm_published: ['تم تأكيد النشر وإنهاء المهمة.', 'Publication confirmed and task completed.'],
     publish_return: ['أُعيدت المهمة إلى موظف التسويق للتعديل.', 'Returned to Marketing for revision.'],
-    request_review: ['أُرسلت المهمة للمراجعة.', 'Sent for review.'],
+    request_review: ['تم تسليم العمل لطالب التنفيذ.', 'Work delivered to the requester.'],
     request_changes: ['أُعيدت المهمة للمنفّذ للتعديل.', 'Returned to the assignee for changes.'],
-    approve_review: ['أُرسلت لمدير القسم للاعتماد النهائي.', 'Sent to the department manager for final approval.'],
     deliver: ['تمّ التسليم للمرسل للمتابعة.', 'Delivered to the sender for follow-up.'],
     supplement: ['أُرسلت المهمة للاستكمال وبقيت المراجعة محفوظة.','Sent for additional work. Your review is still pending.'],
     reroute: ['أُرسلت المهمة للقسم للتوزيع.', 'Sent to the department for assignment.']
@@ -61,6 +59,22 @@
   const decision = t => opinion(t) || (['review','final','published'].includes(t?.followUp?.stage) ||
     (t?.employeeState === 'submitted' && requiresReview(t))) && !t.followUpWaiting;
   const blocksCompletion = t => requiresReview(t) || decision(t);
+  // The original requester may work on a returned file before deciding. This
+  // never grants a receipt, a normal submission or a manager approval.
+  function canTimeReview(t) {
+    if (t?.followUp?.stage !== 'review' && t?.socialFlow?.stage !== 'requester_review') return false;
+    const actor = window.MoshApi?.user, id = String(actor?.employeeId || '');
+    if (!id || actor.active === false || actor.mustChange || String(t.assigneeId) !== id ||
+        t.status !== 'in_progress' || t.pendingManagerDistribution || t.followUpWaiting ||
+        t.archivedAt || t.deletedAt || t.keyAccountFlow?.status === 'pending' ||
+        !['new','working','paused'].includes(t.employeeState)) return false;
+    if (t.socialFlow) {
+      return t.socialFlow.stage === 'requester_review' && actor.canExecuteMarketingAssignment === true &&
+        !!window.MoshSocialSubtask?.marketingAssignment?.(t);
+    }
+    return t.followUp.senderId === id && t.department === t.followUp.senderDepartment &&
+      actions(t).includes('request_changes');
+  }
   const missingInfo = t => (t?.socialFlow?.stage === 'key_account' && t.socialFlow.returnedForInfo === true) ||
     (t?.followUp?.stage === 'returned' && t.followUp.returnedForInfo === true);
   const actions = t => {
@@ -104,7 +118,7 @@
       group('الأقسام · للتوزيع من المدير','Departments · manager assignment',depts)};
   }
 
-  // Category is a view concern. Do not change the receipt state or start a timer on review.
+  // Opening a review never starts the timer or changes the receipt state.
   function category(t) {
     if (t?.followUpWaiting) return 'review';
     if (!t || t.pendingManagerDistribution || t.deletedAt || t.archivedAt ||
@@ -123,7 +137,7 @@
     if (opinion(t)) return 'للاطلاع وإبداء الرأي';
     const f = t?.followUp;
     if (t?.followUpWaiting) return f?.stage === 'final' ? 'بانتظار الاعتماد النهائي' :
-      'بانتظار موافقة ' + (f?.senderName || 'المرسل');
+      plain('تم التسليم إلى','Delivered to') + ' ' + (f?.senderName || plain('طالب التنفيذ','the requester'));
     if (f?.stage === 'published') return 'تم النشر · بانتظار تأكيد الإنهاء';
     if (category(t) !== 'returned') return '';
     if (missingInfo(t)) return 'معادة للمتابعة · معلومات ناقصة';
@@ -174,14 +188,13 @@
   }
   function buttons(t) {
     return actions(t).map(command => '<button type="button" class="btn r35-ui-navigation task-follow-button' +
-      (opinion(t) || ['approve_review','deliver','request_review','publish','confirm_published'].includes(command) ? ' primary' : '') +
+      (opinion(t) || ['deliver','request_review','publish','confirm_published'].includes(command) ? ' primary' : '') +
       '" data-follow-command="' + command + '" data-follow-task="' + esc(t.id) +
       '" data-follow-version="' + esc(t._version) + '">' + markup(...commandTitle(t,command)) + '</button>').join('');
   }
   function recipient(t, command) {
     const f = t.followUp || {};
     if (command === 'request_changes') return esc(f.workerName);
-    if (command === 'approve_review') return markup('مدير القسم', 'Department manager') + ' · ' + esc(f.productionDepartment);
     return esc(f.senderName || t.followUpSenderName || '');
   }
   // Keep entered ad spend as decimal text. Zero means the post was organic.
@@ -235,17 +248,17 @@
     const requestInfo = command === 'request_info';
     const afterDelivery = deliveredRevision(t,command);
     const guidance = command === 'supplement'
-      ? markup('بعد تسليم المطلوب، ترجع لك المهمة لمتابعة المراجعة. يبقى اعتماد مدير القسم الأصلي مطلوباً.',
-          'After delivery, the task returns to you for review. The original department manager still has to approve it.')
-      : command === 'request_review' && requiresReview(t)
-      ? markup('يراجع طالب التنفيذ العمل أولاً، ثم يعود لمدير القسم المنفّذ للاعتماد النهائي.',
-          'The requester reviews the work first. The production manager then gives final approval.')
+      ? markup('بعد التسليم ترجع لك المهمة للمتابعة.',
+          'After delivery, the task returns to you for follow-up.')
+      : command === 'request_review'
+      ? markup('ينتهي دورك عند التسليم. يمكن لطالب التنفيذ طلب تعديل عند الحاجة.',
+          'Delivery completes your part. The requester can ask for changes if needed.')
       : command === 'request_changes' && t.followUp?.stage === 'final'
-      ? markup('تعود المهمة إلى المنفّذ. بعد التعديل يراجع طالب التنفيذ العمل مجدداً قبل اعتمادك النهائي.',
-          'The employee makes the changes. The requester reviews the work again before your final approval.')
+      ? markup('تعود المهمة إلى المنفّذ ليسلّم العمل المعدّل لطالب التنفيذ مباشرةً.',
+          'The employee delivers the revised work directly to the requester.')
       : afterDelivery
-      ? markup('تعود المهمة إلى المنفّذ السابق، أو إلى مدير القسم لإعادة توزيعها إذا لم يعد المنفّذ متاحاً. تراجع التعديل مجدداً قبل الاعتماد النهائي.',
-          'The previous employee receives your request. If unavailable, their manager reassigns it. You review the changes again before final approval.')
+      ? markup('تعود المهمة إلى المنفّذ السابق، أو إلى مدير القسم لإعادة توزيعها إذا لم يعد المنفّذ متاحاً. يصلك العمل بعد التعديل مباشرةً.',
+          'The previous employee receives your request. If unavailable, their manager reassigns it. The revised work comes directly to you.')
       : requestInfo ? markup('تعود نفس المهمة إلى طالب التنفيذ مع ملاحظتك ليستكمل المعلومات.',
           'The task returns to the requester with your note so they can provide the missing information.') : '';
     const noteLabel = command === 'supplement' ? markup('ما المطلوب من القسم الآخر؟ (إلزامي)','What else is needed? (required)')
@@ -560,5 +573,5 @@
     }
     open(t,b.dataset.followCommand,b.closest('.mw08-workspace'));
   },true);
-  window.MoshTaskFollowUp = {openPublishing,opinion,receiptLabel,category,summary,label,waiting,buttons,decision,requiresReview,blocksCompletion,actions,queueRoute,transferMenu,awaitingPublication};
+  window.MoshTaskFollowUp = {openPublishing,opinion,receiptLabel,category,summary,label,waiting,buttons,decision,canTimeReview,requiresReview,blocksCompletion,actions,queueRoute,transferMenu,awaitingPublication};
 })();

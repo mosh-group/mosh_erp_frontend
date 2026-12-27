@@ -30,7 +30,9 @@
  }
  function workflowActions(r){
   const t=task(r.id),auth=window.MoshAuth37,app=t&&workflowApp(t);
-  if(!t||window.MoshTaskFollowUp?.decision(t)||t.status!=='in_progress'||t.pendingManagerDistribution||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
+  if(!t||t.status!=='in_progress'||t.pendingManagerDistribution||t.keyAccountFlow?.status==='pending'||!app||!auth?.current?.())return [];
+  const reviewing=window.MoshTaskFollowUp?.canTimeReview?.(t)&&window.MoshWorkdesk50?.allowed(t);
+  if(!reviewing&&window.MoshTaskFollowUp?.decision(t))return [];
   const social=window.MoshSocialSubtask,assignment=social?.marketingAssignment?.(t);
   const personal=window.MoshPersonalTask?.owns?.(t);
   if(!assignment&&!personal&&(!auth.canModule?.(app,'view','work')||!auth.canModule?.(app,'details','work')))return [];
@@ -50,12 +52,20 @@
   const inbox=window.MoshTaskInbox49,result=new Map(),busy=!!inbox?.isBusy?.(r.id);
   const share=social?.myShare?.(t);
   if(share)result.set(share.command,{kind:share.command,label:share.label[0],english:share.label[1],primary:share.state!=='working',disabled:busy,share:true});
-  if(socialTitle)result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:!share||share.state==='working',disabled:busy});
-  if(socialTitle)for(const [kind,[label,english]] of social.queueActions?.(t)||[]){
+  const shortcuts=socialTitle?social.queueActions?.(t)||[]:[];
+  if(socialTitle&&!social.revisionOnly?.(t,shortcuts))result.set('social',{kind:'social',label:socialTitle[0],english:socialTitle[1],primary:!share||share.state==='working',disabled:busy});
+  for(const [kind,[label,english]] of shortcuts){
    if(t.handoffAvailable&&kind==='reroute')continue;
    result.set(kind,{kind,label,english,primary:false,disabled:busy,socialCommand:kind});
   }
   const labels={receive:window.MoshTaskFollowUp?.receiptLabel?.(t)||'استلام المهمة',start:state==='paused'&&!waiting?'استئناف التنفيذ':'بدء التنفيذ',pause:'إيقاف مؤقت',finish:inbox?.needsMarketingApproval?.(t)?'إنهاء أو إرسال للنشر':'إنهاء المهمة',return:'إعادة للتعديل'};
+  if(reviewing){
+   // Keep review decisions separate from execution. Never inherit generic
+   // complete, receive or manager controls from a hidden employee card.
+   const kind=state==='working'?'pause':'start';
+   const control={kind,label:labels[kind],primary:kind==='start',disabled:busy,reviewClock:true};
+   return [control,...result.values()];
+  }
   // Employee-overlay controls use delegated listeners. Clicking their native button preserves them.
   const sources=[...all('[data-emp48-action]',r.execution),...all('button[onclick]',r.card)];
   for(const source of sources){
@@ -117,6 +127,16 @@
   if(items.some(item=>item.share)){
    if(!clock)r.workflowActions.insertAdjacentHTML('beforeend',window.MoshSocialSubtask.shareClock(task(r.id)));
   }else clock?.remove();
+  if(items.some(item=>item.reviewClock)){
+   if(!r.reviewClock){
+    const box=make('span','mw08-review-clock'),label=make('span'),value=make('bdi');
+    setUi(label,'إجمالي وقت التنفيذ','Total task time');
+    value.dir='ltr';value.dataset.taskWorkTime=r.id;value.setAttribute('role','timer');
+    box.dataset.reviewClock='';box.append(label,value);r.workflowActions.append(box);
+    r.reviewClock=box;
+   }
+   set(r.reviewClock.lastElementChild,formatTaskWorkDuration(taskActualWorkMs(task(r.id))));
+  }else if(r.reviewClock){r.reviewClock.remove();r.reviewClock=null;}
   r.workflowActions.hidden=!items.length;
  }
  function disclosure(title,cls){const d=make('details',cls),s=nodeUi('summary','r35-ui-navigation',title);d.append(s);return d;}
@@ -583,7 +603,7 @@
   more.addEventListener('focusout',event=>{if(event.relatedTarget&&!more.contains(event.relatedTarget))more.open=false;});
   r.root.addEventListener('pointerdown',event=>{if(more.open&&!more.contains(event.target))more.open=false;});
   r.root.classList.add('mt3');
-  r.card.prepend(side);
+  r.card.prepend(nodeUi('h3','mt3-details-heading','تفاصيل المهمة'),side);
   side.append(content,bar);
   content.append(r.top,r.execution,r.workflowFeedback,r.management);
   r.top.append(last,sub,log);
