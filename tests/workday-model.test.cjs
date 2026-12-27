@@ -76,7 +76,46 @@ test('direct work is scoped to an open day and cannot silently replace a session
  assert.throws(()=>plan('break',[],{directWorkDetails}));
  assert.deepEqual(plan('break',[])[0].data,{mode:'break',noWork:false,pausedTaskId:''});
 });
-test('all exits require details and a billing opinion before starting another timer',()=>{
+test('side work records the assignment and explicit billing choice at start, then only the description at finish',()=>{
+ for(const directWorkBillable of [true,false]){
+  const assignment={directWorkTitle:'  الرد على التعليقات ',directWorkAssignedBy:' وليد ',directWorkBillable};
+  const [start]=plan('direct_start',[],{...assignment,workSlots:[]});
+  assert.deepEqual(start.data,{mode:'active',noWork:false,pausedTaskId:'',workOrder:['@direct'],directWork:true,
+   directWorkTitle:'الرد على التعليقات',directWorkAssignedBy:'وليد',directWorkBillable});
+  const active={...presence,...start.data};
+  assert.equal(M.hasDirectAssignment(active),true);
+  for(const kind of ['direct_end','work_end','no_work']){
+   const [end]=plan(kind,[],{presence:active,workSlots:['@direct'],
+    directWorkDetails:{description:'  تم الرد  ',assignedBy:'بديل',billable:!directWorkBillable}});
+   assert.equal(end.data.directWork,false);
+   assert.deepEqual(end.data.directWorkDetails,{description:'تم الرد'});
+  }
+  const held={...active,mode:'break',directWork:false,breakSlots:['@direct']};
+  const [end]=plan('work_end',[],{presence:held,workSlots:[],directWorkDetails:{description:' تم الرد '}});
+  assert.deepEqual(end.data,{mode:'off',noWork:false,pausedTaskId:'',directWork:false,directWorkDetails:{description:'تم الرد'}});
+ }
+});
+test('side work requires both start fields together and checks valid names, billing and completion text',()=>{
+ const start=patch=>plan('direct_start',[],{workSlots:[],directWorkTitle:'متابعة',...patch});
+ const assignment={directWorkAssignedBy:'م'.repeat(160),directWorkBillable:false};
+ assert.equal(start(assignment)[0].data.directWorkAssignedBy,assignment.directWorkAssignedBy);
+ assert.equal(M.hasDirectAssignment(presence),false);
+ for(const directWorkAssignedBy of [undefined,null,42,' ','\u200b','م'.repeat(161)]){
+  const patch={...assignment,directWorkAssignedBy};
+  assert.equal(M.hasDirectAssignment(patch),false);
+  assert.throws(()=>start(patch),/كلّفك/);
+ }
+ for(const directWorkBillable of [undefined,null,0,1,'false','true']){
+  const patch={...assignment,directWorkBillable};
+  assert.equal(M.hasDirectAssignment(patch),false);
+  assert.throws(()=>start(patch),/فوترة/);
+ }
+ assert.throws(()=>start({...assignment,directWorkTitle:''}),/عنوان/);
+ const end=description=>plan('direct_end',[],{presence:{...presence,...assignment},workSlots:['@direct'],directWorkDetails:{description}});
+ for(const invalid of [undefined,null,{},'\n','\u200b','أ'.repeat(1001)])assert.throws(()=>end(invalid),/1000/);
+ assert.equal(end('أ'.repeat(1000))[0].data.directWorkDetails.description.length,1000);
+});
+test('legacy exits require details and a billing opinion before starting another timer',()=>{
  for(const [kind,mode] of [['direct_end','active'],['work_start','active'],['break','break'],['no_work','active'],['work_end','off'],['start','active'],['repair_timer','active']]){
   const tasks=[kind==='repair_timer'?task('T1','working'):task()];
   assert.throws(()=>plan(kind,tasks,{presence}),/كلّفك/);

@@ -143,7 +143,7 @@ const readyHint=['ابدأ مهمة أو حدّد حالتك','Start a task or u
 function currentStatus(t=running()[0]){
  const r=presence().record,at=now();
  if(r?.mode==='break')return {kind:'break',label:'أنا باستراحة',since:M.epoch(r.breakAt),note:'المهمة متوقفة مؤقتاً؛ استئناف المهمة ينهي الاستراحة.'};
- if(r?.mode==='active'&&r.directWork&&(!confirmedSlots||!t||confirmedSlots[0]==='@direct'))return {kind:'direct',label:'أُنجز مهمة جانبية',since:M.epoch(r.directWorkAt),note:'عند الإنهاء سجّل ما أنجزته ومن كلّفك به.'};
+ if(r?.mode==='active'&&r.directWork&&(!confirmedSlots||!t||confirmedSlots[0]==='@direct'))return {kind:'direct',label:'أُنجز مهمة جانبية',since:M.epoch(r.directWorkAt),note:M.hasDirectAssignment(r)?'عند الإنهاء سجّل ما أنجزته.':'عند الإنهاء سجّل ما أنجزته ومن كلّفك به.'};
  if(r?.mode==='active'&&r.noWork)return {kind:'no_work',label:'لا يوجد عمل لدي',since:M.epoch(r.noWorkAt),note:'مدة مستقلة مسجلة، وليست وقت تنفيذ مهمة.'};
  if(t)return {kind:'task',label:'أنا أُنجز',since:timingFor(t,at).startAt,task:t,note:[t.customer,'إجمالي التنفيذ — الجلسات السابقة والحالية'].filter(Boolean).join(' · ')};
  if(daySnapshot?.date===today()&&daySnapshot.complete===true){const d=report(),last=d.segments.at(-1);if(last?.kind==='waste'&&last.end>=at-2000)return {kind:r?.mode==='active'?'ready':'off',label:r?.mode==='active'?readyLabel[0]:r?.endedAt?'انتهيت من العمل اليوم':'لا يوجد نشاط مسجّل',since:last.start,note:'هذه الفترة ضمن البصمة وغير مغطّاة بنشاط؛ تُحتسب وقتاً مهدوراً غير مسجّل.'};}
@@ -675,42 +675,51 @@ function directContext(){
  const {id,record}=presence();
  return JSON.stringify([user()?.id,employee()?.id,id,record?.directWork,record?.directWorkAt,record?._version]);
 }
-function closeDirectWork(kind,id){
- const context=directContext(),ui=window.MoshUI19,held=heldSide(presence().record);
- const title='إنهاء المهمة الجانبية';
- const dialog=ui.dialog(directDialogId,window.MoshLanguage?.uiCaption(title,'End side task')||title,
-  '<form autocomplete="off">'+
-   '<div class="wd-direct-time">'+icon('timer')+(held?labels('وقت العمل قبل الاستراحة','Time worked before the break'):labels('يستمر العدّاد حتى الحفظ','The timer runs until you save'))+'<bdi dir="ltr" role="timer"></bdi></div>'+
-   '<label>'+labels('ما العمل الذي أنجزته؟','What did you work on?')+
-    '<textarea name="description" dir="auto" required maxlength="1000" rows="3"></textarea></label>'+
-   '<label>'+labels('من كلّفك بالعمل؟','Who assigned it?')+
-    '<input name="assignedBy" type="text" required maxlength="160" dir="auto" list="wdDirectNames"></label>'+
-   '<datalist id="wdDirectNames"></datalist>'+
-   '<fieldset><legend>'+labels('برأيك، هل يحتاج هذا العمل إلى فوترة؟','Do you think this work should be billed?')+'</legend>'+
-    '<label><input type="radio" name="billable" value="yes" required>'+labels('نعم','Yes')+'</label>'+
-    '<label><input type="radio" name="billable" value="no" required>'+labels('لا','No')+'</label></fieldset>'+
-   '<small id="wdDirectHint" role="status" hidden></small>'+
-   (kind==='work_end'?'<small>'+labels('بصمة الخروج تُسجّل بشكل منفصل.','Clock out separately.')+'</small>':'')+
-   '<div role="alert" hidden></div><footer><button type="submit" class="primary">'+labels(...directNext[kind])+'</button>'+
-   '<button type="button" data-r19-close="'+directDialogId+'">'+labels('إلغاء','Cancel')+'</button></footer></form>');
- const form=dialog.querySelector('form'),alert=form.querySelector('[role=alert]'),timer=form.querySelector('[role=timer]');
- const {description,assignedBy,billable}=form.elements;
- if(confirmedSlots)description.value=txt(presence().record?.directWorkTitle);
- const hint=form.querySelector('#wdDirectHint');
+// Reuse the same controls to finish older assignments that have no saved answers.
+function directFields(opening=false){
+ const prefix=opening?'wbDirect':'wdDirect';
+ return '<label class="wb-title-field">'+labels('من كلّفك بالعمل؟','Who assigned it?')+
+  '<input name="assignedBy" type="text" required maxlength="160" dir="auto" list="'+prefix+'Names"></label>'+
+  '<datalist id="'+prefix+'Names" data-mosh-record></datalist>'+
+  '<fieldset><legend>'+labels('هل تحتاج المهمة إلى فوترة؟','Should this task be billed?')+'</legend>'+
+   '<label><input type="radio" name="billable" value="yes" required>'+labels('نعم','Yes')+'</label>'+
+   '<label><input type="radio" name="billable" value="no" required>'+labels('لا','No')+'</label></fieldset>'+
+  '<small id="'+prefix+'Hint" data-direct-hint role="status" hidden></small>';
+}
+function setupDirectFields(form){
+ const {assignedBy,billable}=form.elements;
+ const hint=form.querySelector('[data-direct-hint]');
  form.onchange=event=>{
   if(event.target.name!=='billable')return;
   for(const option of billable)window.MoshValidation09?.clear(option);
-  const yes=billable.value==='yes';
   hint.hidden=false;
-  hint.innerHTML=yes?labels('يراجع مدير قسمك المهمة الجانبية ويحدّد العميل قبل إرسالها للمدير التنفيذي للتسعير.',
-    'Your department manager will review the work and select the client before sending it for executive pricing.'):
-    labels('تُحفظ المهمة الجانبية في سجل اليوم دون طلب فوترة.','This work will be logged without requesting billing.');
+  hint.innerHTML=billable.value==='yes'?
+   labels('عند الإنهاء يُرسل طلب الفوترة لمراجعة مدير قسمك.','When you finish, the billing request goes to your department manager for review.'):
+   labels('تُحفظ المهمة الجانبية في سجل اليوم دون طلب فوترة.','This work will be logged without requesting billing.');
  };
  attr(assignedBy,'placeholder','اسم الشخص الذي كلّفك','Assigner’s name');
  // Only use names already available to this employee. Do not fetch a staff directory.
  const names=new Set(arr(state.staffProfiles).filter(p=>p?.active!==false&&!p?.archivedAt).map(p=>txt(p?.name)).filter(Boolean));
  const suggestions=form.querySelector('datalist');
  for(const name of names)suggestions.append(new Option(name,name));
+}
+function closeDirectWork(kind,id){
+ const context=directContext(),ui=window.MoshUI19,record=presence().record,held=heldSide(record);
+ const assigned=M.hasDirectAssignment(record);
+ const title='إنهاء المهمة الجانبية';
+ const dialog=ui.dialog(directDialogId,window.MoshLanguage?.uiCaption(title,'End side task')||title,
+  '<form autocomplete="off">'+
+   '<div class="wd-direct-time">'+icon('timer')+(held?labels('وقت العمل قبل الاستراحة','Time worked before the break'):labels('يستمر العدّاد حتى الحفظ','The timer runs until you save'))+'<bdi dir="ltr" role="timer"></bdi></div>'+
+   '<label>'+labels('ما العمل الذي أنجزته؟','What did you work on?')+
+    '<textarea name="description" dir="auto" required maxlength="1000" rows="3"></textarea></label>'+
+   (assigned?'':directFields())+
+   (kind==='work_end'?'<small>'+labels('بصمة الخروج تُسجّل بشكل منفصل.','Clock out separately.')+'</small>':'')+
+   '<div role="alert" hidden></div><footer><button type="submit" class="primary">'+labels(...directNext[kind])+'</button>'+
+   '<button type="button" data-r19-close="'+directDialogId+'">'+labels('إلغاء','Cancel')+'</button></footer></form>');
+ const form=dialog.querySelector('form'),alert=form.querySelector('[role=alert]'),timer=form.querySelector('[role=timer]');
+ const {description,assignedBy,billable}=form.elements;
+ if(confirmedSlots||assigned)description.value=txt(record?.directWorkTitle);
+ if(!assigned)setupDirectFields(form);
  const tick=()=>{
   const r=presence().record;
   timer.textContent=M.duration((r?.directWorkElapsedMs||0)+(held?0:M.elapsed(r?.directWorkAt,now(),M.LIVE_LIMIT)));
@@ -729,10 +738,11 @@ function closeDirectWork(kind,id){
   form.onsubmit=async event=>{
    event.preventDefault();
    if(busy||dialog.getAttribute('aria-busy')==='true')return;
-   const missing=[description,assignedBy].find(input=>!input.value.trim());
+   const missing=[description,assignedBy].find(input=>input&&!input.value.trim());
    if(missing){
     alert.hidden=false;
-    alert.innerHTML=labels('اكتب وصف العمل واسم من كلّفك به.','Enter the work description and the assigner’s name.');
+    alert.innerHTML=missing===description?labels('اكتب ما أنجزته.','Enter the work you completed.'):
+     labels('اكتب اسم من كلّفك بالعمل.','Enter the assigner’s name.');
     missing.focus();
     return;
    }
@@ -741,8 +751,12 @@ function closeDirectWork(kind,id){
     alert.innerHTML=labels('تغيّرت حالة العمل. أغلق النافذة وحدّث سجل اليوم.','Your work status changed. Close this form and refresh your day.');
     return;
    }
-   if(!billable.value)return;
-   const details={description:description.value.trim(),assignedBy:assignedBy.value.trim(),billable:billable.value==='yes'};
+   const details={description:description.value.trim()};
+   if(!assigned){
+    if(!billable.value)return;
+    details.assignedBy=assignedBy.value.trim();
+    details.billable=billable.value==='yes';
+   }
    dialog.setAttribute('aria-busy','true');
    for(const node of form.elements)node.disabled=true;
    try{
@@ -808,11 +822,11 @@ async function perform(kind,id,confirmation,options={}){
     (!confirmedSlots||['direct_end','work_end','break','no_work'].includes(kind)))))return closeDirectWork(kind,id);
  if(confirmedSlots&&kind==='direct_start'){
   if(presence().record?.directWork)return false;
-  if(options.title==null){
-   if(!document.dispatchEvent(new CustomEvent('mosh:board-side-request',{cancelable:true})))return false;
-   const title=prompt(document.documentElement.lang==='en'?'What side task are you starting?':'شو هي المهمة الجانبية اللي بدك تشتغل عليها؟');
-   if(title===null)return false;
-   options={...options,title};
+  if(options.title==null||options.assignedBy==null||typeof options.billable!=='boolean'){
+   if(document.dispatchEvent(new CustomEvent('mosh:board-side-request',{cancelable:true}))){
+    lastError='تعذّر فتح نموذج المهمة الجانبية. حدّث لوحة العمل وأعد المحاولة.';render();
+   }
+   return false;
   }
  }
  if(!confirmedSlots&&kind==='direct_start'&&running().length&&!confirm(document.documentElement.lang==='en'
@@ -854,7 +868,7 @@ async function saveWork(kind,id,confirmation,directWorkDetails,options={}){
   const pauseAll=!breakCommand&&(['break','work_end','no_work'].includes(kind)||(!parallel&&['direct_start','start','repair_timer'].includes(kind)));
   const pauseShares=pauseAll?others.filter(myShare):[];
   for(const other of pauseShares)await window.MoshSocialSubtask.changeShare(other,'pause_share');
-  let shareOrder,requestedOrder;
+  let shareOrder,requestedOrder,billingRequested=false;
   const result=await A.commitWorkdesk(snapshot=>{
    const p=presence(snapshot),personal=arr(snapshot.salesTasks).filter(own),ownTasks=personal.filter(t=>!myShare(t));
    const workSlots=parallel?slotsFor(running(personal),p.record):undefined;
@@ -870,7 +884,9 @@ async function saveWork(kind,id,confirmation,directWorkDetails,options={}){
    }
    if(isFinish&&window.MoshTaskFollowUp?.requiresReview?.(ownTasks.find(t=>String(t.id)===String(id))))
     throw new Error('أرسل العمل لطالب التنفيذ للمراجعة أولاً.');
-   const context={kind,taskId:id,tasks:ownTasks,presence:p.record,presenceId:p.id,employee:e,actor:user()?.name||user()?.username,receiptModel:R,canTask:allowed,directWorkDetails,workSlots,slots:options.slots,directWorkTitle:options.title};
+   const context={kind,taskId:id,tasks:ownTasks,presence:p.record,presenceId:p.id,employee:e,actor:user()?.name||user()?.username,receiptModel:R,canTask:allowed,directWorkDetails,workSlots,slots:options.slots,directWorkTitle:options.title,
+    directWorkAssignedBy:options.assignedBy,directWorkBillable:options.billable};
+   if(directWorkDetails)billingRequested=M.hasDirectAssignment(p.record)?p.record.directWorkBillable:directWorkDetails.billable;
    if(clock){
     if(kind==='pause')return [];
     if(parallel){
@@ -928,7 +944,7 @@ async function saveWork(kind,id,confirmation,directWorkDetails,options={}){
    'انتهت الاستراحة. استؤنفت المهام التي ما زالت متاحة لك فقط.':
    previousSlots.length?'انتهت الاستراحة وعادت مهامك بنفس الترتيب.':'انتهت الاستراحة.';
   if(parallel&&kind==='pause'&&confirmedSlots.length)info='توقّفت هذه المهمة مؤقتاً واستمر توقيت المهام الأخرى.';
-  if(directWorkDetails?.billable)info+=' أُرسل طلب الفوترة لمراجعة مدير القسم.';
+  if(billingRequested)info+=' أُرسل طلب الفوترة لمراجعة مدير القسم.';
   infoUntil=Date.now()+5000;
   document.dispatchEvent(new CustomEvent('mosh:workdesk-transition',{detail:{kind,taskId:id||null}}));
   channel?.postMessage({type:'changed'});
@@ -1045,6 +1061,7 @@ function miniSnapshot(){
   info:Date.now()<infoUntil?info:'',clockConfirmed:A.serverClockConfirmed===true,
   reportLoaded,reportError,reportComplete:daySnapshot?.complete===true,
   totals:{...day.totals},directActive:!!presence().record?.directWork,directTitle:txt(presence().record?.directWorkTitle),
+  directAssignedBy:txt(presence().record?.directWorkAssignedBy),
   tasks:ownRows.filter(t=>window.MoshTaskFollowUp?.canTimeReview?.(t)||
     (!window.MoshTaskFollowUp?.decision?.(t)&&t.socialFlow?.stage!=='requester_review')).map(t=>{
    const timing=timingFor(t,at),share=myShare(t),reviewing=window.MoshTaskFollowUp?.canTimeReview?.(t);
@@ -1059,7 +1076,7 @@ function miniSnapshot(){
   };})
  };
 }
-window.MoshWorkdesk50={version:'workdesk-r8',selectedTaskId:()=>selected,miniSnapshot,perform,taskAction,boardState,boardAction,select,showLog,report,loadReport,refresh,render,employee,allowed,canReceive,reminderContext,openPicker,isBusy:()=>busy};
+window.MoshWorkdesk50={version:'workdesk-r8',selectedTaskId:()=>selected,miniSnapshot,perform,taskAction,boardState,boardAction,directFields,setupDirectFields,select,showLog,report,loadReport,refresh,render,employee,allowed,canReceive,reminderContext,openPicker,isBusy:()=>busy};
 install();setTimeout(install,400);
 setInterval(()=>{window.MoshSocialSubtask?.refreshClocks?.();if(!$('wd50Panel')&&user())install();if(user()&&$('dashboardApp')?.classList.contains('active')){render();if(!reportLoaded&&!reportBusy&&!busy)loadReport(today());}},1000);
 setInterval(()=>{if(!busy&&!reportBusy&&user()&&!document.hidden&&!$('wd50LogDialog')?.open)loadReport(today());},60000);

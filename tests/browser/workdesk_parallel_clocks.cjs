@@ -44,12 +44,15 @@ const {setup,origin}=require('./manager_distribution.cjs');
       if(data.directWork){
         slots=data.workOrder;
         side={kind:'direct',directWorkTitle:data.directWorkTitle,startAt:now,open:true};
-        Object.assign(presence,{directWork:true,directWorkTitle:data.directWorkTitle,directWorkAt:now});
+        Object.assign(presence,{directWork:true,directWorkTitle:data.directWorkTitle,directWorkAt:now,
+          directWorkAssignedBy:data.directWorkAssignedBy,directWorkBillable:data.directWorkBillable});
       }else{
         slots=slots.filter(id=>id!=='@direct');
-        Object.assign(side,data.directWorkDetails,{endAt:now,open:false});
+        Object.assign(side,data.directWorkDetails,{assignedBy:presence.directWorkAssignedBy,billable:presence.directWorkBillable,endAt:now,open:false});
         Object.assign(presence,{directWork:false,directWorkAt:0});
         delete presence.directWorkTitle;
+        delete presence.directWorkAssignedBy;
+        delete presence.directWorkBillable;
       }
       presence._version++;
       return ok(route,{transactionId:'test'+transactions.length,changes:[{resource,id,data:presence}]});
@@ -98,7 +101,7 @@ const {setup,origin}=require('./manager_distribution.cjs');
     });
     await page.evaluate(()=>MoshApi.setDirectWorkEnabled(true));
     assert.equal(await page.evaluate(()=>MoshWorkdesk50.boardAction('direct_start',null,{
-      title:'  رد على التعليقات  ',slots:['ordinary','@direct']
+      title:'  رد على التعليقات  ',assignedBy:' وليد ',billable:true,slots:['ordinary','@direct']
     })),true);
     assert.equal(transactions[0][0].data.directWorkTitle,'رد على التعليقات');
     now=at(15);
@@ -147,12 +150,13 @@ const {setup,origin}=require('./manager_distribution.cjs');
     const ended=action('direct_end');
     const form=page.locator('#wdDirectEnd[open]');
     assert.equal(await form.locator('[name=description]').inputValue(),'رد على التعليقات');
-    await form.locator('[name=assignedBy]').fill('وليد');
-    await form.locator('input[value=yes]').check();
+    assert.equal(await form.locator('[name=assignedBy],[name=billable]').count(),0);
     await form.locator('[type=submit]').click();
     assert.equal(await ended,true);
     assert.equal(transactions.length,2);
-    assert.deepEqual(transactions[1][0].data.directWorkDetails,{description:'رد على التعليقات',assignedBy:'وليد',billable:true});
+    assert.deepEqual(transactions[1][0].data.directWorkDetails,{description:'رد على التعليقات'});
+    assert.equal(side.assignedBy,'وليد');
+    assert.equal(side.billable,true);
     assert.deepEqual((await read()).slots,['queue','ordinary']);
     assert.equal((await read()).focus,snapshot.focus);
     assert.equal(shares.length,3);

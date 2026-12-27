@@ -240,6 +240,8 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   // Server projections are viewer-specific. Never submit them with an ordinary edit.
   const taskProjections = ['handoffAvailable','managerRoutingAvailable','pendingManagerDistribution','followUpActions','followUpDestinations','followUpEmployees','followUp',
     'followUpFromDepartment','adminTransferDestinations','canApproveForPublishing','pricingStatus','approvedInvoiceId'];
+  // Only a side task start may submit these. Later changes come from the server.
+  const directAssignmentFields = ['directWorkAssignedBy','directWorkBillable'];
   function transportRow(resource, row) {
     const value = copy(row);
     if (resource === 'quotations') delete value.customerInfo;
@@ -248,6 +250,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     }
     if (resource === 'work-presence') {
       delete value.breakSlots; delete value.directWorkFirstAt; delete value.directWorkElapsedMs;
+      for (const field of directAssignmentFields) delete value[field];
     }
     if (resource === 'employees') delete value.leaveAccrualCycle;
     if (resource === 'hr-requests') {
@@ -311,6 +314,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       // Retain an edit entered while an earlier request was in flight.
       for (const key of Object.keys(existing)) {
         if (key === '_version' || (change.resource === 'tasks' && taskProjections.includes(key))) continue;
+        if (change.resource === 'work-presence' && directAssignmentFields.includes(key)) continue;
         if (!equal(existing[key], sent[key])) value[key] = existing[key];
       }
     }
@@ -692,7 +696,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         const cur=rows(state,spec).find(r=>String(r.id)===String(op.id));
         if(op.action==='update'){
           if(!old||!cur)throw new Error('السجل غير متاح. حدّث البيانات.');
-          const fields=op.resource==='tasks'?guarded:['mode','noWork','directWork','directWorkAt','directWorkTitle','pausedTaskId','breakSlots'];
+          const fields=op.resource==='tasks'?guarded:['mode','noWork','directWork','directWorkAt','directWorkTitle',...directAssignmentFields,'pausedTaskId','breakSlots'];
           if(fields.some(k=>!equal(old[k],cur[k])))throw new Error('توجد تعديلات غير محفوظة على المهمة أو حالة العمل. احفظها أو ألغها أولاً.');
           op.version=old._version;
         }else if(op.action==='create'){

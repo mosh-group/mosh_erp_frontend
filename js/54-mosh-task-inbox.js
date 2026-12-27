@@ -836,8 +836,16 @@
     if(menu?.open&&!e.target.closest?.('#wd51ListMenu summary'))menu.open=false;
   },true);
   window.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.isComposing||e.defaultPrevented)return;
+    const list=$('mr49ListDialog');
+    if(list?.open){
+      // Dismiss My Tasks before the shell checks the underlying draft.
+      // A picker or confirmation above it owns its own Escape.
+      if(e.target.closest?.('dialog')!==list&&document.querySelector('dialog[open]:not(#mr49ListDialog)'))return;
+      e.preventDefault();e.stopImmediatePropagation();list.close();return;
+    }
     const menu=$('wd51ListMenu');
-    if(e.key==='Escape'&&menu?.open){
+    if(menu?.open){
       e.preventDefault();e.stopPropagation();menu.open=false;menu.querySelector('summary').focus();
     }
   },true);

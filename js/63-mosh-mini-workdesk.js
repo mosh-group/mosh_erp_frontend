@@ -88,7 +88,9 @@
   const modeText={task:caption('أنا أُنجز','I’m working on a task'),direct:caption('أُنجز مهمة جانبية','Working on a side task'),break:caption('أنا باستراحة','On a break'),no_work:caption('لا يوجد عمل لدي','No work available'),off:s.label,ready:s.ready&&caption(...s.ready.label)};
   setText('mini18Status',uiBusy||s.busy?'جارٍ الحفظ…':modeText[s.kind]||s.label);
   setText('mini18TaskTitle',direct?s.directTitle||caption('مهمة جانبية','Side task'):task?.title||(!s.employee?'الحساب غير مربوط بموظف':s.ready?caption(...s.ready.hint):'اختر مهمة للبدء'));
-  setText('mini18Client',direct?caption('عند الإنهاء، سجّل ما أنجزت ومن كلّفك.','When you finish, enter what you did and who assigned it.'):task?.customer||'');
+  const sideNote=s.directAssignedBy?caption('مهمة جانبية · مسندة من','Side task · Assigned by')+' '+s.directAssignedBy:
+   caption('عند الإنهاء، سجّل ما أنجزت ومن كلّفك.','When you finish, enter what you did and who assigned it.');
+  setText('mini18Client',direct?sideNote:task?.customer||'');
   const time=(direct||task)&&online()&&s.clockConfirmed?duration(s.primaryMs??(direct?s.elapsedMs:task.totalMs)):'—';
   setText('mini18Timer',time);setText('mini18CompactTimer',time);
   setText('mini18CompactTask',direct?s.directTitle||modeText.direct:task?.title||modeText.ready||s.label||'اختر مهمة');

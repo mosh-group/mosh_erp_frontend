@@ -12,6 +12,8 @@
     tray:'<path d="m4 5 4-2h8l4 2 2 10v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4L4 5ZM2 14h6l2 3h4l2-3h6M9 9l2 2 4-4"/>',
     grip:'<path stroke-width="3.3" d="M8 5h.1M16 5h.1M8 12h.1M16 12h.1M8 19h.1M16 19h.1"/>',
     down:'<path d="m6 9 6 6 6-6"/>',
+    expand:'<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
+    tag:'<path d="M3 3h9l9 9-9 9-9-9z"/><circle cx="8" cy="8" r="1.5"/>',
     clients:'<path d="M3 21h18M5 21V4l10-2v19m0-12h5v12M8 7h.5M12 7h.5M8 11h.5M12 11h.5M9 21v-5h3v5"/>',
     sort:'<path d="M20 5H10m7 6h-7m4 6h-4M5 4v16m-3-3 3 3 3-3"/>',
     prev:'<path d="M19 12H5m7-7-7 7 7 7"/>',
@@ -49,7 +51,7 @@
     if(!x||!y)return Number(!x)-Number(!y);
     return x.localeCompare(y)*(reverse?-1:1)||key(a).localeCompare(key(b),undefined,{numeric:true});
   };
-  let root,board,screen,dialog,signature='',user='',snapshot,filter=defaultFilter(),compact='',activeTab='ready';
+  let root,board,screen,dialog,priorities,signature='',user='',snapshot,filter=defaultFilter(),compact='',activeTab='ready';
   let pane='',drag=null,saving=false,scheduled=false,discardClick=false,trigger,previousFocus,noticeTimer;
   const $=s=>root.querySelector(s);
   const titleOf=(s,id)=>id===side?(s.presence?.directWorkTitle||label('مهمة جانبية','Side task')):plain(s.byId.get(id));
@@ -84,7 +86,7 @@
   }
   function notify(text,error=false){
     if(!root?.getClientRects().length){if(text)window.MoshUI19?.toast?.(text);return}
-    const n=$('[data-wb-note]');
+    const n=priorities?.open?priorities.querySelector('[role=status]'):$('[data-wb-note]');
     if(!n)return;
     clearTimeout(noticeTimer);n.hidden=!text;n.textContent=text;n.classList.toggle('wb-error',error);
     root.style.setProperty('--wb-offset',headerEdge()+'px');
@@ -95,10 +97,11 @@
       (command==='side'?' title="'+esc(text)+'" aria-label="'+esc(text)+'"':'')+
       (busy()?' disabled':'')+'>'+(symbol?icon(symbol):'')+esc(text)+'</button>';
   }
-  function grip(id,title){
-    const move=label('نقل المهمة','Move task');
-    return '<button type="button" class="grab" data-wb="move" data-id="'+esc(id)+'" aria-haspopup="dialog"'+
-      ' aria-label="'+esc(move+' · '+title)+'" title="'+label('اسحب أو اضغط للنقل','Drag or click to move')+'"'+
+  function grip(id,title,running=false,expanded=false){
+    const move=running?label('اسحب لترتيب المهام','Drag to reorder'):label('اسحب إلى قيد العمل','Drag to In progress');
+    const keys=running?'ArrowUp ArrowDown'+(expanded||id===side?'':' ArrowRight'):'ArrowLeft';
+    return '<button type="button" class="grab" data-wb="move" data-id="'+esc(id)+'" aria-keyshortcuts="'+keys+'"'+
+      ' aria-label="'+esc(move+' · '+title)+'" title="'+move+'"'+
       (busy()?' disabled':'')+'>'+icon('grip')+'</button>';
   }
   function action(t,lane){
@@ -119,19 +122,22 @@
       '<strong data-mosh-record dir="auto">'+esc(title)+'</strong><small><span data-mosh-record>'+esc(client||number(t))+'</span>'+
       (date(t)?'<bdi>'+esc(due(t))+'</bdi>':'')+'</small></button>'+(movable?'':action(t,lane))+'</article>';
   }
-  function liveCard(id,index){
+  function liveCard(id,index,expanded=false){
     const t=snapshot.byId.get(id),direct=id===side,primary=index===0,title=titleOf(snapshot,id);
-    const name=direct?label('مهمة جانبية','Side task'):t?.customer||number(t||{});
+    const name=direct?str(snapshot.presence?.directWorkAssignedBy):t?.customer||number(t||{});
     const role=primary?label('الأساسية','Primary'):label('بالخلفية','Background');
-    const held=snapshot.held,movable=!held&&(direct?snapshot.slots.length>1:!!t);
-    const handoff=!held&&primary&&t&&window.MoshTaskFollowUp?.actions(t).includes('handoff')?
+    const held=snapshot.held,movable=!held&&((expanded||direct)?snapshot.slots.length>1:!!t);
+    const handoff=!expanded&&!held&&primary&&t&&window.MoshTaskFollowUp?.actions(t).includes('handoff')?
       '<button type="button" class="wb-btn wb-transfer" data-follow-task="'+esc(id)+'" data-follow-command="handoff" data-follow-version="'+esc(t._version)+'"'+(busy()?' disabled':'')+'>'+icon('send')+label('تحويل','Transfer')+'</button>':'';
-    const content='<span class="wb-role">'+icon(primary?'star':'layers')+role+' <bdi data-wb-clock="'+esc(id)+'" dir="ltr">—</bdi></span><strong dir="auto" data-mosh-record>'+esc(title)+'</strong><small data-mosh-record>'+esc(name)+'</small>';
-    return '<article class="wb-card wb-running'+(primary?' wb-primary':'')+(held?' wb-held':'')+'" data-id="'+esc(id)+'"'+(movable?' data-drag="work"':'')+'>'+
-      (movable?grip(id,title):'')+
-      (direct||!t?'<div class="wb-open">'+content+'</div>':'<button type="button" class="wb-open" data-wb="open" data-id="'+esc(id)+'" title="'+esc(title)+'">'+content+'</button>')+
+    const content='<span class="wb-role">'+icon(primary?'star':'layers')+role+' <bdi data-wb-clock="'+esc(id)+'" dir="ltr">—</bdi></span><strong dir="auto" data-mosh-record>'+esc(title)+'</strong>'+
+      (direct?'<span class="wb-side-meta"><span class="wb-kind">'+icon('tag')+label('مهمة جانبية','Side task')+'</span>'+
+        (name?'<span class="wb-assigned" title="'+esc(name)+'">'+label('مسندة من','Assigned by')+' <bdi data-mosh-record>'+esc(name)+'</bdi></span>':'')+
+        '</span>':'<small data-mosh-record>'+esc(name)+'</small>');
+    return '<article class="wb-card wb-running'+(primary?' wb-primary':'')+(direct?' wb-side-task':'')+(held?' wb-held':'')+'" data-id="'+esc(id)+'"'+(movable?' data-drag="work"':'')+'>'+
+      (movable?grip(id,title,true,expanded):'')+
+      (expanded||direct||!t?'<div class="wb-open">'+content+'</div>':'<button type="button" class="wb-open" data-wb="open" data-id="'+esc(id)+'" title="'+esc(title)+'">'+content+'</button>')+
       (held?'<span class="wb-paused">'+icon('pause')+label('متوقفة','Paused')+'</span>':
-       direct?button('direct_end',id,label('إنهاء','End')):handoff)+'</article>';
+       expanded?'<bdi class="wb-position">'+(index+1)+'</bdi>':direct?button('direct_end',id,label('إنهاء','End')):handoff)+'</article>';
   }
   const laneTitle=k=>({
     new:label('جديدة بانتظار الاستلام','Awaiting receipt'),opinion:label('لإبداء الرأي','Feedback requested'),
@@ -158,20 +164,30 @@
       if(!off)extra+=rest?
         button('work_start','',label('إنهاء الاستراحة','End break'),'work','wb-break wb-continue'):
         button('break','',label('استراحة','Break'),'break','wb-break');
+      const zoom=label('تكبير قيد العمل وترتيب الأولويات','Expand in progress and set priorities');
+      extra+='<button type="button" class="wb-zoom" data-wb="expand" data-id="work" aria-haspopup="dialog" aria-label="'+zoom+'" title="'+zoom+'">'+icon('expand')+'</button>';
       if(!data.length){
         const message=rest?label('باستراحة','On break'):free?label('لا يوجد عمل','No work'):off?label('لم يبدأ يوم العمل','Day not started'):label('حدّد حالتك أو ابدأ مهمة','Choose a status or start a task');
         const action=off?button('work_start','',label('بدء العمل','Start day')):free?button('work_start','',label('العودة للعمل','Resume work')):button('no_work','',label('لا يوجد عمل','No work'));
-        body='<div class="wb-idle" data-slot="0">'+icon(off?'time':rest?'break':free?'tray':'waste')+'<strong>'+message+'</strong>'+
+        body='<div class="wb-idle">'+icon(off?'time':rest?'break':free?'tray':'waste')+'<strong>'+message+'</strong>'+
           (rest?'':'<div>'+action+'</div>')+'</div>';
       }else{
-        const vacant=s.held?label('بالخلفية','Background'):label('متاح للخلفية','Background slot');
-        body=[0,1,2].map(i=>'<div class="wb-slot" data-slot="'+i+'">'+(data[i]?liveCard(data[i],i):'<div class="wb-vacant">'+icon('layers')+vacant+'</div>')+'</div>').join('');
+        body=data.map((id,i)=>liveCard(id,i)).join('');
       }
     }else if(ready){
       extra='<label class="wb-quick">'+icon('find')+'<input type="search" data-wb-search maxlength="90" value="'+esc(compact)+'" aria-label="'+label('البحث في المستلمة','Search received tasks')+'" placeholder="'+label('العميل أو المهمة','Client or task')+'"></label>'+all;
       body=readyPreview();
-    }else body=data.slice(0,3).map(t=>card(t,k)).join('')||empty();
-    return '<section class="wb-lane wb-'+k+(row?' wb-strip':'')+'" data-lane="'+k+'"><div class="wb-head"><h3>'+icon(row&&k==='new'||ready?'tray':k)+laneTitle(k)+badge(work?data.length+' / 3':data.length)+'</h3>'+extra+'</div><div class="wb-items">'+body+'</div></section>';
+    }else body=(row?data.slice(0,3):data).map(t=>card(t,k)).join('')||empty();
+    const scroll=(work||k==='returned')&&data.length>1;
+    const list=scroll?' class="wb-items wb-scroll" tabindex="0" role="region" aria-label="'+laneTitle(k)+'"':' class="wb-items"';
+    return '<section class="wb-lane wb-'+k+(row?' wb-strip':'')+'" data-lane="'+k+'"><div class="wb-head"><h3>'+icon(row&&k==='new'||ready?'tray':k)+laneTitle(k)+badge(work?data.length+' / 3':data.length)+'</h3>'+extra+'</div><div'+list+'>'+body+'</div></section>';
+  }
+  function scrollEdges(el){
+    el.classList.toggle('wb-above',el.scrollTop>1);
+    el.classList.toggle('wb-below',el.scrollHeight-el.clientHeight-el.scrollTop>1);
+  }
+  function updateEdges(){
+    board?.querySelectorAll('.wb-scroll').forEach(scrollEdges);
   }
   function drawBoard(){
     const s=snapshot,g=s.g;
@@ -183,11 +199,14 @@
     const tabs=['returned','ready'].map(k=>'<button type="button" data-wb="tab" data-id="'+k+'" aria-pressed="'+(activeTab===k)+'">'+laneTitle(k)+badge(s.lanes[k].length)+'</button>').join('');
     const before=board.querySelector('[data-wb-search]'),focused=before&&document.activeElement===before,caret=before?.selectionStart;
     const unfolded=board.querySelector('.wb-distribution details')?.open;
+    const offsets=[...board.querySelectorAll('.wb-scroll')].map(el=>[el.parentElement.dataset.lane,el.scrollTop]);
     board.dataset.tab=activeTab;
     board.innerHTML=top+tools+(g.refreshError?'<p role="alert">'+esc(g.refreshError)+'</p>':'')+
       (g.distribution?'<div class="wb-distribution">'+g.distribution+'</div>':'')+
       '<div class="wb-grid">'+lane('new')+(g.showOpinions?lane('opinion'):'')+'<div class="wb-tabs">'+tabs+'</div>'+
       lane('returned')+lane('ready')+lane('work')+'</div>';
+    for(const [k,y] of offsets)board.querySelector('.wb-'+k+' .wb-items').scrollTop=y;
+    updateEdges();
     if(unfolded&&board.querySelector('.wb-distribution details'))board.querySelector('.wb-distribution details').open=true;
     if(focused){const input=$('[data-wb-search]');input.focus({preventScroll:true});input.setSelectionRange(caret,caret)}
   }
@@ -230,7 +249,7 @@
     const search=label('المهمة أو العميل أو رقم المهمة','Task, client or task number'),back=label('العودة للوحة','Back to board');
     const tip=snapshot.held?icon('break')+label('أنهِ الاستراحة من اللوحة لنقل المهام','End your break on the board to move tasks'):
       icon('grip')+'<span class="rx-wide">'+label('اسحب المهمة لتظهر اللوحة وأفلِتها في «قيد العمل»','Drag a task onto the board and drop it in In progress')+'</span>'+
-      '<span class="rx-narrow">'+label('اسحب من النقاط أو اضغط مطوّلاً للنقل','Drag from the dots or hold a task to move it')+'</span>';
+      '<span class="rx-narrow">'+label('اسحب من النقاط إلى «قيد العمل»','Drag from the dots to In progress')+'</span>';
     screen.innerHTML='<div class="inbox-top"><div class="inbox-title"><span class="inbox-mark">'+icon('tray')+'</span><h2>'+label('المهام المستلمة','Received tasks')+'</h2><span class="inbox-count" aria-live="polite"></span></div>'+
       '<button type="button" data-wb="back" class="inbox-back" aria-label="'+back+'"><span>'+back+'</span>'+icon('prev')+'</button></div>'+
       '<div class="inbox-filters"><div class="inbox-field">'+icon('find')+'<input type="search" data-inbox-search maxlength="90" autocomplete="off" spellcheck="false" aria-label="'+search+'" placeholder="'+search+'" value="'+esc(filter.query)+'">'+
@@ -265,39 +284,44 @@
   }
   function closeReceived(){
     pane='';screen.hidden=true;screen.replaceChildren();board.hidden=false;
+    updateEdges();
     const back=previousFocus?.isConnected?previousFocus:$('[data-wb="expand"][data-id="ready"]');
     back?.focus({preventScroll:true});previousFocus=null;reveal(back);
   }
-  function showPicker(id){
-    if(dialog.open||busy()||owner()!==user||snapshot.held)return;
-    const s=snapshot,current=s.slots[0],index=s.slots.indexOf(id);
-    const running=index>=0,adding=id===side&&!running,task=s.byId.get(id);
-    if(!running&&s.slots.length>=3)return notify(limitText(),true);
-    if(!adding&&!running&&(!task||!s.canStart(task)))return;
-    const heading=adding?label('مهمة جانبية','Side task'):label('نقل المهمة','Move task');
+  function drawPriorities(){
+    const {slots,held}=snapshot;
+    const hint=held?label('المهام متوقفة حتى إنهاء الاستراحة.','Tasks are paused until your break ends.'):
+      label('اسحب المهمة لمكانها. الأولى هي الأساسية والباقي بالخلفية.','Drag a task into place. The first is primary, the rest run in the background.');
+    priorities.querySelector('h3').innerHTML=laneTitle('work')+badge(slots.length+' / 3');
+    priorities.querySelector('p').textContent=slots.length>1||held?hint:'';
+    priorities.querySelector('.wb-items').innerHTML=slots.map((id,i)=>liveCard(id,i,true)).join('')||empty();
+  }
+  function openPriorities(){
+    drawPriorities();
+    priorities.querySelector('[role=status]').hidden=true;
+    priorities.showModal();
+    updateTimers();
+  }
+  function addSideTask(){
+    if(dialog.open||priorities.open||busy()||owner()!==user||snapshot.held||snapshot.presence?.directWork||!api().directWorkEnabled)return;
+    const current=snapshot.slots[0];
+    if(snapshot.slots.length>=3)return notify(limitText(),true);
     const choice=(place,symbol,title,text)=>'<button type="button" data-wb="place" data-place="'+place+'"><span class="place-ico">'+icon(symbol)+'</span><span><b>'+title+'</b><small>'+esc(text)+'</small></span>'+icon('prev')+'</button>';
-    const options=[];
-    if(index!==0){
-      options.push(choice('focus','star',label('كأساسية','As primary'),current?
-        label('تنتقل «','Move “')+titleOf(s,current)+label('» للخلفية','” to background'):
-        label('تنتقل إلى «قيد العمل» ويبدأ احتساب الوقت','Move to In progress and start timing')));
-    }
-    if(current&&(!running||index===0&&s.slots.length>1)){
-      options.push(choice('back','layers',label('بالخلفية','In background'),running?
-        label('تصبح «','Make “')+titleOf(s,s.slots[1])+label('» هي الأساسية','” primary'):
-        label('تظلّ المهمة الأساسية كما هي','Keep your current primary task')));
-    }
-    if(running&&id!==side){
-      options.push(choice('ready','tray',label('إلى مستلمة','Back to Received'),
-        label('يتوقّف العدّاد ويُحفظ الوقت المسجّل','Pause the timer and keep the time logged')));
-    }
-    if(!options.length)return;
-    const description=id===side?label('مهمة جانبية','Side task'):[task?.customer,task&&date(task)&&due(task)].filter(Boolean).join(' · ');
-    dialog.innerHTML='<div class="wb-pick-head"><h3 id="wbPickerTitle">'+heading+'</h3><button type="button" data-wb="cancel" class="pick-close" aria-label="'+label('إلغاء','Cancel')+'">'+icon('close')+'</button></div>'+
-      (adding?'<label class="wb-title-field">'+label('شو عم تشتغل؟','What are you working on?')+'<input data-side-name type="text" required maxlength="160" placeholder="'+label('مثلاً الرد على التعليقات','e.g. Replying to comments')+'"></label>':
-       '<div class="pick-summary"><strong dir="auto" data-mosh-record>'+esc(titleOf(s,id))+'</strong><span data-mosh-record>'+esc(description)+'</span></div>')+
-      options.join('');
-    trigger={id,owner:user,version:task?._version,order:s.slots.join('|'),adding,sideSince:s.presence?.directWorkAt};
+    dialog.innerHTML='<div class="wb-pick-head"><h3 id="wbPickerTitle">'+label('مهمة جانبية','Side task')+'</h3><button type="button" data-wb="cancel" class="pick-close" aria-label="'+label('إلغاء','Cancel')+'">'+icon('close')+'</button></div>'+
+      '<form autocomplete="off"><label class="wb-title-field">'+label('شو عم تشتغل؟','What are you working on?')+'<input data-side-name type="text" dir="auto" required maxlength="160" placeholder="'+label('مثلاً الرد على التعليقات','e.g. Replying to comments')+'"></label>'+
+      desk().directFields(true)+'</form>'+
+      choice('focus','star',label('كأساسية','As primary'),current?
+        label('تنتقل «','Move “')+titleOf(snapshot,current)+label('» للخلفية','” to background'):
+        label('تنتقل إلى «قيد العمل» ويبدأ احتساب الوقت','Move to In progress and start timing'))+
+      (current?choice('back','layers',label('بالخلفية','In background'),label('تظلّ المهمة الأساسية كما هي','Keep your current primary task')):'');
+    const form=dialog.querySelector('form');
+    form.onsubmit=e=>e.preventDefault();
+    desk().setupDirectFields(form);
+    form.oninput=e=>{
+      e.target.setCustomValidity('');
+      if(e.target.name==='billable')form.elements.billable[0].setCustomValidity('');
+    };
+    trigger={owner:user,order:snapshot.slots.join('|')};
     // In the detached mini window the entire dashboard lives under display:none.
     // Host the same picker outside it, then return it to the board on close.
     if(!root.getClientRects().length&&dialog.parentElement===root){
@@ -330,13 +354,13 @@
       signature='';render();
     }
   }
-  async function start(id,index,title){
+  async function start(id,index,options={}){
     const s=desk().boardState(),direct=id===side;
     if(hasHeldTasks(s))return;
     if(s.slots.length>=3)return notify(limitText(),true);
     if(s.slots.includes(id)||!direct&&!snapshot.lanes.ready.concat(snapshot.lanes.returned).some(t=>key(t)===id))return;
     const slots=s.slots.slice();slots.splice(Math.min(index,slots.length),0,id);
-    if(await change(direct?'direct_start':'start',direct?null:id,{slots,title})){
+    if(await change(direct?'direct_start':'start',direct?null:id,{...options,slots})){
       // A successful start removes that task. Keep useful filters, but never
       // reopen an empty search after its last matching task has moved.
       if(pane&&!snapshot.lanes.ready.some(matchesFilter))filter={...defaultFilter(),sort:filter.sort};
@@ -359,9 +383,29 @@
   }
   function reorder(id,index){
     const slots=snapshot.slots.slice(),from=slots.indexOf(id);
-    if(from<0||index<0||index>=slots.length||from===index)return;
-    [slots[from],slots[index]]=[slots[index],slots[from]];
+    if(snapshot.held||from<0||index<0||index>=slots.length||from===index)return;
+    const fresh=desk().boardState();
+    if(!fresh.supported||hasHeldTasks(fresh)||fresh.slots.join('|')!==slots.join('|')||
+      (slots.includes(side)&&fresh.presence?.directWorkAt!==snapshot.presence?.directWorkAt)){
+      render();notify(label('تغيّرت المهام. راجع الترتيب وحاول مجدداً.','Tasks changed. Check the order and try again.'),true);return;
+    }
+    // Insert at the drop boundary. Other tasks keep their relative priority.
+    slots.splice(from,1);
+    slots.splice(index,0,id);
     return change('reorder',id,{slots});
+  }
+  async function moveByKey(e){
+    const handle=e.target.closest('.grab[data-id]');
+    if(!handle||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!handle.getAttribute('aria-keyshortcuts')?.split(' ').includes(e.key))return;
+    e.preventDefault();
+    if(e.repeat||drag||busy()||user!==owner())return;
+    const id=handle.dataset.id;
+    if(e.key==='ArrowLeft')return start(id,snapshot.slots.length);
+    if(e.key==='ArrowRight')return returnToReady(id);
+    const list=priorities.open?priorities:board;
+    if(await reorder(id,snapshot.slots.indexOf(id)+(e.key==='ArrowUp'?-1:1))){
+      list.querySelector('.grab[data-id="'+CSS.escape(id)+'"]')?.focus();
+    }
   }
   function editSearch(e){
     const input=e.target;
@@ -370,12 +414,14 @@
       $('.wb-ready .wb-items').innerHTML=readyPreview();
     }else if(input.matches('[data-inbox-search]')){
       filter.query=input.value;fillList(true);
-    }else if(input.matches('[data-side-name]'))input.setCustomValidity('');
+    }
   }
   function click(e){
     const b=e.target.closest('[data-wb]');
-    if(!b||b.disabled||busy()||user!==owner())return;
+    if(!b||b.disabled||user!==owner())return;
     const {wb:kind,id}=b.dataset;
+    if(kind==='collapse')return priorities.close();
+    if(busy())return;
     if(kind==='open')return inbox().openTask(id);
     if(kind==='claim'||kind==='receive'){
       const t=desk().boardState().rows.find(t=>key(t)===id);
@@ -390,9 +436,9 @@
     });
     if(kind==='all'||kind==='completed')return inbox().showList(kind);
     if(kind==='tab'){activeTab=id;drawBoard();updateTimers();return}
-    if(kind==='expand')return id==='ready'?openReceived():inbox().showList(id);
+    if(kind==='expand')return id==='work'?openPriorities():id==='ready'?openReceived():inbox().showList(id);
     if(kind==='back')return closeReceived();
-    if(kind==='move'||kind==='side')return showPicker(id);
+    if(kind==='side')return addSideTask();
     if(kind==='direct_end')return desk().perform('direct_end');
     if(['work_start','break','no_work'].includes(kind))return desk().perform(kind);
     if(kind==='clearQuery'||kind==='clear'){
@@ -401,99 +447,137 @@
     }
     if(kind==='cancel')dialog.close();
     if(kind==='place'){
-      const input=dialog.querySelector('input'),title=input?.value.trim();
-      if(input&&!title){input.setCustomValidity(label('اكتب اسم المهمة الجانبية','Enter the side task title'));input.reportValidity();return}
-      const fresh=desk().boardState(),t=fresh.rows.find(r=>key(r)===trigger.id);
+      const form=dialog.querySelector('form'),input=form.querySelector('[data-side-name]');
+      const {assignedBy,billable}=form.elements;
+      const title=input.value.trim(),name=assignedBy.value.trim();
+      if(!title)input.setCustomValidity(label('اكتب اسم المهمة الجانبية','Enter the side task title'));
+      if(!name)assignedBy.setCustomValidity(label('اكتب اسم من كلّفك بالعمل','Enter the assigner’s name'));
+      if(!billable.value)billable[0].setCustomValidity(label('حدّد إذا كانت المهمة تحتاج إلى فوترة','Choose whether this task needs billing'));
+      if(!form.reportValidity())return;
+      const fresh=desk().boardState();
       dialog.close();
       if(trigger.owner!==owner()||!fresh.supported||hasHeldTasks(fresh)||trigger.order!==fresh.slots.join('|')||
-        (trigger.id===side?trigger.sideSince!==fresh.presence?.directWorkAt:!t||t._version!==trigger.version)){
+        !api().directWorkEnabled||fresh.presence?.directWork){
         notify(label('تغيّرت المهام. راجع القائمة وحاول مجدداً.','Tasks changed. Review the list and try again.'),true);return;
       }
-      const place=b.dataset.place;
-      if(fresh.slots.includes(trigger.id)){
-        if(place==='ready')return returnToReady(trigger.id);
-        return reorder(trigger.id,place==='focus'?0:1);
-      }
-      return start(trigger.id,place==='focus'?0:fresh.slots.length,title);
+      return start(side,b.dataset.place==='focus'?0:fresh.slots.length,{title,assignedBy:name,billable:billable.value==='yes'});
     }
   }
-  function dropAt(x,y){
-    const node=document.elementFromPoint(x,y),lane=node?.closest('[data-lane]');
-    if(drag.kind==='work'&&drag.id!==side&&node?.closest('[data-wb="tab"][data-id="ready"]')&&board.contains(node))return $('.wb-ready');
-    if(!lane||!board.contains(lane))return null;
-    if(lane.dataset.lane==='ready'&&drag.kind==='work'&&drag.id!==side)return lane;
-    if(lane.dataset.lane!=='work')return null;
-    const slot=node.closest('[data-slot]');
-    if(drag.kind==='start')return slot||lane;
-    return slot&&Number(slot.dataset.slot)<snapshot.slots.length?slot:null;
+  // A boundary is a gap in the displayed list. Removing the source shifts
+  // every boundary below it up one position before the server saves the order.
+  function dropAt(d,x,y){
+    const node=document.elementFromPoint(x,y);
+    if(!node)return null;
+    if(d.expanded){
+      if(!priorities.contains(node)||!priorities.open)return null;
+    }else{
+      if(!board.contains(node))return null;
+      const ready=node.closest('.wb-ready,[data-wb="tab"][data-id="ready"]');
+      if(ready&&d.kind==='work'&&d.id!==side)return {ready};
+      if(!node.closest('.wb-work'))return null;
+      if(d.kind==='start'&&snapshot.slots.length>=3)return {full:true};
+    }
+    const bounds=d.list.getBoundingClientRect();
+    if(d.expanded&&(y<bounds.top-14||y>bounds.bottom+14))return null;
+    const rows=[...d.list.querySelectorAll('.wb-running')].map(el=>el.getBoundingClientRect());
+    // Dropping on the middle of a card takes its place, from either direction.
+    const from=snapshot.slots.indexOf(d.id);
+    const next=rows.findIndex((r,i)=>y<=r.top+r.height/2+(from>=0&&from<i?-4:4));
+    const gap=next<0?rows.length:next;
+    const index=gap-Number(from>=0&&gap>from);
+    if(index===from)return null;
+    const top=gap===0?bounds.top:gap===rows.length?rows[gap-1].bottom:(rows[gap-1].bottom+rows[gap].top)/2;
+    return {index,bounds,top:Math.max(bounds.top,Math.min(top,bounds.bottom))};
   }
   function grab(e){
     if(!e.isPrimary||e.button!==0)return;
     discardClick=false;
     const tile=e.target.closest('[data-drag]');
-    if(!tile||busy()||drag||dialog.open||user!==owner())return;
+    if(!tile||busy()||drag||dialog.open||user!==owner()||snapshot.held)return;
     if(e.target.closest('button:not(.wb-open,.rx-subject,.grab)'))return;
-    const {id,drag:kind}=tile.dataset;
-    const touch=e.pointerType!=='mouse';
-    const d=drag={pointer:e.pointerId,id,kind,x:e.clientX,y:e.clientY,origin:tile,owner:user,
-      version:snapshot.byId.get(id)?._version,prior:snapshot.slots.join('|'),
-      draggable:!touch||!!e.target.closest('.grab')};
-    // Touching the title must allow ordinary scrolling. Only the grip captures
-    // a touch drag. A stationary hold on either opens a non-writing choice.
-    if(touch){
-      d.hold=setTimeout(()=>{
-        if(drag!==d||d.ghost)return;
-        discardClick=true;
-        cancelDrag();
-        if(tile.isConnected&&owner()===d.owner&&!busy())showPicker(id);
-      },460);
-    }else e.preventDefault();
+    // Leave touch swipes on text to the native scroll container.
+    if(e.pointerType!=='mouse'&&!e.target.closest('.grab'))return;
+    const {id,drag:kind}=tile.dataset,expanded=priorities.contains(tile);
+    drag={pointer:e.pointerId,id,kind,x:e.clientX,y:e.clientY,origin:tile,owner:user,
+      version:snapshot.byId.get(id)?._version,prior:snapshot.slots.join('|'),expanded,
+      host:expanded?priorities:root,list:expanded?priorities.querySelector('.wb-items'):$('.wb-work .wb-items')};
+    if(e.pointerType==='mouse')e.preventDefault();
+  }
+  function beginDrag(d){
+    d.host.setPointerCapture(d.pointer);
+    d.top=window.scrollY;d.scroll=$('.received-list')?.scrollTop;
+    d.workY=d.list.scrollTop;
+    if(pane){
+      root.style.setProperty('--rx-height',root.offsetHeight+'px');
+      board.hidden=false;
+    }
+    root.classList.add('receiving-drag');
+    d.origin.classList.add('wb-moving');
+    if(d.kind==='start'){
+      if(snapshot.slots.length>=3)root.classList.add('wb-full');
+      reveal($('.wb-work'));
+    }
+    // A modal lives in the browser's top layer, so its drag preview must too.
+    d.ghost=document.createElement('div');d.ghost.className='received-ghost';d.ghost.setAttribute('aria-hidden','true');
+    if(d.id===side)d.ghost.classList.add('wb-side-task');
+    const meta=d.id===side?label('مهمة جانبية','Side task'):snapshot.byId.get(d.id)?.customer;
+    d.ghost.innerHTML=icon('grip')+'<span data-mosh-record>'+esc(titleOf(snapshot,d.id))+'<small class="ghost-meta">'+esc(meta)+'</small></span>';
+    d.line=document.createElement('div');d.line.className='wb-insert-line';d.line.setAttribute('aria-hidden','true');
+    d.host.append(d.ghost,d.line);
+  }
+  function preview(d){
+    if(d!==drag)return;
+    const {x,y,host,ghost,line,list}=d;
+    const r=host.getBoundingClientRect(),target=dropAt(d,x,y);
+    const left=r.left+host.clientLeft,top=r.top+host.clientTop;
+    ghost.style.left=Math.max(0,Math.min(host.clientWidth-ghost.offsetWidth,x-left-(d.touch?ghost.offsetWidth/2:14)))+'px';
+    const offset=d.touch?35:15;
+    const above=Math.min(y-offset,(target?.top??Infinity)-10)-ghost.offsetHeight;
+    ghost.style.top=((above>=Math.max(0,top)?above:y+offset)-top)+'px';
+    if(d.hover!==target?.ready){
+      d.hover?.classList.remove('wb-over');
+      d.hover=target?.ready;d.hover?.classList.add('wb-over');
+    }
+    line.hidden=!target?.bounds;
+    if(!line.hidden){
+      line.style.left=(target.bounds.left-left+4)+'px';
+      line.style.width=(target.bounds.width-8)+'px';
+      line.style.top=(target.top-top)+'px';
+    }
+    // Keep the pointer over the same column. Reveal clipped rows at either edge.
+    const box=list.getBoundingClientRect();
+    let dy=0;
+    if(x>=box.left&&x<=box.right&&y>=box.top-14&&y<=box.bottom+14){
+      if(y<box.top+28&&list.scrollTop>0)dy=-6;
+      if(y>box.bottom-28&&list.scrollTop+list.clientHeight<list.scrollHeight-1)dy=6;
+    }
+    if(dy)d.frame=requestAnimationFrame(()=>{
+      if(d!==drag)return;
+      list.scrollTop+=dy;
+      preview(d);
+    });
   }
   function move(e){
-    if(!drag||drag.pointer!==e.pointerId)return;
     const d=drag;
+    if(!d||d.pointer!==e.pointerId)return;
     if(!d.ghost){
-      if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<8)return;
-      clearTimeout(d.hold);
-      if(!d.draggable||!root.isConnected||!d.origin.isConnected){
-        discardClick=true;return cancelDrag();
-      }
-      root.setPointerCapture(d.pointer);
-      d.top=window.scrollY;d.scroll=$('.received-list')?.scrollTop;
-      root.style.setProperty('--rx-height',root.offsetHeight+'px');
-      root.classList.add('receiving-drag');board.hidden=false;
-      const returning=d.kind==='work'&&d.id!==side;
-      if(returning)root.classList.add('wb-return-drag');
-      d.origin.classList.add('wb-moving');
-      if(d.kind==='start'&&snapshot.slots.length>=3)root.classList.add('wb-full');
-      const t=snapshot.byId.get(d.id);
-      d.ghost=document.createElement('div');d.ghost.className='received-ghost';d.ghost.setAttribute('aria-hidden','true');
-      d.ghost.innerHTML=icon('grip')+'<span data-mosh-record>'+esc(titleOf(snapshot,d.id))+'<small class="ghost-meta">'+esc(t?.customer)+'</small></span>';
-      root.append(d.ghost);
-      if(d.kind==='start'||pane)reveal($('.wb-work'));
-      else if(returning&&$('.wb-tabs').getClientRects().length){
-        // Keep the running cards under the finger while exposing the drop target.
-        const workTop=$('.wb-work').getBoundingClientRect().top-headerEdge()-8;
-        const excess=$('.wb-ready').getBoundingClientRect().bottom-innerHeight+8;
-        const dy=excess>0?excess:Math.min(0,Math.max(excess,workTop));
-        if(dy)window.scrollBy({top:dy,behavior:'instant'});
-      }
+      if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<6)return;
+      if(!root.isConnected||!d.origin.isConnected||busy())return cancelDrag();
+      beginDrag(d);
     }
     e.preventDefault();
-    const r=root.getBoundingClientRect(),g=d.ghost;
-    g.style.left=Math.max(3,Math.min(r.width-g.offsetWidth-3,e.clientX-r.left-(e.pointerType==='mouse'?8:g.offsetWidth/2)))+'px';
-    g.style.top=Math.max(3,Math.min(r.height-g.offsetHeight-3,e.clientY-r.top-g.offsetHeight-(e.pointerType==='mouse'?9:35)))+'px';
-    const next=dropAt(e.clientX,e.clientY);
-    if(d.hover!==next){d.hover?.classList.remove('wb-over');next?.classList.add('wb-over');d.hover=next}
+    d.x=e.clientX;d.y=e.clientY;d.touch=e.pointerType!=='mouse';
+    cancelAnimationFrame(d.frame);
+    preview(d);
   }
   function cancelDrag(){
     const d=drag;drag=null;
-    if(!d)return;
-    clearTimeout(d.hold);
-    if(!d.ghost)return;
-    if(root.hasPointerCapture(d.pointer))root.releasePointerCapture(d.pointer);
-    d.ghost.remove();d.origin.classList.remove('wb-moving');d.hover?.classList.remove('wb-over');
-    root.classList.remove('receiving-drag','wb-full','wb-return-drag');root.style.removeProperty('--rx-height');board.hidden=!!pane;
+    if(!d||!d.ghost)return;
+    cancelAnimationFrame(d.frame);
+    if(d.host.hasPointerCapture(d.pointer))d.host.releasePointerCapture(d.pointer);
+    d.line.remove();d.ghost.remove();d.origin.classList.remove('wb-moving');d.hover?.classList.remove('wb-over');
+    root.classList.remove('receiving-drag','wb-full');root.style.removeProperty('--rx-height');board.hidden=!!pane;
+    d.list.scrollTop=d.workY;
     if(pane&&$('.received-list')){
       $('.received-list').scrollTop=d.scroll;filter.y=d.scroll;
     }
@@ -501,19 +585,23 @@
     discardClick=true;
     queue();
   }
-  function release(e){
-    if(!drag||drag.pointer!==e.pointerId)return;
-    const d=drag,target=d.ghost&&dropAt(e.clientX,e.clientY);
-    const index=target?.dataset.slot===undefined?snapshot.slots.length:Number(target.dataset.slot);
+  async function release(e){
+    const d=drag;
+    if(!d||d.pointer!==e.pointerId)return;
+    const target=d.ghost&&dropAt(d,e.clientX,e.clientY);
     cancelDrag();
     if(!target||busy()||owner()!==d.owner)return;
     const s=desk().boardState();
     if(!s.supported||hasHeldTasks(s)||s.slots.join('|')!==d.prior||d.id!==side&&s.rows.find(t=>key(t)===d.id)?._version!==d.version){
       notify(label('تغيّرت المهمة. راجع القائمة قبل سحبها من جديد.','The task changed. Check the list and try again.'),true);return;
     }
-    if(d.kind==='start')return start(d.id,index);
-    if(target.dataset.lane==='ready')return returnToReady(d.id);
-    return reorder(d.id,index);
+    if(target.full)return notify(limitText(),true);
+    if(d.kind==='start')return start(d.id,target.index);
+    if(target.ready)return returnToReady(d.id);
+    if(await reorder(d.id,target.index)&&owner()===d.owner&&priorities?.open===d.expanded){
+      const view=d.expanded?priorities:board;
+      view.querySelector('.wb-running[data-id="'+CSS.escape(d.id)+'"]')?.scrollIntoView({block:'nearest',behavior:'instant'});
+    }
   }
   function updateTimers(){
     if(!snapshot)return;
@@ -525,7 +613,7 @@
       const value=known?duration(totals.totals[k]+(k==='task'?totals.totals.direct:0)):'—';
       if(node.textContent!==value)node.textContent=value;
     }
-    for(const node of board.querySelectorAll('[data-wb-clock]')){
+    for(const node of root.querySelectorAll('[data-wb-clock]')){
       const id=node.dataset.wbClock,t=s.byId.get(id),primary=id===s.slots[0],ms=s.slotMs(id);
       const value=(!t&&id!==side||t&&!s.timingFor(t).valid||!ms)?'—':duration(primary?ms.focus:ms.back);
       if(node.textContent!==value)node.textContent=value;
@@ -534,23 +622,39 @@
   function mount(panel){
     root=document.createElement('div');root.id='workBoard';root.className='r35-ui-navigation';
     root.innerHTML='<div role="status" data-wb-note hidden></div><div class="wb-board"></div>'+
+      '<dialog class="wb-priorities" aria-labelledby="wbPriorityTitle"><div class="wb-pick-head"><h3 id="wbPriorityTitle"></h3>'+
+      '<button type="button" class="pick-close" data-wb="collapse" aria-label="'+label('إغلاق','Close')+'">'+icon('close')+'</button></div>'+
+      '<p></p><div role="status" hidden></div><div class="wb-items"></div></dialog>'+
       '<section class="received-screen" hidden></section><dialog class="inbox-picker" aria-labelledby="wbPickerTitle"></dialog>';
     board=$('.wb-board');screen=$('.received-screen');dialog=$('.inbox-picker');
+    priorities=$('.wb-priorities');
+    priorities.addEventListener('close',e=>{
+      if(e.currentTarget!==priorities||priorities.open)return;
+      if(drag?.expanded)cancelDrag();
+      priorities.querySelector('.wb-items').replaceChildren();
+      $('.wb-zoom')?.focus({preventScroll:true});
+    });
     panel.append(root);
+    board.addEventListener('scroll',e=>{
+      if(e.target.matches('.wb-scroll'))scrollEdges(e.target);
+    },{capture:true,passive:true});
     root.addEventListener('click',click);
     root.addEventListener('input',editSearch);
     root.addEventListener('change',e=>{
       if(!e.target.matches('[data-inbox-client],[data-inbox-sort]'))return;
       filter.client=$('[data-inbox-client]').value;filter.sort=$('[data-inbox-sort]').value;fillList(true);
     });
-    root.addEventListener('keydown',e=>{
-      if(e.key==='Enter'&&e.target.matches('[data-side-name]')&&!e.isComposing&&snapshot.slots.length===0)dialog.querySelector('[data-place=focus]').click();
+    root.addEventListener('keydown',moveByKey);
+    dialog.addEventListener('keydown',e=>{
+      if(e.key!=='Enter'||e.isComposing||!e.target.matches('[data-side-name]'))return;
+      e.preventDefault();
+      dialog.querySelector('[name=assignedBy]').focus();
     });
     root.addEventListener('pointerdown',grab);
     root.addEventListener('contextmenu',e=>{
       if(e.target.closest('[data-drag]')&&(drag||discardClick))e.preventDefault();
     });
-    root.addEventListener('lostpointercapture',e=>{if(e.pointerId===drag?.pointer&&e.target===root)cancelDrag()});
+    root.addEventListener('lostpointercapture',e=>{if(e.pointerId===drag?.pointer&&e.target===drag?.host)cancelDrag()});
     root.addEventListener('dragstart',e=>{if(drag)e.preventDefault()});
     // Do not let a release over a control perform a second, unrelated action.
     root.addEventListener('click',e=>{if(e.detail&&discardClick){e.stopImmediatePropagation();e.preventDefault()}},true);
@@ -558,6 +662,7 @@
   }
   function clear(){
     cancelDrag();clearTimeout(noticeTimer);
+    priorities?.close();priorities=null;
     dialog?.close();root?.parentElement?.classList.remove('wb-enabled');root?.remove();
     root=null;board=null;screen=null;dialog=null;user='';snapshot=null;signature='';
     filter=defaultFilter();compact='';activeTab='ready';trigger=null;previousFocus=null;pane='';
@@ -575,17 +680,18 @@
     if(!root||root.parentElement!==panel){if(root)clear();mount(panel)}
     user=owner();snapshot=s;
     if(dialog.open&&s.held)dialog.close();
-    if(dialog.open&&trigger?.adding&&api().directWorkEnabled!==true){
+    if(dialog.open&&api().directWorkEnabled!==true){
       dialog.close();
       notify(label('لم تعد صلاحية بدء مهمة جانبية متاحة.','You can no longer start a side task.'),true);
     }
     const sig=JSON.stringify([user,language(),busy(),s.held,s.slots,s.presence?._version,s.presence?.mode,s.presence?.directWork,
-      s.presence?.directWorkTitle,s.presence?.noWork,api().directWorkEnabled,s.g.completed,s.g.showOpinions,s.g.requests,
+      s.presence?.directWorkTitle,s.presence?.directWorkAssignedBy,s.presence?.directWorkBillable,s.presence?.noWork,api().directWorkEnabled,s.g.completed,s.g.showOpinions,s.g.requests,
       s.g.distribution,s.g.refreshError,s.g.clientFlow,s.day?.date,
       Object.values(s.lanes).map(rows=>rows.map(t=>[key(t),t._version,t.title,t.customer,t.dueDate,t.employeeState,t.followUpActions,t.handoffAvailable])),
       s.slots.map(id=>[s.byId.get(id)?._version,s.byId.get(id)?.handoffAvailable])]);
     if(sig!==signature){
       drawBoard();
+      if(priorities.open)drawPriorities();
       if(pane){filter.y=$('.received-list')?.scrollTop||0;readyScreen()}
       signature=sig;panel.classList.add('wb-enabled');
     }
@@ -598,18 +704,25 @@
   document.addEventListener('mosh:board-side-request',e=>{
     if(root?.isConnected&&api()?.directWorkEnabled===true&&!busy()&&user===owner()){
       e.preventDefault();
-      if(!dialog.open)showPicker(side);
+      addSideTask();
     }
   });
   window.addEventListener('pointermove',move,{passive:false});
   window.addEventListener('pointerup',release);
   window.addEventListener('pointercancel',cancelDrag);
   window.addEventListener('blur',cancelDrag);
+  window.addEventListener('resize',updateEdges);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelDrag()});
   window.addEventListener('keydown',e=>{
+    if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||!root)return;
+    if(drag){e.preventDefault();e.stopImmediatePropagation();cancelDrag();return}
+    if(!priorities?.open)return;
+    if(e.target.closest?.('dialog')!==priorities&&document.querySelector('dialog[open]:not(.wb-priorities)'))return;
+    e.preventDefault();e.stopImmediatePropagation();priorities.close();
+  },true);
+  window.addEventListener('keydown',e=>{
     if(e.key!=='Escape'||!root||dialog?.open||document.querySelector('dialog[open]'))return;
-    if(drag){e.preventDefault();cancelDrag()}
-    else if(pane&&root.getClientRects().length){e.preventDefault();closeReceived()}
+    if(pane&&root.getClientRects().length){e.preventDefault();closeReceived()}
   });
   for(const name of ['mosh:board-render','mosh:tasks-refreshed','mosh:direct-work-setting','mosh:language-changed','mosh:work-manager-changed'])document.addEventListener(name,queue);
   for(const name of ['mosh:session-expired','mosh:logout-complete'])document.addEventListener(name,clear);
