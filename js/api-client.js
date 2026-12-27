@@ -541,6 +541,35 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     document.dispatchEvent(new CustomEvent('mosh:customer-created',{detail:{id:String(saved.id)}}));
     return saved;
   };
+  // Project only a confirmed contact update onto an existing record of the
+  // same version. Never merge the internal sales opinion or private fields.
+  api.acceptCustomerContacts = function(saved,ownerId,expectedVersion) {
+    if (!ready || !api.user || String(api.user.id)!==String(ownerId)) return;
+    const find = snapshot => snapshot?.customers?.find(c=>String(c.id)===String(saved.customerId));
+    const prior = find(baseline);
+    if (!prior) return;
+    const shared = ['id','name','_version','active','marketingProfile','customerPrivate','archiveHistory','createdAt','createdBy','updatedAt','updatedBy'];
+    const fields = ['contact','jobTitle','phone','alternatePhone','whatsapp','email','preferredContact','secondaryContacts'];
+    for (const snapshot of [state,wanted,baseline]) {
+      const current = find(snapshot);
+      if (!current || Number(current._version)>Number(expectedVersion)) continue;
+      // Conceal contact data even when this tab is showing an older profile.
+      // Never advance an unrelated stale marketing draft to the new version.
+      if (saved.customerPrivate) {
+        for (const k of Object.keys(current)) if (!shared.includes(k)) delete current[k];
+        current.customerPrivate=true;
+      }
+      if (Number(current._version)!==Number(expectedVersion)) continue;
+      if (!saved.customerPrivate && !current.customerPrivate) {
+        for (const k of fields) {
+          if (Object.hasOwn(saved,k) && equal(current[k],prior[k])) current[k]=copy(saved[k]);
+        }
+      }
+      current._version=saved._version;
+    }
+    customersCatalog=state.customers;
+    lastSavedStateRaw=JSON.stringify(state);
+  };
   // Serialize with other narrow writes so shared saves cannot restore an older customer.
   api.updateCustomer = function (id, data, version, idempotencyKey, ownerId) {
     const predecessor = taskPending || Promise.resolve();
@@ -927,7 +956,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
-      'marketingTasksOnly','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
+      'marketingTasksOnly','canTrackMarketingCustomers','canUseCustomerContacts','canManageCustomerPrivacy','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
       'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
       'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive',
       'canManagePublishingCards','canUsePublishingCards','canViewPublishingCards'];

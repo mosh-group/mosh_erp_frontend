@@ -151,6 +151,7 @@ function personalTaskHeading(u){
  return '<div class="auth38-my-intro"><h2>'+title+'</h2><p>'+greeting+message+'</p></div>';
 }
 function renderMine(app){
+ if(app==='marketing')window.MoshMarketingClientUI?.closeEmployee();
  if(app==='tasks'&&window.MoshAuth37?.canOpenTasksSection?.()!==true)return false;
  const sec=document.getElementById(app+'App');
  if(sec)delete sec.dataset.r36EmployeeTask;
@@ -174,7 +175,9 @@ function renderMine(app){
  const customerOptions=productiveCustomerOptions(available,customer);
  const rowButtons=rows.map(t=>rowActions(t,app));
  const customerCard=productiveCustomerTaskCard(customer,rows,t=>rowActions(t,app,'فتح التفاصيل'));
- const sig=[filterKey,heading,q,subtasksOnly,customer,customerOptions,customerCard,rowButtons.join('|'),
+ const customerActions=app==='marketing'&&!marketingOnly(app,u)?window.MoshMarketingClientUI?.employeeActions()||'':
+   app==='sales'?window.MoshCustomerContacts?.button()||'':'';
+ const sig=[filterKey,heading,customerActions,q,subtasksOnly,customer,customerOptions,customerCard,rowButtons.join('|'),
   rows.map(x=>[x.id,x._version,x.title,x.parentTaskTitle,x.status,x.employeeState,x.followUp?.stage,x.followUp?.at,x.socialFlow?.stage,x.managerApprovalStatus,x.dueDate,x.assignee].join(':')).join('|')].join('~');
  if(h.dataset.auth38Sig===sig&&h.innerHTML)return true;
  h.dataset.auth38Sig=sig;
@@ -196,7 +199,8 @@ function renderMine(app){
    next.setSelectionRange(start,end);
   }
  });
- h.querySelector('#auth38CustomerFilter')?.addEventListener('change',e=>{customerFilters.set(filterKey,e.target.value);renderMine(app)});h.querySelectorAll('[data-auth38-action]').forEach(b=>b.onclick=()=>void performRowAction(app,b.dataset.auth38ActionTask,b.dataset.auth38Action));h.querySelectorAll('[data-auth38-open]').forEach(b=>b.onclick=()=>openTask(b.dataset.auth38Open,app));if(app==='marketing'&&!marketingOnly(app,u)&&window.MoshTaskInbox49?.canTrackMarketing?.()){h.querySelector('.auth38-my-head')?.insertAdjacentHTML('beforeend','<button type="button" class="btn r35-ui-navigation" data-mr49-list="tracking"><span data-mosh-language-label="Track marketing tasks"><span data-mosh-arabic-source>متابعة مهام التسويق</span></span></button>');}return true}
+ h.querySelector('#auth38CustomerFilter')?.addEventListener('change',e=>{customerFilters.set(filterKey,e.target.value);renderMine(app)});h.querySelectorAll('[data-auth38-action]').forEach(b=>b.onclick=()=>void performRowAction(app,b.dataset.auth38ActionTask,b.dataset.auth38Action));h.querySelectorAll('[data-auth38-open]').forEach(b=>b.onclick=()=>openTask(b.dataset.auth38Open,app));if(customerActions)h.querySelector('.auth38-my-head')?.insertAdjacentHTML('beforeend',customerActions);
+ if(app==='marketing'&&!marketingOnly(app,u)&&window.MoshTaskInbox49?.canTrackMarketing?.()){h.querySelector('.auth38-my-head')?.insertAdjacentHTML('beforeend','<button type="button" class="btn r35-ui-navigation" data-mr49-list="tracking"><span data-mosh-language-label="Track marketing tasks"><span data-mosh-arabic-source>متابعة مهام التسويق</span></span></button>');}return true}
 function restore(app){setTaskOnlyLayout(app,false)}
 function shouldMine(app,u=user()){
  if(!u||u.active===false||u.mustChange)return false;
@@ -210,6 +214,7 @@ function shouldMine(app,u=user()){
 function enforce(app){
  const section=document.getElementById(app+'App');
  if(!user()||!section?.classList.contains('active')||window.MoshOps18?.isOperationPageOpen?.(app))return;
+ if(app==='marketing'&&window.MoshMarketingClientUI?.employeeOpen())return true;
  if(shouldMine(app))return renderMine(app);
  if(section.classList.contains('auth38-task-only'))restore(app);
  return false;

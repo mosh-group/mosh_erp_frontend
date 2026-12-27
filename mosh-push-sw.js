@@ -1,4 +1,4 @@
-/* Native notifications for MOSH. This worker does not cache the application. */
+/* MOSH notifications, share target and offline notice. No app data is cached. */
 'use strict';
 
 const scope = new URL(self.registration.scope);
@@ -110,9 +110,39 @@ async function receiveShare(request) {
   return new Response(null, {status:303, headers:{Location:destination.href, 'Cache-Control':'no-store'}});
 }
 
+// A failed launch must not display a cached session or include anything from
+// the request URL. Reload keeps the original route and pending handoff intact.
+function offlinePage() {
+  return new Response(`<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0e10">
+<title>تعذّر الاتصال بموش</title>
+<style>
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#0b0e10;color:#edece6;font:16px/1.6 system-ui,sans-serif;text-align:center}
+main{padding:24px;max-width:23rem}
+strong{color:#e8c66e;letter-spacing:2px}
+h1{margin:18px 0 6px;font-size:1.5rem}
+p{margin:0 0 24px;color:#c3c5cb}
+button{font:inherit;font-weight:bold;color:#181309;background:#e8c66e;padding:10px 24px;border:0;border-radius:10px;cursor:pointer}
+</style>
+<main>
+  <strong dir="ltr">MOSH ERP</strong>
+  <h1>تعذّر الاتصال بموش</h1>
+  <p>تأكّد من اتصالك بالإنترنت ثم أعد المحاولة.</p>
+  <button type="button" onclick="location.reload()">إعادة المحاولة</button>
+</main>
+</html>`, {status:503, headers:{'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store'}});
+}
+
 self.addEventListener('fetch', event => {
-  if (event.request.method === 'POST' && event.request.url === shareTarget) {
-    event.respondWith(receiveShare(event.request));
+  const {request} = event;
+  if (request.method === 'POST' && request.url === shareTarget) {
+    event.respondWith(receiveShare(request));
+  } else if (request.method === 'GET' && request.mode === 'navigate' &&
+      request.destination === 'document' && appWindow(request.url)) {
+    event.respondWith(fetch(request).catch(offlinePage));
   }
 });
 

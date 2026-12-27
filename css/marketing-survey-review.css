@@ -1,0 +1,43 @@
+#mkSurveyRequests bdi{
+ display:inline-grid;place-items:center;min-width:1.6em;padding:1px 5px;box-sizing:border-box;
+ color:var(--mk-accent);background:var(--mk-gold-bg);border-radius:6px;font-variant-numeric:tabular-nums
+}
+#mkSurveyReview{
+ --panel:#121316;--card:#1a1c20;--text:#f4f3ee;--muted:#c6c8cf;--edge:#383a40;--accent:#f3ce74;
+ background:var(--panel);color:var(--text);padding:0;border:1px solid var(--edge);border-radius:16px;
+ inline-size:min(600px,94vw);max-block-size:85dvh;overflow:auto;overscroll-behavior:contain;
+ text-align:start;font:inherit;font-size:15px;line-height:1.65;overflow-wrap:anywhere;
+ box-shadow:0 16px 70px #0006
+}
+html[data-mosh-theme="light"] #mkSurveyReview{
+ --panel:#fff;--card:#faf9f6;--text:#292822;--muted:#645f57;--edge:#dad6ce;--accent:#72520f
+}
+#mkSurveyReview::backdrop{background:#0009}
+#mkSurveyReview header,#mkSurveyReview .mk-review-actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+#mkSurveyReview header{position:sticky;top:0;justify-content:space-between;padding:14px 18px;background:var(--panel);border-bottom:1px solid var(--edge);z-index:1}
+#mkSurveyReview h2{font-size:18px;line-height:1.5;flex:1;margin:0;color:var(--text)}
+#mkSurveyReview h3{font-size:16px;font-weight:bold;margin:0 0 5px;color:var(--accent)}
+#mkSurveyReview .mk-review-body{display:grid;gap:12px;padding:16px}
+#mkSurveyReview .mk-review-text{white-space:pre-wrap;margin-block:6px 12px}
+#mkSurveyReview article{padding:14px 16px;background:var(--card);border-radius:12px;border:1px solid var(--edge)}
+#mkSurveyReview p{margin:4px 0 9px;color:var(--muted)}
+#mkSurveyReview p:empty{display:none}
+#mkSurveyReview button,#mkSurveyReview textarea{
+ color:var(--text);background:var(--panel);border:1px solid var(--edge);border-radius:9px;font:inherit;
+ min-height:36px;box-sizing:border-box;padding:5px 13px
+}
+#mkSurveyReview button{cursor:pointer;font-weight:bold}
+#mkSurveyReview button:disabled{cursor:wait;opacity:.65}
+#mkSurveyReview button:is(:hover,:focus-visible){border-color:var(--accent)}
+#mkSurveyReview .mk-review-primary{color:#1d1400;background:#efc459;border-color:#f0d36d}
+#mkSurveyReview .mk-review-confirm{border-top:1px solid var(--edge);margin-top:10px;padding-top:10px}
+#mkSurveyReview [data-review=preview],#mkSurveyReview [data-review=restore]{margin-inline-start:auto}
+#mkSurveyReview .mk-review-error:not(:empty){color:#fead96;background:#441d15;padding:10px 16px}
+#mkSurveyReview textarea{display:block;width:100%;margin:6px 0 12px;resize:vertical}
+#mkSurveyReview small{color:var(--accent);white-space:pre-wrap}
+@media(max-width:540px){
+ #mkSurveyReview .mk-review-body{padding:10px}
+ #mkSurveyReview button{padding:6px 9px;min-height:40px}
+ #mkSurveyReview .mk-review-actions button{flex:auto}
+ #mkSurveyReview article{padding:12px}
+}

@@ -1,0 +1,173 @@
+// Narrow contact and manager controls in a real, offline copy of the app.
+const assert=require('node:assert/strict');
+const {chromium}=require('playwright');
+const {setup,origin}=require('./manager_distribution.cjs');
+const {prepare}=require('./marketing_client_ui.cjs');
+const now='2026-01-01T09:30:00Z';
+const api=(r,data)=>r.fulfill({json:{success:true,data}});
+async function test(browser,role,width){
+ const page=await browser.newPage({offline:true,serviceWorkers:'block',viewport:{width,height:900}});
+ page.setDefaultTimeout(5500);
+ const errors=[],writes=[];
+ page.on('pageerror',err=>errors.push(err.message));
+ const sales=role==='sales';
+ const section=sales?'sales':'marketing';
+ await setup(page,boot=>{
+   prepare(boot,role==='reader'?'reader':'manager');
+   boot.user.canUseCustomerContacts=true;
+   if(role==='admin')boot.user.roleId='role_admin';
+   boot.user.canManageCustomerPrivacy=sales;
+   if(sales){
+     boot.user.department='المبيعات';
+     boot.user.moduleOverrides.sales={...boot.user.moduleOverrides.marketing,create:true};
+     boot.state.staffProfiles.find(p=>p.id==='M').department='المبيعات';
+     boot.state.departmentManagers={'المبيعات':'M'};
+   }
+ });
+ const rows=[{customerId:'c0',customerName:'دار ألوان <موقع>',requestedBy:'عضو الفريق',requestedAt:now,reason:'تغيير العنوان',_version:1,canDecide:true},
+  {customerId:'c1',customerName:'المكتبة',requestedBy:'مدير التسويق',requestedAt:now,reason:'طلب ذاتي',_version:1,canDecide:false}];
+ const v={id:'prev/1',actor:'فريق المبيعات',createdAt:now,questionCount:1,answeredCount:1};
+ const customer={customerId:'c0',name:'مقهى ورد',_version:1,contact:'مسؤول الفرع',phone:'009',
+   secondaryContacts:[],canEdit:true,canEditOpinion:true,canManageCustomerPrivacy:sales,canViewPrivate:sales,salesOpinion:'تعليق داخلي'};
+ await page.route('**/api/marketing/surveys/**',route=>{
+   const req=route.request(),url=new URL(req.url());
+   if(req.method()==='POST'){
+     writes.push(req.postDataJSON());
+     return api(route,{_version:2,success:true});
+   }
+   if(url.pathname.endsWith('/requests'))return api(route,{requests:rows});
+   if(url.pathname.endsWith('/history'))return api(route,url.searchParams.has('versionId')?
+     {version:{...v,questions:[{question:'ماذا تفضل؟',answer:'<img src=x>',internalNote:'خاص'}]}}:{versions:[v]});
+   return route.fallback();
+ });
+ await page.route('**/api/customers**',route=>{
+   const req=route.request();
+   if(req.method()==='POST'){
+     const body=req.postDataJSON();writes.push(body);
+     return api(route,{...body,_version:1});
+   }
+   return api(route,{id:'c0',name:customer.name,_version:2,active:true});
+ });
+ await page.route('**/api/customer-contacts**',route=>{
+   const req=route.request(),id=new URL(req.url()).searchParams.get('customerId');
+   if(req.method()==='POST'){
+     const body=req.postDataJSON();writes.push(body);
+     Object.assign(customer,body,{_version:customer._version+1});
+     return api(route,customer);
+   }
+   if(role==='admin'&&id==='c1')return api(route,{customerId:'c1',name:'شركة خاصة',customerPrivate:true,canViewPrivate:true,
+     canEdit:false,canEditOpinion:false,canManageCustomerPrivacy:false,_version:1,privateDetails:{website:'shop.example'},
+     phone:'999',salesOpinion:'للقراءة فقط'});
+   if(!id)return api(route,{customers:[{id:'c0',name:customer.name},{id:'c1',name:'شركة خاصة'}]});
+   return api(route,id==='c0'?customer:{customerId:'c1',name:'شركة خاصة',customerPrivate:true,canViewPrivate:false,
+     canEdit:false,canEditOpinion:false,_version:1,phone:'MUST_NOT_RENDER',salesOpinion:'MUST_NOT_RENDER'});
+ });
+ const d=page.locator('#moshCustomerContacts');
+ const main=page.locator('#marketingExecContentV33');
+ try{
+   await page.goto(origin+'/?section='+section);
+   await page.locator('#'+section+'App.active').waitFor();
+   await page.waitForFunction(()=>window.MoshCustomerContacts&&window.MoshSurveyReview&&window.MoshAuth37?.current());
+   if(sales){
+     await page.evaluate(()=>renderNewCustomerForm());
+     await page.locator('#newCustomerName').fill('اتفاق خاص');
+     await page.locator('#newCustomerPhone').fill('IGNORE');
+     await page.locator('#newCustomerIndustry').fill('IGNORE');
+     await page.locator('#newCustomerPrivate').check();
+     assert(await page.locator('#newCustomerPhone').isHidden());
+     await page.locator('#newCustomerSaveButton').click();
+     await page.locator('#salesDynamic [data-customer-contacts]').first().waitFor();
+     assert.deepEqual(Object.keys(writes[0]).sort(),['customerPrivate','id','name']);
+     assert.equal(writes[0].customerPrivate,true);
+     await page.evaluate(()=>renderCustomerDetails('c0'));
+     await page.locator('#salesDynamic [data-customer-contacts=c0]').click();
+     assert.match(await d.locator('.cc-private').innerText(),/بيانات الفوترة/);
+     await d.locator('input[name=customerPrivate]').check();
+     await d.locator('[type=submit]').click();
+     await d.getByText('حُفظت التعديلات').first().waitFor();
+     assert.deepEqual(writes[1],{customerId:'c0',_version:1,customerPrivate:true});
+     await d.locator('[data-cc=close]').click();
+     const info=page.locator('#salesDynamic');
+     assert.match(await info.innerText(),/عميل خاص/);
+     assert.doesNotMatch(await info.innerText(),/مسؤول الفرع/);
+     const c=await page.evaluate(()=>state.customers.find(c=>c.id==='c0'));
+     assert.equal(c.customerPrivate,true);assert.equal(c.phone,undefined);assert.equal(c.salesOpinion,undefined);
+   }else if(role==='admin'){
+     await page.evaluate(()=>MoshCustomerContacts.open('c1'));
+     assert.equal(await d.locator('[name=phone]').inputValue(),'999');
+     assert(await d.locator('[name=phone]').isDisabled());
+     assert.equal(await d.locator('[name=salesOpinion]').inputValue(),'للقراءة فقط');
+     assert(await d.locator('[name=salesOpinion]').evaluate(n=>n.readOnly));
+     assert.equal(await d.locator('input[name=customerPrivate],[type=submit]').count(),0);
+     await d.locator('summary').click();
+     assert.match(await d.innerText(),/shop\.example/);
+     assert.deepEqual(writes,[]);
+   }else if(role==='reader'){
+     const host=page.locator('#auth38EmployeeTasksHost_marketing');
+     await host.locator('[data-customer-contacts]').click();
+     await d.locator('[type=search]').fill('خاصة');
+     assert.equal(await d.locator('[data-cc-row]').count(),1);
+     await d.locator('[data-cc-row=c1]').click();
+     await d.getByText(/عميل خاص/).first().waitFor();
+     assert.doesNotMatch(await d.innerHTML(),/MUST_NOT_RENDER/);
+     assert.equal(await d.locator('input,textarea').count(),0);
+     await d.locator('[data-cc=list]').click();
+     await d.locator('[type=search]').fill('مقهى');
+     await d.locator('[data-cc-row=c0]').click();
+     await d.locator('[name=phone]').fill('+999');
+     assert.equal(await d.locator('input[name=customerPrivate]').count(),0);
+     await d.locator('[data-cc=add]').click();
+     await d.locator('[name=name]').fill('فرع ثان');
+     await d.locator('[name=salesOpinion]').fill('رأي داخلي');
+     await d.locator('[type=submit]').click();
+     await d.getByText('حُفظت التعديلات').first().waitFor();
+     assert.deepEqual(writes,[{customerId:'c0',_version:1,phone:'+999',salesOpinion:'رأي داخلي',
+       secondaryContacts:[{name:'فرع ثان',phone:'',whatsapp:'',jobTitle:'',email:''}]}]);
+     assert.equal(await d.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
+     const c=await page.evaluate(()=>state.customers.find(c=>c.id==='c0'));
+     assert.equal(c._version,2);assert.equal(c.phone,'+999');assert.equal(c.salesOpinion,undefined);
+     assert.equal(c.marketingProfile.discoveryQuestions.length,15);
+     await page.keyboard.press('Escape');await d.waitFor({state:'detached'});
+     await host.locator('[data-client-profiles]').click();
+     await main.locator('[data-id=c0]').first().waitFor();
+     assert.equal(await page.locator('#mkSurveyRequests').count(),0);
+   }else{
+     await page.evaluate(()=>MoshMarketingV33.openDashboard());
+     const button=main.locator('#mkSurveyRequests');
+     await button.locator('bdi',{hasText:'2'}).waitFor();
+     await button.click();
+     const review=page.locator('#mkSurveyReview');
+     await review.locator('[data-review=approve]').click();
+     assert.equal(await review.locator('[data-review=reject]').count(),1);
+     await review.locator('textarea').fill('مراجعة');
+     await review.locator('[type=submit]').click();
+     await review.getByText('فُتح التعديل').first().waitFor();
+     assert.deepEqual(writes[0],{customerId:'c0',_version:1,action:'approve',reason:'مراجعة'});
+     await review.locator('[data-review=close]').click();
+     await page.evaluate(()=>MoshSurveyReview.history('c0','أعمال الشركة',2,()=>window.restoreConfirmed=true));
+     await review.locator('[data-review=preview]').click();
+     await review.locator('[data-review=restore]').click();
+     assert.equal(await review.locator('img').count(),0);
+     assert.match(await review.innerText(),/<img src=x>/);
+     assert.equal(writes.length,1);
+     await review.locator('[data-review=confirm]').click();
+     await page.waitForFunction(()=>window.restoreConfirmed);
+     assert.deepEqual(writes[1],{customerId:'c0',versionId:'prev/1',_version:2});
+     await page.evaluate(()=>renderNewCustomerForm());
+     assert.equal(await page.locator('#newCustomerPrivate').count(),0);
+   }
+   assert.deepEqual(errors,[]);
+ }catch(e){console.error(role,errors,writes,await page.locator('#'+section+'App').innerText().then(s=>s.slice(0,300)));throw e}
+ finally{await page.close()}
+}
+(async()=>{
+ const browser=await chromium.launch({channel:process.env.MOSH_TEST_BROWSER||'chrome',headless:true,
+  args:['--disable-background-networking','--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND']});
+ try{
+   await test(browser,'reader',390);
+   await test(browser,'manager',1440);
+   await test(browser,'sales',1440);
+   await test(browser,'admin',1440);
+   console.log('PASS customer contact permissions, privacy, survey review and history');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

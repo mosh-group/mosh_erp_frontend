@@ -1,0 +1,168 @@
+/* Shared by the customer page and the employee's native preview dialog. */
+body.msv-public,
+dialog.msv-preview {
+  margin: 0;
+  background: #0a0b0d;
+  color-scheme: dark;
+  color: #f4f3ee;
+  font: 16px/1.65 system-ui, "Geeza Pro", Tahoma, sans-serif;
+}
+dialog.msv-preview {
+  width: min(1136px, 96vw);
+  max-width: 100%;
+  max-height: 94vh;
+  max-height: 94dvh;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #484034;
+  border-radius: 16px;
+}
+dialog.msv-preview::backdrop { background: rgb(0 0 0 / 78%); }
+.msv-preview .msv-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 22px;
+  text-align: end;
+  background: #16181b;
+  border-bottom: 1px solid #2e3136;
+}
+.msv-page {
+  --msv-line: #303237;
+  --msv-ink: #f4f3ee;
+  --msv-gold: #edc671;
+  --msv-muted: #b9bdc6;
+  --msv-green: #79d9b0;
+  --msv-offset: 14px;
+  max-width: 1096px;
+  margin: 26px auto;
+  padding: 0 28px 26px;
+  direction: rtl;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.msv-preview .msv-page { --msv-offset: 74px; margin-top: 16px; }
+.msv-page, .msv-page * { box-sizing: border-box; }
+.msv-page [hidden], .msv-page p:empty { display: none !important; }
+.msv-page :is(h1,h2,p) { margin: 0; padding: 0; }
+.msv-page :is(h1,h2) { font-weight: 680; line-height: 1.45; }
+.msv-page h2 { color: var(--msv-gold) !important; font-size: 20px !important; }
+.msv-page :is(h2,textarea,.msv-notice) { scroll-margin-top: var(--msv-offset); }
+.msv-page :focus-visible, .msv-preview .msv-close:focus-visible { outline: 2px solid #edc671; outline-offset: 2px; }
+.msv-page button, dialog.msv-preview .msv-close {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 15px;
+  min-height: 42px;
+  background: #1b1d21;
+  color: #f4f3ee;
+  border: 1px solid #34373b;
+  border-radius: 9px;
+  cursor: pointer;
+  font: 600 14px/1.55 system-ui, "Geeza Pro", Tahoma, sans-serif;
+  touch-action: manipulation;
+}
+.msv-page button:hover, dialog.msv-preview .msv-close:hover { background: #24272d; border-color: #656770; }
+.msv-page button:disabled { opacity: .62; cursor: wait; }
+.msv-page .msv-gold { background: #f3c342; border-color: #f2ce61; color: #221900; font-weight: 700; }
+.msv-page .msv-gold:hover { background: #ffd96d; border-color: #ffdb82; }
+.msv-page .msv-row { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.msv-page .mosh-group-brand { width: 153px; margin: 0; filter: brightness(1.16) saturate(.9); }
+.msv-page :is(.msv-welcome,.msv-side,.msv-block,.msv-actions,.msv-notice) {
+  border: 1px solid var(--msv-line);
+  background: #141619;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+.msv-page .msv-welcome {
+  background: linear-gradient(108deg,#29241a 0,#181818 49%,#131416 90%);
+  border-color: #484034;
+  padding: 22px 30px 25px;
+  margin-bottom: 20px;
+}
+.msv-page .msv-tag { font-size: 13px; color: var(--msv-gold); background: #27241d; border: 1px solid #514637; padding: 4px 12px; border-radius: 20px; }
+.msv-page .msv-welcome h1 { font-size: 26px !important; color: var(--msv-ink) !important; margin: 18px 0 5px; }
+.msv-page .msv-welcome h1 bdi { color: var(--msv-gold); }
+.msv-page .msv-welcome p { font-size: 15px; color: #d0cfc9; }
+.msv-page .msv-layout { display: grid; grid-template-columns: 244px minmax(0,1fr); gap: 20px; align-items: start; }
+.msv-page .msv-side { padding: 16px; position: sticky; top: var(--msv-offset); }
+.msv-page .msv-meter { margin-bottom: 10px; padding-bottom: 15px; border-bottom: 1px solid var(--msv-line); }
+.msv-page .msv-meter span { color: var(--msv-gold); font-size: 13px; }
+.msv-page progress { display: block; appearance: none; height: 6px; border: 0; width: 100%; margin-top: 10px; background: #393a3f; border-radius: 12px; overflow: hidden; }
+.msv-page progress::-webkit-progress-bar { background: #393a3f; }
+.msv-page progress::-webkit-progress-value { background: var(--msv-gold); }
+.msv-page progress::-moz-progress-bar { background: var(--msv-gold); }
+.msv-page .msv-side nav { max-height: 50vh; overflow-y: auto; scrollbar-width: thin; }
+.msv-page button.msv-jump { width: 100%; justify-content: space-between; text-align: start; background: none; color: #d9d9dc; font-weight: 500; padding: 10px 5px; border: 0; border-radius: 6px; }
+.msv-page .msv-jump:focus-visible { outline-offset: -2px; }
+.msv-page .msv-jump span { color: var(--msv-muted); font-size: 12px; flex-shrink: 0; }
+.msv-page .msv-jump .msv-done { color: var(--msv-green); }
+.msv-page .msv-sections summary { cursor: pointer; font-size: 14px; color: var(--msv-gold); padding: 4px; }
+.msv-page .msv-sections[open] summary { margin-bottom: 6px; }
+.msv-page .msv-block h2 { padding: 13px 20px; border-radius: 14px 14px 0 0; background: #211f19; }
+.msv-page .msv-mode { margin-bottom: 12px; }
+.msv-page .msv-field { padding: 18px 22px 21px; border-top: 1px solid var(--msv-line); }
+.msv-page .msv-field label { display: block; font-size: 16px; color: var(--msv-ink); line-height: 1.8; font-weight: 540; }
+.msv-page .msv-number { color: var(--msv-gold); display: inline-block; font-size: 14px; margin-inline-end: 8px; }
+.msv-page .msv-required { color: var(--msv-gold); font-size: 13px; margin-inline-start: 8px; white-space: nowrap; }
+.msv-page .msv-field textarea {
+  display: block;
+  font: 16px/1.65 system-ui, "Geeza Pro", Tahoma, sans-serif !important;
+  background: #0d0e10 !important;
+  border: 1px solid #383b41 !important;
+  color: var(--msv-ink) !important;
+  border-radius: 8px;
+  padding: 10px 13px;
+  width: 100%;
+  min-height: 79px !important;
+  resize: vertical;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.msv-page .msv-field textarea:focus { border-color: var(--msv-gold) !important; outline: none; }
+.msv-page .msv-field textarea[aria-invalid] { border-color: #efa28c !important; }
+.msv-page .msv-field textarea:placeholder-shown { direction: rtl; }
+.msv-page textarea::placeholder { color: #9499a3; opacity: 1; }
+.msv-page .msv-answer { margin-top: 8px; white-space: pre-wrap; color: var(--msv-green); line-height: 1.75; }
+.msv-page .msv-empty, .msv-page .msv-hint { color: var(--msv-muted); font-size: 14px; }
+.msv-page .msv-field .msv-revise { margin-top: 6px; padding: 3px 0; border: 0; background: transparent; color: var(--msv-gold); }
+.msv-page .msv-revise:hover { text-decoration: underline; }
+.msv-page .msv-actions { padding: 16px 20px; }
+.msv-page .msv-actions p { color: var(--msv-muted); font-size: 14px; flex: 1 1 245px; }
+.msv-page .msv-actions .msv-error { margin-bottom: 12px; }
+.msv-page .msv-actions .msv-error, .msv-page textarea[aria-invalid] + .msv-hint { color: #ffb3a0; }
+.msv-page .msv-notice { text-align: center; max-width: 570px; margin: 12vh auto 0; padding: 40px 20px; }
+.msv-page .msv-notice .mosh-group-brand { margin: 0 auto 25px; }
+.msv-page .msv-notice p { margin: 12px 0 0; color: var(--msv-muted); }
+.msv-page .msv-notice button { margin-top: 20px; }
+@media (max-width: 960px) {
+  .msv-page { padding-inline: 18px; }
+  .msv-page .msv-layout { grid-template-columns: 207px minmax(0,1fr); gap: 12px; }
+  .msv-page .msv-side { padding: 11px; }
+}
+@media (max-width: 720px) {
+  dialog.msv-preview { width: 100%; max-height: 100dvh; border-radius: 0; border: 0; }
+  .msv-preview .msv-bar { padding-inline: 13px; }
+  .msv-page { padding-inline: 13px; margin: 15px auto; }
+  .msv-page .msv-layout { display: block; }
+  .msv-page .msv-welcome { padding: 17px 16px; }
+  .msv-page .msv-welcome h1 { font-size: 22px !important; }
+  .msv-page .mosh-group-brand { width: 125px; }
+  .msv-page .msv-side { position: static; padding: 13px; }
+  .msv-page .msv-side nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  .msv-page .msv-side button.msv-jump { flex-grow: 1; width: auto; background: #1b1d21; padding: 7px 10px; font-size: 13px; min-height: 44px; }
+  .msv-page .msv-meter { padding: 0; border: 0; margin-bottom: 5px; }
+  .msv-page .msv-sections summary { font-size: 13px; padding: 5px 0 0; }
+  .msv-page .msv-side { margin-bottom: 13px; }
+  .msv-page .msv-field, .msv-page .msv-actions { padding: 14px 15px; }
+  .msv-page .msv-actions button { width: 100%; }
+}
+@media (max-width: 380px) {
+  .msv-page .msv-tag { padding: 3px 8px; font-size: 12px; }
+  .msv-preview .msv-welcome .mosh-group-brand { width: 104px; }
+}

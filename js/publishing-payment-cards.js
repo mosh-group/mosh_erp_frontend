@@ -73,7 +73,7 @@
   async function open(readOnly=false) {
     if (!available(readOnly)||view?.saving) return;
     clear();
-    const v=view={readOnly,session:ui.snapshot(),screen:readOnly?'report':'main',cards:[],card:null,from:'',to:''};
+    const v=view={readOnly,session:ui.snapshot(),screen:readOnly?'report':'main',cards:[],card:null,from:'',to:'',filter:'all',customerKey:''};
     await load(v);
   }
   async function load(v,id=v.card?.id,refresh=true) {
@@ -93,6 +93,10 @@
       const card=selected?await get(path+'/'+encodeURIComponent(selected.id)):null;
       if (!active(v)||v.read!==read) return;
       if (selected&&(!Array.isArray(card?.entries)||card.id!==selected.id)) throw new Error(tr('تعذّر تحميل البطاقة.','Unable to load card.'));
+      if (v.card?.id!==card?.id) {
+        v.filter='all';
+        v.customerKey='';
+      }
       v.card=card;
       render(v);
     } catch(e) {
@@ -123,6 +127,30 @@
         <div class="pc-clients">${affected(rows,c.currency)}</div></details>`:''}</section>`;
   }
 
+  function reportFilters() {
+    const choices=[['all',tr('كل الحركات','All transactions')],['funding',tr('تمويل العملاء','Customer funding')],
+      ['expense',tr('مشتريات عامة','General purchases')]];
+    return `<div class="pc-filters">
+      <div class="pc-kinds" role="group" aria-label="${tr('نوع الحركة','Transaction type')}">
+        ${choices.map(([k,label])=>`<button type="button" class="r35-ui-navigation" data-pc-filter="${k}">${label}</button>`).join('')}
+      </div>
+      <label><span>${tr('العميل','Customer')}</span><select name="fundedCustomer" aria-label="${tr('العميل الذي تم تمويله','Funded customer')}"></select></label>
+    </div>`;
+  }
+  function showCustomers(v) {
+    const select=$('[name=fundedCustomer]');
+    const caption=v.filter==='funding'?tr('كل العملاء','All customers'):tr('اختر عميلاً لعرض تمويلاته','Select customer to view funding');
+    select.replaceChildren(new Option(caption,''));
+    for (const [key,label] of v.statement.customers) {
+      const opt=new Option(label,key);
+      opt.dataset.moshRecord='';
+      select.add(opt);
+    }
+    select.value=v.customerKey;
+    select.disabled=select.options.length<2;
+    if (select.disabled) select.options[0].text=tr('لا يوجد تمويل في الفترة','No funding in this period');
+  }
+
   function render(v,message='') {
     const report=v.screen==='report', c=v.card;
     const heading=report?tr('تقرير بطاقات الدفع','Payment card report'):tr('بطاقات الدفع','Payment cards');
@@ -138,7 +166,8 @@
       <label>${tr('إلى','To')}<input name="to" type="date" value="${E(v.to)}"></label>
       ${btn('reset',tr('كل الفترات','All dates'))}
       ${btn('print',tr('طباعة التقرير','Print report'),'pc-gold')}</div>
-      ${c.openingPending?`<p role="status" class="pc-pending">${pendingLabel()}</p>`:''}<div id="pcTotals"></div><div id="pcClosing"></div>`:
+      ${reportFilters()}
+      ${c.openingPending?`<p role="status" class="pc-pending">${pendingLabel()}</p>`:''}<div id="pcTotals" aria-live="polite"></div><div id="pcClosing"></div>`:
       `<div class="pc-overview">${identity(c)}
         <div class="pc-actions">
           ${c.openingPending?`<div class="pc-summary">${importSummary(c.history,c.currency)}</div>
@@ -157,6 +186,18 @@
       '<section id="pcLedger"></section>',report&&!v.readOnly);
     $('[name=card]').onchange=e=>void load(v,e.target.value,false);
     if (report) {
+      for (const button of dialog.querySelectorAll('[data-pc-filter]')) {
+        button.onclick=()=>{
+          v.filter=button.dataset.pcFilter;
+          v.customerKey='';
+          history(v);
+        };
+      }
+      $('[name=fundedCustomer]').onchange=e=>{
+        v.customerKey=e.target.value;
+        v.filter='funding';
+        history(v);
+      };
       for (const name of ['from','to']) {
         $('[name='+name+']').onchange=e=>{v[name]=e.target.value;history(v);};
       }
@@ -172,33 +213,42 @@
       $('[data-pc=print]').disabled=true;
       $('#pcClosing').replaceChildren();
       v.statement=null;
+      for (const button of dialog.querySelectorAll('[data-pc-filter]')) {
+        button.setAttribute('aria-pressed',String(button.dataset.pcFilter===v.filter));
+      }
+      $('#pcTotals').classList.toggle('pc-filtered',v.filter!=='all');
     }
     if (from && to && from>to) {
+      $('[name=fundedCustomer]').disabled=true;
       $('#pcTotals').innerHTML=`<p role="alert">${tr('تاريخ البداية بعد تاريخ النهاية.','The start date is after the end date.')}</p>`;
       root.replaceChildren();
       return;
     }
     let list=statement.rowsOf(c);
     if (report) {
-      v.statement=statement.report(c,list,from,to,equivalent);
+      v.statement=statement.report(c,list,from,to,equivalent,v.filter,v.customerKey);
+      showCustomers(v);
       list=v.statement.list;
       $('#pcTotals').innerHTML=v.statement.totals;
       $('#pcClosing').innerHTML=v.statement.breakdown;
       $('[data-pc=print]').disabled=false;
     }
-    root.innerHTML=`<h3>${tr('سجل الحركات','Transactions')} <small>(${list.length})</small></h3>`+
-      (list.map(e=>entryRow(e,c.currency,!report&&!c.openingPending)).join('')||`<p class="pc-empty">${tr('لا توجد حركات خلال هذه الفترة.','No transactions in this period.')}</p>`);
+    const scope=report&&v.statement.label;
+    root.innerHTML=`<h3>${scope||tr('سجل الحركات','Transactions')} <small>(${list.length})</small></h3>`+
+      (list.map(e=>entryRow(e,c.currency,!report&&!c.openingPending,!!scope)).join('')||`<p class="pc-empty">${tr('لا توجد حركات خلال هذه الفترة.','No transactions in this period.')}</p>`);
   }
-  function entryRow(e,code,manage) {
+  function entryRow(e,code,manage,filtered) {
     const canCorrect=manage&&!e.corrected&&['deposit','expense','funding'].includes(e.kind);
     const hasFee=['expense','funding'].includes(e.originalKind||e.kind);
     return `<article class="pc-entry" data-kind="${E(e.kind)}">
-      <div class="pc-subject"><strong>#${e.seq} · ${e.label}</strong> ${statement.info(e,code)}
+      <div class="pc-subject"><strong>#${e.seq} · ${e.label}</strong> ${statement.info(e,code,filtered)}
       <small>${statement.stamp(e)} · ${record(e.by)}</small></div>
       <div class="pc-change"><strong class="${e.credit?'pc-credit':'pc-debit'}">${statement.movement(e,code)}</strong>
-      ${!hasFee?'':`<small>${money(e.amountCents,code)} + ${tr('عمولة','Fee')} ${money(e.feeCents,code)} ${e.keepFee?'':`<bdi dir="ltr">(${e.feeBps/100}%)</bdi>`}</small>`}
+      ${!hasFee?'':`<small>${filtered?'':money(e.amountCents,code)+' + '}${tr('عمولة','Fee')} ${money(e.feeCents,code)} ${e.keepFee?'':`<bdi dir="ltr">(${e.feeBps/100}%)</bdi>`}</small>`}
       </div>
-      <div class="pc-after"><small>${tr('الرصيد بعد الحركة','Balance after')}</small>${money(e.balanceCents,code)}${equivalent(e.balanceCents,e.usdRateMicros)}
+      <div class="pc-after">${filtered?
+        `<small>${tr('قبل العمولة','Before fee')}</small>${money(e.amountCents,code)}`:
+        `<small>${tr('الرصيد بعد الحركة','Balance after')}</small>${money(e.balanceCents,code)}${equivalent(e.balanceCents,e.usdRateMicros)}`}
       ${canCorrect?`<button type="button" class="r35-ui-navigation" data-pc="correct" data-entry="${E(e.id)}">${tr('تعديل أو إلغاء','Edit or void')}</button>`:''}</div></article>`;
   }
 

@@ -9,12 +9,12 @@ const base = 'https://mosh.example/erp/';
 const endpoint = base + 'share-target';
 const file = new File(['synthetic'], 'عمل.txt', {type:'text/plain'});
 
-function environment() {
+function environment(fetch) {
   const listeners = {}, registrations = [];
   let now = Date.now();
   const common = {URL, Response, File, atob, crypto, Date:{now:()=>now}, setTimeout(){}, clearTimeout(){}};
   const self = {registration:{scope:base}, addEventListener:(name, fn) => { listeners[name] = fn; }};
-  vm.runInNewContext(source('mosh-push-sw.js'), {...common, self});
+  vm.runInNewContext(source('mosh-push-sw.js'), {...common, self, fetch});
 
   function intercept(request) {
     let result;
@@ -62,6 +62,37 @@ function environment() {
   }
   return {share, post, intercept, message, page, registrations, expire:()=>{now += 300001;}};
 }
+
+test('only failed app launches receive a private-data-free retry page, never API responses or HTTP errors', async () => {
+  const launch = {method:'GET', mode:'navigate', destination:'document', url:base};
+  const requests = [];
+  let response;
+  const app = environment(async request => {
+    requests.push(request);
+    if (response) return response;
+    throw new TypeError('offline');
+  });
+  for (const other of [
+    {method:'POST'}, {mode:'same-origin'}, {destination:'iframe'}, {url:base + 'api/session'},
+    {url:base + 'other.html'}, {url:'https://other.example/erp/'}, {url:endpoint},
+  ]) assert.equal(app.intercept({...launch, ...other}), undefined);
+  assert.equal(requests.length, 0);
+
+  for (const url of [base, base + 'index.html?section=private_route']) {
+    const fallback = await app.intercept({...launch, url});
+    assert.equal(fallback.status, 503);
+    assert.equal(fallback.headers.get('cache-control'), 'no-store');
+    assert.match(fallback.headers.get('content-type'), /text\/html/);
+    const html = await fallback.text();
+    assert.match(html, /إعادة المحاولة/);
+    assert.doesNotMatch(html, /private_route/);
+  }
+  for (const status of [200, 401, 503]) {
+    response = new Response('server result', {status});
+    assert.equal(await app.intercept(launch), response);
+    assert.equal(requests.at(-1), launch);
+  }
+});
 
 test('explicit Apple shortcut paste decodes only tagged PDF data into an attachment', async () => {
   const {decodePDF}=environment().page('#moshShare=clipboard').window.MoshShareReceiver;

@@ -7,7 +7,7 @@ const executablePath=process.env.CHROMIUM_PATH||process.env.MOSH_CHROME;
 const skip=!chromium?'Playwright not installed':!executablePath&&!fs.existsSync(chromium.executablePath())&&'Chromium unavailable';
 const source=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
 
-test('installed target path handles a form navigation without a server POST, then consumes the PDF once',{skip},async t=>{
+test('installed app consumes a local PDF once and can retry a later offline launch',{skip},async t=>{
  const scripts=new Map(['mosh-push-sw.js','js/mosh-share-receiver.js'].map(f=>['/erp/'+f,source(f)]));
  const manifest=JSON.parse(source('api-map.json'));
  assert.match(source('index.html'),/<link rel="manifest" href="api-map.json">/);
@@ -21,7 +21,7 @@ test('installed target path handles a form navigation without a server POST, the
    res.setHeader('Content-Type','application/javascript');
    res.end(scripts.get(req.url));return;
   }
-  if(req.url!=='/erp/index.html'){res.writeHead(404);res.end();return;}
+  if(req.url.split('?')[0]!=='/erp/index.html'){res.writeHead(404);res.end();return;}
   res.setHeader('Content-Type','text/html;charset=utf-8');
   res.end('<script src="./js/mosh-share-receiver.js"></script><form><input type="file" name="files"><button>Share</button></form>');
  });
@@ -55,4 +55,17 @@ test('installed target path handles a form navigation without a server POST, the
   if(!payload?.files)return payload;
   return [payload.files[0].name,await payload.files[0].text(),await window.MoshShareReceiver.take()];
  }),['example.pdf',bytes,null]);
+
+ await page.context().setOffline(true);
+ const retryUrl=base+'index.html?section=social#entry';
+ const unavailable=await page.goto(retryUrl);
+ assert.equal(unavailable.status(),503);
+ assert.equal(unavailable.headers()['cache-control'],'no-store');
+ assert.equal(await page.locator('form').count(),0);
+ const retry=page.getByRole('button',{name:'إعادة المحاولة'});
+ await retry.waitFor();
+ await page.context().setOffline(false);
+ await Promise.all([page.waitForEvent('load'),retry.click()]);
+ assert.equal(page.url(),retryUrl);
+ await page.locator('form').waitFor();
 });
