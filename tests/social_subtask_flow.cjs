@@ -1451,7 +1451,8 @@ test('workdesk and inbox render the handoff instead of ordinary submission, incl
   const find=()=>ctx.state.salesTasks[0];
   const common={window,find,task:find,myShare:flow.myShare,user:()=>window.MoshApi.user,employee:()=>window.MoshApi.user,
     allowed:()=>true,esc:String,labels:String,text:String,icon:String,mine:()=>true,errors:new Map()};
-  const desk=vm.runInNewContext(part(workdesk,'function actionButtons(','function renderTask(')+
+  const desk=vm.runInNewContext(part(workdesk,'const heldSlots=',"let selected=")+
+    part(workdesk,'function actionButtons(','function renderTask(')+
     part(workdesk,'async function perform(','async function refresh(')+'({actionButtons,perform})',
     {...common,busy:false,now:()=>42,R:receipts,A:{workdeskUncertain:()=>false},M:{taskTiming:()=>({valid:true})},
       confirmedSlots:null,daySnapshot:null,reportLoaded:true,directDialogId:'wdDirectEnd',$:()=>null,presence:()=>({record:null}),resetOwner(){},running:()=>[]});

@@ -321,22 +321,25 @@ function setArchiveBillingFilter(value){archiveBillingFilter=['all','invoiced','
 const archiveSections={
  tasks:['archiveTabTasks','archiveTaskListsContent'],
  cancelled:['r34CancelledTab','archiveCancelledContent'],
+ direct:['archiveTabDirect','archiveDirectContent'],
  packages:['r34PackageArchive','archivePackagesContent'],
  audit:['archiveTabAudit','archiveAuditContent']
 };
 function leaveArchiveLists(){
  document.getElementById('archiveCancelledContent')?.replaceChildren();
  window.MoshCustomerPackages?.clearArchive?.();
+ window.MoshDirectWorkArchive?.clear();
 }
 document.addEventListener('mosh:section-enter',event=>{
- if(event.detail?.app!=='archive'&&['cancelled','packages'].includes(archiveTaskSection)){
+ if(event.detail?.app!=='archive'&&['cancelled','packages','direct'].includes(archiveTaskSection)){
   leaveArchiveLists();
   archiveTaskSection='tasks';
  }
 });
 function openArchiveSection(mode='tasks'){
  if(mode==='invoiced'||mode==='no_invoice'){archiveBillingFilter=mode;mode='tasks';}
- if(!Object.hasOwn(archiveSections,mode)||(mode==='packages'&&!window.MoshCustomerPackages?.available()))mode='tasks';
+ if(!Object.hasOwn(archiveSections,mode)||(mode==='packages'&&!window.MoshCustomerPackages?.available())||
+    (mode==='direct'&&!window.MoshDirectWorkArchive?.available()))mode='tasks';
  if(archiveTaskSection!==mode)leaveArchiveLists();
  archiveTaskSection=mode;
  for(const [key,[button,content]] of Object.entries(archiveSections)){
@@ -354,6 +357,7 @@ function openArchiveSection(mode='tasks'){
 }
 function refreshCurrentArchiveSection(){
  if(archiveTaskSection==='audit')return renderArchive();
+ if(archiveTaskSection==='direct')return window.MoshDirectWorkArchive.open(document.getElementById('archiveDirectContent'));
  if(archiveTaskSection==='cancelled')return window.MoshGovernance34.refreshCancelled(document.getElementById('archiveCancelledContent'));
  if(archiveTaskSection==='packages'){
   if(!window.MoshCustomerPackages?.available())return openArchiveSection('tasks');

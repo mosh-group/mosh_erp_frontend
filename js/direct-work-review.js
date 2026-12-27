@@ -80,7 +80,7 @@
     return '<div class="dwr-heading"><strong>'+record(item.employeeName)+'</strong> · '+record(item.department)+'</div>'+
       '<div class="r34-muted">'+label('من','From')+' '+record(stamp(start))+
       ' '+label('إلى','to')+' '+record(stamp(end))+
-      ' · '+label('المدة','Duration')+' '+record(window.MoshWorkdayModel50.duration(end-start))+'</div>'+
+      ' · '+label('المدة','Duration')+' '+record(window.MoshWorkdayModel50.duration(item.durationMs??(end-start)))+'</div>'+
       '<p class="dwr-description">'+record(item.description)+'</p>'+
       '<div>'+label('بتكليف من','Assigned by')+' · '+record(item.assignedBy)+'</div>';
   }

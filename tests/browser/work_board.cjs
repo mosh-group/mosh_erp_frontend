@@ -52,14 +52,36 @@ async function fixture(page){
   await page.route(origin+'/api/r19/notifications*',route=>route.fulfill({json:{success:true,data:{items:[],directWorkEnabled:true}}}));
   await page.route(origin+'/api/workday*',route=>{
     const rows=[...history,...Array.from(live.values(),r=>({...r,open:true,endAt:at}))];
-    const workday={date,employeeId:'D',timeZone,asOf:at,live:true,complete:true,issues:[],coverage:[],
+    if(record.mode==='break')rows.push({id:'break-'+record.breakAt,kind:'break',startAt:record.breakAt,endAt:at,open:true});
+    const workday={date,employeeId:'D',timeZone,asOf:at,live:true,complete:true,breakSupported:true,issues:[],coverage:[],
       attendance:[{date,inTime:'11:10'}],workSlots:slots,activities:rows.filter(r=>!r.background),backgroundActivities:rows.filter(r=>r.background)};
     return route.fulfill({json:{success:true,data:{serverNow:at,timeZone,workday}}});
   });
   await page.route(origin+'/api/transactions',async route=>{
     const {operations}=route.request().postDataJSON();
     requests.push(operations);
-    const changes=operations.map(({resource,id,data})=>{
+    // A break is one presence request. The server returns the affected tasks as well.
+    const command=operations[0]?.data?.breakCommand;
+    let updates=operations;
+    if(command){
+      const pause=command==='pause',held=pause?slots:record.breakSlots;
+      const presence={mode:pause?'break':'active',breakAt:pause?at:0,pausedTaskId:'',noWork:false,
+        directWork:!pause&&held.includes('@direct'),workOrder:pause?[]:held};
+      if(pause){
+        presence.breakSlots=held;
+        if(record.directWork){
+          presence.directWorkFirstAt=record.directWorkFirstAt||record.directWorkAt;
+          presence.directWorkElapsedMs=(record.directWorkElapsedMs||0)+at-record.directWorkAt;
+          presence.directWorkAt=0;
+        }
+      }else{
+        history.push({id:'break-'+record.breakAt,kind:'break',startAt:record.breakAt,endAt:at,open:false});
+        delete record.breakSlots;
+      }
+      updates=held.filter(id=>id!=='@direct').map(id=>({resource:'tasks',id,data:{employeeState:pause?'paused':'working'}}));
+      updates.push({resource:'work-presence',id:record.id,data:presence});
+    }
+    const changes=updates.map(({resource,id,data})=>{
       if(resource==='work-presence'){
         if(data.workOrder)slots=data.workOrder;
         const {workOrder,...saved}=data;
@@ -71,6 +93,8 @@ async function fixture(page){
       if(data.employeeState==='working')Object.assign(workTiming,{activeStartedAt:at,activeWorkerId:'D',activeWorker:t.assignee});
       if(data.employeeState==='paused'){
         slots=slots.filter(k=>k!==id);
+        workTiming.totalMs+=at-workTiming.activeStartedAt;
+        workTiming.sessions.push({id:'session-'+id+'-'+at,workerId:'D',worker:t.assignee,startAt:workTiming.activeStartedAt,endAt:at});
         Object.assign(workTiming,{activeStartedAt:0,activeWorkerId:'',activeWorker:''});
       }
       Object.assign(t,data,{workTiming,_version:t._version+1});
@@ -148,6 +172,58 @@ async function exercise(browser,mobile){
     await page.clock.setFixedTime(new Date(now));
     await page.addInitScript(()=>Object.defineProperty(navigator,'onLine',{get:()=>true}));
     const requests=await fixture(page);
+    const headerAction=kind=>board.locator('.wb-work .wb-head [data-wb="'+kind+'"]');
+    const checkBreak=async ids=>{
+      const n=requests.length,clocks=board.locator('.wb-running [data-wb-clock]');
+      await page.waitForFunction(()=>MoshWorkdesk50.boardState().day!==null);
+      const frozen=await clocks.allTextContents();
+      assert.equal(frozen.length,ids.length);
+      assert.ok(frozen.every(value=>/^\d+:\d+:\d+$/.test(value)));
+      assert.equal((await headerAction('break').innerText()).trim(),'استراحة');
+      await press(headerAction('break'));
+      await headerAction('work_start').waitFor();
+      await order(ids);
+      assert.equal(requests.length,n+1);
+      assert.equal(requests[n].length,1);
+      assert.equal(requests[n][0].resource,'work-presence');
+      assert.deepEqual(requests[n][0].data,{breakCommand:'pause',breakSlots:ids});
+      assert.equal((await headerAction('work_start').innerText()).trim(),'إنهاء الاستراحة');
+      if(ids.length){
+        await page.evaluate(()=>MoshWorkdesk50.refresh());
+        await order(ids);
+        assert.equal(await board.locator('.wb-running.wb-held').count(),ids.length);
+        assert.equal(await board.locator('.wb-held.wb-primary').getAttribute('data-id'),ids[0]);
+        assert.equal(await board.locator('.wb-held[data-drag],.wb-held [data-wb=move],[data-wb=direct_end],[data-wb=side]').count(),0);
+        assert.equal(await page.locator('#wdTodayActions [data-wd-today=resume]:visible').count(),0);
+        assert.deepEqual(await clocks.allTextContents(),frozen,'the break leaves primary and background clocks unchanged');
+        assert.notEqual(await board.locator('[data-wb-total=break]').innerText(),'00:00:00');
+        if(ids.includes('@direct')){
+          assert.match(await board.locator('.wb-held[data-id="@direct"]').innerText(),/الرد على التعليقات/);
+          assert.equal(await page.locator('#wdDirectEnd[open]').count(),0);
+        }else{
+          if(output)await board.locator('.wb-work').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+          await shot(mobile?'mobile-break':'break');
+          await press(button('expand','ready'));
+          await board.locator('[data-inbox-search]').fill('');
+          await board.locator('.received-task').first().waitFor();
+          for(const id of ids)assert.equal(await board.locator('.received-task[data-id="'+id+'"]').count(),0);
+          assert.equal(await board.locator('.received-task [data-wb=move]').count(),0);
+          await press(button('back'));
+        }
+      }
+      await press(headerAction('work_start'));
+      await headerAction('break').waitFor();
+      await order(ids);
+      assert.equal(requests.length,n+2);
+      assert.equal(requests[n+1].length,1);
+      assert.equal(requests[n+1][0].resource,'work-presence');
+      assert.deepEqual(requests[n+1][0].data,{breakCommand:'resume'});
+      assert.equal(await board.locator('.wb-held').count(),0);
+      if(ids.length){
+        assert.equal(await board.locator('.wb-running.wb-primary').getAttribute('data-id'),ids[0]);
+        assert.ok(await grip(ids[0]).isVisible());
+      }
+    };
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshWorkdesk50&&!document.getElementById('moshEntry36'));
     await board.locator('.wb-work').waitFor();
@@ -238,6 +314,7 @@ async function exercise(browser,mobile){
       else await page.evaluate(()=>window.scrollTo(0,0));
       await shot(mobile?'mobile-full':'full');
     }
+    await checkBreak(['475','471','470']);
     const n=requests.length;
     await press(grip('472'));
     await board.locator('[data-wb-note]').waitFor();
@@ -291,15 +368,16 @@ async function exercise(browser,mobile){
     await press(place('ready'));
     await order([]);
     assert.ok(await button('no_work').isVisible()&&await button('break').isVisible());
+    await page.waitForFunction(()=>document.querySelector('#wd50Status[data-kind="ready"] #wd50StatusNote')?.innerText.includes('مهدوراً'));
+    assert.equal(await page.locator('#wdTodayState').innerText(),'بانتظار بدء مهمة');
+    assert.match(await page.locator('#wd50StatusNote').innerText(),/^ابدأ مهمة أو حدّد حالتك/);
+    assert.equal(await page.locator('#wdTimeTitle').innerText(),'وقت غير مسجّل');
     await press(button('no_work'));
     await button('work_start').waitFor();
     assert.equal(requests.at(-1)[0].data.noWork,true);
     await press(button('work_start'));
-    await button('break').waitFor();
-    await press(button('break'));
-    await button('work_start').waitFor();
-    assert.equal(requests.at(-1)[0].data.mode,'break');
-    await press(button('work_start'));
+    await button('no_work').waitFor();
+    await checkBreak([]);
     await button('no_work').waitFor();
     await press(button('receive','469'));
     await grip('469').waitFor();
@@ -311,11 +389,15 @@ async function exercise(browser,mobile){
     assert.equal(requests.length,afterReceipt,'empty board still requires a destination');
     await press(place('focus'));
     await order(['469']);
-    if(mobile)await press(button('side','@direct'));
-    else{
+    if(await page.locator('#wdTodayChange').isVisible()){
       await press(page.locator('#wdTodayChange'));
-      await press(page.locator('#wdTodayMenu [data-wd50-day="direct_start"]'));
+      await page.locator('#wdTodayMenu').waitFor();
+      assert.equal(await page.locator('#wdTodayMenu [data-wd50-day="direct_start"]:visible').count(),0);
+      await page.keyboard.press('Escape');
+      await page.locator('#wdTodayMenu').waitFor({state:'hidden'});
     }
+    assert.ok(await button('side','@direct').locator('svg').isVisible(),'plus sign stays visible in the work column');
+    await press(button('side','@direct'));
     const input=board.locator('[data-side-name]');
     await input.fill('  ');
     await press(board.locator('[data-place=focus]'));
@@ -325,6 +407,7 @@ async function exercise(browser,mobile){
     await order(['469','@direct']);
     assert.match(await board.locator('.wb-running[data-id="@direct"]').innerText(),/الرد على التعليقات/);
     assert.equal(requests.at(-1)[0].data.directWorkTitle,'الرد على التعليقات');
+    await checkBreak(['469','@direct']);
     await press(grip('@direct'));
     assert.equal(await place('ready').count(),0,'side tasks cannot be paused into received');
     await press(place('focus'));

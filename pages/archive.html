@@ -13,6 +13,7 @@
 <div class="archive-task-tabs">
 <button type="button" id="archiveTabTasks" class="active" onclick="openArchiveSection('tasks')"><span data-mosh-language-label="Finished tasks"><span data-mosh-arabic-source>مهمات منتهية</span></span></button>
 <button type="button" id="r34CancelledTab" onclick="openArchiveSection('cancelled')"><span data-mosh-language-label="Canceled tasks"><span data-mosh-arabic-source>مهمات ملغية</span></span></button>
+<button type="button" id="archiveTabDirect" aria-controls="archiveDirectContent" onclick="openArchiveSection('direct')"><span data-mosh-language-label="Side tasks"><span data-mosh-arabic-source>المهام الجانبية</span></span></button>
 <button type="button" id="r34PackageArchive" hidden onclick="openArchiveSection('packages')"><span data-mosh-language-label="Archived packages"><span data-mosh-arabic-source>باقات مؤرشفة</span></span></button>
 <button type="button" id="archiveTabAudit" onclick="openArchiveSection('audit')">سجل التعديلات</button>
 </div>
@@ -20,6 +21,7 @@
 <div id="archiveTaskListsWorkspace"></div>
 </div>
 <div id="archiveCancelledContent" style="display:none"></div>
+<section id="archiveDirectContent" class="r35-ui-navigation" aria-labelledby="archiveTabDirect" style="display:none"></section>
 <div id="archivePackagesContent" style="display:none"></div>
 <div id="archiveAuditContent" style="display:none">
 <div class="accounting-cards" style="margin-bottom:14px">

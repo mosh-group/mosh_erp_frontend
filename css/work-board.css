@@ -40,7 +40,7 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard .wb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
 #workBoard .wb-lane{--tone:var(--aqua);padding:0 13px 14px;background:var(--shell);border-radius:16px;border:1px solid var(--rule);display:flex;flex-direction:column}
 #workBoard .wb-lane.wb-returned{--tone:var(--orange)}
-#workBoard .wb-lane.wb-work{--tone:var(--gold)}
+#workBoard .wb-lane.wb-work{--tone:var(--gold);container:work-lane / inline-size}
 #workBoard .wb-lane.wb-ready{--tone:var(--violet)}
 #workBoard .wb-lane.wb-new{--tone:var(--blue)}
 #workBoard .wb-head{min-height:58px;flex-wrap:wrap;gap:5px;padding:8px 0}
@@ -64,7 +64,12 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #workBoard .wb-btn:hover{background:var(--quiet)}
 #workBoard .wb-btn.wb-all{background:none;margin-inline-start:auto;padding:3px 4px;font-size:13px;min-height:28px}
 #workBoard .wb-strip .wb-all{margin:0 19px 0 0}
-#workBoard .wb-btn.wb-side{margin-inline-start:auto;color:var(--sub);background:none;border:1px solid var(--edge);font-size:13px}
+#workBoard .wb-work .wb-head h3{margin-inline-end:auto;white-space:nowrap}
+#workBoard .wb-btn.wb-side{color:var(--sub);background:none;border:1px solid var(--edge);font-size:13px}
+#workBoard .wb-btn.wb-break{--tone:var(--blue);border:1px solid color-mix(in srgb,var(--tone) 34%,var(--edge));white-space:nowrap}
+#workBoard .wb-btn.wb-continue{--tone:var(--aqua)}
+#workBoard .wb-paused{display:inline-flex;align-items:center;gap:4px;flex:none;border-radius:7px;padding:4px 7px;font-size:12px;background:var(--quiet);color:var(--sub)}
+#workBoard .wb-paused svg{width:12px;height:12px}
 #workBoard .wb-card.wb-primary{background:var(--mainfill);border-color:color-mix(in srgb,var(--gold) 60%,var(--rule));box-shadow:inset -3px 0 var(--gold)}
 #workBoard .wb-btn.wb-transfer,#workBoard .wb-transfer:hover{background:#e5c272;color:#261c09}
 #workBoard .wb-running:not(.wb-primary){--tone:var(--blue)}
@@ -111,7 +116,7 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
  #workBoard .wb-strip .wb-items{grid-template-columns:repeat(2,minmax(0,1fr))}
  #workBoard .wb-strip .wb-items article:nth-child(3){display:none}
  #workBoard .wb-head h3{font-size:14px}
- #workBoard .wb-head h3 svg,#workBoard .wb-transfer svg,#workBoard .wb-side svg{display:none}
+ #workBoard .wb-head h3 svg,#workBoard .wb-transfer svg{display:none}
  #workBoard .wb-btn{font-size:13px;padding-inline:7px}
  #workBoard .wb-card{gap:2px;padding:0 6px}
  #workBoard .wb-role{gap:3px}
@@ -190,6 +195,31 @@ html[data-mosh-theme="light"] :is(#wd50Panel #workBoard,#wbPickerHost){
 #wd50Panel #workBoard .wb-btn.wb-transfer{color:#261c09!important}
 #wd50Panel #workBoard .wb-strip .wb-head h3{font-size:15px!important}
 #wd50Panel #workBoard .wb-head h3{font-size:16px!important}
+@container work-lane (max-width:424px){
+ #workBoard .wb-head h3 svg{display:none}
+ #workBoard .wb-btn.wb-side{gap:3px;white-space:nowrap}
+ #workBoard .wb-btn.wb-side svg{width:14px;height:14px;stroke-width:2.2}
+ #workBoard .wb-btn.wb-side,#workBoard .wb-btn.wb-break{padding-inline:7px}
+ #wd50Panel #workBoard .wb-head h3{gap:4px;font-size:14px!important}
+}
+@container work-lane (max-width:354px){
+ #workBoard .wb-head:has(.wb-side) .wb-continue svg{display:none}
+}
+@container work-lane (max-width:327px){
+ #workBoard .wb-head:has(.wb-side) .wb-break svg{display:none}
+ #wd50Panel #workBoard .wb-head:has(.wb-continue) .wb-side{font-size:0!important;gap:0;min-width:44px}
+ #workBoard .wb-head:has(.wb-continue) .wb-side svg{display:block}
+}
+@container work-lane (max-width:304px){
+ #wd50Panel #workBoard .wb-btn.wb-side{font-size:0!important;gap:0;min-width:44px}
+ #workBoard .wb-btn.wb-side svg{display:block}
+ #workBoard .wb-head:has(.wb-side) .wb-num{display:none}
+ #workBoard .wb-paused{font-size:0;gap:0}
+}
+@container work-lane (max-width:247px){
+ #workBoard .wb-head .wb-num,#workBoard .wb-btn.wb-break svg{display:none}
+ #wd50Panel #workBoard .wb-btn.wb-break{padding-inline:4px;font-size:13px!important}
+}
 #wd50Panel #workBoard .wb-card .wb-open strong{font-size:15px!important}
 #wd50Panel :is(#workBoard,#wbPickerHost) button[data-place=focus]{color:var(--gold)!important}
 #wd50Panel :is(#workBoard,#wbPickerHost) button[data-place=back]{color:var(--blue)!important}

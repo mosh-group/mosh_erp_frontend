@@ -53,16 +53,19 @@
   let pane='',drag=null,saving=false,scheduled=false,discardClick=false,trigger,previousFocus,noticeTimer;
   const $=s=>root.querySelector(s);
   const titleOf=(s,id)=>id===side?(s.presence?.directWorkTitle||label('مهمة جانبية','Side task')):plain(s.byId.get(id));
+  const hasHeldTasks=s=>s?.presence?.mode==='break'&&!!s.breakSlots?.length;
   function project(){
     const wd=desk(),s=wd?.boardState?.();
     if(!s?.supported||!api()?.user||!wd.employee()?.id||!inbox()?.boardProjection)return null;
     const g=inbox().boardProjection();
     const byId=new Map([...g.active,...g.new,...g.returned,...g.opinion,...s.rows].map(t=>[key(t),t]));
-    const live=new Set(s.slots);
-    const lanes={new:[],returned:[],ready:[],opinion:g.opinion};
+    // Held tasks keep their positions on the board, without reopening any timer.
+    const held=hasHeldTasks(s),slots=held?s.breakSlots:s.slots;
+    const occupied=new Set(slots);
+    const lanes={new:[],returned:[],ready:[],opinion:g.opinion.filter(t=>!occupied.has(key(t)))};
     for(const lane of ['returned','new','active']){
       for(const t of g[lane]){
-        if(live.has(key(t)))continue;
+        if(occupied.has(key(t)))continue;
         const review=canTime(t);
         if(review&&s.workState(t)==='new')lanes.returned.push(t);
         else if(lane==='active'||s.canStart(t))lanes.ready.push(t);
@@ -70,7 +73,7 @@
       }
     }
     lanes.ready.sort((a,b)=>byDue(a,b));
-    return {...s,g,byId,lanes};
+    return {...s,g,byId,lanes,held,slots};
   }
   function due(t){
     const d=date(t),today=snapshot.day?.date;
@@ -89,6 +92,7 @@
   }
   function button(command,id,text,symbol='',other=''){
     return '<button type="button" class="wb-btn '+other+'" data-wb="'+command+'" data-id="'+esc(id)+'"'+
+      (command==='side'?' title="'+esc(text)+'" aria-label="'+esc(text)+'"':'')+
       (busy()?' disabled':'')+'>'+(symbol?icon(symbol):'')+esc(text)+'</button>';
   }
   function grip(id,title){
@@ -107,7 +111,7 @@
   function card(t,lane){
     const id=esc(key(t)),from=(t.socialFlow||t.followUp)?.opinionFrom?.name;
     const title=plain(t),client=lane==='opinion'&&from?from:t.customer;
-    const movable=lane!=='opinion'&&snapshot.canStart(t);
+    const movable=!snapshot.held&&lane!=='opinion'&&snapshot.canStart(t);
     const note=lane==='returned'?(window.MoshTaskFollowUp?.label(t)||inbox().model.reason(t)):'';
     return '<article class="wb-card" data-id="'+id+'" data-rev="'+esc(t._version)+'"'+(movable?' data-drag="start"':'')+'>'+
       (movable?grip(key(t),title):'')+
@@ -119,14 +123,15 @@
     const t=snapshot.byId.get(id),direct=id===side,primary=index===0,title=titleOf(snapshot,id);
     const name=direct?label('مهمة جانبية','Side task'):t?.customer||number(t||{});
     const role=primary?label('الأساسية','Primary'):label('بالخلفية','Background');
-    const movable=direct?snapshot.slots.length>1:!!t;
-    const handoff=primary&&t&&window.MoshTaskFollowUp?.actions(t).includes('handoff')?
+    const held=snapshot.held,movable=!held&&(direct?snapshot.slots.length>1:!!t);
+    const handoff=!held&&primary&&t&&window.MoshTaskFollowUp?.actions(t).includes('handoff')?
       '<button type="button" class="wb-btn wb-transfer" data-follow-task="'+esc(id)+'" data-follow-command="handoff" data-follow-version="'+esc(t._version)+'"'+(busy()?' disabled':'')+'>'+icon('send')+label('تحويل','Transfer')+'</button>':'';
     const content='<span class="wb-role">'+icon(primary?'star':'layers')+role+' <bdi data-wb-clock="'+esc(id)+'" dir="ltr">—</bdi></span><strong dir="auto" data-mosh-record>'+esc(title)+'</strong><small data-mosh-record>'+esc(name)+'</small>';
-    return '<article class="wb-card wb-running'+(primary?' wb-primary':'')+'" data-id="'+esc(id)+'"'+(movable?' data-drag="work"':'')+'>'+
+    return '<article class="wb-card wb-running'+(primary?' wb-primary':'')+(held?' wb-held':'')+'" data-id="'+esc(id)+'"'+(movable?' data-drag="work"':'')+'>'+
       (movable?grip(id,title):'')+
       (direct||!t?'<div class="wb-open">'+content+'</div>':'<button type="button" class="wb-open" data-wb="open" data-id="'+esc(id)+'" title="'+esc(title)+'">'+content+'</button>')+
-      (direct?button('direct_end',id,label('إنهاء','End')):handoff)+'</article>';
+      (held?'<span class="wb-paused">'+icon('pause')+label('متوقفة','Paused')+'</span>':
+       direct?button('direct_end',id,label('إنهاء','End')):handoff)+'</article>';
   }
   const laneTitle=k=>({
     new:label('جديدة بانتظار الاستلام','Awaiting receipt'),opinion:label('لإبداء الرأي','Feedback requested'),
@@ -147,14 +152,21 @@
     const all=data.length&&(ready||row||data.length>3)?button('expand',k,label('عرض الكل','View all'),'','wb-all'):'';
     let extra=all,body;
     if(work){
-      extra=api().directWorkEnabled&&!s.presence?.directWork&&['active','break'].includes(s.presence?.mode)?
+      const r=s.presence,rest=r?.mode==='break',free=r?.mode==='active'&&r.noWork,off=!r||r.mode==='off';
+      extra=api().directWorkEnabled&&!s.held&&!r?.directWork&&!off?
         button('side',side,label('مهمة جانبية','Side task'),'plus','wb-side'):'';
+      if(!off)extra+=rest?
+        button('work_start','',label('إنهاء الاستراحة','End break'),'work','wb-break wb-continue'):
+        button('break','',label('استراحة','Break'),'break','wb-break');
       if(!data.length){
-        const r=s.presence,rest=r?.mode==='break',free=r?.mode==='active'&&r?.noWork,off=!r||r.mode==='off';
         const message=rest?label('باستراحة','On break'):free?label('لا يوجد عمل','No work'):off?label('لم يبدأ يوم العمل','Day not started'):label('حدّد حالتك أو ابدأ مهمة','Choose a status or start a task');
-        body='<div class="wb-idle" data-slot="0">'+icon(off?'time':rest?'break':free?'tray':'waste')+'<strong>'+message+'</strong><div>'+
-          (off?button('work_start','',label('بدء العمل','Start day')):rest||free?button('work_start','',label('العودة للعمل','Resume work')):button('break','',label('استراحة','Break'))+button('no_work','',label('لا يوجد عمل','No work')))+'</div></div>';
-      }else body=[0,1,2].map(i=>'<div class="wb-slot" data-slot="'+i+'">'+(data[i]?liveCard(data[i],i):'<div class="wb-vacant">'+icon('layers')+label('متاح للخلفية','Background slot')+'</div>')+'</div>').join('');
+        const action=off?button('work_start','',label('بدء العمل','Start day')):free?button('work_start','',label('العودة للعمل','Resume work')):button('no_work','',label('لا يوجد عمل','No work'));
+        body='<div class="wb-idle" data-slot="0">'+icon(off?'time':rest?'break':free?'tray':'waste')+'<strong>'+message+'</strong>'+
+          (rest?'':'<div>'+action+'</div>')+'</div>';
+      }else{
+        const vacant=s.held?label('بالخلفية','Background'):label('متاح للخلفية','Background slot');
+        body=[0,1,2].map(i=>'<div class="wb-slot" data-slot="'+i+'">'+(data[i]?liveCard(data[i],i):'<div class="wb-vacant">'+icon('layers')+vacant+'</div>')+'</div>').join('');
+      }
     }else if(ready){
       extra='<label class="wb-quick">'+icon('find')+'<input type="search" data-wb-search maxlength="90" value="'+esc(compact)+'" aria-label="'+label('البحث في المستلمة','Search received tasks')+'" placeholder="'+label('العميل أو المهمة','Client or task')+'"></label>'+all;
       body=readyPreview();
@@ -185,7 +197,7 @@
   }
   function receivedRow(t){
     const id=esc(key(t)),title=plain(t),client=str(t.customer)||label('بدون عميل','No client');
-    const startable=snapshot.canStart(t),paused=snapshot.workState(t)==='paused',timed=paused&&elapsed(t)>0;
+    const startable=!snapshot.held&&snapshot.canStart(t),paused=snapshot.workState(t)==='paused',timed=paused&&elapsed(t)>0;
     const hot=date(t)&&date(t)<=snapshot.day?.date?' urgent':'';
     const tint=['violet','blue','gold','orange','aqua'][[...client].reduce((n,c)=>n+c.codePointAt(0),0)%5];
     return '<article role="listitem" class="received-task'+(timed?' resuming':'')+'"'+(startable?' data-drag="start"':'')+' data-id="'+id+'" data-rev="'+esc(t._version)+'">'+
@@ -216,6 +228,9 @@
       options.map(([v,n])=>'<option data-mosh-record value="'+esc(v)+'"'+(filter[key]===v?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select><span class="chev">'+icon('down')+'</span></div>';
     const input=$('[data-inbox-search]'),focused=input&&document.activeElement===input,caret=input?.selectionStart;
     const search=label('المهمة أو العميل أو رقم المهمة','Task, client or task number'),back=label('العودة للوحة','Back to board');
+    const tip=snapshot.held?icon('break')+label('أنهِ الاستراحة من اللوحة لنقل المهام','End your break on the board to move tasks'):
+      icon('grip')+'<span class="rx-wide">'+label('اسحب المهمة لتظهر اللوحة وأفلِتها في «قيد العمل»','Drag a task onto the board and drop it in In progress')+'</span>'+
+      '<span class="rx-narrow">'+label('اسحب من النقاط أو اضغط مطوّلاً للنقل','Drag from the dots or hold a task to move it')+'</span>';
     screen.innerHTML='<div class="inbox-top"><div class="inbox-title"><span class="inbox-mark">'+icon('tray')+'</span><h2>'+label('المهام المستلمة','Received tasks')+'</h2><span class="inbox-count" aria-live="polite"></span></div>'+
       '<button type="button" data-wb="back" class="inbox-back" aria-label="'+back+'"><span>'+back+'</span>'+icon('prev')+'</button></div>'+
       '<div class="inbox-filters"><div class="inbox-field">'+icon('find')+'<input type="search" data-inbox-search maxlength="90" autocomplete="off" spellcheck="false" aria-label="'+search+'" placeholder="'+search+'" value="'+esc(filter.query)+'">'+
@@ -224,8 +239,7 @@
       select('sort',label('الترتيب حسب الموعد','Sort by deadline'),'sort',[['soon',label('الأقرب موعداً','Earliest due')],['late',label('الأبعد موعداً','Latest due')]])+'</div>'+
       '<div class="inbox-body"><div class="received-columns" aria-hidden="true"><span></span><span>'+label('المهمة','Task')+'</span><span>'+label('العميل','Client')+'</span><span>'+label('الموعد','Due')+'</span><span>'+label('الوقت المحفوظ','Elapsed')+'</span></div>'+
       '<div role="list" aria-label="'+label('المهام المستلمة','Received tasks')+'" class="received-list"></div></div>'+
-      '<div class="inbox-foot"><span class="row">'+icon('grip')+'<span class="rx-wide">'+label('اسحب المهمة لتظهر اللوحة وأفلِتها في «قيد العمل»','Drag a task onto the board and drop it in In progress')+'</span>'+
-      '<span class="rx-narrow">'+label('اسحب من النقاط أو اضغط مطوّلاً للنقل','Drag from the dots or hold a task to move it')+'</span></span><span class="inbox-total"></span></div>';
+      '<div class="inbox-foot"><span class="row">'+tip+'</span><span class="inbox-total"></span></div>';
     fillList();
     const list=$('.received-list');
     list.addEventListener('scroll',()=>{if(pane&&!drag&&list.isConnected)filter.y=list.scrollTop},{passive:true});
@@ -255,7 +269,7 @@
     back?.focus({preventScroll:true});previousFocus=null;reveal(back);
   }
   function showPicker(id){
-    if(dialog.open||busy()||owner()!==user)return;
+    if(dialog.open||busy()||owner()!==user||snapshot.held)return;
     const s=snapshot,current=s.slots[0],index=s.slots.indexOf(id);
     const running=index>=0,adding=id===side&&!running,task=s.byId.get(id);
     if(!running&&s.slots.length>=3)return notify(limitText(),true);
@@ -318,6 +332,7 @@
   }
   async function start(id,index,title){
     const s=desk().boardState(),direct=id===side;
+    if(hasHeldTasks(s))return;
     if(s.slots.length>=3)return notify(limitText(),true);
     if(s.slots.includes(id)||!direct&&!snapshot.lanes.ready.concat(snapshot.lanes.returned).some(t=>key(t)===id))return;
     const slots=s.slots.slice();slots.splice(Math.min(index,slots.length),0,id);
@@ -390,7 +405,7 @@
       if(input&&!title){input.setCustomValidity(label('اكتب اسم المهمة الجانبية','Enter the side task title'));input.reportValidity();return}
       const fresh=desk().boardState(),t=fresh.rows.find(r=>key(r)===trigger.id);
       dialog.close();
-      if(trigger.owner!==owner()||!fresh.supported||trigger.order!==fresh.slots.join('|')||
+      if(trigger.owner!==owner()||!fresh.supported||hasHeldTasks(fresh)||trigger.order!==fresh.slots.join('|')||
         (trigger.id===side?trigger.sideSince!==fresh.presence?.directWorkAt:!t||t._version!==trigger.version)){
         notify(label('تغيّرت المهام. راجع القائمة وحاول مجدداً.','Tasks changed. Review the list and try again.'),true);return;
       }
@@ -493,7 +508,7 @@
     cancelDrag();
     if(!target||busy()||owner()!==d.owner)return;
     const s=desk().boardState();
-    if(!s.supported||s.slots.join('|')!==d.prior||d.id!==side&&s.rows.find(t=>key(t)===d.id)?._version!==d.version){
+    if(!s.supported||hasHeldTasks(s)||s.slots.join('|')!==d.prior||d.id!==side&&s.rows.find(t=>key(t)===d.id)?._version!==d.version){
       notify(label('تغيّرت المهمة. راجع القائمة قبل سحبها من جديد.','The task changed. Check the list and try again.'),true);return;
     }
     if(d.kind==='start')return start(d.id,index);
@@ -551,16 +566,20 @@
     const panel=document.getElementById('wd50Panel');
     if(user&&user!==owner())clear();
     if(!panel||!api()?.user||!desk()?.boardState){if(root)clear();return}
-    if(drag)return;
+    if(drag){
+      if(!hasHeldTasks(desk().boardState()))return;
+      cancelDrag();
+    }
     const s=project();
     if(!s){if(root)clear();return}
     if(!root||root.parentElement!==panel){if(root)clear();mount(panel)}
     user=owner();snapshot=s;
+    if(dialog.open&&s.held)dialog.close();
     if(dialog.open&&trigger?.adding&&api().directWorkEnabled!==true){
       dialog.close();
       notify(label('لم تعد صلاحية بدء مهمة جانبية متاحة.','You can no longer start a side task.'),true);
     }
-    const sig=JSON.stringify([user,language(),busy(),s.slots,s.presence?._version,s.presence?.mode,s.presence?.directWork,
+    const sig=JSON.stringify([user,language(),busy(),s.held,s.slots,s.presence?._version,s.presence?.mode,s.presence?.directWork,
       s.presence?.directWorkTitle,s.presence?.noWork,api().directWorkEnabled,s.g.completed,s.g.showOpinions,s.g.requests,
       s.g.distribution,s.g.refreshError,s.g.clientFlow,s.day?.date,
       Object.values(s.lanes).map(rows=>rows.map(t=>[key(t),t._version,t.title,t.customer,t.dueDate,t.employeeState,t.followUpActions,t.handoffAvailable])),
