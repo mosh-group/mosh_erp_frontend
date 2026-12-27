@@ -276,8 +276,12 @@ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock:has(.mosh-prayer-clo
 }
 
 #moshPrayerSchedule {
-  width:min(510px,calc(100% - 28px));
+  width:min(540px,calc(100% - 28px));
+  --pr-accent:#edcb82;
+  --pr-edge:#95743d;
+  --pr-wash:#d9b65116;
 }
+html[data-mosh-theme="light"] #moshPrayerSchedule {--pr-accent:#744c06;--pr-edge:#a97c33}
 
 #moshPrayerSchedule .mosh-prayer-summary {
   padding:12px;
@@ -302,7 +306,8 @@ html.mosh-compact01 #appShell #employeeSpaceV11 .es11-clock:has(.mosh-prayer-clo
   table-layout:fixed;
 }
 
-.mosh-prayer-table th:first-child {width:44%}
+.mosh-prayer-table th:first-child {width:33%}
+.mosh-prayer-table thead th:last-child {width:17%}
 
 .mosh-prayer-table :is(th,td) {
   padding:9px 8px;
@@ -406,4 +411,81 @@ html[lang="en"] #moshPrayerSchedule .mosh-prayer-summary {
   #moshPrayerSchedule .mosh-prayer-summary .mosh-prayer-icon {flex-basis:27px;height:32px}
   .mosh-prayer-dial {--dial-size:88px}
   .mosh-prayer-dial-number {font-size:9px}
+}
+
+#moshPrayerSchedule .mosh-prayer-table :is(th,td):last-child {text-align:center;padding:5px 2px}
+#moshPrayerSchedule :is([data-alarm-prayer],[data-alarm-preview]) {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  min-width:38px;
+  min-height:36px;
+  padding:4px;
+  background:transparent;
+}
+#moshPrayerSchedule button svg {width:18px;height:18px;flex:none}
+#moshPrayerSchedule button small:empty {display:none}
+#moshPrayerSchedule button small {font-size:12px;font-weight:bold}
+#moshPrayerSchedule :is(.configured,[aria-expanded=true],[aria-pressed=true],[data-alarm-done]) {
+  background:var(--pr-wash);
+  border-color:var(--pr-edge);
+  color:var(--pr-accent);
+}
+#moshPrayerSchedule [aria-pressed=true]::before {content:"✓";margin-inline-end:3px}
+#prayerEditor {margin-top:12px;border:1px solid var(--pr-edge);border-radius:12px;padding:14px;outline:none}
+#prayerEditor > header {display:flex;align-items:center;justify-content:space-between;color:var(--pr-accent)}
+#prayerEditor button {font-size:14px;min-height:36px;padding:5px 10px}
+#prayerEditor .pr-lead-title {font-size:13px;margin-block:4px 7px}
+.pr-presets,.pr-presets form {display:flex;gap:6px;align-items:center}
+.pr-presets {flex-wrap:wrap;margin-block-end:12px}
+.pr-presets form {margin:0}
+#prayerEditor [data-alarm-minutes] {min-width:0;width:64px;min-height:36px;font-size:14px;text-align:center;padding:4px}
+#prayerEditor [data-alarm-add] {font-size:20px;line-height:1}
+.pr-alarm-row {
+  display:grid;
+  align-items:center;
+  gap:8px;
+  grid-template-columns:minmax(0,1fr) minmax(0,44%) 38px;
+  border-top:1px solid var(--line,#3b464d);
+  padding-block:8px;
+}
+#prayerEditor .pr-alarm-row label {font-size:14px;display:flex;align-items:center;gap:3px 10px;flex-wrap:wrap}
+#prayerEditor .pr-alarm-row time {font-size:13px;color:var(--pr-accent)}
+#prayerEditor select {min-width:0;width:100%;font-size:14px;padding:6px 4px;min-height:38px}
+#moshPrayerSchedule :is(.pr-hint,[data-alarm-status]) {font-size:13px;color:var(--muted,#aab7c4);margin-top:10px}
+#prayerEditor:not([hidden]) + .pr-hint {display:none}
+#moshPrayerSchedule:has(#prayerEditor:not([hidden])) .mosh-prayer-summary {display:none}
+#prayerEditor .pr-credit {color:var(--pr-accent);font-size:12px;text-decoration:underline}
+body:has(.prayer-stop) #r19Toast {bottom:calc(max(20px,env(safe-area-inset-bottom)) + 64px)}
+button.prayer-stop,dialog button.prayer-stop {
+  position:fixed;
+  z-index:2147483645;
+  inset:auto 50% max(20px,env(safe-area-inset-bottom)) auto;
+  transform:translateX(50%);
+  padding:10px 18px;
+  background:#f0cd83;
+  color:#19150c!important;
+  font-family:inherit;
+  font-size:16px;
+  font-weight:600;
+  line-height:1.5;
+  border-radius:24px;
+  border:1px solid #7d642e;
+  cursor:pointer;
+  white-space:nowrap;
+  box-shadow:0 4px 22px #0005;
+}
+@media(max-width:510px) {
+  #moshPrayerSchedule .r19-dialog-body {padding:10px}
+  #moshPrayerSchedule .mosh-prayer-table :is(th,td) {font-size:13px;padding:7px 3px}
+  #moshPrayerSchedule .mosh-prayer-table time {font-size:12px}
+  #moshPrayerSchedule .mosh-prayer-table thead th {font-size:11px}
+  #moshPrayerSchedule .mosh-prayer-table th:first-child {width:30%}
+  #prayerEditor {padding:10px}
+  #prayerEditor .pr-alarm-row {gap:5px}
+  #prayerEditor :is(.pr-alarm-row label,select) {font-size:13px}
+  #prayerEditor button {padding:4px 7px}
+  #prayerEditor [data-lead] {flex:1 0 auto}
+  #prayerEditor .pr-alarm-row {grid-template-columns:minmax(0,1fr) minmax(0,47%) 38px}
 }

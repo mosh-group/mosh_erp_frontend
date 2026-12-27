@@ -45,6 +45,14 @@
 
  let dateKey = '', today = [], all = [], reminders = [];
  let timer, presentationTimer, session = '', localReceipts = [];
+ const presets = [30,15,10,5];
+ const settingsKey = owner => 'mosh.prayer-leads.v1.'+encodeURIComponent(owner);
+ const validLead = minutes => Number.isInteger(minutes) && minutes>=1 && minutes<=60;
+ const modes = {
+   chime:['رنّة قصيرة','Chime'],voice:['تذكير صوتي','Arabic voice'],
+   adhan:['تكبيرات مكة','Makkah takbirs'],full:['أذان مكة كامل','Full Makkah adhan'],silent:['صامت','Silent']
+ };
+ let preferences = {}, selected = '', player, playback;
 
  function signedIn() {
    const user = window.MoshApi?.user;
@@ -54,6 +62,53 @@
 
  function caption(source, english) {
    return window.MoshLanguage?.markup(source,english) ?? preview.esc(source);
+ }
+
+ function readPreferences(owner) {
+   try {
+     const data=JSON.parse(localStorage.getItem(settingsKey(owner)));
+     if (data && typeof data==='object' && !Array.isArray(data)) return data;
+   } catch (_) { /* Existing reminders also work when local storage is unavailable. */ }
+   return {};
+ }
+
+ function leads(key) {
+   const values=Array.isArray(preferences[key]) ? preferences[key].filter(validLead) : [];
+   return [...new Set(values)].sort((a,b)=>b-a);
+ }
+
+ function soundFor(variant) {
+   const value=preferences.sounds?.[variant];
+   return typeof value==='string' && Object.hasOwn(modes,value) ? value : 'chime';
+ }
+
+ function loadOwner(owner) {
+   if (session===owner) return;
+   stopAudio();
+   if (session && panel()?.open) preview.close(dialogId,true);
+   session=owner;
+   localReceipts=[];
+   selected='';
+   preferences=owner ? readPreferences(owner) : {};
+   buildReminders();
+ }
+
+ function buildReminders() {
+   // A reminder before Asr, Maghrib or Isha may coincide with the previous prayer's ending alert.
+   const events=new Map();
+   for (const prayer of all) {
+     const at=prayer.end-reminderLead;
+     events.set(at,{prayer,at,kind:'ending'});
+     events.set(prayer.start,{prayer,at:prayer.start,kind:'start'});
+   }
+   for (const prayer of all) {
+     for (const minutes of leads(prayer.key)) {
+       const at=prayer.start-minutes*60_000;
+       const prior=events.get(at);
+       events.set(at,{prayer,at,kind:'before-'+minutes,minutes,ending:prior?.kind==='ending'?prior.prayer:null});
+     }
+   }
+   reminders=[...events.values()].filter(item=>Number.isFinite(item.at)).sort((a,b)=>a.at-b.at);
  }
 
  function timesFor(year, month, day, offset) {
@@ -86,15 +141,176 @@
    const following=timesFor(year,month,day,2);
    today=scheduleFor(current,next.fajr);
    all=[...scheduleFor(previous,current.fajr),...today,...scheduleFor(next,following.fajr)];
-   reminders=all.flatMap(prayer=>[
-     {prayer,kind:'start',at:prayer.start},
-     {prayer,kind:'ending',at:prayer.end-reminderLead}
-   ]).filter(item=>Number.isFinite(item.at)).sort((a,b)=>a.at-b.at);
+   buildReminders();
  }
 
  function timeLabel(value) {
    const [ar,en] = timeFormatters.map(formatter=>formatter.format(value));
    return '<time class="mosh-prayer-time" datetime="'+new Date(value).toISOString()+'">'+caption(ar,en)+'</time>';
+ }
+
+ const bell='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 5-3 6-3 8h18c0-2-3-3-3-8M10 21h4M12 2v1"/></svg>';
+ const playIcon='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3 21 12 6 21Z"/></svg>';
+ const lang=(ar,en)=>document.documentElement.lang==='en'?en:ar;
+ const panel=()=>document.getElementById(dialogId);
+
+ function stopAudio() {
+   if (!playback) return;
+   playback.observer?.disconnect();
+   playback.button.remove();
+   playback=null;
+   if (!player) return;
+   player.pause();
+   player.removeAttribute('src');
+   player.load();
+ }
+
+ function recording(sound,key,kind) {
+   if (sound==='full') return 'vendor/prayer/makkah-full.mp3';
+   if (sound==='adhan') return 'vendor/prayer/makkah.mp3';
+   if (sound!=='voice' || !Object.hasOwn(prayers,key)) return '';
+   // Custom offsets use a general announcement so the spoken time can never be wrong.
+   const clip=kind==='start' ? key : kind==='ending' ? 'ending' :
+     presets.some(n=>kind==='before-'+n) ? kind+'-'+key : 'before';
+   return 'vendor/prayer/voice/'+clip+'.mp3';
+ }
+
+ function playAudio(sound,key,kind,receipt='') {
+   stopAudio();
+   const owner=signedIn();
+   if (!owner || sound==='silent') return;
+   if (sound==='chime') { alerts.queueSound(['prayer-preview:'+Date.now()]); return; }
+   const file=recording(sound,key,kind);
+   if (!file) return;
+   const current=playback={};
+   const button=current.button=document.createElement('button');
+   button.type='button';
+   button.className='prayer-stop';
+   button.dataset.alarmStop='';
+   button.innerHTML='■ '+caption('إيقاف الصوت','Stop audio');
+   button.onclick=stopAudio;
+   // Keep the stop control accessible even if a dialog is opened or closed mid-playback.
+   const mount=()=>{
+     const host=Array.from(document.querySelectorAll('dialog[open]')).sort((a,b)=>(a._r19OpenedOrder||0)-(b._r19OpenedOrder||0)).pop() || document.body;
+     if (button.parentElement!==host) host.appendChild(button);
+   };
+   mount();
+   current.observer=new MutationObserver(mount);
+   current.observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
+   const failure=()=>{
+     if (playback!==current) return;
+     stopAudio();
+     if (owner!==signedIn()) return;
+     if (receipt) alerts.queueSound(['prayer-fallback:'+receipt]);
+     else setStatus('تعذّر تشغيل الصوت. تأكّد من السماح بتشغيل الصوت بالموقع.','Audio unavailable. Allow sound for this site.');
+   };
+   try {
+     player ||= new Audio();
+     player.onended=()=>{ if (playback===current) stopAudio(); };
+     player.onerror=failure;
+     player.src=file;
+     void player.play().catch(failure);
+   } catch (_) { failure(); }
+ }
+
+ function setStatus(ar,en) {
+   const box=panel()?.querySelector('[data-alarm-status]');
+   if (box) box.innerHTML=caption(ar,en);
+ }
+
+ function alarmRow(prayer,kind,label,at) {
+   const value=soundFor(prayer.key+':'+kind);
+   const options=Object.entries(modes).map(([mode,name])=>
+     '<option value="'+mode+'"'+(value===mode?' selected':'')+'>'+lang(...name)+'</option>').join('');
+   const canPreview=value!=='silent';
+   return '<div class="pr-alarm-row"><label for="pr-'+kind+'">'+caption(...label)+timeLabel(at)+'</label>'+
+     '<select id="pr-'+kind+'" data-mosh-select-search="off" data-alarm-sound="'+kind+'">'+options+'</select>'+
+     '<button type="button" data-alarm-preview="'+kind+'" aria-label="'+lang('تجربة الصوت','Preview sound')+' · '+lang(...label)+'"'+(canPreview?'':' disabled')+'>'+playIcon+'</button></div>';
+ }
+
+ function refreshEditor() {
+   const dialog=panel();
+   if (!dialog?.open) return;
+   const editor=dialog.querySelector('[data-alarm-editor]');
+   if (!editor) return;
+   for (const b of dialog.querySelectorAll('[data-alarm-prayer]')) {
+     const key=b.dataset.alarmPrayer;
+     const count=leads(key).length;
+     b.setAttribute('aria-expanded',String(key===selected));
+     b.querySelector('small').textContent=count||'';
+     b.classList.toggle('configured',!!count || ['start','ending'].some(kind=>soundFor(key+':'+kind)!=='chime'));
+   }
+   const prayer=today.find(p=>p.key===selected);
+   editor.hidden=!prayer;
+   if (!prayer) { editor.replaceChildren(); return; }
+   const active=leads(selected);
+   const choices=[...new Set([...presets,...active])].sort((a,b)=>b-a);
+   const [ar,en]=prayer.name;
+   const customVoice=active.some(n=>!presets.includes(n) && soundFor(selected+':before-'+n)==='voice');
+   const rows=active.map(minutes=>alarmRow(prayer,'before-'+minutes,
+     ['قبل '+minutes+' د',minutes+' min before'],prayer.start-minutes*60_000));
+   rows.push(alarmRow(prayer,'start',['وقت الأذان','At prayer time'],prayer.start));
+   const next=today.find(p=>p.start===prayer.end);
+   const merged=next && leads(next.key).includes(5);
+   if (!merged) rows.push(alarmRow(prayer,'ending',['قبل النهاية بـ٥ د','5 min before end'],prayer.end-reminderLead));
+   editor.innerHTML='<header><strong>'+caption('منبّهات '+ar,en+' reminders')+'</strong>'+
+     '<button type="button" data-alarm-done>'+caption('تم','Done')+'</button></header>'+
+     '<div class="pr-lead-title">'+caption('نبّهني قبل الأذان','Remind me before prayer')+'</div>'+
+     '<div class="pr-presets">'+choices.map(n=>'<button type="button" data-lead="'+n+'" aria-pressed="'+active.includes(n)+'">'+
+     caption(n+' د',n+' min')+'</button>').join('')+
+     '<form><input type="text" inputmode="numeric" data-alarm-minutes maxlength="2" autocomplete="off" placeholder="'+lang('دقائق','Min')+'" aria-label="'+lang('من دقيقة إلى ٦٠ دقيقة','1 to 60 minutes')+'">'+
+     '<button type="submit" data-alarm-add aria-label="'+lang('إضافة منبّه','Add reminder')+'">+</button></form></div>'+
+     '<div class="pr-alarm-list">'+rows.join('')+'</div>'+
+     (merged?'<small>'+caption('تنبيه نهاية الوقت مدمج مع منبّه '+next.name[0]+' قبل الأذان بخمس دقائق.','The ending reminder uses the 5-minute '+next.name[1]+' reminder.')+'</small>':'')+
+     (customVoice?'<small>'+caption('للمدد المخصّصة تسمع «اقترب موعد الأذان» وتظهر الدقائق في الإشعار.','Custom intervals play a general Arabic reminder. The notification shows the minutes.')+'</small>':'')+
+     '<div data-alarm-status role="status">'+caption('تُحفظ اختياراتك تلقائياً على هذا الجهاز.','Changes are saved on this device.')+'</div>'+
+     '<a class="pr-credit" href="vendor/prayer/SOURCES.txt" target="_blank" rel="noopener">'+caption('مصادر التسجيلات','Recording credits')+'</a>';
+   editor.querySelector('form').onsubmit=event=>{
+     event.preventDefault();
+     const input=editor.querySelector('input');
+     const n=Number(input.value.trim().replace(/[٠-٩]/g,d=>d.charCodeAt(0)-1632).replace(/[۰-۹]/g,d=>d.charCodeAt(0)-1776));
+     if (!validLead(n)) return setStatus('أدخل من دقيقة إلى ٦٠ دقيقة.','Enter 1 to 60 minutes.');
+     if (leads(selected).includes(n)) return setStatus('هذا المنبّه موجود.','This reminder is already set.');
+     toggleLead(n);
+   };
+ }
+
+ function saveSettings(change,focus) {
+   if (!session || signedIn()!==session || !selected) return;
+   const data=readPreferences(session);
+   if (!data.sounds || typeof data.sounds!=='object' || Array.isArray(data.sounds)) data.sounds={};
+   change(data);
+   try { localStorage.setItem(settingsKey(session),JSON.stringify(data)); }
+   catch (_) {
+     refreshEditor();
+     setStatus('تعذّر حفظ المنبّهات على هذا الجهاز.','Unable to save reminders on this device.');
+     return;
+   }
+   preferences=data;
+   buildReminders();
+   refreshEditor();
+   panel().querySelector(focus)?.focus({preventScroll:true});
+   tick();
+ }
+
+ function toggleLead(n) {
+   if (!validLead(n)) return;
+   const active=leads(selected);
+   saveSettings(data=>{
+     data[selected]=active.includes(n) ? active.filter(v=>v!==n) : [...active,n];
+     delete data.sounds[selected+':before-'+n];
+   },'[data-lead="'+n+'"]');
+ }
+
+ function editAlarms(key) {
+   stopAudio();
+   const previous=selected;
+   selected=key;
+   refreshEditor();
+   const dialog=panel();
+   const control=key?dialog.querySelector('[data-alarm-editor]'):dialog.querySelector('[data-alarm-prayer="'+previous+'"]');
+   control?.focus({preventScroll:true});
+   control?.scrollIntoView({block:'nearest'});
  }
 
  function renderScheduleRows(dialog) {
@@ -105,16 +321,41 @@
      '<tr data-prayer-start="'+prayer.start+'"><th scope="row"><div class="mosh-prayer-row-name">'+caption(...prayer.name)+
      '<span class="mosh-prayer-tag" data-prayer-tag="current" hidden>'+caption('الآن','Now')+'</span>'+
      '<span class="mosh-prayer-tag" data-prayer-tag="next" hidden>'+caption('القادمة','Next')+'</span>'+
-     '</div></th><td>'+timeLabel(prayer.start)+'</td><td>'+timeLabel(prayer.end)+'</td></tr>'
+     '</div></th><td>'+timeLabel(prayer.start)+'</td><td>'+timeLabel(prayer.end)+'</td>'+
+     '<td><button type="button" data-alarm-prayer="'+prayer.key+'" aria-controls="prayerEditor" aria-label="'+
+     lang('منبّهات '+prayer.name[0],prayer.name[1]+' reminders')+'">'+bell+'<small></small></button></td></tr>'
    ).join('');
+   refreshEditor();
  }
 
  function openSchedule() {
    if (!signedIn()) return;
+   loadOwner(signedIn());
+   selected='';
    updateSchedule(time());
    const title=window.MoshLanguage?.uiCaption('مواقيت الصلاة · دمشق','Prayer Times · Damascus') ?? 'مواقيت الصلاة · دمشق';
-   const table='<table class="mosh-prayer-table"><thead><tr><th scope="col">'+caption('الصلاة','Prayer')+'</th><th scope="col">'+caption('دخول الوقت','Starts')+'</th><th scope="col">'+caption('نهاية الوقت','Ends')+'</th></tr></thead><tbody></tbody></table>';
-   preview.dialog(dialogId,title,'<div class="mosh-prayer-summary"></div>'+table);
+   const table='<table class="mosh-prayer-table"><thead><tr><th scope="col">'+caption('الصلاة','Prayer')+'</th><th scope="col">'+caption('دخول الوقت','Starts')+'</th><th scope="col">'+caption('نهاية الوقت','Ends')+'</th><th scope="col">'+caption('منبّه','Alert')+'</th></tr></thead><tbody></tbody></table>';
+   const dialog=preview.dialog(dialogId,title,'<div class="mosh-prayer-summary"></div>'+table+
+     '<section id="prayerEditor" data-alarm-editor hidden tabindex="-1"></section>'+
+     '<div class="pr-hint">'+caption('اضغط على الجرس لضبط منبّهات يومية أثناء فتح موش.','Select a bell for daily reminders while MOSH is open.')+'</div>');
+   dialog.onclick=event=>{
+     const b=event.target.closest('button');
+     if (!b || !session || signedIn()!==session) return;
+     const d=b.dataset;
+     if (d.alarmPrayer) editAlarms(selected===d.alarmPrayer?'':d.alarmPrayer);
+     else if ('alarmDone' in d) editAlarms('');
+     else if (d.lead) toggleLead(Number(d.lead));
+     else if (d.alarmPreview) {
+       if (!alerts.soundEnabled()) return setStatus('فعّل الصوت من مركز الإشعارات لتجربة المنبّه.','Enable sound in Notifications to preview.');
+       playAudio(soundFor(selected+':'+d.alarmPreview),selected,d.alarmPreview);
+     }
+   };
+   dialog.onchange=event=>{
+     const kind=event.target.dataset.alarmSound;
+     if (!kind || !Object.hasOwn(modes,event.target.value)) return;
+     stopAudio();
+     saveSettings(data=>{ data.sounds[selected+':'+kind]=event.target.value; },'[data-alarm-sound="'+kind+'"]');
+   };
    updatePresentation();
  }
 
@@ -207,10 +448,10 @@
  }
 
  function deliver(reminder, owner) {
-   const id=reminder.prayer.key+'-'+reminder.kind+'-'+reminder.at;
+   const id=(reminder.ending ? reminder.ending.key+'-ending' : reminder.prayer.key+'-'+reminder.kind)+'-'+reminder.at;
    const storageKey='mosh.prayer-reminders.v1.'+encodeURIComponent(owner);
    const send=()=>{
-     if (signedIn()!==owner || time()>=reminder.at+deliveryWindow) return;
+     if (signedIn()!==owner || !reminders.includes(reminder) || time()>=reminder.at+deliveryWindow) return;
      let saved = localReceipts;
      try {
        const entries=JSON.parse(localStorage.getItem(storageKey) || '[]');
@@ -219,12 +460,28 @@
      if (saved.includes(id) || localReceipts.includes(id)) return;
      const [ar,en]=reminder.prayer.name;
      const variant=reminder.prayer.key+':'+reminder.kind;
-     const delivered=reminder.kind==='start'
-       ? alerts.notifyLocalReminder(id,'دخل وقت صلاة '+ar+'.','It is time for '+en+' prayer.',variant)
-       : alerts.notifyLocalReminder(id,'بقيت خمس دقائق على نهاية وقت صلاة '+ar+'.','Five minutes left for '+en+' prayer.',variant);
+     const {minutes,ending}=reminder;
+     let message;
+     if (minutes) {
+       const duration=minutes===1?'دقيقة':minutes===2?'دقيقتين':minutes+(minutes<=10?' دقائق':' دقيقة');
+       message=['أذان '+ar+' بعد '+duration+'.',en+' starts in '+minutes+(minutes===1?' minute.':' minutes.')];
+       if (ending) {
+         message[0]+=' بقيت خمس دقائق على نهاية وقت صلاة '+ending.name[0]+'.';
+         message[1]+=' Five minutes left for '+ending.name[1]+' prayer.';
+       }
+     } else message=reminder.kind==='start'
+       ? ['حان الآن موعد صلاة '+ar+'.','It is time for '+en+' prayer.']
+       : ['بقيت خمس دقائق على نهاية وقت صلاة '+ar+'.','Five minutes left for '+en+' prayer.'];
+     const sound=soundFor(variant);
+     // A hidden tab without desktop notifications cannot present a silent alert.
+     if (sound==='silent' && document.visibilityState==='hidden' && !alerts.desktopEnabled?.()) return;
+     const delivered=alerts.notifyLocalReminder(id,...message,variant,{silent:sound!=='chime'});
      if (!delivered) return;
-     localReceipts=[...saved,id].slice(-30);
+     localReceipts=[...saved,id].slice(-320);
      try { localStorage.setItem(storageKey,JSON.stringify(localReceipts)); } catch (_) {}
+     if (sound!=='chime' && sound!=='silent' && alerts.soundEnabled?.()) {
+       playAudio(sound,reminder.prayer.key,reminder.kind,id);
+     }
    };
    if (navigator.locks?.request) {
      void navigator.locks.request(storageKey,send).catch(send);
@@ -234,8 +491,8 @@
  function tick() {
    clearTimeout(timer);
    const owner=signedIn();
+   loadOwner(owner);
    if (!owner) { timer=setTimeout(tick,15_000); return; }
-   if (session!==owner) { session=owner; localReceipts=[]; }
    const now=time();
    updateSchedule(now);
    updatePresentation();
@@ -254,6 +511,23 @@
  document.addEventListener('mosh:desktop-prayer-open',openSchedule);
  for (const event of ['mosh:ui-ready','mosh:page-mounted','mosh:section-enter','visibilitychange']) document.addEventListener(event,tick);
  window.addEventListener('focus',tick);
+ window.addEventListener('pagehide',stopAudio);
+ document.addEventListener('mosh:r19-change',()=>{
+   if (playback && !alerts.soundEnabled()) stopAudio();
+ });
+ document.addEventListener('mosh:interface-language',()=>{
+   const dialog=panel();
+   if (!dialog?.open) return;
+   delete dialog.querySelector('tbody').dataset.date;
+   updatePresentation();
+ });
+ window.addEventListener('storage',event=>{
+   if (!session || (event.key!==null && event.key!==settingsKey(session))) return;
+   preferences=readPreferences(session);
+   buildReminders();
+   refreshEditor();
+   tick();
+ });
  document.addEventListener('close',event=>{
    if (event.target.id===dialogId) updatePresentation();
  },true);
@@ -266,8 +540,7 @@
        delete button.dataset.prayerStatus;
      }
      clearTimeout(presentationTimer);
-     session='';
-     localReceipts=[];
+     loadOwner('');
    });
  }
  tick();

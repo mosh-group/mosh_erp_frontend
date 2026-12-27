@@ -36,3 +36,29 @@ test('prayer countdown and entry use the company schedule event kind', () => {
   assert.equal(present({...entry,variant:'asr:start',language:'en'}).card.title, 'Prayer time has started');
   assert.equal(present({...entry,variant:'__proto__:ending'}), null);
 });
+
+test('personal reminders state the lead time before the requested prayer', () => {
+  const entry = {id:'prayer:dhuhr-before-15-1', kind:'prayer', sound:true, title:'private', body:'private'};
+  const card = (variant, language = 'ar') => present({...entry, variant, language}).card;
+  assert.deepEqual(card('dhuhr:before-15'), {
+    kind:'prayer', language:'ar', title:'أذان الظهر بعد 15 دقيقة', body:'', sound:true,
+  });
+  assert.equal(card('dhuhr:before-5').title, 'أذان الظهر بعد 5 دقائق');
+  assert.equal(card('dhuhr:before-5').body, '');
+  assert.equal(card('fajr:before-1','en').title, 'Fajr starts in 1 minute');
+  assert.equal(card('asr:before-2').title, 'أذان العصر بعد دقيقتين');
+  assert.equal(card('isha:before-60','en').title, 'Isha starts in 60 minutes');
+  assert.equal(card('isha:before-15').body, '');
+  for (const [key,prior] of [['asr','Dhuhr'],['maghrib','Asr'],['isha','Maghrib']]) {
+    assert.equal(card(key + ':before-5','en').body, 'Five minutes left for ' + prior + ' prayer');
+  }
+  assert.match(card('asr:before-5').body, /نهاية وقت صلاة الظهر/);
+});
+
+test('personal reminders reject unknown prayers and malformed offsets', () => {
+  for (const variant of [
+    'sunrise:before-5', '__proto__:before-5', 'asr:before-0', 'isha:before-61',
+    'asr:before-05', 'asr:before-5.5', 'asr:before--5', 'asr:before-5:extra',
+    'asr:before-15\n', 'asr:before-5<script>', 'asr:ending:', 'asr', null,
+  ]) assert.equal(present({id:'prayer:asr-before-5-1',kind:'prayer',variant}), null);
+});

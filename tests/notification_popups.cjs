@@ -497,6 +497,75 @@ test('a local prayer reminder reuses the notification sound without duplicate au
  assert.equal(f.audio.notes.length,played);
 });
 
+const quietLead = f => f.alerts.notifyLocalReminder('dhuhr-before-15-1','أذان الظهر بعد 15 دقيقة',
+ 'Dhuhr starts in 15 minutes','dhuhr:before-15',{silent:true});
+
+test('a quiet prayer reminder still shows a toast and never queues app audio even when delivery fails',async()=>{
+ for(const options of [{},{desktopPermission:'denied'},{desktopPermission:'granted',failDesktop:true},{bridge:true,bridgeAccept:false}]){
+  const f=await fixture([],{audio:true,...options});
+  const toasts=[];
+  f.context.window.MoshPreview19.toast=ar=>toasts.push(ar);
+  assert.equal(f.alerts.soundEnabled(),true);
+  assert.equal(quietLead(f),true);
+  await f.gesture();
+  assert.deepEqual(toasts,['أذان الظهر بعد 15 دقيقة']);
+  assert.deepEqual(f.audio.notes,[]);
+ }
+ const muted=await fixture([],{muted:true});
+ assert.equal(muted.alerts.soundEnabled(),false);
+});
+
+test('a quiet prayer reminder suppresses worker and browser chimes only for that reminder',async()=>{
+ const f=await fixture([],{audio:true,desktopPermission:'granted'});
+ const worker=[];
+ f.context.window.MoshPushNotifications={showLocal:async entry=>{worker.push(entry.silent);return false;}};
+ quietLead(f);
+ await f.soundTick();
+ f.alerts.notifyLocalReminder('dhuhr-start-2','دخل وقت صلاة الظهر.','Dhuhr starts.','dhuhr:start');
+ await f.gesture();
+ assert.deepEqual(worker,[true,false]);
+ assert.deepEqual(f.native.items.map(item=>item.settings.silent),[true,false]);
+ assert.deepEqual(f.audio.notes,[]);
+});
+
+test('the updated bridge receives exact prayer leads with per-reminder mute',async()=>{
+ const f=await fixture([],{bridge:true,hidden:true,audio:true,desktopPermission:'granted'});
+ f.context.window.MoshDesktopAlerts.supportsPrayerLeads=true;
+ quietLead(f);
+ f.alerts.notifyLocalReminder('asr-before-5-2','العصر','Asr','asr:before-5');
+ await f.gesture();
+ assert.deepEqual(f.bridge.items.map(item=>[item.kind,item.variant,item.sound]),[
+  ['prayer','dhuhr:before-15',false],['prayer','asr:before-5',true],
+ ]);
+ assert.deepEqual(f.audio.notes,[]);
+ assert.deepEqual(f.native.items,[]);
+});
+
+test('older bridges preserve coinciding end reminders and use browser alerts or generic notices for other leads',async()=>{
+ const f=await fixture([],{bridge:true,desktopPermission:'granted',language:'en'});
+ for(const key of ['asr','maghrib','isha']){
+  f.alerts.notifyLocalReminder(key+'-before-5-2',key,key,key+':before-5',{silent:true});
+ }
+ assert.deepEqual(f.bridge.items.map(item=>[item.variant,item.sound]),[
+  ['dhuhr:ending',false],['asr:ending',false],['maghrib:ending',false],
+ ]);
+ quietLead(f);
+ assert.equal(f.bridge.items.length,3);
+ assert.equal(f.native.items.length,1);
+ assert.equal(f.native.items[0].settings.silent,true);
+ assert.match(f.native.items[0].title,/Dhuhr starts in 15 minutes/);
+ f.native.items[0].onclick();
+ assert.deepEqual(f.bridge.views,['prayer']);
+ for(const options of [{desktopPermission:'denied'},{desktopPermission:'granted',failDesktop:true}]){
+  const old=await fixture([],{bridge:true,...options});
+  quietLead(old);
+  assert.deepEqual(old.bridge.items,[{id:'prayer:dhuhr-before-15-1',kind:'notice',accountId:'USER-A',language:'ar',sound:false}]);
+  old.bridge.open(old.bridge.items[0]);
+  assert.deepEqual(old.bridge.views,['prayer']);
+  assert.equal(old.native.permissionRequests,0);
+ }
+});
+
 test('logging out drops undelivered audio before the next account interacts',async()=>{
  const f=await fixture([],{audio:true});
  f.alerts.queueSound(['communication:chat:old-account']);

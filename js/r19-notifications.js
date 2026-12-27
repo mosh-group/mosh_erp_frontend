@@ -761,11 +761,11 @@
     }
     desktopNotices.clear();
   }
-  function desktopPopup({id,title,body,onClick}, who, epoch, alreadySounded) {
+  function desktopPopup({id,title,body,onClick,silent}, who, epoch, alreadySounded) {
     try {
       const popup = new window.Notification('MOSH · ' + title, {
         body, tag:'mosh-' + encodeURIComponent(who) + '-' + id, requireInteraction:true,
-        dir:document.documentElement.lang === 'en' ? 'ltr' : 'rtl', silent:!options().sound || alreadySounded,
+        dir:document.documentElement.lang === 'en' ? 'ltr' : 'rtl', silent:silent === true || !options().sound || alreadySounded,
       });
       desktopNotices.add(popup);
       popup.onclose = () => desktopNotices.delete(popup);
@@ -782,66 +782,82 @@
     return (entry.kind === 'task' || entry.kind === 'deadline')
       && document.visibilityState === 'visible' && document.hasFocus();
   }
+  function queueFallbackSound(entries) {
+    const ids = entries.filter(entry => entry.silent !== true).map(entry => entry.id);
+    if (ids.length) queueSound(ids);
+  }
   function notifyIncoming(entries) {
     if (!entries.length || !user() || user().mustChange) return;
     if (desktopBridge && !useDesktopBridge()) return;
     syncOwner();
-    if (!desktopEnabled()) { queueSound(entries.map(entry => entry.id)); return; }
+    if (!desktopEnabled()) { queueFallbackSound(entries); return; }
     const who = identity(), epoch = inboxEpoch, key = desktopReceiptKey(who);
     const deliver = async () => {
       if (identity() !== who || inboxEpoch !== epoch) return;
       const pending = entries.filter(entry => entry.id && stillPending(entry.id));
-      if (!desktopEnabled()) { queueSound(pending.map(entry => entry.id)); return; }
+      if (!desktopEnabled()) { queueFallbackSound(pending); return; }
       deliveredDesktop = new Set([...deliveredDesktop, ...readDeliveryHistory(key)].slice(-soundHistoryLimit));
       const pastSound = new Set([...sounded, ...readDeliveryHistory(soundReceiptKey(who))]);
       const fallback = [];
       let delivered = false;
       for (const entry of pending) {
         if (deliveredDesktop.has(entry.id)) continue;
+        const alreadySounded = pastSound.has(entry.id);
         if (desktopBridge) {
-          if (sendToDesktopBridge(entry)) { deliveredDesktop.add(entry.id); delivered = true; }
-          else fallback.push(entry.id);
+          if (sendToDesktopBridge(entry, who, epoch, alreadySounded)) { deliveredDesktop.add(entry.id); delivered = true; }
+          else fallback.push(entry);
           continue;
         }
         if (showTaskInActivePage(entry)) {
-          fallback.push(entry.id);
+          fallback.push(entry);
           continue;
         }
-        const alreadySounded = pastSound.has(entry.id);
-        const viaWorker = window.MoshPushNotifications?.showLocal({...entry, silent:!options().sound || alreadySounded});
+        const viaWorker = window.MoshPushNotifications?.showLocal({...entry, silent:entry.silent === true || !options().sound || alreadySounded});
         const shown = viaWorker ? await viaWorker : false;
         if (identity() !== who || inboxEpoch !== epoch) return;
         if (shown || desktopEnabled() && stillPending(entry.id) && !showTaskInActivePage(entry)
           && desktopPopup(entry, who, epoch, alreadySounded)) {
           deliveredDesktop.add(entry.id); delivered = true;
-        } else fallback.push(entry.id);
+        } else fallback.push(entry);
       }
       if (delivered) {
         deliveredDesktop = new Set([...deliveredDesktop].slice(-soundHistoryLimit));
         storeDeliveryHistory(key, deliveredDesktop);
       }
-      queueSound(fallback);
+      queueFallbackSound(fallback);
     };
     const locks = window.navigator?.locks;
     if (locks?.request) void locks.request(deliveryLockKey(who), deliver).catch(deliver);
     else void deliver();
   }
-  function sendToDesktopBridge({id,kind,variant}) {
+  function sendToDesktopBridge(entry, who, epoch, alreadySounded) {
     const accountId = desktopAccountId();
     if (!accountId || accountId !== desktopAccount) return false;
+    let {id,kind,variant} = entry;
     kind ??= id.startsWith('communication:chat:') ? 'chat' : id.startsWith('communication:mail:') ? 'mail' : kind;
+    // Older Desktop versions accept the IPC message but discard unknown prayer variants.
+    if (kind === 'prayer' && !desktopBridge.supportsPrayerLeads && typeof variant === 'string' && variant.includes(':before-')) {
+      const ending = {'asr:before-5':'dhuhr:ending', 'maghrib:before-5':'asr:ending', 'isha:before-5':'maghrib:ending'}[variant];
+      if (ending) variant = ending;
+      else {
+        if (window.Notification?.permission === 'granted' &&
+            desktopPopup({...entry,onClick:() => openDesktopAlert(entry)}, who, epoch, alreadySounded)) return true;
+        kind = 'notice';
+        variant = undefined;
+      }
+    }
     try {
       return desktopBridge.show({id,kind,...(variant ? {variant} : {}),
-        language:document.documentElement.lang === 'en' ? 'en' : 'ar', accountId, sound:!!options().sound}) === true;
+        language:document.documentElement.lang === 'en' ? 'en' : 'ar', accountId, sound:entry.silent !== true && !!options().sound}) === true;
     } catch (_) { return false; }
   }
-  function notifyLocalReminder(id, message, english, variant) {
+  function notifyLocalReminder(id, message, english, variant, {silent = false} = {}) {
     if (!user() || user().mustChange) return false;
     if (desktopBridge && !useDesktopBridge()) return false;
     const visible = document.visibilityState !== 'hidden';
     if (!visible && !desktopEnabled() && (audioContext?.state !== 'running' || !options().sound)) return false;
     if (visible) P.toast(message,english);
-    notifyIncoming([{id:'prayer:' + id, kind:'prayer', variant, title:document.documentElement.lang === 'en' ? english : message, body:''}]);
+    notifyIncoming([{id:'prayer:' + id, kind:'prayer', variant, silent, title:document.documentElement.lang === 'en' ? english : message, body:''}]);
     return true;
   }
   async function enableDesktop() {
@@ -1591,7 +1607,7 @@
   async function openDesktopAlert({id,kind} = {}) {
     const accountId = desktopAccountId(), epoch = inboxEpoch;
     if (!accountId || accountId !== desktopAccount || typeof id !== 'string') return;
-    if (kind === 'prayer' && id.startsWith('prayer:')) {
+    if ((kind === 'prayer' || kind === 'notice') && id.startsWith('prayer:')) {
       document.dispatchEvent(new Event('mosh:desktop-prayer-open'));
     } else if ((kind === 'chat' || kind === 'mail') && id.startsWith('communication:' + kind + ':')) {
       await window.MoshCommunication09?.open(kind);
@@ -1603,7 +1619,7 @@
   desktopBridge?.onOpen(event => { void openDesktopAlert(event).catch(() => {}); });
   new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true});
   window.openEmployeeAnnouncements = open;
-  window.MoshAlerts19 = {version:'19.1.0',push,refresh,open,openIncoming,mount,unread,rows,pendingAssignments,isRead,acknowledge,canViewTask,notifyLocalReminder,queueSound,notifyIncoming,desktopEnabled};
+  window.MoshAlerts19 = {version:'19.1.0',push,refresh,open,openIncoming,mount,unread,rows,pendingAssignments,isRead,acknowledge,canViewTask,notifyLocalReminder,soundEnabled,queueSound,notifyIncoming,desktopEnabled};
   window.MoshTaskFlags19 = {version:'19.0.0',canManage:canManageUrgency,isUrgent,needsRevision,badgesHtml:taskBadges,setUrgent,mount:mountTaskFlags};
   mount();
   setInterval(() => { if (document.visibilityState === 'hidden') scan(); else mount(); },3000);
