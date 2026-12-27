@@ -60,9 +60,13 @@
 .mt3 :is(.mw08-task-tabs,.mt3-filters) button{background:#191a1c!important;border:1px solid var(--mw08-line)!important;border-radius:9px!important;color:inherit!important;line-height:1.5!important;font-weight:700;min-height:42px;padding:8px 13px!important;cursor:pointer}
 .mt3 :is(.mw08-task-tabs,.mt3-filters) button[aria-pressed=true],.mt3[data-task-tab=details] .mw08-task-tabs [data-panel=messages]{color:var(--mt3-gold)!important;border-color:#816939!important;background:#252117!important}
 .mt3 .mw08-task-tabs [data-panel=details],.mt3 .mt3-brief,.mt3 .mt3-last{display:none!important}
-.mt3 .mw08-task-files{grid-area:2/2;min-width:0;overflow:auto}
+/* Keep the legacy list available in views without a working Files tab. */
+.mt3.mt3-has-chat .mt3-body>.task-attachments-box{display:none!important}
+.mt3 .mw08-task-files{grid-area:2/2;min-width:0;min-height:0;overflow:auto}
 .mt3:not([data-task-tab=files]) .mw08-task-files,.mt3[data-task-tab=files] .r34-chat{display:none!important}
 .mt3 .mw08-task-files>section{background:#191a1c;border:1px solid #38393b;border-radius:12px;margin-bottom:10px;padding:12px;overflow-wrap:anywhere}
+.mt3 .mw08-file-row .r34-attachment,.mt3 .mw08-file-row .r34-attachment>span{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.mt3 .mw08-file-row .r34-attachment{justify-content:space-between}
 /* Chat and files share the second column. Keep the live feed and composer mounted. */
 .mw08-workspace.mt3 .sales-task-card>.r34-chat{grid-area:2/2;height:100%!important;max-height:none!important;background:var(--mt3-panel-bar,#242931)!important;border:1px solid #515a68!important}
 .mt3 .r34-chat .r34-chat-toolbar{align-items:center;display:flex!important;gap:7px!important;padding:8px 12px!important;margin:0!important;flex-wrap:wrap}
