@@ -218,6 +218,30 @@ test('Marketing employees request only their own tasks even with legacy non-pers
   assert.equal(api.sectionPending('sales'), true);
 });
 
+test('HR Marketing staff use the personal feed while managers and delegates keep the department feed', async () => {
+  for (const [scope, coverage, personal] of [
+    ['inherit',null,true],
+    ['mine',{workEffective:{'التسويق':'M'}},true],
+    ['mine',{workEffective:{'التسويق':'E1'}},false],
+    ['mine',{workActing:{'التسويق':'E1'}},false],
+    ['department',null,false]
+  ]) {
+    const {api, reads} = workspace();
+    Object.assign(api.user,{employeeId:'E1',taskScope:scope,marketingTasksOnly:false,marketingEmployeePermissions:{view:true}});
+    api.auth.roles = [{id:'R',scope:'department_limited'}];
+    api.departmentManagerCoverage = coverage;
+    api.request = async url => {
+      reads.push(url);
+      return {...bootstrap(api,[task('mine')]),departmentManagerCoverage:coverage};
+    };
+    await api.prepareDepartments(['marketing']);
+    if (personal) assert.deepEqual(reads,[]);
+    await api.ensureSection('marketing');
+    assert.deepEqual(reads,['/bootstrap?section=marketing'+(personal?'&tasks=mine':'')]);
+    assert.equal(api.sectionPending('marketing'),false);
+  }
+});
+
 test('a change to assigned-only Marketing invalidates the department snapshot and rereads the personal feed', async () => {
   const {api, globals, reads} = workspace();
   await api.prepareDepartments(['marketing']);

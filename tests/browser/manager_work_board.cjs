@@ -62,8 +62,9 @@ async function check(browser) {
     await page.setViewportSize({width,height:900});
     const ids = await board.locator('article[data-id]').evaluateAll(nodes=>nodes.map(n=>n.dataset.id).sort());
     assert.deepEqual(ids,['feedback','own'],'One card per personal assignment, no department work');
-    assert.equal(await row.locator('[data-wb="start"],[data-wb="receive"],[data-wb="claim"]').count(),0);
-    assert.ok(await ready.locator('article[data-id="own"] [data-wb="start"]').isVisible());
+    assert.equal(await board.locator('[data-wb="start"],[data-wb="pause"],[data-wb="promote"],[data-inbox-start]').count(),0);
+    assert.equal(await row.locator('[data-wb="move"],[data-wb="receive"],[data-wb="claim"]').count(),0);
+    assert.ok(await ready.locator('article[data-id="own"] button.grab[data-wb="move"]').isVisible());
     assert.ok(await row.isVisible());
   }
   await row.getByRole('button',{name:'رأي',exact:true}).click();

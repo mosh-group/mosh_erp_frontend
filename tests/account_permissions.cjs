@@ -64,6 +64,49 @@ test('assigned Marketing entry overrides legacy navigation only and never grants
  assert.equal(f.links.marketing.classList.contains('mosh-auth-hidden'),true);
  assert.equal(f.ids.get('#marketingApp').hasAttribute('data-marketing-tasks-only'),false);
 });
+test('HR Marketing employees use their own workspace without inheriting legacy Social or management access',()=>{
+ const f=fixture({tabs:true});
+ const access={view:true,running:true,details:true,status:true};
+ Object.assign(f.user,{department:'السوشال ميديا',employeeId:'E1',roleId:'role_employee',taskScope:'mine',
+  marketingTasksOnly:false,marketingEmployeePermissions:{...access,formerPreset:true},
+  moduleOverrides:{marketing:{view:false,running:false,details:false,status:false},social:access}});
+ f.context.MoshApi.auth.roles=[{id:'role_employee',scope:'department_limited',scopeActions:access}];
+ f.refresh();
+ assert.equal(f.links.marketing.classList.contains('mosh-auth-hidden'),false);
+ assert.equal(f.links.social.classList.contains('mosh-auth-hidden'),true);
+ assert.equal(f.ids.get('#marketingApp').hasAttribute('data-marketing-tasks-only'),false);
+ assert.equal(f.context.currentDepartmentApp(),'marketing');
+ assert.equal(f.context.currentDepartmentApp(f.user.department),'social');
+ for(const action of Object.keys(access)){
+  assert.equal(f.context.modulePerm('marketing',action),true,action);
+  assert.equal(f.context.modulePerm('social',action),false,action);
+ }
+ for(const action of ['dashboard','list','create','assign','edit','approve','approvals','reports']){
+  assert.equal(f.context.modulePerm('marketing',action),false,action);
+ }
+ for(const change of [{active:false},{employeeId:''},{mustChange:true},{marketingEmployeePermissions:null}]){
+  assert.equal(f.context.modulePerm('marketing','view',{...f.user,...change}),false);
+ }
+ assert.equal(f.context.configuredModulePerm('marketing','view',f.user),false);
+ f.user.marketingEmployeePermissions={...access,status:false};
+ assert.equal(f.context.modulePerm('social','view'),true);
+ delete f.user.moduleOverrides.social;
+ assert.equal(f.context.modulePerm('social','view'),false);
+ assert.equal(f.context.configuredModulePerm('social','view',f.user),true);
+ assert.equal(f.user.department,'السوشال ميديا');
+ assert.equal(f.context.modulePerm('marketing','status'),false);
+ f.user.workPermissions={marketing:{status:true,details:false,assign:true}};
+ assert.equal(f.context.modulePerm('marketing','status','work'),true);
+ assert.equal(f.context.modulePerm('marketing','details','work'),false);
+ assert.equal(f.context.modulePerm('marketing','assign','work'),true);
+ assert.equal(f.context.modulePerm('marketing','assign'),false);
+ f.user.marketingEmployeePermissions.view=false;
+ f.user.marketingTasksOnly=true;
+ f.refresh();
+ assert.equal(f.ids.get('#marketingApp').hasAttribute('data-marketing-tasks-only'),true);
+ assert.equal(f.context.modulePerm('marketing','view'),true);
+ assert.equal(f.context.modulePerm('marketing','details'),false);
+});
 test('active employees can read the handbook even with an old denial and without HR access',()=>{
  const f=fixture();
  delete f.user.moduleOverrides.instructions;

@@ -174,9 +174,14 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     return scope === 'mine';
   };
   api.usesPersonalTasksBoard = () => api.user?.canTrackCompanyTasks !== true && api.personalTaskScope();
-  function bootstrapTaskMode(section, account = api.user, roles, coverage) {
+  function bootstrapTaskMode(section, account = api.user, roles, coverage = api.departmentManagerCoverage) {
     if (section === 'dashboard') return 'mine';
-    if (section === 'marketing' && account?.marketingTasksOnly === true) return 'mine';
+    if (section === 'marketing') {
+      if (account?.marketingTasksOnly === true) return 'mine';
+      const manager = (coverage?.workEffective || coverage?.effective)?.['التسويق'];
+      if (account?.marketingEmployeePermissions?.view === true && String(manager || '') !== String(account.employeeId)
+        && api.personalTaskScope(account, roles, coverage)) return 'mine';
+    }
     if (section === 'tasks') return api.personalTaskScope(account, roles, coverage) ? 'mine' : 'omit';
     if (section === 'instructions') return 'omit';
     return 'all';
@@ -914,7 +919,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
-      'marketingTasksOnly','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
+      'marketingTasksOnly','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
       'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
       'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();

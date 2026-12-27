@@ -24,7 +24,7 @@
     const account=user(),auth=window.MoshAuth37;
     if(!account?.employeeId||account.marketingTasksOnly===true||!auth?.canModule?.('marketing','view','work'))return false;
     const manager=typeof getDepartmentManager==='function'?getDepartmentManager('التسويق','work'):null;
-    return auth.departmentApp?.(account.department)==='marketing'||String(manager?.id||'')===String(account.employeeId);
+    return auth.departmentApp?.()==='marketing'||String(manager?.id||'')===String(account.employeeId);
   }
   const task=id=>list(state.salesTasks).find(t=>String(t.id)===String(id))||null;
   const app=t=>depMap[text(t?.sharedDepartment||t?.department)]||window.MoshAuth37?.departmentApp?.()||'';

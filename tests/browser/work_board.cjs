@@ -102,6 +102,9 @@ async function exercise(browser,mobile){
   const shot=async name=>{if(output)await page.screenshot({path:path.join(output,'wb-'+name+'.png')})};
   const button=(kind,id)=>board.locator('[data-wb="'+kind+'"]'+(id?'[data-id="'+id+'"]':''));
   const press=async locator=>mobile?locator.tap():locator.click();
+  const grip=id=>board.locator('button.grab[data-wb="move"][data-id="'+id+'"]:visible');
+  const place=where=>board.locator('dialog[open] [data-place="'+where+'"]');
+  const oldControls=board.locator('[data-wb="start"],[data-wb="pause"],[data-wb="promote"],[data-inbox-start]');
   const order=async ids=>page.waitForFunction(ids=>!MoshWorkdesk50.isBusy()&&
     [...document.querySelectorAll('#workBoard .wb-running')].map(n=>n.dataset.id).join(',')===ids,ids.join(','));
   const cdp=await page.context().newCDPSession(page);
@@ -111,6 +114,18 @@ async function exercise(browser,mobile){
     const r=el.getBoundingClientRect();
     return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)};
   });
+  async function holdTitle(locator){
+    await locator.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    const p=await point(locator);
+    assert.ok(await locator.evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),p),'long-press target visible');
+    await touch('touchStart',p);
+    await page.waitForTimeout(560);
+    await touch('touchEnd');
+    // The compatibility click after release must not open details or select a destination.
+    await page.waitForTimeout(230);
+    assert.ok(await board.locator('dialog[open]').isVisible());
+    assert.equal(await page.locator('#emp47TaskStage:visible').count(),0);
+  }
   async function drag(from,to){
     const a=await point(from);
     assert.ok(a.y>0&&a.y<page.viewportSize().height,'grab point visible');
@@ -149,6 +164,9 @@ async function exercise(browser,mobile){
     assert.equal(await board.locator('.wb-opinion').count(),0);
     assert.equal(await board.locator('[data-wb-clock]').innerText(),'00:22:14');
     assert.equal(await board.locator('.wb-returned .wb-card').count(),2);
+    assert.equal(await oldControls.count(),0);
+    assert.equal(await board.locator('.wb-new [data-wb="move"]').count(),0);
+    assert.ok(await grip('471').isVisible());
     if(!mobile){
       // The mini window normally hides the rest of the dashboard.
       await page.evaluate(()=>document.documentElement.classList.add('mosh-mini-window18'));
@@ -163,6 +181,8 @@ async function exercise(browser,mobile){
     await search.waitFor();
     await shot(mobile?'mobile-list':'list');
     assert.equal(await rows.count(),17);
+    assert.equal(await oldControls.count(),0);
+    assert.equal(await rows.locator('button.grab[data-wb="move"]').count(),17);
     await search.fill('٠٠٤٧٠');
     assert.equal(await rows.count(),1);
     await search.fill('الافق');
@@ -189,10 +209,14 @@ async function exercise(browser,mobile){
     await search.fill('');
     await board.locator('[data-inbox-client]').selectOption('');
     await board.locator('[data-inbox-sort]').selectOption('soon');
-    await press(button('start','470').last());
-    await board.locator('[data-place=back]').waitFor();
+    if(mobile)await holdTitle(board.locator('.received-task[data-id="470"] .rx-subject'));
+    else await grip('470').press('Enter');
+    await place('back').waitFor();
+    assert.ok(await place('focus').isVisible());
+    assert.equal(requests.length,0,'opening movement options never writes');
     await shot(mobile?'choose':'desk-choose');
-    await press(board.locator('[data-place=back]'));
+    if(mobile)await press(place('back'));
+    else await place('back').press('Enter');
     await order(['471','470']);
     await page.waitForFunction(()=>MoshWorkdesk50.boardState().day!==null);
     assert.equal(requests[0].find(op=>op.id==='470').data.workTiming._slot,'back');
@@ -215,7 +239,7 @@ async function exercise(browser,mobile){
       await shot(mobile?'mobile-full':'full');
     }
     const n=requests.length;
-    await press(button('start','472'));
+    await press(grip('472'));
     await board.locator('[data-wb-note]').waitFor();
     assert.match(await board.locator('[data-wb-note]').innerText(),/٤/);
     assert.equal(requests.length,n,'no fourth task');
@@ -224,14 +248,47 @@ async function exercise(browser,mobile){
     assert.equal(requests.length,n,'a drop cannot bypass the three-task limit');
     assert.ok(await search.isVisible());
     await press(button('back'));
-    await press(button('promote','470'));
+    if(mobile)await holdTitle(board.locator('.wb-running[data-id="470"] .wb-open'));
+    else await press(grip('470'));
+    assert.equal(requests.length,n,'choosing a running task must not change its role');
+    assert.ok(await place('ready').isVisible());
+    await press(place('focus'));
     await order(['470','471','475']);
-    if(!mobile)await drag(board.locator('.wb-running[data-id="475"] .wb-open'),board.locator('.wb-ready'));
-    else await press(button('pause','475'));
+    assert.equal(await oldControls.count(),0);
+    await press(grip('470'));
+    assert.ok(await place('back').isVisible());
+    await press(button('cancel'));
+    assert.equal(requests.length,n+1,'cancel does not demote the primary');
+    // Drag a background card to primary even when the board is full.
+    const centerWork=()=>board.locator('.wb-work').evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await centerWork();
+    await drag(grip('471'),board.locator('[data-slot="0"]'));
+    await order(['471','470','475']);
+    assert.equal(requests.at(-1).length,1);
+    assert.deepEqual(requests.at(-1)[0].data.workOrder,['471','470','475']);
+    await press(grip('471'));
+    await press(place('back'));
+    await order(['470','471','475']);
+    if(mobile)await press(button('tab','returned'));
+    await centerWork();
+    await drag(mobile?grip('475'):board.locator('.wb-running[data-id="475"] .wb-open'),board.locator('.wb-ready .wb-head'));
     await order(['470','471']);
-    await press(button('pause','471'));
+    assert.equal(requests.at(-1).find(op=>op.id==='475').data.employeeState,'paused');
+    if(mobile)await board.locator('.wb-tabs [data-id=ready][aria-pressed=true]').waitFor();
+    await press(grip('471'));
+    await press(place('ready'));
     await order(['470']);
-    await press(button('pause','470'));
+    await press(grip('470'));
+    await press(place('ready'));
+    await order([]);
+    // A formerly running task can be dragged from the compact view without opening it.
+    const resumed=board.locator('.wb-ready .wb-card[data-id="470"] .grab');
+    await resumed.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+    await drag(resumed,board.locator('[data-slot="0"]'));
+    await order(['470']);
+    assert.equal(requests.at(-1).find(op=>op.id==='470').data.employeeState,'working');
+    await press(grip('470'));
+    await press(place('ready'));
     await order([]);
     assert.ok(await button('no_work').isVisible()&&await button('break').isVisible());
     await press(button('no_work'));
@@ -245,9 +302,14 @@ async function exercise(browser,mobile){
     await press(button('work_start'));
     await button('no_work').waitFor();
     await press(button('receive','469'));
-    await button('start','469').waitFor();
+    await grip('469').waitFor();
     assert.equal(await board.locator('.wb-running').count(),0,'receipt never starts a timer');
-    await press(button('start','469'));
+    const afterReceipt=requests.length;
+    await press(grip('469'));
+    await place('focus').waitFor();
+    assert.equal(await place('back').count(),0);
+    assert.equal(requests.length,afterReceipt,'empty board still requires a destination');
+    await press(place('focus'));
     await order(['469']);
     if(mobile)await press(button('side','@direct'));
     else{
@@ -263,12 +325,20 @@ async function exercise(browser,mobile){
     await order(['469','@direct']);
     assert.match(await board.locator('.wb-running[data-id="@direct"]').innerText(),/الرد على التعليقات/);
     assert.equal(requests.at(-1)[0].data.directWorkTitle,'الرد على التعليقات');
-    await press(button('promote','@direct'));
+    await press(grip('@direct'));
+    assert.equal(await place('ready').count(),0,'side tasks cannot be paused into received');
+    await press(place('focus'));
     await order(['@direct','469']);
     assert.equal(await board.locator('[data-wb=side]').count(),0);
     await press(button('all'));
     await page.locator('#mr49ListDialog[open] [data-mr49-tab="all"].active').waitFor();
     assert.equal(await page.locator('[data-mr49-tab="review"]').count(),0);
+    await page.keyboard.press('Escape');
+    await page.locator('#mr49ListDialog[open]').waitFor({state:'detached'});
+    const beforeDetails=requests.length;
+    await press(board.locator('.wb-running[data-id="469"] .wb-open'));
+    await page.locator('#emp47TaskStage:visible').waitFor();
+    assert.equal(requests.length,beforeDetails,'a normal tap opens details and preserves clocks');
     await page.keyboard.press('Escape');
     if(!mobile)for(const w of [1280,1080,900,768,430,360,320]){
       await page.setViewportSize({width:w,height:900});

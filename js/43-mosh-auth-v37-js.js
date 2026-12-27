@@ -100,6 +100,13 @@ function canOpenTasksSection(){
 function canNavigate(app){
  return app==='tasks'?canOpenTasksSection():modulePerm(app,'view');
 }
+// Only the signed-in employee's home follows HR. Explicit task departments
+// and the account editor still use their original department values.
+function currentDepartmentApp(department){
+ if(department!==undefined)return deptApp(department);
+ if(activeUser?.employeeId&&activeUser.marketingEmployeePermissions?.view===true)return 'marketing';
+ return deptApp(activeUser?.department);
+}
 function modulePerm(app,action,u=activeUser){
  // Task commands opt into the server's scoped grant. Ordinary department
  // permissions (HR, invoices, plans, settings) always use the original role.
@@ -112,6 +119,13 @@ function modulePerm(app,action,u=activeUser){
  if(app==='marketing'&&u?.marketingTasksOnly===true&&!isRoot(u)){
   return u.active!==false&&!u.mustChange&&!!u.employeeId&&(action==='view'||action==='running');
  }
+ const access=u?.marketingEmployeePermissions;
+ if(access&&!isRoot(u)&&['view','running','details','status'].includes(action)){
+  if(app==='marketing')return u.active!==false&&!u.mustChange&&!!u.employeeId&&access.view===true&&access[action]===true;
+  if(app==='social'&&access.formerPreset===true)return false;
+ }
+ // Ignore a stale Social home for inherited access only. Never change the editor's saved values.
+ if(app==='social'&&access&&deptApp(u.department)==='social')u={...u,department:'التسويق'};
  return configuredModulePerm(app,action,u);
 }
 function configuredModulePerm(app,action,u){
@@ -751,7 +765,7 @@ function wrapNavigation(){try{const old=window.goApp;if(typeof old==='function'&
 function autoLinkEmployeeAccounts(){return false;}
 function init(){buildGate();wrapNavigation();document.documentElement.classList.remove('mosh-auth-pending');if(MoshApi.bootError){renderLogin(MoshApi.bootError.message);return;}if(MoshApi.status?.setupRequired){renderSetup();return;}if(MoshApi.user){activeUser=MoshApi.user;activate(activeUser,false);}else{renderLogin();}}
 function publicUser(u){if(!u)return null;const x=clone(u);delete x.password;delete x.failed;delete x.lockUntil;return x}
-window.MoshAuth37={openAdmin,openMyAccount,openPasswordReset,logout,can:globalPerm,canModule:modulePerm,canOpenTasksSection,current:()=>publicUser(activeUser),taskScope:()=>{const scope=taskScopeOf(activeUser);return scope==='mine'&&Object.values(window.MoshApi?.departmentManagerCoverage?.workActing||window.MoshApi?.departmentManagerCoverage?.acting||{}).some(id=>String(id)===String(activeUser?.employeeId))?'department':scope;},landing:()=>landingOf(activeUser),departmentApp:(department=activeUser?.department||'')=>deptApp(department),db:()=>{const d=clone(loadDb());if(!isRoot())d.users=d.users.map(publicUser);return d}};
+window.MoshAuth37={openAdmin,openMyAccount,openPasswordReset,logout,can:globalPerm,canModule:modulePerm,canOpenTasksSection,current:()=>publicUser(activeUser),taskScope:()=>{const scope=taskScopeOf(activeUser);return scope==='mine'&&Object.values(window.MoshApi?.departmentManagerCoverage?.workActing||window.MoshApi?.departmentManagerCoverage?.acting||{}).some(id=>String(id)===String(activeUser?.employeeId))?'department':scope;},landing:()=>landingOf(activeUser),departmentApp:currentDepartmentApp,db:()=>{const d=clone(loadDb());if(!isRoot())d.users=d.users.map(publicUser);return d}};
 document.addEventListener('mosh:refreshed',refreshPermissions);
 document.addEventListener('mosh:page-mounted',()=>queueMicrotask(applyPermissions));
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
