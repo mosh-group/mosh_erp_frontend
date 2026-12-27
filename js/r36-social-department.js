@@ -41,7 +41,7 @@
   function show(c,key,panel){
    const p=c.marketingProfile||{},g=p.guide||{};
    let entries=[];
-   if(key==='discovery')entries=(p.discoveryQuestions||[]).map(q=>[typeof q==='string'?q:q.question,q.answer]);
+   if(key==='discovery')entries=(p.discoveryQuestions||[]).map(q=>[typeof q==='string'?q:(window.MoshSurvey?.text(q.question,c)??q.question),q.answer]);
    if(key==='guide')entries=[[ 'شخصية العلامة',g.brandEssence],['نبرة التواصل',g.tone],['الجمهور المستهدف',g.audience],['الرسائل الأساسية',g.keyMessages],['الألوان',g.colors],['الخطوط',g.fonts]].filter(row=>row[1]);
    if(key==='plans')entries=(p.plans||[]).map(x=>[x.title,x.objective]);
    if(key==='notes')entries=(p.notes||[]).map(x=>[x.type,x.text]);

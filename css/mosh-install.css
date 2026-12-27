@@ -1,0 +1,33 @@
+#moshInstallHelp {
+  box-sizing:border-box;
+  width:min(414px,calc(100vw - 28px));
+  max-height:calc(100dvh - 36px);
+  margin:auto;
+  padding:22px;
+  color:var(--compact-text,#f4f1e9);
+  background:var(--compact-bg,#131517);
+  border:1px solid var(--mosh-interaction-edge);
+  border-radius:16px;
+  box-shadow:0 16px 56px #0006;
+  text-align:start;
+  font:15px/1.7 Tahoma,Arial,sans-serif;
+}
+#moshInstallHelp::backdrop { background:#050608b8; }
+#moshInstallHelp h2 { margin:0; font-size:20px; color:var(--compact-gold,#efc865); }
+#moshInstallHelp ol { margin:16px 0 22px; padding-inline-start:1.55em; }
+#moshInstallHelp li { margin-block:10px; padding-inline-start:.25em; }
+#moshInstallHelp li::marker { color:var(--compact-gold,#efc865); font-weight:700; }
+#moshInstallHelp > div { display:flex; gap:10px; }
+#moshInstallHelp button {
+  flex:1;
+  min-height:44px;
+  background:var(--mosh-interaction-wash);
+  color:inherit;
+  border:1px solid var(--mosh-interaction-edge);
+  border-radius:9px;
+  font:inherit;
+  font-weight:bold;
+  cursor:pointer;
+}
+#moshInstallHelp #moshInstallNow { background:#f0cb68; color:#211903; }
+#moshInstallHelp [hidden], #appShell #topAccount #moshInstall[hidden] { display:none!important; }

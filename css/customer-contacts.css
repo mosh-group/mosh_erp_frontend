@@ -1,0 +1,56 @@
+#moshCustomerContacts{
+ --cc-panel:#111215;--cc-input:#191b20;--cc-edge:#3d4049;--cc-text:#f4f4f3;--cc-muted:#c5c6cf;--cc-accent:#f3ce74;
+ inline-size:min(680px,94vw);max-block-size:min(90dvh,910px);overflow:auto;overscroll-behavior:contain;
+ padding:0;background:var(--cc-panel);color:var(--cc-text);border:1px solid var(--cc-edge);border-radius:16px;
+ text-align:start;font:inherit;font-size:15px;line-height:1.6;box-shadow:0 16px 70px #0006;overflow-wrap:anywhere
+}
+html[data-mosh-theme=light] #moshCustomerContacts{
+ --cc-panel:#fff;--cc-input:#faf9f6;--cc-edge:#dad6ce;--cc-text:#292822;--cc-muted:#645f57;--cc-accent:#72520f
+}
+#moshCustomerContacts::backdrop{background:#0009}
+#moshCustomerContacts *{box-sizing:border-box}
+#moshCustomerContacts header,#moshCustomerContacts .cc-row,#moshCustomerContacts footer{
+ display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:var(--cc-panel)
+}
+#moshCustomerContacts header{position:sticky;top:0;z-index:1;padding:12px 18px;border-bottom:1px solid var(--cc-edge)}
+#moshCustomerContacts h2,#moshCustomerContacts h3{margin:0;color:inherit;font-size:18px;line-height:1.5;flex:1}
+#moshCustomerContacts h3{color:var(--cc-accent);font-size:17px}
+#moshCustomerContacts [role=alert]:not(:empty){padding:12px 18px;background:#d24a2b33;position:sticky;top:64px;z-index:1;backdrop-filter:blur(20px)}
+#moshCustomerContacts [role=status],#moshCustomerContacts [aria-busy=true]{color:var(--cc-accent)}
+#moshCustomerContacts .cc-body{padding:16px 18px 0;display:grid;gap:15px;min-block-size:84px}
+#moshCustomerContacts[aria-busy=true] .cc-body{opacity:.65;cursor:progress}
+#moshCustomerContacts[aria-busy=true] .cc-body:empty::after{content:"…";font-size:22px;text-align:center}
+#moshCustomerContacts .cc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#moshCustomerContacts label{display:grid;gap:4px;min-width:0;font-weight:600;color:var(--cc-muted)}
+#moshCustomerContacts small{font-size:13px;font-weight:400}
+#moshCustomerContacts input,#moshCustomerContacts textarea,#moshCustomerContacts button{
+ display:block;padding:8px 12px;border:1px solid var(--cc-edge);border-radius:9px;background:var(--cc-input);
+ color:var(--cc-text);font:inherit;line-height:1.5;text-align:start;min-block-size:40px
+}
+#moshCustomerContacts button:not(:disabled){cursor:pointer}
+#moshCustomerContacts :disabled{opacity:.65}
+#moshCustomerContacts :focus-visible,#moshCustomerContacts button:hover:not(:disabled){outline:2px solid var(--cc-accent);outline-offset:1px}
+#moshCustomerContacts input:not([type=checkbox]),#moshCustomerContacts textarea{inline-size:100%;min-width:0;font-weight:400;resize:vertical}
+#moshCustomerContacts fieldset{margin:0;padding:0 0 16px;border:none;min-width:0}
+#moshCustomerContacts .cc-extra section{padding-block:12px;border-top:1px solid var(--cc-edge);margin-top:15px}
+#moshCustomerContacts [data-cc=add],#moshCustomerContacts [data-cc=remove]{margin-top:12px}
+#moshCustomerContacts [data-cc=remove]{font-size:14px}
+#moshCustomerContacts .cc-list{display:grid;gap:8px;max-height:59dvh;overflow:auto;padding:3px 3px 16px}
+#moshCustomerContacts footer{border-top:1px solid var(--cc-edge);margin-top:15px;padding-block:12px;position:sticky;bottom:0}
+#moshCustomerContacts [type=submit]{background:#efc14c;border-color:#efc14c;color:#211802;font-weight:700}
+#moshCustomerContacts .cc-private,.customer-form-section .cc-private{
+ display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;background:#cda03d16;
+ border:1px solid #bd97584d;border-radius:10px;cursor:pointer;margin-bottom:14px;color:inherit
+}
+#moshCustomerContacts .cc-private input,.customer-form-section .cc-private input{
+ appearance:auto;width:18px;height:18px;min-block-size:18px;margin:0;padding:0;accent-color:#dfac31
+}
+#salesDynamic .cc-private-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.cc-private-hidden{display:none!important}
+@media(max-width:560px){
+ #moshCustomerContacts .cc-grid{grid-template-columns:minmax(0,1fr)}
+ #moshCustomerContacts .cc-body{padding:12px 12px 0}
+ #moshCustomerContacts input,#moshCustomerContacts textarea{font-size:16px}
+ #moshCustomerContacts header{padding:12px}
+ #moshCustomerContacts h2{font-size:16px}
+}

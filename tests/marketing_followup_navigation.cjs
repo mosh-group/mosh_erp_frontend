@@ -42,7 +42,7 @@ const interaction = { id: 'follow-1', type: 'اتصال هاتفي', occurredAt:
 const state = { customers: [{ id: 'customer-1', name: 'عميل تجريبي', active: true, marketingProfile: { interactions: [interaction] } }] };
 const before = JSON.stringify(state);
 let selected = '', saves = 0, syncs = 0;
-const API = { inspect: () => ({ customerId: selected }), selectCustomer: id => { selected = id; }, openDashboard() {}, openView() {}, pickAndOpen() {}, refresh() {} };
+const API = { customerHeader: () => '', captureCurrent() {}, inspect: () => ({ customerId: selected }), selectCustomer: id => { selected = id; }, openDashboard() {}, openView() {}, pickAndOpen() {}, refresh() {} };
 const sandbox = {
   document, state, console, Intl, Date,
   MutationObserver: class { observe() {} },
@@ -79,8 +79,8 @@ function visibleFollowups() {
   assert.equal(followTab.classList.contains('active'), true);
   // Translated headings wrap their source text in language spans.
   const heading = main.innerHTML.match(/<h2>(.*?)<\/h2>/)?.[1];
-  assert.equal(heading?.replace(/<[^>]+>/g, ''), 'متابعة العميل');
-  assert.match(crumb.innerHTML, /متابعة العميل/);
+  assert.equal(heading?.replace(/<[^>]+>/g, ''), 'سجل التواصل');
+  assert.match(crumb.innerHTML, /سجل التواصل/);
 }
 dashboard();
 api.openFollowups();

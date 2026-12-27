@@ -102,9 +102,6 @@ html[data-mosh-theme=light] #publishingCardsDialog {color-scheme:light;--pc-plus
 @media(max-width:410px) {
   #publishingCardsDialog .pc-tools {display:grid;grid-template-columns:1fr}
 }
-@media(max-width:379px) {
-  #publishingCardsDialog .pc-period {grid-template-columns:minmax(0,1fr)}
-}
 
 /* Card balances and shared reserve notice in both publishing workflows. */
 .pc-reserve-warning {
@@ -148,7 +145,7 @@ html[data-mosh-theme=light] .pc-reserve-warning [role=alert] {color:#a94318}
   #publishingCardsDialog .pc-split>div {padding:10px;font-size:13px}
   #publishingCardsDialog .pc-split :is(b,strong) {font-size:14px}
 }
-@media(max-width:379px) {
+@media(max-width:359px) {
   #publishingCardsDialog .pc-period,#publishingCardsDialog .pc-split {grid-template-columns:minmax(0,1fr)}
 }
 
@@ -160,4 +157,27 @@ html[data-mosh-theme=light] .pc-reserve-warning [role=alert] {color:#a94318}
   #publishingCardsDialog .pc-client-table td {display:grid;gap:4px;white-space:normal;font-size:13px;padding:8px 12px}
   #publishingCardsDialog .pc-client-table td::before {content:attr(data-label);color:var(--dialog-muted);font-weight:400}
   #publishingCardsDialog .pc-client-table td:last-child {grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between}
+}
+
+/* Keep the report scope and the searchable customer selector beside the date controls. */
+#publishingCardsDialog .pc-filters {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:16px}
+#publishingCardsDialog .pc-kinds {display:flex;gap:3px;border:1px solid var(--dialog-line);padding:3px;border-radius:12px;background:var(--dialog-field)}
+#publishingCardsDialog .pc-kinds button {padding:6px 12px;min-height:36px;background:transparent;border-color:transparent;
+  font-size:14px;color:var(--dialog-muted);border-radius:8px;line-height:1.4}
+#publishingCardsDialog .pc-kinds button[aria-pressed=true] {
+  color:var(--dialog-gold);background:rgba(213,168,70,.12);border-color:rgba(213,168,70,.48)}
+#publishingCardsDialog .pc-filters label {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
+#publishingCardsDialog .pc-filters select {font-size:14px}
+#publishingCardsDialog .pc-filters select:disabled {opacity:.75}
+#publishingCardsDialog #pcLedger h3 {overflow-wrap:anywhere}
+@media(max-width:760px) {
+  #publishingCardsDialog .pc-filters {grid-template-columns:minmax(0,1fr);gap:10px}
+  #publishingCardsDialog .pc-kinds button {flex:1 1 auto;padding:6px 3px}
+}
+@media(max-width:700px) {
+  #publishingCardsDialog #pcTotals.pc-filtered>div:last-child {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+}
+@media(max-width:410px) {
+  #publishingCardsDialog .pc-kinds button {font-size:13px}
+  #publishingCardsDialog .pc-filters select {font-size:13px;padding-inline:6px}
 }
