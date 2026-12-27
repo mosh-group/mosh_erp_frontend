@@ -6,11 +6,8 @@
   const user=()=>window.MoshApi?.user;
   const available=report=>!!ui.owner() && (report?user()?.canViewPublishingCards:user()?.canManagePublishingCards)===true;
   const dayFormat=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'});
-  const timeFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  const kinds={
-    opening:['رصيد افتتاحي','Opening balance'],deposit:['إيداع','Deposit'],
-    expense:['مصروف','Expense'],funding:['تمويل','Funding']
-  };
+  const {money,affected}=window.MoshCardReserves;
+  const statement=window.MoshCardStatement;
   const codes=['USD','SYP','EUR','AED','SAR','LBP','JOD','TRY','EGP'];
   const digits=s=>s.trim().replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)&15)).replace(/٫/g,'.');
   function parseUnits(s,places=2) {
@@ -22,13 +19,6 @@
     return Number.isSafeInteger(result)&&result<=99999999999999?result:null;
   }
   const charge=(value,bps)=>Number((BigInt(value)*BigInt(bps)+5000n)/10000n);
-  const wholeUnits=new Intl.NumberFormat('en-US');
-  function money(n,code='') {
-    if (n==null) return '—';
-    const value=BigInt(n), scale=code==='JOD'?1000n:100n;
-    const formatted=wholeUnits.format(value/scale)+'.'+String(value%scale).padStart(code==='JOD'?3:2,'0');
-    return `<bdi dir="ltr" data-mosh-record>${formatted}${code?' '+E(code):''}</bdi>`;
-  }
   function equivalent(amount,rate) {
     if (!rate||amount==null) return '';
     const r=BigInt(rate),usd=(BigInt(amount)*100000n+r/2n)/r;
@@ -42,6 +32,7 @@
     deposit:'M12 4v12m-5-5 5 5 5-5M4 16v4h16v-4',
     expense:'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
     rate:'M5 19 19 5M10 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+    print:'M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1',
     report:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h3',
     add:'M12 5v14M5 12h14',back:'M4 12h16m-6-6 6 6-6 6',close:'M6 6l12 12M6 18 18 6',
     refresh:'M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3'
@@ -60,6 +51,7 @@
   }
   function clear() {
     view?.read?.abort();
+    document.querySelector('iframe.pc-paper')?.remove();
     view=null;
     dialog.close();
     dialog.replaceChildren();
@@ -119,6 +111,18 @@
           `<span class="pc-remaining"><strong data-pc-balance>${money(card.balanceCents,card.currency)}</strong>${equivalent(card.balanceCents,card.usdRateMicros)}</span>`}</div>
     </article>`;
   }
+  function reserves(c) {
+    if (c.openingPending) return '';
+    const rows=c.allocations||[],available=c.availableCents??c.balanceCents;
+    const total=(n,title)=>`<div>${title}<strong>${money(n,c.currency)}</strong>${n>=0?equivalent(n,c.usdRateMicros):''}</div>`;
+    return `<section class="pc-breakdown"><div class="pc-split">
+      ${total(c.reservedCents||0,tr('مخصّصات العملاء','Customer reserves'))}
+      ${total(Math.max(0,available),tr('المتاح للشركة','Available to company'))}</div>
+      ${available<0?`<p class="pc-debit">${tr('المبلغ اللازم لتغطية المخصّصات','Amount needed to cover reserves')} ${money(-available,c.currency)}</p>`:''}
+      ${rows.length?`<details><summary>${tr('رصيد كل عميل','Reserves by customer')} (${rows.length})</summary>
+        <div class="pc-clients">${affected(rows,c.currency)}</div></details>`:''}</section>`;
+  }
+
   function render(v,message='') {
     const report=v.screen==='report', c=v.card;
     const heading=report?tr('تقرير بطاقات الدفع','Payment card report'):tr('بطاقات الدفع','Payment cards');
@@ -132,8 +136,9 @@
     const panel=report?`<div class="pc-period">
       <label>${tr('من','From')}<input name="from" type="date" value="${E(v.from)}"></label>
       <label>${tr('إلى','To')}<input name="to" type="date" value="${E(v.to)}"></label>
-      ${btn('reset',tr('كل الفترات','All dates'))}</div>
-      ${c.openingPending?`<p role="status" class="pc-pending">${pendingLabel()}</p>`:''}<div id="pcTotals"></div>`:
+      ${btn('reset',tr('كل الفترات','All dates'))}
+      ${btn('print',tr('طباعة التقرير','Print report'),'pc-gold')}</div>
+      ${c.openingPending?`<p role="status" class="pc-pending">${pendingLabel()}</p>`:''}<div id="pcTotals"></div><div id="pcClosing"></div>`:
       `<div class="pc-overview">${identity(c)}
         <div class="pc-actions">
           ${c.openingPending?`<div class="pc-summary">${importSummary(c.history,c.currency)}</div>
@@ -142,9 +147,12 @@
               ${btn('rate',tr('تعديل العمولة','Change fee'))}</div>
             ${c.usdRateMicros?`<div class="pc-rate"><span>${exchange(c.usdRateMicros)}</span>
               ${btn('exchange',tr('تعديل سعر الصرف','Change rate'))}</div>`:''}
-            <div class="pc-two">${btn('deposit',tr('إيداع','Deposit'),'pc-credit')+btn('expense',tr('تسجيل مصروف','Record expense'))}</div>`}
+            <div class="pc-two pc-controls">
+              ${btn('transfer',tr('حوالة عميل','Customer transfer'),'pc-credit')+btn('funding',tr('تمويل عميل','Customer funding'))}
+              ${btn('deposit',tr('إيداع','Deposit'))+btn('expense',tr('تسجيل مصروف','Record expense'))}
+            </div>`}
           ${btn('report',tr('تقرير البطاقة','Card report'))}
-        </div></div>`;
+        </div></div>${reserves(c)}`;
     layout(v,heading,tools+(message?`<p role="status" class="pc-credit">${E(message)}</p>`:'')+panel+
       '<section id="pcLedger"></section>',report&&!v.readOnly);
     $('[name=card]').onchange=e=>void load(v,e.target.value,false);
@@ -160,48 +168,38 @@
   function history(v) {
     const report=v.screen==='report', c=v.card, root=$('#pcLedger');
     const from=report?v.from:'',to=report?v.to:'';
+    if (report) {
+      $('[data-pc=print]').disabled=true;
+      $('#pcClosing').replaceChildren();
+      v.statement=null;
+    }
     if (from && to && from>to) {
       $('#pcTotals').innerHTML=`<p role="alert">${tr('تاريخ البداية بعد تاريخ النهاية.','The start date is after the end date.')}</p>`;
       root.replaceChildren();
       return;
     }
-    const rows=c.entries.map(e=>({...e,day:dayFormat.format(new Date(e.at))}));
-    const list=rows.filter(e=>(!from||e.day>=from)&&(!to||e.day<=to));
+    let list=statement.rowsOf(c);
     if (report) {
-      const prior=from?rows.find(e=>e.day<from):null;
-      const before=prior?.balanceCents??0;
-      const sum={opening:BigInt(before),deposit:0n,funding:0n,expense:0n,fee:0n,usd:0n};
-      for (const entry of list) {
-        sum[entry.kind]+=BigInt(entry.amountCents);
-        sum.fee+=BigInt(entry.feeCents);
-        if (c.currency==='JOD'&&entry.kind==='funding'&&entry.sourceCurrency==='USD') sum.usd+=BigInt(entry.sourceCents);
-      }
-      const end=list[0]?.balanceCents??before;
-      const lastRate=(list[0]||prior)?.usdRateMicros;
-      const totals=[
-        [tr('رصيد أول الفترة','Opening balance'),c.openingPending?null:sum.opening],
-        [tr('الإيداعات','Deposits'),sum.deposit],
-        [tr('التمويل','Funding'),sum.funding,sum.usd?`<span class="pc-equiv">${tr('بالدولار','USD spend')} ${money(sum.usd,'USD')}</span>`:''],
-        [tr('مصاريف أخرى','Other expenses'),sum.expense],
-        [tr('عمولات الدفع','Payment fees'),sum.fee],
-        [tr('رصيد آخر الفترة','Closing balance'),c.openingPending?null:end,c.openingPending?'':equivalent(end,lastRate)]
-      ];
-      $('#pcTotals').innerHTML=totals.map(([k,n,detail=''])=>`<div><small>${k}</small><strong>${money(n,c.currency)}</strong>${detail}</div>`).join('');
+      v.statement=statement.report(c,list,from,to,equivalent);
+      list=v.statement.list;
+      $('#pcTotals').innerHTML=v.statement.totals;
+      $('#pcClosing').innerHTML=v.statement.breakdown;
+      $('[data-pc=print]').disabled=false;
     }
     root.innerHTML=`<h3>${tr('سجل الحركات','Transactions')} <small>(${list.length})</small></h3>`+
-      (list.map(e=>entryRow(e,c.currency)).join('')||`<p class="pc-empty">${tr('لا توجد حركات خلال هذه الفترة.','No transactions in this period.')}</p>`);
+      (list.map(e=>entryRow(e,c.currency,!report&&!c.openingPending)).join('')||`<p class="pc-empty">${tr('لا توجد حركات خلال هذه الفترة.','No transactions in this period.')}</p>`);
   }
-  function entryRow(e,code) {
-    const credit=e.kind==='opening'||e.kind==='deposit';
-    const origin=e.sourceCurrency==='USD'&&code==='JOD'?
-      `<small>${money(e.sourceCents,'USD')} · ${exchange(e.usdRateMicros)}</small>`:'';
-    const desc=[e.taskNo,e.title,e.customer,e.note].filter(Boolean).map(record).join(' · ');
+  function entryRow(e,code,manage) {
+    const canCorrect=manage&&!e.corrected&&['deposit','expense','funding'].includes(e.kind);
+    const hasFee=['expense','funding'].includes(e.originalKind||e.kind);
     return `<article class="pc-entry" data-kind="${E(e.kind)}">
-      <div class="pc-subject"><strong>${tr(...kinds[e.kind])}</strong> ${desc}${origin}
-      <small><bdi dir="ltr" data-mosh-record>${e.day} · ${timeFormat.format(new Date(e.at))}</bdi> · ${record(e.by)}</small></div>
-      <div class="pc-change"><strong class="${credit?'pc-credit':'pc-debit'}"><bdi dir="ltr">${credit?'+':'−'}${money(e.amountCents+e.feeCents,code)}</bdi></strong>
-      ${credit?'':`<small>${money(e.amountCents,code)} + ${tr('عمولة','Fee')} ${money(e.feeCents,code)} <bdi dir="ltr">(${e.feeBps/100}%)</bdi></small>`}</div>
-      <div class="pc-after"><small>${tr('الرصيد بعد الحركة','Balance after')}</small>${money(e.balanceCents,code)}${equivalent(e.balanceCents,e.usdRateMicros)}</div></article>`;
+      <div class="pc-subject"><strong>#${e.seq} · ${e.label}</strong> ${statement.info(e,code)}
+      <small>${statement.stamp(e)} · ${record(e.by)}</small></div>
+      <div class="pc-change"><strong class="${e.credit?'pc-credit':'pc-debit'}">${statement.movement(e,code)}</strong>
+      ${!hasFee?'':`<small>${money(e.amountCents,code)} + ${tr('عمولة','Fee')} ${money(e.feeCents,code)} ${e.keepFee?'':`<bdi dir="ltr">(${e.feeBps/100}%)</bdi>`}</small>`}
+      </div>
+      <div class="pc-after"><small>${tr('الرصيد بعد الحركة','Balance after')}</small>${money(e.balanceCents,code)}${equivalent(e.balanceCents,e.usdRateMicros)}
+      ${canCorrect?`<button type="button" class="r35-ui-navigation" data-pc="correct" data-entry="${E(e.id)}">${tr('تعديل أو إلغاء','Edit or void')}</button>`:''}</div></article>`;
   }
 
   function importSummary(h,code) {
@@ -214,10 +212,9 @@
   }
 
   function edit(v,kind) {
-    const c=v.card, create=kind==='add', amountOnly=kind==='expense'||kind==='deposit';
+    const c=v.card, create=kind==='add';
     const title={add:tr('إضافة بطاقة','Add card'),rate:tr('تعديل عمولة الدفع','Change payment fee'),
-      opening:tr('إدخال الرصيد الافتتاحي','Set opening balance'),exchange:tr('تعديل سعر الصرف','Change exchange rate'),
-      deposit:tr('إيداع','Deposit'),expense:tr('تسجيل مصروف','Record expense')}[kind];
+      opening:tr('إدخال الرصيد الافتتاحي','Set opening balance'),exchange:tr('تعديل سعر الصرف','Change exchange rate')}[kind];
     const field=(name,label,value='',extra='')=>`<label>${label}<input autocomplete="off" dir="ltr" name="${name}" inputmode="decimal" required value="${E(value)}" ${extra}></label>`;
     const rate=field('fee',tr('عمولة الدفع (%)','Payment fee (%)'),create?'5.2':c.feeBps/100);
     const fx=field('usdRate',tr('سعر الدولار الواحد بالدينار الأردني','JOD per 1 USD'),create?'':c.usdRateMicros?c.usdRateMicros/1e6:'');
@@ -228,11 +225,7 @@
         <label class="pc-import"><input name="linkHistory" type="checkbox">${tr('ربط التمويلات السابقة وإدخال الرصيد لاحقاً','Link prior funding and enter the opening balance later')}</label>
         <div id="pcPreview" aria-live="polite"></div>`:
         `<p>${record(c.bank)} · <bdi dir="ltr">•••• ${E(c.last4)}</bdi>${c.openingPending?'':' · '+money(c.balanceCents,c.currency)+equivalent(c.balanceCents,c.usdRateMicros)}</p>`;
-    const inputs=amountOnly?`${field('amount',tr('المبلغ','Amount')+' ('+E(c.currency)+')','','placeholder="0.00"')}
-      <label>${kind==='expense'?tr('سبب المصروف','Expense description'):tr('ملاحظة اختيارية','Optional note')}
-        <input name="note" dir="auto" autocomplete="off" maxlength="500" ${kind==='expense'?'required':''}
-          placeholder="${kind==='expense'?tr('مثلاً اشتراك ChatGPT','For example, ChatGPT subscription'):''}"></label>
-      <div id="pcPreview" aria-live="polite"></div>`:create?'':kind==='exchange'?fx:kind==='opening'?
+    const inputs=create?'':kind==='exchange'?fx:kind==='opening'?
         `<div class="pc-summary">${importSummary(c.history,c.currency)}</div>
         ${field('opening',tr('الرصيد قبل أول تمويل','Balance before the first payment')+' ('+E(c.currency)+')')}
         <div id="pcPreview" aria-live="polite"></div>`:rate;
@@ -260,18 +253,14 @@
         $('#pcPreview').replaceChildren();
         return;
       }
-      if (!amountOnly&&kind!=='opening') return;
-      const n=parseUnits((amountOnly?fields.amount:fields.opening).value,decimals());
-      save.disabled=true;
+      if (kind!=='opening') return;
+      const n=parseUnits(fields.opening.value,decimals());
       const target=$('#pcPreview');
+      save.disabled=true;
       if (!n) {target.replaceChildren();return;}
-      const expense=kind==='expense',fee=expense?charge(n,c.feeBps):0;
-      const next=kind==='opening'?n-c.history.totalCents:c.balanceCents+(expense?-n-fee:n);
-      target.innerHTML=(expense?`<span>${tr('العمولة','Fee')} <bdi dir="ltr">(${c.feeBps/100}%)</bdi> ${money(fee,c.currency)}</span>
-        <strong>${tr('إجمالي الخصم','Total debit')} ${money(n+fee,c.currency)}</strong>`:'')+
-        (next<0?`<span role="alert">${kind==='opening'?tr('الرصيد لا يغطي التمويلات السابقة وعمولاتها.','The balance does not cover past funding and fees.'):
-          tr('الرصيد غير كافٍ. أودع مبلغاً أو اختر بطاقة أخرى.','Insufficient balance. Deposit funds or choose another card.')}</span>`:
-          `<strong>${tr('الرصيد المتبقي','Remaining balance')} ${money(next,c.currency)}${equivalent(next,c.usdRateMicros)}</strong>`);
+      const next=n-c.history.totalCents;
+      target.innerHTML=next<0?`<span role="alert">${tr('الرصيد لا يغطي التمويلات السابقة وعمولاتها.','The balance does not cover past funding and fees.')}</span>`:
+        `<strong>${tr('الرصيد المتبقي','Remaining balance')} ${money(next,c.currency)}${equivalent(next,c.usdRateMicros)}</strong>`;
       save.disabled=next<0;
     }
     form.oninput=()=>{v.dirty=true;error.hidden=true;preview();};
@@ -301,19 +290,11 @@
       if (create||kind==='rate') {
         body.feeBps=parseUnits(fields.fee.value);
         if (body.feeBps===null||body.feeBps>10000) return fail(tr('أدخل نسبة من ٠ إلى ١٠٠.','Enter a percentage from 0 to 100.'));
-      } else if (amountOnly) {
-        body.kind=kind;
-        body.amountCents=parseUnits(fields.amount.value,decimals());
-        body.note=fields.note.value.trim();
-        if (!body.amountCents) return fail(amountError);
-        if (kind==='expense'&&!body.note) return fail(tr('اكتب سبب المصروف.','Enter the expense description.'));
-        preview();
-        if (save.disabled) return;
       }
       error.hidden=true;
       v.saving=true;
       ui.busy(dialog,true);
-      const url=create?path:path+'/'+encodeURIComponent(c.id)+'/'+(amountOnly?'entries':kind==='rate'?'fee':kind);
+      const url=create?path:path+'/'+encodeURIComponent(c.id)+'/'+(kind==='rate'?'fee':kind);
       let card;
       try {
         if (importing()&&!plan) {
@@ -342,12 +323,15 @@
         if (active(v)) ui.busy(dialog,false);
       }
       if (!active(v)) return;
-      v.dirty=false;
-      v.screen='main';v.card=card;
-      if (create) v.cards.unshift(card);
-      else v.cards=v.cards.map(item=>item.id===card.id?card:item);
-      render(v,tr('تم الحفظ.','Saved.'));
+      saved(v,card,create);
     };
+  }
+  function saved(v,card,create=false) {
+    v.dirty=false;
+    v.screen='main';v.card=card;
+    if (create) v.cards.unshift(card);
+    else v.cards=v.cards.map(item=>item.id===card.id?card:item);
+    render(v,tr('تم الحفظ.','Saved.'));
   }
   function leave(v,back) {
     if (!v||v.saving) return;
@@ -363,9 +347,18 @@
     if (action==='close'||action==='back') return leave(v,action==='back');
     if (action==='refresh') return void load(v);
     if (action==='reset') {v.from='';v.to='';return render(v);}
+    if (action==='print'&&v.screen==='report'&&v.statement) {
+      return statement.print(v.card,v.from,v.to,v.statement);
+    }
     if (v.readOnly||v.screen!=='main') return;
     if (action==='report') {v.screen='report';return render(v);}
-    if (action==='add'||(v.card&&['deposit','expense','rate','exchange','opening'].includes(action))) edit(v,action);
+    if (v.card&&!v.card.openingPending&&['deposit','transfer','expense','funding','correct'].includes(action)) {
+      const id=event.target.closest('[data-entry]')?.dataset.entry;
+      const original=v.card.entries.find(e=>e.id===id);
+      if (action==='correct'&&(!original||v.card.entries.some(e=>e.reversesId===id))) return;
+      return window.MoshCardMovements.open(v,action,original,{dialog,path,layout,btn,active,saved,parseUnits,charge,equivalent,record,exchange});
+    }
+    if (action==='add'||(v.card&&['rate','exchange','opening'].includes(action))) edit(v,action);
   });
   for (const event of ['mosh:session-expired','mosh:logout-complete']) document.addEventListener(event,clear);
   for (const event of ['mosh:permissions-applied','mosh:refreshed']) document.addEventListener(event,()=>{if(view&&!active(view))clear();});

@@ -5,8 +5,8 @@ const {setup,origin} = require('./manager_distribution.cjs');
 const path = require('node:path');
 
 const ok = (route,data) => route.fulfill({json:{success:true,data}});
-const types = ['ordinary','package','converted','local','packageJod','organic','unconfigured'];
-const packaged = id => ['package','packageJod'].includes(id);
+const types = ['ordinary','package','converted','local','packageJod','reserved','packageReserved','sameName','organic','unconfigured'];
+const packaged = id => ['package','packageJod','packageReserved'].includes(id);
 
 async function checkFunding(page) {
   const cards = [
@@ -47,6 +47,16 @@ async function checkFunding(page) {
 
   for (const id of types) {
     const pkg = packaged(id);
+    if (id==='reserved') Object.assign(cards[0],{version:6,reservedCents:10500,availableCents:1500,allocations:[
+      {customerId:'client',customer:'عميل اختبار',amountCents:6000},
+      {customerId:'other',customer:'عميل ثان',amountCents:4500}
+    ]});
+    if (id==='packageReserved') Object.assign(cards[4],{version:3,reservedCents:70800,availableCents:0,allocations:[
+      {customerId:'client',customer:'عميل اختبار',amountCents:36400},
+      {customerId:'other',customer:'عميل <img src=x> ثان',amountCents:34400}
+    ]});
+    if (id==='sameName') Object.assign(cards[0],{version:8,reservedCents:10000,availableCents:2000,
+      allocations:[{customerId:'different',customer:'عميل اختبار',amountCents:10000}]});
     if (id==='unconfigured') cards.length = 0;
     await page.goto(origin);
     await page.waitForFunction(()=>window.MoshTaskWorkspace08 && window.MoshPublishingCardPicker && !document.getElementById('moshEntry36'));
@@ -56,7 +66,10 @@ async function checkFunding(page) {
     const amount = dialog.locator('[name=spentAmount]');
     const submit = dialog.locator('[type=submit]');
     const select = dialog.locator('[name=paymentCardId]');
-    const refresh = dialog.locator('[data-card-retry]');
+    const refresh = () => Promise.all([
+      page.waitForResponse('**/api/publishing-payment-cards/options'),
+      dialog.locator('[data-card-retry]').click()
+    ]);
     const expected = {id,command:'publish',version:1,currency:'USD'};
     const checkPending = async () => {
       await select.selectOption('pending');
@@ -72,7 +85,7 @@ async function checkFunding(page) {
       await dialog.getByText(/تعذّر تحميل البطاقات/).waitFor();
       assert.ok(await submit.isDisabled());
       unavailable = false;
-      await refresh.click();
+      await refresh();
       await select.locator('option[value=first]').waitFor({state:'attached'});
       assert.deepEqual(await select.locator('option').evaluateAll(opts=>opts.map(o=>o.value)),['','first','second','pending','dinar']);
       assert.equal(await select.evaluate(el=>el.checkValidity()),false);
@@ -89,7 +102,7 @@ async function checkFunding(page) {
       assert.ok(await submit.isDisabled());
       assert.match(await dialog.locator('[data-card-message]').innerText(),/الرصيد لا يكفي/);
       cards[0].balanceCents = 12000;
-      await refresh.click();
+      await refresh();
       await select.selectOption('first');
       assert.equal(await dialog.locator('[data-card-current]').innerText(),'120.00 USD');
       assert.equal(await dialog.locator('[data-card-remaining]').innerText(),'14.80 USD');
@@ -132,6 +145,67 @@ async function checkFunding(page) {
       assert.ok(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       if(process.env.MOSH_TEST_SCREENSHOTS)await picker.screenshot({path:path.join(process.env.MOSH_TEST_SCREENSHOTS,'funding-'+id+'.png')});
       Object.assign(expected,{spentAmount:'50.00',paymentCardId:'dinar',paymentFeeBps:520,paymentUsdRateMicros:708000});
+    } else if (['reserved','packageReserved','sameName'].includes(id)) {
+      const picker=dialog.locator('[data-funding-picker]');
+      const warning=picker.locator('[data-card-warning]');
+      const check=warning.locator('[data-confirm-reserved]');
+      const covered=picker.locator('[data-card-covered]');
+      await amount.fill('50');
+      await select.selectOption(pkg?'dinar':'first');
+      if (id==='reserved') {
+        assert.equal(await covered.innerText(),'50.00 USD');
+        assert.equal(await picker.locator('[data-card-available]').innerText(),'12.40 USD');
+        assert.ok(await warning.isHidden());
+        assert.ok(await submit.isEnabled());
+        await amount.fill('90');
+        assert.equal(await covered.innerText(),'60.00 USD');
+        assert.equal(await picker.locator('[data-card-company]').innerText(),'34.68 USD');
+        assert.equal(await picker.locator('[data-card-available]').innerText(),'−19.68 USD');
+        assert.match(await warning.innerText(),/عميل ثان/);
+        assert.match(await warning.innerText(),/19\.68 USD/);
+        assert.ok(await submit.isDisabled());
+        await check.check();
+        assert.ok(await submit.isEnabled());
+        await amount.fill('91');
+        assert.ok(!await check.isChecked());
+        assert.ok(await submit.isDisabled());
+        await check.check();
+        await select.selectOption('second');
+        assert.ok(await warning.isHidden());
+        assert.ok(await submit.isDisabled());
+        await select.selectOption('first');
+        assert.ok(!await check.isChecked());
+        await check.check();
+        cards[0].version = 7;
+        await refresh();
+        await select.selectOption('first');
+        assert.ok(!await check.isChecked());
+        assert.ok(await submit.isDisabled());
+        await check.check();
+        Object.assign(expected,{spentAmount:'91',paymentCardId:'first',paymentFeeBps:520,paymentCardVersion:7,paymentConfirmReserved:true});
+      } else if (pkg) {
+        assert.equal(await covered.innerText(),'35.400 JOD');
+        assert.equal(await picker.locator('[data-card-customer-left]').innerText(),'1.000 JOD');
+        assert.equal(await picker.locator('[data-card-company]').innerText(),'1.841 JOD');
+        assert.match(await warning.innerText(),/عميل <img src=x> ثان/);
+        assert.equal(await warning.locator('img').count(),0);
+        assert.match(await warning.innerText(),/1\.841 JOD/);
+        assert.ok(await submit.isDisabled());
+        assert.ok(await picker.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        if(process.env.MOSH_TEST_SCREENSHOTS)await picker.screenshot({path:path.join(process.env.MOSH_TEST_SCREENSHOTS,'funding-reserves.png')});
+        await check.check();
+        Object.assign(expected,{spentAmount:'50',paymentCardId:'dinar',paymentFeeBps:520,paymentUsdRateMicros:708000,
+          paymentCardVersion:3,paymentConfirmReserved:true});
+      } else {
+        assert.equal(await covered.innerText(),'0.00 USD');
+        assert.ok(await warning.isVisible());
+        await amount.fill('0');
+        assert.equal(await check.count(),0);
+        await amount.fill('10');
+        await select.selectOption('first');
+        assert.ok(await warning.isHidden());
+        Object.assign(expected,{spentAmount:'10',paymentCardId:'first',paymentFeeBps:520,paymentCardVersion:8});
+      }
     } else {
       if (id==='organic') {
         await amount.fill('100');
@@ -161,6 +235,6 @@ async function checkFunding(page) {
     page.setDefaultTimeout(8000);
     await checkFunding(page);
     assert.deepEqual(errors,[]);
-    console.log('PASS: ordinary, package, JOD & USD conversion, balances, opening pending, fees, insufficient funds, organic and unconfigured funding');
+    console.log('PASS: ordinary, package, JOD & USD conversion, customer allocations, consent resets, fees, insufficient funds, organic and unconfigured funding');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
