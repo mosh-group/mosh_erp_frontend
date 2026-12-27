@@ -1,0 +1,58 @@
+makkah.mp3
+
+The opening two takbirs from “Adhan, Great Mosque of Mecca - Jan 21, 2013”
+by Seyfula Islam, via Wikimedia Commons.
+https://commons.wikimedia.org/wiki/File:Adhan,_Great_Mosque_of_Mecca_-_Jan_21,_2013.webm
+
+The excerpt runs from 00:07.94 to 00:16.36 in the source recording.
+The volume was adjusted, the edges faded in and out, and the audio
+transcoded to mono MP3. Both the original recording and this excerpt
+are licensed under Creative Commons Attribution 3.0 Unported (CC BY 3.0).
+https://creativecommons.org/licenses/by/3.0/
+
+makkah-full.mp3
+
+“Maghrib Adhan at the Masjid al Haram, Mecca - 25 Feb, 2012”
+by 3omar Faruq, via Wikimedia Commons.
+https://commons.wikimedia.org/wiki/File:Maghrib_Adhan_at_the_Masjid_al_Haram,_Mecca_-_25_Feb,_2012.webm
+
+The full call runs from 01:54.05 to 04:51.60 in the source recording.
+The waiting time was trimmed, low rumble reduced, levels adjusted,
+edges faded in and out, and the audio transcoded to mono MP3.
+Both the original and this excerpt are licensed under Creative Commons
+Attribution 3.0 Unported (CC BY 3.0).
+https://creativecommons.org/licenses/by/3.0/
+
+Arabic spoken reminders
+
+The following original announcements were generated with a synthetic Arabic
+voice using Sound, edited for pronunciation and timing, and exported to MP3.
+They are separate from the two field recordings credited above.
+
+voice/asr.mp3
+voice/before.mp3
+voice/before-10-asr.mp3
+voice/before-10-dhuhr.mp3
+voice/before-10-fajr.mp3
+voice/before-10-isha.mp3
+voice/before-10-maghrib.mp3
+voice/before-15-asr.mp3
+voice/before-15-dhuhr.mp3
+voice/before-15-fajr.mp3
+voice/before-15-isha.mp3
+voice/before-15-maghrib.mp3
+voice/before-30-asr.mp3
+voice/before-30-dhuhr.mp3
+voice/before-30-fajr.mp3
+voice/before-30-isha.mp3
+voice/before-30-maghrib.mp3
+voice/before-5-asr.mp3
+voice/before-5-dhuhr.mp3
+voice/before-5-fajr.mp3
+voice/before-5-isha.mp3
+voice/before-5-maghrib.mp3
+voice/dhuhr.mp3
+voice/ending.mp3
+voice/fajr.mp3
+voice/isha.mp3
+voice/maghrib.mp3

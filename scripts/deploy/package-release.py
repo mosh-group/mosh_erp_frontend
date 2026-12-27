@@ -7,6 +7,13 @@ from urllib.parse import unquote, urlsplit
 
 FRONT_ROOTS = {'index.html', 'config.js', 'api-map.json', 'mosh-push-sw.js'}
 FRONT_DIRS = {'css', 'js', 'pages', 'vendor'}
+PRAYER_AUDIO = {'vendor/prayer/makkah.mp3', 'vendor/prayer/makkah-full.mp3'}
+PRAYER_NAMES = {'fajr', 'dhuhr', 'asr', 'maghrib', 'isha'}
+VOICE_CLIPS = PRAYER_NAMES | {'before', 'ending'} | {
+    f'before-{minutes}-{prayer}' for minutes in (5, 10, 15, 30) for prayer in PRAYER_NAMES
+}
+PRAYER_AUDIO.update(f'vendor/prayer/voice/{name}.mp3' for name in VOICE_CLIPS)
+PRAYER_SOURCES = 'vendor/prayer/SOURCES.txt'
 BACK_ROOTS = {'artisan', 'composer.json', 'composer.lock'}
 BACK_DIRS = {'app', 'bootstrap', 'config', 'database', 'lang', 'public', 'resources', 'routes', 'vendor'}
 PRIVATE_SUFFIXES = ('.sql', '.sql.gz', '.sqlite', '.sqlite3', '.db', '.credential.xml', '.bak', '.log')
@@ -20,10 +27,23 @@ def safe_name(name, component):
     if any(part.startswith('.') for part in p.parts): return False
     if name.lower().endswith(PRIVATE_SUFFIXES): return False
     if component == 'frontend':
+        if name.startswith('vendor/prayer/'):
+            return name in PRAYER_AUDIO or name == PRAYER_SOURCES
         return name in FRONT_ROOTS or (len(p.parts) > 1 and p.parts[0] in FRONT_DIRS and p.suffix in {'.js', '.css', '.html', '.txt'})
     return (name in BACK_ROOTS or (len(p.parts) > 1 and p.parts[0] in BACK_DIRS)) and not name.startswith('bootstrap/cache/')
 
 def frontend_checks(files):
+    credits = files.get(PRAYER_SOURCES, b'').decode()
+    require('Seyfula Islam' in credits and 'https://creativecommons.org/licenses/by/3.0/' in credits
+            and 'https://commons.wikimedia.org/wiki/File:Adhan,_Great_Mosque_of_Mecca_-_Jan_21,_2013.webm' in credits
+            and '3omar Faruq' in credits and 'File:Maghrib_Adhan_at_the_Masjid_al_Haram' in credits,
+            'Missing attribution for the prayer recording.')
+    credited = set(credits.replace(',', ' ').split())
+    for name in sorted(PRAYER_AUDIO):
+        data = files.get(name, b'')
+        require(data.startswith(b'ID3') and 1024 <= len(data) <= 4 * 1024 * 1024,
+                'Missing or unexpected prayer MP3: ' + name)
+        require(name.removeprefix('vendor/prayer/') in credited, 'Missing prayer audio credit: ' + name)
     require(FRONT_ROOTS <= files.keys(), 'Required frontend files missing.')
     config = files['config.js'].decode()
     old = "window.API_BASE_URL = 'http://localhost:8000/api';"

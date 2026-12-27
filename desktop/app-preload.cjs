@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('MoshDesktopAlerts', {
+  supportsPrayerLeads: true,
   setAccount(accountId) {
     if (typeof accountId === 'string') ipcRenderer.send('mosh:desktop:account', accountId);
   },
