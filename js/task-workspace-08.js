@@ -371,6 +371,7 @@
    if(!currentDialog())return;
    if(String(preview?.taskId)!==r.id||Number(preview.version)!==version||!preview.previewKey||
      !Number.isInteger(preview.roots)||preview.roots<1||!Number.isInteger(preview.branches)||preview.branches<0||
+     (preview.draftCount!==undefined&&(!Number.isSafeInteger(preview.draftCount)||preview.draftCount<0))||
      (preview.packageId||null)!==(t.customerPackageId||null)||!valid())throw new Error(changed);
   }catch(error){
    if(currentDialog()){host.replaceChildren();U.error(d,error);}
@@ -388,10 +389,14 @@
    '<label>'+uiLabel('العميل الجديد','New customer')+'<select name="customerId" required></select></label>'+
    '<p data-customer-confirmation hidden>'+uiLabel('تغيير العميل من','Change customer from')+' '+record(preview.customer)+
    ' '+uiLabel('إلى','to')+' <strong><bdi dir="auto" data-mosh-record></bdi></strong></p>'+
+   (preview.draftCount>0?'<label class="r34-cascade-confirm"><input type="checkbox" name="confirmDrafts" required disabled><span>'+
+    (preview.draftCount===1?uiLabel('أوافق على نقل مسودة الفاتورة إلى العميل الجديد بنفس المبلغ.','I agree to transfer the draft invoice to the new customer for the same amount.'):
+     uiLabel('أوافق على نقل مسودات الفواتير','I agree to transfer the draft invoices')+' ('+preview.draftCount+') '+
+     uiLabel('إلى العميل الجديد بنفس المبالغ.','to the new customer for the same amounts.'))+'</span></label>':'')+
    '<footer class="r34-actions"><button class="r34-btn primary" type="submit" disabled>'+
    uiLabel('تأكيد تغيير العميل','Confirm customer change')+'</button>'+U.B(caption('إلغاء','Cancel'),'close',id)+'</footer></form>';
   const form=$('form',host),select=form.elements.customerId,submit=$('[type="submit"]',form);
-  const confirmation=$('[data-customer-confirmation]',form);
+  const confirmation=$('[data-customer-confirmation]',form),drafts=form.elements.confirmDrafts;
   const names=new Map();
   select.append(new Option(plain('اختر عميلاً','Select a customer'),''));
   for(const c of customers()){
@@ -399,11 +404,15 @@
    const option=new Option(window.MoshCustomerNames36?.display(c)||c.name,String(c.id));
    option.dataset.moshRecord='';select.append(option);
   }
+  const updateSubmit=()=>{submit.disabled=!select.value||drafts?.checked===false;};
   const choose=()=>{
-   confirmation.hidden=submit.disabled=!select.value;
+   confirmation.hidden=!select.value;
    set($('strong bdi',confirmation),select.value?select.selectedOptions[0].textContent:'');
+   if(drafts){drafts.checked=false;drafts.disabled=!select.value;}
+   updateSubmit();
   };
   select.addEventListener('change',choose);
+  drafts?.addEventListener('change',updateSubmit);
   if(!names.size){
    select.disabled=true;
    U.error(d,plain('لا يوجد عميل آخر نشط للاختيار.','No other active customer is available.'));
@@ -419,7 +428,9 @@
     if(!valid()||!customerName||!customers().some(c=>String(c.id)===customerId&&c.name===customerName)){
      locked=true;throw new Error(changed);
     }
-    const result=await U.commit(holder,path,{taskId:r.id,customerId,customerName,previewKey:preview.previewKey},'POST',session);
+    const body={taskId:r.id,customerId,customerName,previewKey:preview.previewKey};
+    if(drafts?.checked)body.confirmDrafts=true;
+    const result=await U.commit(holder,path,body,'POST',session);
     locked=true;
     U.guard(session);
     if(String(result?.taskId)!==r.id||String(result.customerId)!==customerId||result.roots!==preview.roots||
@@ -442,7 +453,10 @@
    }finally{
     if(host.isConnected){
      U.busy(d,false);
-     if(locked||holder.pending)select.disabled=true;
+     if(locked||holder.pending){
+      select.disabled=true;
+      if(drafts)drafts.disabled=true;
+     }
      if(locked)submit.disabled=true;
     }
    }
