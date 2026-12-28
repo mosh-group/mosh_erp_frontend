@@ -5080,9 +5080,52 @@ function paintAllTasks(box, result, company, packagesOnly) {
   box.innerHTML = `<div class="panel">${taskCustomerTools('alltasks',customers,customer,'بحث بالمهمة، العميل، القسم، الموظف...')}<div class="task-customer-table">${table}</div>${appListPagerHtml('alltasks', result, {search:false})}</div>`;
   bindTaskCustomerFilter(box,'alltasks');
 }
+// Child editors can be mounted separately from their parent. Reuse the loaded
+// family without requesting package prices or placing them in the task document.
+function adminPublicationEdit(task) {
+  return window.MoshApi?.user?.canCorrectTaskCustomer === true && task?.status === 'in_progress'
+    && !task.customerPackageId && !task.socialFlow
+    && (task.followUp?.stage === 'published' || !!window.MoshTaskFollowUp?.awaitingPublication?.(task));
+}
+
+function adminTaskEditScope(task) {
+  if (window.MoshApi?.user?.canCorrectTaskCustomer !== true) return '';
+  if (adminPublicationEdit(task)) return 'publication';
+  const seen = new Set();
+  while (task && !seen.has(task.id)) {
+    if (task.customerPackageId) return 'package';
+    if (['pending','approved','free'].includes(task.pricingStatus)) return task.pricingStatus;
+    if (!task.parentTaskId) break;
+    seen.add(task.id);
+    task = state.salesTasks.find(row => String(row.id) === String(task.parentTaskId));
+  }
+  return '';
+}
+
+function confirmTaskEdit(scope, departmentChanged) {
+  if (!scope) return true;
+  const messages = {
+    publication: ['أُرسلت المهمة للنشر. سيبقى سجل النشر والتمويل كما هو. هل تحفظ التعديلات؟',
+      'This task was sent for publishing. Publishing and funding records will stay the same. Save changes?'],
+    package: ['هذه المهمة ضمن باقة. إذا كانت الباقة مسعّرة فسيبقى سعرها كما هو. هل تحفظ التعديلات؟',
+      'This task belongs to a package. Its price, if set, will stay the same. Save changes?'],
+    pending: departmentChanged
+      ? ['المهمة بانتظار التسعير. سيعيد نقلها إلى قسم آخر فتح التسعير. هل تتابع؟',
+        'Pricing is pending. Moving to another department will reopen pricing. Continue?']
+      : ['المهمة بانتظار التسعير. لن يتغيّر السعر المقترح. هل تحفظ التعديلات؟',
+        'Pricing is pending. The proposed price will stay the same. Save changes?'],
+    approved: ['المهمة مسعّرة. سيبقى السعر المعتمد كما هو. هل تحفظ التعديلات؟',
+      'This task has an approved price. The price will stay the same. Save changes?'],
+    free: ['ستبقى المهمة مجانية. هل تحفظ التعديلات؟','This task will remain free of charge. Save changes?']
+  };
+  const [ar,en] = messages[scope], language = window.MoshLanguage;
+  return window.confirm(language ? language.uiPlain(language.uiCaption(ar,en)) : ar);
+}
+
 function canEditTaskAssignment(task) {
   const auth = window.MoshAuth37;
   const actor = window.MoshApi?.user;
+  if (adminPublicationEdit(task)) return false;
   if (task.customerPackageId && task.department === 'المهمات' && task.employeeState === 'finished') return false;
   if (!actor || !auth || task.sharedDistributionRoot || socialAssignmentLocked(task)) return false;
   const module = auth.departmentApp(task.department) || (task.department === 'المهمات' ? 'tasks' : task.department);
@@ -5170,6 +5213,7 @@ function readTaskEditorAssignment(task, department, field) {
 }
 
 function openTaskDetails(id){setDirtyState(false);const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id));if(!t)return;closeSubTaskWorkspace();const ctx=activeTaskViewContext||{source:'all',containerId:'allTasksContainer',department:''};const containerId=ctx.containerId||'allTasksContainer';const box=document.getElementById(containerId);if(!box)return;const backAction=fullTaskBackAction();const isWorkProofView=ctx.source==='workproof';const isDepartmentView=ctx.source==='department'||isWorkProofView;const assignmentEditable=!isDepartmentView&&canEditTaskAssignment(t);const departmentLocked=assignmentEditable&&!taskDepartmentLocked(t)?'':'disabled';const basicReadonly=isDepartmentView?'readonly':'';
+const referenceReadonly=adminTaskEditScope(t)?'readonly':basicReadonly;
 // Local redraws after discarding edits or finishing a subtask skip the page loader.
 if (isTaskBoardDetail()) box.dataset.taskPageDetailId = String(id);
 const subTaskProgress=isTaskBoardDetail()?null:getSubTaskProgress(t.id,approvalSubTasks(t));
@@ -5191,13 +5235,13 @@ box.innerHTML=`
     <div class="field mt54-reference" hidden aria-hidden="true"><label><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></label><input id="taskEditTaskNo_${t.id}" value="${esc(t.taskNo||t.number||'')}" ${basicReadonly}></div>
     <div class="field">
      <label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label>
-     <input id="taskEditCustomer_${t.id}" list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}" ${t.customerPackageId?'readonly':basicReadonly}>
+     <input id="taskEditCustomer_${t.id}" list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}" ${t.customerPackageId?'readonly':referenceReadonly}>
      <datalist id="taskCustomersList_${t.id}">${customersCatalog.map(c=>`<option value="${esc(MoshCustomerNames36.display(c))}" label="${esc(MoshCustomerNames36.display(c))}"></option>`).join('')}</datalist>
     </div>
-    <div class="field"><label><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></label><input id="taskEditSalesOrderNo_${t.id}" value="${esc(t.salesOrderNo||'')}" ${basicReadonly}></div>
+    <div class="field"><label><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></label><input id="taskEditSalesOrderNo_${t.id}" value="${esc(t.salesOrderNo||'')}" ${referenceReadonly}></div>
     ${window.MoshPersonalTask?.isPersonal(t)?`
     <div class="field"><label for="taskEditCreator_${esc(t.id)}"><span data-mosh-language-label="Task Creator"><span data-mosh-arabic-source>منشئ المهمة</span></span></label><input id="taskEditCreator_${esc(t.id)}" value="${esc(t.createdBy||'—')}" readonly></div>`:`
-    <div class="field"><label><span data-mosh-language-label="Task origin"><span data-mosh-arabic-source>منشأ المهمة</span></span></label><input id="taskEditOrigin_${t.id}" value="${esc(t.origin||(t.salesOrderId?'أمر مبيعات':'مهمة مباشرة'))}" ${basicReadonly}></div>
+    <div class="field"><label><span data-mosh-language-label="Task origin"><span data-mosh-arabic-source>منشأ المهمة</span></span></label><input id="taskEditOrigin_${t.id}" value="${esc(t.origin||(t.salesOrderId?'أمر مبيعات':'مهمة مباشرة'))}" ${referenceReadonly}></div>
     <div class="field"><label><span data-mosh-language-label="Created by"><span data-mosh-arabic-source>أنشأها</span></span></label><input value="${esc(t.createdBy||'محمد')}" readonly></div>`}
     <div class="field">
      <label><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></label>
@@ -5279,6 +5323,7 @@ if(opening){
  parentView.before(box);parentView.classList.add('subtask-parent-view-hidden');
 }
 const assignmentEditable=activeTaskViewContext?.source!=='workproof'&&canEditTaskAssignment(t);
+const referenceReadonly=adminTaskEditScope(t)?'readonly':'';
 box.innerHTML=`
   <div class="toolbar">
    <div class="toolbar-left">
@@ -5294,9 +5339,9 @@ box.innerHTML=`
    <div class="field-grid">
     <div class="field"><label><span data-mosh-language-label="Task Name"><span data-mosh-arabic-source>اسم المهمة</span></span></label><input id="taskEditTitle_${t.id}" value="${esc(t.title||'')}"></div>
     <div class="field mt54-reference" hidden aria-hidden="true"><label><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></label><input id="taskEditTaskNo_${t.id}" value="${esc(t.taskNo||t.number||'')}"></div>
-    <div class="field"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label><input id="taskEditCustomer_${t.id}" list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}"><datalist id="taskCustomersList_${t.id}">${customersCatalog.map(c=>`<option value="${esc(MoshCustomerNames36.display(c))}" label="${esc(MoshCustomerNames36.display(c))}"></option>`).join('')}</datalist></div>
-    <div class="field"><label><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></label><input id="taskEditSalesOrderNo_${t.id}" value="${esc(t.salesOrderNo||'')}"></div>
-    <div class="field"><label><span data-mosh-language-label="Task origin"><span data-mosh-arabic-source>منشأ المهمة</span></span></label><input id="taskEditOrigin_${t.id}" value="${esc(t.origin||(t.salesOrderId?'أمر مبيعات':'مهمة مباشرة'))}"></div>
+    <div class="field"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label><input id="taskEditCustomer_${t.id}" ${referenceReadonly} list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}"><datalist id="taskCustomersList_${t.id}">${customersCatalog.map(c=>`<option value="${esc(MoshCustomerNames36.display(c))}" label="${esc(MoshCustomerNames36.display(c))}"></option>`).join('')}</datalist></div>
+    <div class="field"><label><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></label><input id="taskEditSalesOrderNo_${t.id}" ${referenceReadonly} value="${esc(t.salesOrderNo||'')}"></div>
+    <div class="field"><label><span data-mosh-language-label="Task origin"><span data-mosh-arabic-source>منشأ المهمة</span></span></label><input id="taskEditOrigin_${t.id}" ${referenceReadonly} value="${esc(t.origin||(t.salesOrderId?'أمر مبيعات':'مهمة مباشرة'))}"></div>
     <div class="field"><label><span data-mosh-language-label="Created by"><span data-mosh-arabic-source>أنشأها</span></span></label><input value="${esc(t.createdBy||'محمد')}" readonly></div>
     <div class="field"><label><span data-mosh-language-label="Current department"><span data-mosh-arabic-source>القسم الحالي</span></span></label>
       <select id="taskEditDepartment_${t.id}" ${assignmentEditable&&!taskDepartmentLocked(t)?'':'disabled'}>
@@ -5327,10 +5372,17 @@ function closeSubTaskWorkspace(){
  box.nextElementSibling?.classList.remove('subtask-parent-view-hidden');
  box.remove();
 }
-function saveSubTaskChanges(id,parentId){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id) && String(x.parentTaskId)===String(parentId));if(!t)return;const title=document.getElementById('taskEditTitle_'+id);const taskNo=document.getElementById('taskEditTaskNo_'+id);const customer=document.getElementById('taskEditCustomer_'+id);const salesOrderNo=document.getElementById('taskEditSalesOrderNo_'+id);const origin=document.getElementById('taskEditOrigin_'+id);const department=document.getElementById('taskEditDepartment_'+id);const assignee=document.getElementById('taskEditAssignee_'+id);const dueDate=document.getElementById('taskEditDueDate_'+id);const description=document.getElementById('taskEditDescription_'+id);const notes=document.getElementById('taskEditNotes_'+id);if(!department)return;const oldDepartment=t.department;const assignment=readTaskEditorAssignment(t,department,assignee);if(!assignment)return;const {department:newDepartment,assignee:nextAssignee,assigneeId:nextAssigneeId,changed:staffChanged}=assignment;pushAppUndo();if(title)t.title=title.value.trim()|| t.title;if(taskNo){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo;}
-if(customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
+function saveSubTaskChanges(id,parentId){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id) && String(x.parentTaskId)===String(parentId));if(!t)return;const title=document.getElementById('taskEditTitle_'+id);const taskNo=document.getElementById('taskEditTaskNo_'+id);const customer=document.getElementById('taskEditCustomer_'+id);const salesOrderNo=document.getElementById('taskEditSalesOrderNo_'+id);const origin=document.getElementById('taskEditOrigin_'+id);const department=document.getElementById('taskEditDepartment_'+id);const assignee=document.getElementById('taskEditAssignee_'+id);const dueDate=document.getElementById('taskEditDueDate_'+id);const description=document.getElementById('taskEditDescription_'+id);const notes=document.getElementById('taskEditNotes_'+id);if(!department)return;const oldDepartment=t.department;const assignment=readTaskEditorAssignment(t,department,assignee);if(!assignment)return;
+const priceScope=adminTaskEditScope(t);
+if(!confirmTaskEdit(priceScope,assignment.department!==t.department))return;
+const {department:newDepartment,assignee:nextAssignee,assigneeId:nextAssigneeId,changed:staffChanged}=assignment;pushAppUndo();if(title)t.title=title.value.trim()|| t.title;if(taskNo&&!priceScope){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo;}
+if(!priceScope&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
 t.customer=catalogCustomer.name;}
-if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();if(origin)t.origin=origin.value.trim();if(staffChanged&&t.assignee)closeTaskWorkSession(t,'reassigned_from_subtask_editor');t.department=newDepartment;t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;if(staffChanged){t.employeeState='new';t.assignmentMode=assignment.assignmentMode||'manager';resetTaskReviewWorkflow(t);}t.dueDate=dueDate?dueDate.value:'';t.description=description?description.value:'';t.notes=notes?notes.value:'';t.history=t.history||[];if(oldDepartment!==newDepartment){t.history.push({text:`تم حفظ المهمة الفرعية وتحويلها من ${oldDepartment} إلى ${newDepartment}`,time:activityTimestamp(),by:currentUserDisplayName()
+if(!priceScope){
+ if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();
+ if(origin)t.origin=origin.value.trim();
+}
+if(staffChanged&&t.assignee)closeTaskWorkSession(t,'reassigned_from_subtask_editor');t.department=newDepartment;if(!priceScope||staffChanged){t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;}if(staffChanged){t.employeeState='new';t.assignmentMode=assignment.assignmentMode||'manager';resetTaskReviewWorkflow(t);}t.dueDate=dueDate?dueDate.value:'';t.description=description?description.value:'';t.notes=notes?notes.value:'';t.history=t.history||[];if(oldDepartment!==newDepartment){t.history.push({text:`تم حفظ المهمة الفرعية وتحويلها من ${oldDepartment} إلى ${newDepartment}`,time:activityTimestamp(),by:currentUserDisplayName()
 });}else{t.history.push({text:'تم حفظ تعديلات المهمة الفرعية.',time:activityTimestamp(),by:currentUserDisplayName()
 });}
 save();setDirtyState(false);openSubTaskDetails(id,parentId);}
@@ -5352,14 +5404,21 @@ state.salesTasks=tasks;save();setDirtyState(false);closeDeleteTaskConfirm();if(p
 }
 window.deleteMainTask=deleteMainTask;window.deleteSubTask=deleteSubTask;window.confirmTaskDelete=confirmTaskDelete;window.closeDeleteTaskConfirm=closeDeleteTaskConfirm;function cancelTaskChanges(id,containerId,source,department){setDirtyState(false);if(source==='department'){renderDepartmentTasks(department||activeTaskViewContext?.department||'',containerId);}else if(source==='project'){openProjectDepartment(department);}else if(source==='subtask'){openTaskDetails(department);}else{renderAllTasks();}
 }
-function saveTaskChanges(id,containerId,source,parentId){if(window.MoshDeadline34&&!window.MoshDeadline34.ready('taskEditDueDate_'+id))return;const t=(state.salesTasks||[]).find(x=>x.id===id);if(!t)return;const department=document.getElementById('taskEditDepartment_'+id);const assignee=document.getElementById('taskEditAssignee_'+id);const dueDate=document.getElementById('taskEditDueDate_'+id);const notes=document.getElementById('taskEditNotes_'+id);if(!department)return;const oldDepartment=t.department;const assignment=readTaskEditorAssignment(t,department,assignee);if(!assignment)return;const {department:newDepartment,assignee:nextAssignee,assigneeId:nextAssigneeId,changed:staffChanged}=assignment;pushAppUndo();if(source==='all' || source==='subtask' || source==='department'){const title=document.getElementById('taskEditTitle_'+id);const taskNo=document.getElementById('taskEditTaskNo_'+id);const customer=document.getElementById('taskEditCustomer_'+id);const salesOrderNo=document.getElementById('taskEditSalesOrderNo_'+id);const origin=document.getElementById('taskEditOrigin_'+id);const description=document.getElementById('taskEditDescription_'+id);if(title){const oldTitle=t.title;t.title=title.value.trim()|| t.title;if(!t.parentTaskId && oldTitle!==t.title){(state.salesTasks||[]).forEach(st=>{if(String(st.parentTaskId)===String(t.id)){st.parentTaskTitle=t.title;}
+function saveTaskChanges(id,containerId,source,parentId){if(window.MoshDeadline34&&!window.MoshDeadline34.ready('taskEditDueDate_'+id))return;const t=(state.salesTasks||[]).find(x=>x.id===id);if(!t)return;const department=document.getElementById('taskEditDepartment_'+id);const assignee=document.getElementById('taskEditAssignee_'+id);const dueDate=document.getElementById('taskEditDueDate_'+id);const notes=document.getElementById('taskEditNotes_'+id);if(!department)return;const oldDepartment=t.department;const assignment=readTaskEditorAssignment(t,department,assignee);if(!assignment)return;
+const priceScope=adminTaskEditScope(t);
+if(!confirmTaskEdit(priceScope,assignment.department!==t.department))return;
+const {department:newDepartment,assignee:nextAssignee,assigneeId:nextAssigneeId,changed:staffChanged}=assignment;pushAppUndo();if(source==='all' || source==='subtask' || source==='department'){const title=document.getElementById('taskEditTitle_'+id);const taskNo=document.getElementById('taskEditTaskNo_'+id);const customer=document.getElementById('taskEditCustomer_'+id);const salesOrderNo=document.getElementById('taskEditSalesOrderNo_'+id);const origin=document.getElementById('taskEditOrigin_'+id);const description=document.getElementById('taskEditDescription_'+id);if(title){const oldTitle=t.title;t.title=title.value.trim()|| t.title;if(!t.parentTaskId && oldTitle!==t.title){(state.salesTasks||[]).forEach(st=>{if(String(st.parentTaskId)===String(t.id)){st.parentTaskTitle=t.title;}
 });}
 }
-if(taskNo){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo;}
-if(!t.customerPackageId&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
+if(taskNo&&!priceScope){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo;}
+if(!priceScope&&!t.customerPackageId&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
 t.customer=catalogCustomer.name;}
-if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();if(origin)t.origin=origin.value.trim();if(description)t.description=description.value;}
-const oldAssignee=t.assignee||'';if(oldAssignee&&staffChanged)closeTaskWorkSession(t,'reassigned_from_task_editor');t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;t.dueDate=dueDate?dueDate.value:'';t.dueRule=window.MoshDeadline34?.ruleFor('taskEditDueDate_'+id,t)||null;t.notes=notes?notes.value:'';t.department=newDepartment;if(staffChanged){t.employeeState='new';t.assignmentMode=assignment.assignmentMode||'manager';resetTaskReviewWorkflow(t);}
+if(!priceScope){
+ if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();
+ if(origin)t.origin=origin.value.trim();
+}
+if(description)t.description=description.value;}
+const oldAssignee=t.assignee||'';if(oldAssignee&&staffChanged)closeTaskWorkSession(t,'reassigned_from_task_editor');if(!priceScope||staffChanged){t.assignee=nextAssignee;t.assigneeId=nextAssigneeId;}t.dueDate=dueDate?dueDate.value:'';t.dueRule=window.MoshDeadline34?.ruleFor('taskEditDueDate_'+id,t)||null;t.notes=notes?notes.value:'';t.department=newDepartment;if(staffChanged){t.employeeState='new';t.assignmentMode=assignment.assignmentMode||'manager';resetTaskReviewWorkflow(t);}
 t.history=t.history||[];if(oldDepartment!==newDepartment){t.history.push({text:`تم حفظ المهمة وتحويلها من ${oldDepartment} إلى ${newDepartment}`,time:activityTimestamp()});}else{t.history.push({text:'تم حفظ تعديلات المهمة.',time:activityTimestamp(),by:currentUserDisplayName()});}
 save();setDirtyState(false);if(source==='department'){activeTaskViewContext={source:'department',containerId,department:t.department};openTaskDetails(id);}else if(source==='project'){openProjectDepartment(newDepartment);}else if(source==='subtask'){openSubTaskDetails(id,parentId);}else{openTaskDetails(id);}
 }

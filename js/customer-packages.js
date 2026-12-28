@@ -432,7 +432,7 @@
 
   function confirmArchive(view) {
     const pkg = view.data, info = pkg.archivePreview;
-    if (!info || view.archived || view.type !== 'detail') return;
+    if (!info || info.blockedReason || view.archived || view.type !== 'detail') return;
     layout(view, t('نقل الباقة للأرشيف','Archive entire package'), `
       <section class="cp-card">
         <small>${value(pkg.number)} · ${value(pkg.customer)}</small>
@@ -441,8 +441,12 @@
         <p>${t('ستختفي الباقة من القائمة الحالية وتُلغى كل مهامها وفروعها، بما فيها المهام بانتظار المراجعة. سيبقى السجل والمحادثات والمرفقات بالأرشيف. لا يمكن استعادة مهمة منها بشكل منفرد.',
           'The package will leave the current list. All its tasks and subtasks, including those awaiting review, will be canceled. History, conversations and attachments will remain in the archive. Tasks cannot be restored individually.')}</p>
       </section>
-      <label class="cp-field">${t('سبب الأرشفة (اختياري)','Reason (optional)')}
-        <input id="cpArchiveReason" maxlength="500" autocomplete="off"></label>
+      ${info.pricingWarning ? `<div class="r34">${ui.note(info.pricingWarning)}
+        <label class="r34-cascade-confirm"><input type="checkbox" id="cpConfirmPricing" required style="width:auto">
+          <span>${t('أؤكد أرشفة الباقة رغم ارتباطها بالتسعير','I confirm archiving the package despite its pricing link')}</span>
+        </label></div>` : ''}
+      <label class="cp-field">${info.reasonRequired ? t('سبب الأرشفة','Reason for archiving') : t('سبب الأرشفة (اختياري)','Reason (optional)')}
+        <input id="cpArchiveReason" maxlength="500" autocomplete="off" ${info.reasonRequired ? 'required minlength="3"' : ''}></label>
       <p role="alert" hidden></p>
       <div class="cp-grid">
         ${button('keep',t('رجوع بدون أرشفة','Go back'))}
@@ -453,13 +457,31 @@
 
   async function archive(view) {
     const field = byId('cpArchiveReason');
-    if (!field || !view.data?.archivePreview || view.archived || view.type !== 'detail') return;
+    const info = view.data?.archivePreview;
+    if (!field || !info || info.blockedReason || view.archived || view.type !== 'detail') return;
     const error = dialog.querySelector('[role=alert]');
+    const reason = field.value.trim();
+    if (info.reasonRequired && reason.length < 3) {
+      error.textContent = t('اكتب سبب الأرشفة بثلاثة أحرف على الأقل.','Enter at least three characters for the archive reason.');
+      error.hidden = false;
+      field.focus();
+      return;
+    }
+    const body = {previewKey:info.key, reason};
+    if (info.pricingWarning) {
+      if (!byId('cpConfirmPricing')?.checked) {
+        error.textContent = t('أكّد الأرشفة بعد مراجعة تنبيه التسعير.','Review the pricing warning and confirm archiving.');
+        error.hidden = false;
+        byId('cpConfirmPricing')?.focus();
+        return;
+      }
+      body.confirmPricing = true;
+    }
+    error.hidden = true;
     view.saving = true;
     ui.busy(dialog,true);
     try {
-      const result = await ui.commit(view, endpoint+'/'+encodeURIComponent(view.id)+'/archive',
-        {previewKey:view.data.archivePreview.key, reason:field.value.trim()}, 'POST', view.session);
+      const result = await ui.commit(view, endpoint+'/'+encodeURIComponent(view.id)+'/archive', body, 'POST', view.session);
       if (!current(view)) return;
       if (!result?.archived || result.id !== view.id) throw new Error(t('حدّث الباقات للتحقق من النتيجة.','Refresh packages to check the result.'));
     } catch (e) {
@@ -689,7 +711,8 @@
       <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
       <h3>${t('المهام المرتبطة','Linked tasks')} <small>(${stats.created})</small></h3>
       <div>${pkg.tasks.map(task => taskRow(task, view)).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير التسويق لإنشاء أول مهمة.','Waiting for the marketing manager to create the first task.')}</p>`}</div>
-      ${pkg.archivePreview ? button('archive',t('حذف الباقة ونقلها للأرشيف','Remove and archive package')) : ''}`);
+      ${pkg.archivePreview?.blockedReason ? `<p role="alert">${E(pkg.archivePreview.blockedReason)}</p>`
+        : pkg.archivePreview ? button('archive',t('حذف الباقة ونقلها للأرشيف','Remove and archive package')) : ''}`);
   }
 
   async function load(id, notice = '', archived = false, inline = false) {

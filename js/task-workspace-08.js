@@ -344,6 +344,33 @@
    user.active!==false&&!user.mustChange&&window.MoshAuth37?.canOpenTasksSection?.()===true&&
    r.root.isConnected&&!!r.root.closest('#tasksApp.active #allTasksContainer[data-task-page-view="detail"]');
  }
+ // Render exact server amounts. Never add receipts, funding or separate currencies to the invoice.
+ function correctionMoney(preview){
+  const amounts=preview.financialAmounts||{},rows=[];
+  const line=(key,ar,en,count)=>{
+   const entries=Object.entries(amounts[key]||{});
+   if(!entries.length)return;
+   const values=entries.map(([currency,amount])=>{
+    const [whole,fraction]=String(amount).split('.');
+    const number=whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(fraction?'.'+fraction:'');
+    return '<bdi dir="ltr" data-mosh-record>'+e(number)+' '+e(currency)+'</bdi>';
+   }).join(' · ');
+   rows.push('<div data-amount="'+key+'"><dt>'+uiLabel(ar,en)+(count>1?' ('+count+')':'')+'</dt><dd>'+values+'</dd></div>');
+  };
+  line('price',preview.packageId?'سعر الباقة':'السعر المعتمد',preview.packageId?'Package price':'Approved price');
+  line('proposed','السعر المقترح','Proposed price');
+  line('services','قيمة الخدمات','Service total');
+  line('draft',preview.draftCount>1?'مسودات الفواتير':'مسودة الفاتورة','Draft invoice total',preview.draftCount);
+  line('posted',preview.invoiceCount>1?'إجمالي الفواتير':'قيمة الفاتورة','Invoice total',preview.invoiceCount);
+  if(preview.paymentCount>0){
+   line('paid','المدفوع','Paid',preview.paymentCount);
+   line('remaining','المتبقّي على العميل','Outstanding');
+  }
+  line('funding','التمويل الإعلاني','Ad funding');
+  const unavailable=preview.fundingCount>0&&!Object.keys(amounts.funding||{}).length;
+  return (rows.length?'<dl class="mw08-amounts">'+rows.join('')+'</dl>':'')+
+   (unavailable?'<p>'+uiLabel('يوجد سجل تمويل سابق من دون مبلغ نقل مؤكّد.','A past funding record has no confirmed transfer amount.')+'</p>':'');
+ }
  async function correctCustomer(r){
   const U=window.Mosh34,id='taskCustomerCorrectionDialog',path='/task-customer-correction',t=task(r.id);
   if(!U||!canCorrectCustomer(r,t)||document.getElementById(id)?.open)return;
@@ -365,13 +392,22 @@
    '<div data-r34-error class="r34-error"></div>');
   const host=$('[data-correction-preview]',d);
   const currentDialog=()=>d.open&&host.isConnected;
+  const previewPath=path+'?taskId='+encodeURIComponent(r.id);
+  const countFields=['draftCount','invoiceCount','fundingCount','paymentCount'];
+  const hasAmounts=values=>!!values&&Object.keys(values).length>0&&Object.entries(values).every(([currency,value])=>
+   /^[A-Z]{3}$/.test(currency)&&typeof value==='string'&&
+   (currency==='JOD'?/^\d+\.\d{3}$/:/^\d+\.\d{2}$/).test(value));
   let preview;
   try{
-   preview=await U.request(path+'?taskId='+encodeURIComponent(r.id),{cache:'no-store'},session);
+   preview=await U.request(previewPath,{cache:'no-store'},session);
    if(!currentDialog())return;
+   const sums=preview?.financialAmounts;
    if(String(preview?.taskId)!==r.id||Number(preview.version)!==version||!preview.previewKey||
      !Number.isInteger(preview.roots)||preview.roots<1||!Number.isInteger(preview.branches)||preview.branches<0||
-     (preview.draftCount!==undefined&&(!Number.isSafeInteger(preview.draftCount)||preview.draftCount<0))||
+     countFields.some(key=>preview[key]!==undefined&&(!Number.isSafeInteger(preview[key])||preview[key]<0))||
+     (preview.draftCount>0&&!hasAmounts(sums?.draft))||(preview.invoiceCount>0&&!hasAmounts(sums?.posted))||
+     (preview.paymentCount>0&&(!hasAmounts(sums?.paid)||!hasAmounts(sums?.remaining)))||
+     (preview.fundingCount>0&&sums?.funding==null)||
      (preview.packageId||null)!==(t.customerPackageId||null)||!valid())throw new Error(changed);
   }catch(error){
    if(currentDialog()){host.replaceChildren();U.error(d,error);}
@@ -380,23 +416,45 @@
   const customers=()=>customersCatalog.filter(c=>c.id&&c.name&&!c.deletedAt&&c.active!==false&&String(c.id)!==String(preview.customerId));
   const record=value=>'<bdi data-mosh-record dir="auto">'+e(value)+'</bdi>';
   const title=preview.packageId?[preview.packageNumber,preview.packageName].filter(Boolean).join(' · '):[t.taskNo||t.number,t.title].filter(Boolean).join(' · ');
+  const checkCoverage=preview.fundingCount>0,moveFinancial=preview.invoiceCount>0||checkCoverage;
+  const money=correctionMoney(preview);
+  const linked=!!money||moveFinancial||preview.draftCount>0||!!preview.pricingWarning;
+  const reasonText=preview.packageId?'تصحيح إسناد الباقة إلى العميل':'تصحيح إسناد المهمة إلى العميل';
+  const financialNote=preview.invoiceCount>0?(preview.paymentCount>0?
+   uiLabel('تُلغى الفواتير وسندات القبض السابقة وتصدر بدائل باسم العميل الجديد بتاريخ اليوم.','Invoices and receipts will be reversed and reissued for the new customer today.'):
+   uiLabel('تُلغى الفواتير السابقة وتصدر بدائل باسم العميل الجديد بتاريخ اليوم.','Invoices will be reversed and reissued for the new customer today.')):'';
+  const question=linked?(preview.packageId?
+   uiLabel('تنقل الباقة كاملة مع حسابها المالي إلى','Transfer the entire package and its financial records to'):
+   uiLabel('تنقل المهمة مع كل سجلاتها المالية إلى','Transfer the task and all its financial records to')):
+   uiLabel('تغيير العميل إلى','Change customer to');
+  const scope=preview.packageId?uiLabel('الباقة كاملة','Entire package')+' · '+uiLabel('المهام الرئيسية','Main tasks')+' '+preview.roots:
+   uiLabel('المهمة مع فروعها','Task and subtasks');
   host.innerHTML='<form data-r34-form><h3>'+record(title)+'</h3>'+
-   '<div class="r34-note"><strong>'+(preview.packageId?uiLabel('الباقة كاملة مع كل مهامها','Entire package and all its tasks'):
-    uiLabel('هذه المهمة مع فروعها فقط','Only this task and its subtasks'))+'</strong><br>'+
-   uiLabel('المهام الرئيسية','Main tasks')+' '+preview.roots+' · '+uiLabel('المهام الفرعية','Subtasks')+' '+preview.branches+
-   '<br>'+uiLabel('تبقى الأرقام والملفات والمحادثات وأوقات العمل كما هي.','Task numbers, files, conversations and work times stay unchanged.')+'</div>'+
+   (preview.packageId||preview.branches?'<p class="mw08-scope">'+scope+
+    (preview.branches?' · '+uiLabel('المهام الفرعية','Subtasks')+' '+preview.branches:'')+'</p>':'')+
    '<p>'+uiLabel('العميل الحالي','Current customer')+' <strong>'+record(preview.customer)+'</strong></p>'+
    '<label>'+uiLabel('العميل الجديد','New customer')+'<select name="customerId" required></select></label>'+
-   '<p data-customer-confirmation hidden>'+uiLabel('تغيير العميل من','Change customer from')+' '+record(preview.customer)+
-   ' '+uiLabel('إلى','to')+' <strong><bdi dir="auto" data-mosh-record></bdi></strong></p>'+
-   (preview.draftCount>0?'<label class="r34-cascade-confirm"><input type="checkbox" name="confirmDrafts" required disabled><span>'+
-    (preview.draftCount===1?uiLabel('أوافق على نقل مسودة الفاتورة إلى العميل الجديد بنفس المبلغ.','I agree to transfer the draft invoice to the new customer for the same amount.'):
-     uiLabel('أوافق على نقل مسودات الفواتير','I agree to transfer the draft invoices')+' ('+preview.draftCount+') '+
-     uiLabel('إلى العميل الجديد بنفس المبالغ.','to the new customer for the same amounts.'))+'</span></label>':'')+
+   '<div data-customer-review hidden>'+
+    (linked?'<section data-financial-transfer>'+money+
+     (preview.pricingWarning&&!preview.draftCount&&!preview.invoiceCount?'<small>'+e(preview.pricingWarning)+'</small>':'')+
+     (financialNote?'<small>'+financialNote+'</small>':'')+
+     (checkCoverage?'<small>'+uiLabel('ينتقل سجل التمويل من دون خصم جديد من البطاقة.','Funding moves without a new card debit.')+'</small>':'')+
+     '</section>':'')+
+    (checkCoverage?'<div data-coverage role="status"></div><div data-reserved hidden>'+
+     '<label class="r34-cascade-confirm"><input type="checkbox" name="confirmReserved" required disabled><span>'+
+     uiLabel('أوافق على المتابعة رغم نقص تغطية مخصّصات العملاء','I agree to continue despite the shortfall in customer allocations')+'</span></label></div>':'')+
+    (moveFinancial?'<details class="mw08-transfer-reason"><summary>'+uiLabel('تعديل سبب النقل','Edit transfer reason')+'</summary>'+
+     U.field(caption('سبب النقل','Transfer reason'),'reason',reasonText,'text','required minlength="3" maxlength="500" dir="auto"')+
+     '</details>':'')+
+    '<p data-customer-confirmation aria-live="polite">'+question+' <strong><bdi dir="auto" data-mosh-record></bdi></strong>'+uiLabel('؟','?')+'</p>'+
+   '</div>'+
    '<footer class="r34-actions"><button class="r34-btn primary" type="submit" disabled>'+
-   uiLabel('تأكيد تغيير العميل','Confirm customer change')+'</button>'+U.B(caption('إلغاء','Cancel'),'close',id)+'</footer></form>';
+    (linked?uiLabel('نعم، انقل الكل','Yes, transfer all'):uiLabel('تأكيد تغيير العميل','Confirm customer change'))+'</button>'+
+    U.B(linked?caption('لا، إلغاء','No, cancel'):caption('إلغاء','Cancel'),'close',id)+'</footer></form>';
   const form=$('form',host),select=form.elements.customerId,submit=$('[type="submit"]',form);
-  const confirmation=$('[data-customer-confirmation]',form),drafts=form.elements.confirmDrafts;
+  const review=$('[data-customer-review]',form),confirmation=$('[data-customer-confirmation]',form);
+  const {confirmReserved:reserved,reason}=form.elements;
+  const coverage=$('[data-coverage]',form),reservedRow=$('[data-reserved]',form);
   const names=new Map();
   select.append(new Option(plain('اختر عميلاً','Select a customer'),''));
   for(const c of customers()){
@@ -404,22 +462,52 @@
    const option=new Option(window.MoshCustomerNames36?.display(c)||c.name,String(c.id));
    option.dataset.moshRecord='';select.append(option);
   }
-  const updateSubmit=()=>{submit.disabled=!select.value||drafts?.checked===false;};
-  const choose=()=>{
-   confirmation.hidden=!select.value;
-   set($('strong bdi',confirmation),select.value?select.selectedOptions[0].textContent:'');
-   if(drafts){drafts.checked=false;drafts.disabled=!select.value;}
+  let selection=0,checkedTarget='',needsReserveConsent=false;
+  const ready=()=>!!select.value&&(!checkCoverage||checkedTarget===select.value)&&
+   (!needsReserveConsent||reserved.checked)&&(!moveFinancial||
+   (reason.value.replace(/[\s\p{C}]/gu,'').length>=3&&reason.value.trim().length<=500));
+  const updateSubmit=()=>{submit.disabled=!ready();};
+  const choose=async()=>{
+   const request=++selection,target=select.value;
+   review.hidden=!target;
+   set($('strong bdi',confirmation),target?select.selectedOptions[0].textContent:'');
+   if(reason){reason.value=reasonText;reason.closest('details').open=false;}
+   checkedTarget='';needsReserveConsent=false;
    updateSubmit();
+   if(!checkCoverage)return;
+   reservedRow.hidden=true;reserved.checked=false;reserved.disabled=true;
+   coverage.replaceChildren();
+   set($('[data-r34-error]',d),'');
+   if(!target)return;
+   setUi(coverage,'جارٍ التحقق من مخصّصات العملاء…','Checking customer allocations…');
+   const current=()=>currentDialog()&&request===selection&&select.value===target;
+   try{
+    const next=await U.request(previewPath+'&customerId='+encodeURIComponent(target),{cache:'no-store'},session);
+    if(!current())return;
+    if(!valid()||next?.previewKey!==preview.previewKey||String(next.targetCustomerId)!==target||
+     next.roots!==preview.roots||next.branches!==preview.branches||
+     countFields.some(key=>(next[key]??0)!==(preview[key]??0))||
+     (next.coverageWarning!=null&&typeof next.coverageWarning!=='string'))throw new Error(changed);
+    checkedTarget=target;
+    needsReserveConsent=!!next.coverageWarning?.trim();
+    coverage.innerHTML=needsReserveConsent?U.note(next.coverageWarning):'';
+    reservedRow.hidden=reserved.disabled=!needsReserveConsent;
+    updateSubmit();
+   }catch(error){
+    if(current()){coverage.replaceChildren();U.error(d,error);}
+   }
   };
   select.addEventListener('change',choose);
-  drafts?.addEventListener('change',updateSubmit);
+  reserved?.addEventListener('change',updateSubmit);
+  reason?.addEventListener('input',updateSubmit);
+  reason?.addEventListener('keydown',event=>{if(event.key==='Enter')event.preventDefault();});
   if(!names.size){
    select.disabled=true;
    U.error(d,plain('لا يوجد عميل آخر نشط للاختيار.','No other active customer is available.'));
   }else select.focus();
   form.addEventListener('submit',async event=>{
    event.preventDefault();
-   if(!currentDialog()||submit.disabled||!form.reportValidity())return;
+   if(!currentDialog()||submit.disabled||!ready()||!form.reportValidity()||(linked&&event.submitter!==submit))return;
    const customerId=select.value,customerName=names.get(customerId);
    let locked=false;
    U.busy(d,true);
@@ -429,7 +517,9 @@
      locked=true;throw new Error(changed);
     }
     const body={taskId:r.id,customerId,customerName,previewKey:preview.previewKey};
-    if(drafts?.checked)body.confirmDrafts=true;
+    if(preview.draftCount>0)body.confirmDrafts=true;
+    if(moveFinancial){body.confirmFinancial=true;body.reason=reason.value.trim();}
+    if(needsReserveConsent)body.confirmReserved=true;
     const result=await U.commit(holder,path,body,'POST',session);
     locked=true;
     U.guard(session);
@@ -441,6 +531,11 @@
     window.MoshUI19.toast('تم تغيير العميل إلى '+result.customer+'.','Customer changed to '+result.customer+'.');
     if(!redraw)return;
     try{
+     if(preview.invoiceCount>0||preview.draftCount>0){
+      // Receipts, journals and their invoices must come from the same accounting snapshot.
+      await window.MoshApi.refresh({section:'accounting'});
+      U.guard(session);
+     }
      await window.MoshApi.refresh();
      U.guard(session);
      if(canCorrectCustomer(r,task(r.id))&&!hasTaskDraft(r.id,r.root))await window.openTaskDetailsFromAll(r.id);
@@ -454,8 +549,7 @@
     if(host.isConnected){
      U.busy(d,false);
      if(locked||holder.pending){
-      select.disabled=true;
-      if(drafts)drafts.disabled=true;
+      for(const field of [select,reserved,reason])if(field)field.disabled=true;
      }
      if(locked)submit.disabled=true;
     }
@@ -998,7 +1092,8 @@
   r.transfer.hidden=!canTransfer;r.transfer.disabled=!!transferAction?.disabled;
   const hasManagement=reopen||!locked&&(all('button',management).some(b=>permitted(b))||!!manager||!!support);
   execution.hidden=!!window.MoshTaskFollowUp?.decision(t);
-  r.editor.hidden=!!(window.MoshTaskFollowUp?.decision(t)||window.MoshTaskFollowUp?.awaitingPublication?.(t));
+  const editPublication=!r.readOnly&&canCorrectCustomer(r,t)&&window.adminPublicationEdit?.(t);
+  r.editor.hidden=!editPublication&&!!(window.MoshTaskFollowUp?.decision(t)||window.MoshTaskFollowUp?.awaitingPublication?.(t));
   management.hidden=!hasManagement;r.actions.lastElementChild.hidden=!hasManagement;
  }
  function refresh(r){
