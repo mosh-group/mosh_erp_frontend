@@ -42,6 +42,7 @@ function board(overrides = {}) {
     acceptCreatedTask() {}
   };
   const departments = {photo: {department: photo}, design: {department: design}};
+  let tick, saves = 0;
   const context = {
     state, MoshApi: api, MoshAuth37: {canModule: () => true},
     PRODUCTIVE_DEPARTMENTS: departments, getProductiveConfig: key => departments[key],
@@ -52,15 +53,68 @@ function board(overrides = {}) {
     productiveTaskHasAssignment: task => !!task.assigneeId,
     taskIdentity: id => ({id, taskNo: 'T-' + id}),
     document: {readyState: 'loading', addEventListener() {}},
-    MutationObserver: class {observe() {}}, setInterval() {}
+    MutationObserver: class {observe() {}}, setTimeout() {},
+    setInterval(fn, delay) { if (delay === 4000) tick = fn; },
+    save() { saves++; }
   };
   context.window = context;
   vm.runInNewContext(runtime, context);
   const save = (ids, mode = 'team', teams) => context.MoshSharedDistribution32.createDistributed(
     {department: photo, status: 'in_progress'}, mode, ids, 'owner', task, teams
   );
-  return {save, task, state, api, reservations, transactions};
+  return {save, task, state, api, reservations, transactions, sync() { tick(); return saves; }};
 }
+
+function sharedBoard() {
+  const b = board({sharedDistributionRoot: true, sharedReady: true, sharedReadyAt: 'previous'});
+  b.api.hasTaskFamily = () => true;
+  const unit = {id: 21, parentTaskId: '20', sharedDistributionChild: true, sharedNodeType: 'department',
+    sharedTeamContainer: true, status: 'shared_container'};
+  const member = {id: 22, parentTaskId: 21, sharedDistributionChild: true, sharedNodeType: 'member', status: 'completed'};
+  b.state.salesTasks.push(unit, member);
+  return {...b, unit, member};
+}
+
+test('periodic sync never writes cancelled shared tasks or teams under a read-only root', () => {
+  for (const frozen of [{status: 'cancelled'}, {status: 'canceled'}, {archivedAt: 'then'}, {deletedAt: 'then'}]) {
+    const {task, unit, member, state, sync} = sharedBoard();
+    Object.assign(task, frozen);
+    const before = structuredClone(state.salesTasks);
+    assert.equal(sync(), 0);
+    assert.deepEqual(state.salesTasks, before);
+    Object.assign(unit, frozen);
+    Object.assign(member, frozen);
+    const cancelled = structuredClone(state.salesTasks);
+    assert.equal(sync(), 0);
+    assert.equal(sync(), 0);
+    assert.deepEqual(state.salesTasks, cancelled);
+  }
+});
+
+test('only active parts of loaded shared tasks contribute to periodic completion', () => {
+  const {task, unit, member, state, api, sync} = sharedBoard();
+  task.sharedReady = false;
+  const inactive = [
+    {...unit, id: 23, status: 'cancelled'},
+    {...member, id: 24, parentTaskId: 23},
+    {...member, id: 25, status: 'canceled'},
+    {...member, id: 26, status: 'new', deletedAt: 'then'}
+  ];
+  const before = structuredClone(inactive);
+  state.salesTasks.push(...inactive);
+  api.hasTaskFamily = () => false;
+  assert.equal(sync(), 0);
+  api.hasTaskFamily = () => true;
+  assert.equal(sync(), 1);
+  assert.equal(unit.status, 'completed');
+  assert.equal(task.sharedReady, true);
+  assert.equal(sync(), 1);
+  assert.deepEqual(inactive, before);
+  member.status = 'cancelled';
+  assert.equal(sync(), 2);
+  assert.equal(unit.status, 'shared_container');
+  assert.equal(task.sharedReady, false);
+});
 
 test('a manager of two departments can work with their current team only, including themselves', async () => {
   const {save, reservations, transactions} = board({assigneeId: 'M'});

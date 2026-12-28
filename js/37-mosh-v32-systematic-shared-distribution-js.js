@@ -99,20 +99,31 @@ async function addDepartments(root,deps){
  refreshBoards();
  return true;
 }
+function canSyncPart(t){
+ return activePart(t) && !t.archivedAt && !['archived','archived_invoiced','archived_no_invoice','invoiced'].includes(t.status);
+}
 function syncStatuses(doSave){
  var changed=false;
+ const roots=list().filter(isRoot);
+ // A cancelled or archived distribution is a snapshot, including its teams.
+ const frozenRoots=new Set(roots.filter(root=>!canSyncPart(root)).map(root=>String(root.id)));
  list().filter(function(x){return isShared(x)&&nodeType(x)==='department'&&x.sharedTeamContainer}).forEach(function(unit){
-  if(!MoshApi.hasTaskFamily(unit.id))return;
-  var ms=members(unit.id);var done=ms.length>0&&ms.every(isDone);
+  if(!canSyncPart(unit)||frozenRoots.has(String(unit.sharedRootTaskId||unit.parentTaskId))||!MoshApi.hasTaskFamily(unit.id))return;
+  var ms=members(unit.id).filter(activePart);var done=ms.length>0&&ms.every(isDone);
   if(done&&!isDone(unit)){unit.status='completed';unit.employeeState='finished';unit.completedAt=unit.completedAt||nowText();unit.completedBy=unit.completedBy||'النظام';changed=true}
   if(!done&&isDone(unit)){unit.status='shared_container';unit.employeeState='new';delete unit.completedAt;delete unit.completedBy;changed=true}
  });
- list().filter(isRoot).forEach(function(root){if(!MoshApi.hasTaskFamily(root.id))return;var us=deptUnits(root.id);var ready=us.length>0&&us.every(isDone);if(!!root.sharedReady!==ready){root.sharedReady=ready;root.sharedReadyAt=ready?nowText():'';changed=true}});
+ roots.forEach(function(root){
+  if(frozenRoots.has(String(root.id))||!MoshApi.hasTaskFamily(root.id))return;
+  const units=deptUnits(root.id).filter(activePart);
+  const ready=units.length>0&&units.every(isDone);
+  if(!!root.sharedReady!==ready){root.sharedReady=ready;root.sharedReadyAt=ready?nowText():'';changed=true}
+ });
  if(changed&&doSave!==false)saveSafe();return changed;
 }
 
 function unitStatus(u){
- if(u.sharedTeamContainer){var ms=members(u.id),d=ms.filter(isDone).length;return {label:d+'/'+ms.length+' أفراد منتهين',tone:d===ms.length&&ms.length?'done':d?'work':'wait',done:d,total:ms.length}}
+ if(u.sharedTeamContainer){var ms=members(u.id).filter(activePart),d=ms.filter(isDone).length;return {label:d+'/'+ms.length+' أفراد منتهين',tone:d===ms.length&&ms.length?'done':d?'work':'wait',done:d,total:ms.length}}
  if(isDone(u))return {label:'مكتمل',tone:'done',done:1,total:1};
  if(!clean(u.assignee))return {label:'بانتظار توزيع مدير القسم',tone:'wait',done:0,total:1};
  var label='قيد التنفيذ';try{label=BASE_WORKFLOW_LABEL?BASE_WORKFLOW_LABEL(u):workflowEmployeeLabel(u)}catch(e){}
@@ -121,8 +132,7 @@ function unitStatus(u){
 function activePart(t){return !t.deletedAt && !['cancelled','canceled'].includes(t.status)}
 function approvedPart(t){return isDone(t) && t.employeeState!=='submitted' && !t.returnedForRevision}
 function rootProgress(root){
- const units=deptUnits(root.id);
- const active=root.customerPackageId?units.filter(activePart):units;
+ const active=deptUnits(root.id).filter(activePart);
  const done=active.filter(unit=>{
   if(!root.customerPackageId)return isDone(unit);
   if(!unit.sharedTeamContainer)return approvedPart(unit);
