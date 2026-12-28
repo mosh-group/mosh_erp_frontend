@@ -25,7 +25,7 @@ const {setup,origin} = require('./manager_distribution.cjs');
       state.salesTasks.splice(0,state.salesTasks.length,task);
     });
     const [task] = tasks;
-    const scope = {taskId:task.id,packageId:task.customerPackageId,roots:5,branches:2};
+    const scope = {taskId:task.id,packageId:task.customerPackageId,roots:5,branches:2,draftCount:0};
     const ok = (route,data) => route.fulfill({json:{success:true,data}});
     await page.route('**/api/tasks?*', route => route.fulfill({json:{success:true,data:tasks,
       meta:{total:1,lastPage:1,customers:[]}}}));
@@ -59,6 +59,7 @@ const {setup,origin} = require('./manager_distribution.cjs');
     const dialog = page.locator('#taskCustomerCorrectionDialog[open]');
     const choice = dialog.locator('select[name=customerId]');
     const submit = dialog.locator('button[type=submit]');
+    const drafts = dialog.locator('input[name=confirmDrafts]');
     await list.locator('.mt54-task-name').first().click();
     await action.waitFor();
     // A viewer without the grant or outside the Tasks detail must not have the action.
@@ -86,6 +87,7 @@ const {setup,origin} = require('./manager_distribution.cjs');
     assert.match(summary,/المهام الرئيسية\s+[5٥]/);
     assert.match(summary,/المهام الفرعية\s+[2٢]/);
     assert.ok(await submit.isDisabled());
+    assert.equal(await drafts.count(),0);
     assert.equal(await dialog.locator('[data-create-customer]').count(),0);
     assert.doesNotMatch(summary,/إضافة عميل/);
     const values = await choice.locator('option:enabled').evaluateAll(nodes=>nodes.map(n=>n.value).filter(Boolean));
@@ -138,9 +140,32 @@ const {setup,origin} = require('./manager_distribution.cjs');
       const t=state.salesTasks.find(t=>t.id==='392');
       return [t.customerId,t.customerPackageId,t.department,t.workChat[0].text,MoshApi.taskMatchesBaseline(t)];
     }),['client-2',scope.packageId,'التسويق','محادثة محفوظة',true]);
+
+    // Confirm draft transfers separately for the selected customer.
+    scope.draftCount=2;
+    await action.click();
+    await drafts.waitFor();
+    assert.match(await dialog.innerText(),/مسودات الفواتير\s*\([2٢]\)/);
+    assert.ok(await drafts.isDisabled());
+    await choice.selectOption('client');
+    assert.ok(await submit.isDisabled());
+    await dialog.locator('form').evaluate(form=>form.requestSubmit());
+    assert.equal(sent.length,3);
+    await drafts.check();
+    assert.ok(await submit.isEnabled());
+    await choice.selectOption('');
+    await choice.selectOption('client');
+    assert.ok(!await drafts.isChecked());
+    assert.ok(await submit.isDisabled());
+    await drafts.check();
+    await submit.click();
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(sent.length,4);
+    assert.deepEqual(sent.at(-1).body,{taskId:task.id,customerId:'client',customerName:'عميل اختبار',
+      previewKey:previews.at(-1).key,confirmDrafts:true,requestId:sent.at(-1).body.requestId});
     assert.deepEqual(created,[],'no new customer records');
     assert.deepEqual(writes,[],'no generic task PATCH');
     assert.deepEqual(errors,[]);
-    console.log('PASS: Tasks customer correction, grants, package preview, cancel, stale request, existing customer, retry and refresh');
+    console.log('PASS: Tasks customer correction, grants, package preview, cancel, stale request, existing customer, retry, refresh and draft transfer consent');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
