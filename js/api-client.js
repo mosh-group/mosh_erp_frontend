@@ -957,7 +957,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
       'marketingTasksOnly','canTrackMarketingCustomers','canUseCustomerContacts','canManageCustomerPrivacy','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
-      'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
+      'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canCorrectTaskCustomer','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
       'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive',
       'canManagePublishingCards','canUsePublishingCards','canViewPublishingCards'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();

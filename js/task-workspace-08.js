@@ -337,6 +337,117 @@
   trigger.addEventListener('keydown',event=>{if(event.key==='ArrowDown'&&!routeMenu){event.preventDefault();trigger.click();}});
   return trigger;
  }
+ function canCorrectCustomer(r,t){
+  const user=window.MoshApi?.user;
+  return !!t&&!t.parentTaskId&&!t.sharedRootTaskId&&!t.sharedDistributionChild&&!t.sharedTeamContainer&&
+   !t.archivedAt&&!t.deletedAt&&t.origin!=='personal-task'&&user?.canCorrectTaskCustomer===true&&
+   user.active!==false&&!user.mustChange&&window.MoshAuth37?.canOpenTasksSection?.()===true&&
+   r.root.isConnected&&!!r.root.closest('#tasksApp.active #allTasksContainer[data-task-page-view="detail"]');
+ }
+ async function correctCustomer(r){
+  const U=window.Mosh34,id='taskCustomerCorrectionDialog',path='/task-customer-correction',t=task(r.id);
+  if(!U||!canCorrectCustomer(r,t)||document.getElementById(id)?.open)return;
+  if(hasTaskDraft(r.id,r.root)){
+   window.MoshUI19.toast('احفظ أو ألغِ المسودات المفتوحة قبل تغيير العميل.','Save or discard open drafts before changing the customer.');
+   return;
+  }
+  const version=Number(t._version),session=U.snapshot(),holder={};
+  const caption=(ar,en)=>window.MoshLanguage?.uiCaption(ar,en)??ar;
+  const plain=(ar,en)=>window.MoshLanguage?.uiPlain(caption(ar,en))??ar;
+  const changed=plain('تغيّرت المهمة أو الصلاحيات. أعد فتح المهمة من القائمة.','The task or permissions changed. Reopen the task from the list.');
+  const valid=()=>{
+   const current=task(r.id);
+   return Number.isSafeInteger(version)&&version>0&&Number(current?._version)===version&&
+    canCorrectCustomer(r,current)&&!hasTaskDraft(r.id,r.root);
+  };
+  const d=U.dialog(id,caption('تغيير العميل','Change customer'),
+   '<div data-correction-preview role="status">'+uiLabel('جارٍ التحقق من المهام المرتبطة…','Checking related tasks…')+'</div>'+
+   '<div data-r34-error class="r34-error"></div>');
+  const host=$('[data-correction-preview]',d);
+  const currentDialog=()=>d.open&&host.isConnected;
+  let preview;
+  try{
+   preview=await U.request(path+'?taskId='+encodeURIComponent(r.id),{cache:'no-store'},session);
+   if(!currentDialog())return;
+   if(String(preview?.taskId)!==r.id||Number(preview.version)!==version||!preview.previewKey||
+     !Number.isInteger(preview.roots)||preview.roots<1||!Number.isInteger(preview.branches)||preview.branches<0||
+     (preview.packageId||null)!==(t.customerPackageId||null)||!valid())throw new Error(changed);
+  }catch(error){
+   if(currentDialog()){host.replaceChildren();U.error(d,error);}
+   return;
+  }
+  const customers=()=>customersCatalog.filter(c=>c.id&&c.name&&!c.deletedAt&&c.active!==false&&String(c.id)!==String(preview.customerId));
+  const record=value=>'<bdi data-mosh-record dir="auto">'+e(value)+'</bdi>';
+  const title=preview.packageId?[preview.packageNumber,preview.packageName].filter(Boolean).join(' · '):[t.taskNo||t.number,t.title].filter(Boolean).join(' · ');
+  host.innerHTML='<form data-r34-form><h3>'+record(title)+'</h3>'+
+   '<div class="r34-note"><strong>'+(preview.packageId?uiLabel('الباقة كاملة مع كل مهامها','Entire package and all its tasks'):
+    uiLabel('هذه المهمة مع فروعها فقط','Only this task and its subtasks'))+'</strong><br>'+
+   uiLabel('المهام الرئيسية','Main tasks')+' '+preview.roots+' · '+uiLabel('المهام الفرعية','Subtasks')+' '+preview.branches+
+   '<br>'+uiLabel('تبقى الأرقام والملفات والمحادثات وأوقات العمل كما هي.','Task numbers, files, conversations and work times stay unchanged.')+'</div>'+
+   '<p>'+uiLabel('العميل الحالي','Current customer')+' <strong>'+record(preview.customer)+'</strong></p>'+
+   '<label>'+uiLabel('العميل الجديد','New customer')+'<select name="customerId" required></select></label>'+
+   '<p data-customer-confirmation hidden>'+uiLabel('تغيير العميل من','Change customer from')+' '+record(preview.customer)+
+   ' '+uiLabel('إلى','to')+' <strong><bdi dir="auto" data-mosh-record></bdi></strong></p>'+
+   '<footer class="r34-actions"><button class="r34-btn primary" type="submit" disabled>'+
+   uiLabel('تأكيد تغيير العميل','Confirm customer change')+'</button>'+U.B(caption('إلغاء','Cancel'),'close',id)+'</footer></form>';
+  const form=$('form',host),select=form.elements.customerId,submit=$('[type="submit"]',form);
+  const confirmation=$('[data-customer-confirmation]',form);
+  const names=new Map();
+  select.append(new Option(plain('اختر عميلاً','Select a customer'),''));
+  for(const c of customers()){
+   names.set(String(c.id),c.name);
+   const option=new Option(window.MoshCustomerNames36?.display(c)||c.name,String(c.id));
+   option.dataset.moshRecord='';select.append(option);
+  }
+  const choose=()=>{
+   confirmation.hidden=submit.disabled=!select.value;
+   set($('strong bdi',confirmation),select.value?select.selectedOptions[0].textContent:'');
+  };
+  select.addEventListener('change',choose);
+  if(!names.size){
+   select.disabled=true;
+   U.error(d,plain('لا يوجد عميل آخر نشط للاختيار.','No other active customer is available.'));
+  }else select.focus();
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();
+   if(!currentDialog()||submit.disabled||!form.reportValidity())return;
+   const customerId=select.value,customerName=names.get(customerId);
+   let locked=false;
+   U.busy(d,true);
+   try{
+    U.guard(session);
+    if(!valid()||!customerName||!customers().some(c=>String(c.id)===customerId&&c.name===customerName)){
+     locked=true;throw new Error(changed);
+    }
+    const result=await U.commit(holder,path,{taskId:r.id,customerId,customerName,previewKey:preview.previewKey},'POST',session);
+    locked=true;
+    U.guard(session);
+    if(String(result?.taskId)!==r.id||String(result.customerId)!==customerId||result.roots!==preview.roots||
+     result.branches!==preview.branches||(result.packageId||null)!==(preview.packageId||null))throw new Error(changed);
+    if(!currentDialog())return;
+    const redraw=valid();
+    U.close(id);
+    window.MoshUI19.toast('تم تغيير العميل إلى '+result.customer+'.','Customer changed to '+result.customer+'.');
+    if(!redraw)return;
+    try{
+     await window.MoshApi.refresh();
+     U.guard(session);
+     if(canCorrectCustomer(r,task(r.id))&&!hasTaskDraft(r.id,r.root))await window.openTaskDetailsFromAll(r.id);
+    }catch{
+     if(U.owner()===session.owner)window.MoshUI19.toast('تم تغيير العميل. حدّث قائمة المهام لرؤية التغيير.','Customer changed. Refresh the task list.');
+    }
+   }catch(error){
+    if([403,404,409].includes(error.status))locked=true;
+    if(currentDialog())U.error(d,error);
+   }finally{
+    if(host.isConnected){
+     U.busy(d,false);
+     if(locked||holder.pending)select.disabled=true;
+     if(locked)submit.disabled=true;
+    }
+   }
+  });
+ }
  function sendFromTasks(r){
   const U=window.Mosh34,id='taskAdminTransferDialog',t=task(r.id),choices=adminDestinations(r,t);
   if(!choices.length||document.getElementById(id)?.open)return;
@@ -879,6 +990,7 @@
  function refresh(r){
   const row=task(r.id);
   if(!row){
+   $('[data-correct-task-customer]',r.readHead)?.remove();r.signature='';
    if(r.facts.querySelector('[data-manager-route]')){r.facts.replaceChildren();r.signature='';}
    return;
   }
@@ -896,7 +1008,8 @@
   const values=[name,hasParentTitle?parentName:'',taskNumber,t.customer,t.department,t.assignee,t.dueDate,t.description,t.notes,t.status,t.employeeState,t.returnedForRevision,t.keyAccountFlow?.status,t.customerPackageId,t.packageItemType,packageRevision,viewer?.id,viewer?.customerPackagePermissions?.view];const signature=JSON.stringify(values);
   const revision=t.socialFlow?.revisionNote;
   const flow=window.MoshTaskFollowUp;
-  const taskSignature=signature+JSON.stringify([canRoute,(canRoute||t.handoffAvailable)&&t._version,t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
+  const canCorrect=canCorrectCustomer(r,t);
+  const taskSignature=signature+JSON.stringify([canCorrect,t.customerId,canRoute,(canCorrect||canRoute||t.handoffAvailable)&&t._version,t.handoffAvailable,t.socialFlow?.handoffFrom,t.marketingApprovalIntent,t.socialFlow?.stage,revision,t.socialFlow?.returnedForInfo,t.socialFlow?.handoffNote,t.followUp,t.followUpActions,
     (t.followUp||t.followUpActions?.length)&&t._version]);
   if(taskSignature===r.signature)return;r.signature=taskSignature;
   const followHtml=(flow?.summary(t)||'')+(flow?.buttons(t)||'');
@@ -909,6 +1022,12 @@
   if(packageRevision)r.readHead.insertAdjacentHTML('beforeend',packageRevision);
   const packageLink=window.MoshCustomerPackageTasks?.taskLink(t);
   if(packageLink)r.readHead.append(packageLink);
+  $('[data-correct-task-customer]',r.readHead)?.remove();
+  if(canCorrect){
+   const correction=button('تغيير العميل',()=>void correctCustomer(r));
+   setUi(correction,'تغيير العميل','Change customer');
+   correction.dataset.correctTaskCustomer='';r.readHead.append(correction);
+  }
   if(r.title.hidden!==hasParentTitle)r.title.hidden=hasParentTitle;
   if(r.parentTitle.hidden===hasParentTitle)r.parentTitle.hidden=!hasParentTitle;
   if(r.subtaskTitle.hidden===hasParentTitle)r.subtaskTitle.hidden=!hasParentTitle;
