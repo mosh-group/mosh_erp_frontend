@@ -125,7 +125,7 @@ async function fixtures(page) {
       pkg.counts.reel = {created:1, done:1};
       pkg.billingStatus = 'ready';
     },
-    allowArchive() { pkg.archivePreview = {roots:1, branches:2, review:1, key:'f'.repeat(64)}; },
+    allowArchive(extra = {}) { pkg.archivePreview = {roots:1, branches:2, review:1, key:'f'.repeat(64), ...extra}; },
     finishReel() {
       Object.assign(pkg.tasks[0], {status: 'completed', done: true, employeeState: 'finished'});
       pkg.counts.reel.done = 1;
@@ -544,6 +544,10 @@ async function main() {
     await detail.click();
     await dialog.locator('.cp-overview').waitFor();
     assert.equal(await dialog.locator('[data-cp=archive]').count(),0, 'No archive action for other users');
+    allowArchive({blockedReason:'لا يمكن أرشفة باقة مرتبطة بفاتورة صادرة.'});
+    await dialog.locator('[data-cp=refresh]').click();
+    await dialog.locator('[role=alert]').filter({hasText:'فاتورة صادرة'}).waitFor();
+    assert.equal(await dialog.locator('[data-cp=archive]').count(),0);
     allowArchive();
     await dialog.locator('[data-cp=refresh]').click();
     const beforeArchive = writes.length;
@@ -551,16 +555,30 @@ async function main() {
     await remove.click();
     assert.deepEqual(await dialog.locator('.cp-card dd').allTextContents(),['1','2','1']);
     await checkLayout(page, 'package-archive-confirmation');
+    assert.equal(await dialog.locator('#cpConfirmPricing').count(), 0);
+    assert.equal(await dialog.locator('#cpArchiveReason').evaluate(n=>n.required), false);
     await dialog.locator('[data-cp=keep]').click();
     assert.equal(writes.length,beforeArchive);
+    allowArchive({pricingWarning:'هذه الباقة مسعّرة.',reasonRequired:true});
+    await dialog.locator('[data-cp=refresh]').click();
     await remove.click();
+    assert.match(await dialog.innerText(), /هذه الباقة مسعّرة/);
+    await dialog.locator('#cpArchiveReason').fill('  أ   ');
+    await dialog.locator('[data-cp=confirm-archive]').click();
+    await dialog.locator('[role=alert]').filter({hasText:'سبب الأرشفة'}).waitFor();
+    assert.equal(writes.length,beforeArchive);
     await dialog.locator('#cpArchiveReason').fill('Test reason');
+    await dialog.locator('[data-cp=confirm-archive]').click();
+    await dialog.locator('[role=alert]').filter({hasText:'تنبيه التسعير'}).waitFor();
+    assert.equal(writes.length,beforeArchive);
+    await dialog.locator('#cpConfirmPricing').check();
     await dialog.locator('[data-cp=confirm-archive]').click();
     await dialog.locator('.cp-success').waitFor();
     assert.equal(writes.length, beforeArchive + 1);
     assert.equal(writes.at(-1).pathname,pkgPath+'/'+packageId+'/archive');
     assert.equal(writes.at(-1).body.previewKey,'f'.repeat(64));
     assert.equal(writes.at(-1).body.reason,'Test reason');
+    assert.equal(writes.at(-1).body.confirmPricing,true);
     assert.equal(await detail.count(),0);
     await dialog.locator('[data-cp=archives]').click();
     await detail.click();

@@ -15,8 +15,9 @@ function preview(task,family){
       if(active(t))children.push({id,parentTaskId,title,taskNo,department,sharedDepartment,assignee,customer,status,employeeState,dueDate,depth});
     }
   }
-  const token=children.length ? children.map(t=>t.id).join('').padEnd(64,'a') : null;
-  return {rootTaskId:task.id,parentTaskId:task.parentTaskId||null,children,token,blockedReason:null};
+  const pricingWarning=task.pricingStatus==='approved'?'هذه المهمة مسعّرة.':null;
+  const token=children.length||pricingWarning ? children.map(t=>t.id).join('').padEnd(64,'a') : null;
+  return {rootTaskId:task.id,parentTaskId:task.parentTaskId||null,children,token,blockedReason:null,pricingWarning};
 }
 async function expectPreview(scope,expected){
   await scope.waitFor();
@@ -192,7 +193,7 @@ async function checkApproval(browser,reviewer){
     page.on('pageerror', e => errors.push(e.message));
     const {tasks,writes} = await setup(page,({state,user})=>{
       Object.assign(user,{username:'mosh_admin',isRoot:true,roleId:'app_programmer',taskScope:'all',
-        canOpenTasksSection:true,canTrackCompanyTasks:false});
+        canOpenTasksSection:true,canTrackCompanyTasks:false,canCorrectTaskCustomer:true});
       const root = {...state.salesTasks[1],id:'100',taskNo:'TASK/00100',title:'أرشفة ترتيب ملفات',
         department:'المهمات',sharedDistributionRoot:true,assignmentMode:'shared',status:'shared_container',_version:7};
       state.salesTasks.splice(0,state.salesTasks.length,root);
@@ -259,6 +260,7 @@ async function checkApproval(browser,reviewer){
     const child=(scope,id)=>scope.locator('[data-board-child="'+id+'"]');
     const submit=dialog.locator('button[type=submit]');
     const checkbox=dialog.locator('[name=confirmCascade]');
+    const pricing=dialog.locator('[name=confirmPricing]');
     const reason=dialog.locator('textarea[name=reason]'),draft='كانت تجربة ولغيناها';
     const expectChildren=async(scope,expected)=>{
       await scope.waitFor();
@@ -274,13 +276,22 @@ async function checkApproval(browser,reviewer){
     }
     async function archiveOne(scope,task){
       const reason='إلغاء التجربة '+task.taskNo,version=task._version,count=sent.length;
+      const summary=preview(task,family);
       await openCancel(scope);
       await dialog.locator('textarea[name=reason]').fill(reason);
+      if(summary.pricingWarning){
+        assert.ok((await dialog.innerText()).includes(summary.pricingWarning));
+        assert.equal(await checkbox.count(),0);
+        await submit.click();
+        assert.equal(sent.length,count);
+        await pricing.check();
+      }else assert.equal(await pricing.count(),0);
       await submit.click();
       await dialog.waitFor({state:'hidden'});
       assert.equal(sent.length,count+1);
       assert.ok(sent[count].requestId);
-      assert.deepEqual(sent[count],{method:'POST',taskId:task.id,_version:version,reason,requestId:sent[count].requestId});
+      assert.deepEqual(sent[count],{method:'POST',taskId:task.id,_version:version,reason,requestId:sent[count].requestId,
+        ...(summary.pricingWarning?{cascadeToken:summary.token,confirmPricing:true}:{})});
     }
 
     // Outside the board, the normal cancellation form keeps its own workflow.
@@ -352,6 +363,7 @@ async function checkApproval(browser,reviewer){
     await dialog.waitFor({state:'hidden'});
     await sub(direct.id).waitFor();
     assert.deepEqual(sent,[],'opening a same-named child must not archive any task');
+    direct.pricingStatus='approved';
     await archiveOne(sub(direct.id),direct);
     await expectChildren(parent,['102']);
     assert.equal(await page.locator('#subTaskDetailsWorkspace').count(),0);
@@ -375,6 +387,7 @@ async function checkApproval(browser,reviewer){
     await openCancel(parent);
     assert.equal(await checkbox.count(),0);
     await reason.fill(draft);
+    root.pricingStatus='approved';
     family.push(late);
     await submit.click();
     await dialog.locator('[role=alert]').waitFor();
@@ -388,6 +401,7 @@ async function checkApproval(browser,reviewer){
     // The branch changes again after confirmation. The old token cannot cover a new grandchild.
     const oldToken=preview(root,family).token;
     await checkbox.check();
+    await pricing.check();
     family.push(lateMember);
     await submit.click();
     await dialog.locator('[data-cascade-child="107"]').waitFor();
@@ -396,6 +410,7 @@ async function checkApproval(browser,reviewer){
     assert.equal(sent.at(-1).cascadeToken,oldToken);
     assert.equal(await reason.inputValue(),draft);
     await tryWithoutConfirmation(dialog,sent);
+    assert.equal(await pricing.isChecked(),false,'a refreshed preview must reset the pricing confirmation');
     assert.ok([root,late,lateMember].every(active),'a conflict must not archive any task');
     const token=preview(root,family).token;
     // Also cover rows already cached on the dashboard at the time of cancellation.
@@ -405,6 +420,7 @@ async function checkApproval(browser,reviewer){
     },[late,lateMember,unrelated]);
     assert.deepEqual(await cached(),['100','106','107','108']);
     await checkbox.check();
+    await pricing.check();
     await submit.click();
     await dialog.waitFor({state:'hidden'});
     await page.locator('#r19Toast:visible').filter({hasText:/مهمات ملغية.*3/}).waitFor();
@@ -412,7 +428,7 @@ async function checkApproval(browser,reviewer){
     assert.equal(await archive.count(),0);
     assert.equal(unsolicitedArchiveReads,0);
     assert.deepEqual(sent.map(op=>op.taskId),['101','103','102','100','100','100']);
-    assert.deepEqual(sent.at(-1),{method:'POST',taskId:root.id,_version:7,reason:draft,cascadeToken:token,
+    assert.deepEqual(sent.at(-1),{method:'POST',taskId:root.id,_version:7,reason:draft,cascadeToken:token,confirmPricing:true,
       requestId:sent.at(-1).requestId});
     assert.ok(sent.at(-1).requestId&&sent.at(-1).requestId!==sent.at(-2).requestId);
     assert.deepEqual(archived,['101','103','102','107','106','100']);

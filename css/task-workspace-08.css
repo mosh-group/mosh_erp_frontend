@@ -22,6 +22,23 @@
 .r34 label.r34-cascade-confirm input[type=checkbox]{width:19px;height:19px;min-height:19px!important;flex:none;margin:3px 0 0;accent-color:var(--accent,#eac875)}
 .r34-dialog form:has(.r34-cascade-confirm) .r34-actions .r34-btn.primary{color:#191306!important;background:var(--accent,#eac875)!important}
 #r34CancelRequest [data-cancel-preview]{min-width:0;overflow-wrap:anywhere}
+#taskCustomerCorrectionDialog.r34-dialog{width:min(570px,94vw)!important}
+#taskCustomerCorrectionDialog [data-correction-preview]{min-width:0;overflow-wrap:anywhere}
+#taskCustomerCorrectionDialog [hidden]{display:none!important}
+#taskCustomerCorrectionDialog :is(h3,p){margin:0 0 6px}
+#taskCustomerCorrectionDialog .mw08-scope,#taskCustomerCorrectionDialog [data-financial-transfer] small{display:block;color:var(--muted,#bcb9b3);font-size:14px}
+#taskCustomerCorrectionDialog .mw08-amounts{background:var(--panel,#17191d);border:1px solid var(--line,#393a3d);border-radius:12px;margin:12px 0 8px;padding:3px 14px;font-variant-numeric:tabular-nums}
+#taskCustomerCorrectionDialog .mw08-amounts>div{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px;padding:7px 0}
+#taskCustomerCorrectionDialog .mw08-amounts>div+div{border-top:1px solid var(--line,#393a3d)}
+#taskCustomerCorrectionDialog .mw08-amounts dd{margin:0;font-weight:700;max-width:100%}
+#taskCustomerCorrectionDialog .mw08-amounts>:is([data-amount=remaining],:only-child){color:var(--accent,#eac875);font-weight:700}
+#taskCustomerCorrectionDialog .mw08-transfer-reason{font-size:14px;margin-block:6px}
+#taskCustomerCorrectionDialog .mw08-transfer-reason summary{cursor:pointer;color:var(--muted,#bcb9b3)}
+#taskCustomerCorrectionDialog [data-customer-confirmation]{margin-top:14px;font-size:16px}
+#taskCustomerCorrectionDialog [data-customer-confirmation] strong{color:var(--accent,#eac875)}
+#taskCustomerCorrectionDialog .r34-actions{margin:14px 0 0}
+#taskCustomerCorrectionDialog .r34-actions button{min-height:44px}
+#taskCustomerCorrectionDialog .r34-actions .primary{background:var(--accent,#eac875)!important;color:var(--on-accent,#191306)!important}
 .r34-dialog:is(#r34CancelRequest,#r34CancelConfirm,#r34CancelApprove) button[hidden]{display:none!important}
 @media(max-width:480px){
  .task-board-child{align-items:stretch;flex-direction:column;gap:8px}

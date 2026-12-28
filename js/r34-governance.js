@@ -219,11 +219,11 @@ async function readCancellationPreview(taskId,session){
  if(!Array.isArray(preview.children)||(preview.rootTaskId!=null&&String(preview.rootTaskId)!==String(taskId))){
   throw new Error('تعذّر التحقق من المهام الفرعية. أعد فتح المهمة.');
  }
- const {children,token,parentTaskId}=preview;
- const blockedReason=preview.blockedReason||(children.length&&!(typeof token==='string'&&token.trim())
+ const {children,token,parentTaskId,pricingWarning}=preview;
+ const blockedReason=preview.blockedReason||((children.length||pricingWarning)&&!(typeof token==='string'&&token.trim())
   ? 'تعذّر التحقق من إلغاء المهام معاً. حدّث الصفحة وأعد المحاولة.':'');
  const parentId=Object.hasOwn(preview,'parentTaskId')?parentTaskId:out.task.parentTaskId;
- return {task:out.task,direct,children,token,blockedReason,parentId:String(parentId)===String(taskId)?null:parentId};
+ return {task:out.task,direct,children,token,blockedReason,pricingWarning,parentId:String(parentId)===String(taskId)?null:parentId};
 }
 function cancellationButton(direct,children){
  if(children.length)return direct
@@ -232,7 +232,7 @@ function cancellationButton(direct,children){
  return direct?caption('إلغاء ونقل للأرشيف','Cancel and Archive'):caption('إرسال طلب الإلغاء','Send Cancellation Request');
 }
 function cancellationPreviewHtml(preview,board,refreshed=false){
- const {task,direct,children,blockedReason}=preview;
+ const {task,direct,children,blockedReason,pricingWarning}=preview;
  const instructions=direct
   ? caption('تنتقل المهمة إلى «مهمات ملغية» مع سجلها ومرفقاتها.','The task moves to Canceled Tasks with its history and attachments.')
   : caption('يبقى العمل فعّالاً حتى يعتمد الإلغاء المدير العام أو المدير التنفيذي.','Work stays active until the General Manager or Executive Director approves cancellation.');
@@ -241,7 +241,10 @@ function cancellationPreviewHtml(preview,board,refreshed=false){
   if(!refreshed)message='<div role="alert" class="r34-error">'+localized(blockedReason)+'</div>';
  }else if(!direct||!children.length)message=U.note(instructions);
  return '<h3 data-mosh-record>'+MoshTaskUI.titleHtml(task)+'</h3>'+message+
-   cascadeWarning(children,board?task.id:null,!!blockedReason);
+   cascadeWarning(children,board?task.id:null,!!blockedReason)+
+   (pricingWarning&&!blockedReason?U.note(pricingWarning)+
+    '<label class="r34-cascade-confirm"><input type="checkbox" name="confirmPricing" required><span>'+
+    taskViewMarkup('أؤكد الإلغاء رغم ارتباط المهمة بالتسعير','I confirm cancellation despite the pricing link')+'</span></label>':'');
 }
 function cancellationForm(...args){
  const dialog=U.form(...args);
@@ -263,10 +266,13 @@ async function requestCancel(taskId){
   '<div data-cancel-preview>'+html+'</div>'+U.area(caption('سبب الإلغاء','Cancellation Reason'),'reason','','required minlength="3" maxlength="3000"'),
   async(fd,f,holder,session)=>{
    if(!preview||preview.blockedReason||(board&&!onBoard()))throw new Error('أعد فتح المهمة للتحقق من حالتها قبل الإلغاء.');
-   const data={taskId:String(taskId),reason:fd.get('reason')};
-   if(preview.children.length){
-    if(!fd.has('confirmCascade'))throw new Error('أكّد إلغاء المهام الفرعية أولاً.');
-    data.cascadeToken=preview.token;
+   const data={taskId:String(taskId),reason:fd.get('reason').trim()};
+   if(data.reason.length<3)throw new Error('اكتب سبب الإلغاء بثلاثة أحرف على الأقل.');
+   if(preview.children.length&&!fd.has('confirmCascade'))throw new Error('أكّد إلغاء المهام الفرعية أولاً.');
+   if(preview.token)data.cascadeToken=preview.token;
+   if(preview.pricingWarning){
+    if(!fd.has('confirmPricing'))throw new Error('أكّد الإلغاء بعد مراجعة تنبيه التسعير.');
+    data.confirmPricing=true;
    }
    try{
     if(!direct)return await U.commit(holder,'/r34/cancellations',{...data,approvalMode:'account'},'POST',session);
@@ -279,8 +285,7 @@ async function requestCancel(taskId){
      preview=null;
      const submit=$('button[type=submit]',f);
      submit.hidden=true;
-     const check=$('[name=confirmCascade]',f);
-     if(check)check.checked=false;
+     for(const check of $$('[data-cancel-preview] input[type=checkbox]',f))check.checked=false;
      const fresh=await readCancellationPreview(taskId,session);
      U.guard(session);
      if(!f.isConnected||fresh.direct!==direct||(board&&!onBoard()))throw new Error('تغيّرت حالة المهمة. أعد فتحها للتحقق من صلاحية الإلغاء.');
