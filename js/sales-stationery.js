@@ -17,7 +17,7 @@
 
   // Never populate the settings screen using a live customer's records.
   function example(doc){
-    const common={customer:'شركة المثال للتجارة',customerInfo:{city:'سوريا – دمشق'},currency:'SYP'};
+    const common={salesExample:true,customer:'شركة المثال للتجارة',customerInfo:{city:'سوريا – دمشق'},currency:'SYP'};
     const rows=[
       ['خطة المحتوى','تقويم النشر لشهر كانون الثاني',1,18000],
       ['تصميم المنشورات','تصاميم ثابتة لوسائل التواصل',8,1500],
@@ -107,7 +107,7 @@
   function revoke(){
     turn++;current?.handle.close(true);current=null;
   }
-  async function open(doc,record){
+  async function open(doc,record,getDraft){
     if(!allowed()){fail(Error('لا تملك صلاحية فتح مطبوعات المبيعات.'));return;}
     if(current&&!current.handle.close())return;
     const editor=!record,data=editor?null:clone(record),actor=account(),ticket=++turn;
@@ -122,17 +122,45 @@
       const settings=await window.MoshApi.request(endpoint,{cache:'no-store',showLoading:true});
       verify();
       let version=settings._version;
+      const model=window.MoshSalesDocument;
+      const canChange=()=>!editor && getDraft?.()===record &&
+        window.MoshAuth37?.canModule?.('sales',record._version?'edit':'create')===true;
+      const customize=model && window.MoshSalesDocumentUI && canChange();
+      const privateCustomer=!editor && model?.isPrivate(record);
+      const samePrivacy=()=>editor||privateCustomer===model?.isPrivate(record);
+      const draft=customize ? model.options(doc,data) : null;
+      function checkDraft(){
+        verify();
+        if(!canChange()||record.customer!==data.customer||model.isPrivate(record)!==privateCustomer)
+          throw Error('تغيّر المستند أو صلاحية تعديله. أعد فتح المعاينة.');
+      }
+      function review(){
+        verifyPrint();
+        if (!samePrivacy()) throw Error('تغيّرت خصوصية العميل. أعد فتح المعاينة.');
+        if (customize) checkDraft();
+        if (!editor && model) model.validate(doc,data,draft||model.options(doc,data));
+      }
       const title=doc==='contract'?t('عقد بيع خدمات','Service contract'):t('عرض سعر','Quotation');
       const ref=data?.number||data?.contractNumber;
       const opts={
-        editor,doc,canPrint:canPrint(),canEdit:editor&&settings.canEdit===true,
+        editor,doc,canPrint:canPrint(),
+        draft,privateCustomer,
+        applyDraft:()=>{
+          checkDraft();
+          model.validate(doc,data,draft);
+          const snapshot=model.snapshot(doc,data,draft);
+          if(doc==='quote' && typeof pushQuoteUndo==='function')pushQuoteUndo();
+          record.salesPrint=snapshot;
+          if(typeof setDirtyState==='function')setDirtyState(true);
+        },canEdit:editor&&settings.canEdit===true,
         title:editor?t('هوية المطبوعات','Print design'):[title,ref].filter(Boolean).join(' · '),
         styles:settings.styles||renderer.defaults(),defaults:renderer.defaults(),
         notice:(!editor&&doc==='quote'&&!renderer.currency(data))?
           t('لم تُحدّد عملة العرض. يمكنك تحديدها في بيانات العرض قبل التنزيل.','The quote has no currency. Choose it on the quotation before downloading.'):'',
         render:async(kind,styles)=>{
           verify();
-          const pages=await renderer.render(kind,editor?example(kind):data,styles,editor);
+          const printable=editor?example(kind):draft?{...data,salesPrint:clone(draft)}:data;
+          const pages=await renderer.render(kind,printable,styles,editor);
           verify();return pages;
         },
         save:async styles=>{
@@ -141,21 +169,21 @@
           const updated=await window.MoshApi.request(endpoint,{method:'PUT',body:{styles,_version:version}});
           verify();version=updated._version;
         },
-        print:pages=>printPages(pages,verifyPrint),
-        download:(pages,kind)=>download(pages,kind,editor?'sample':ref||'draft',verifyPrint),
+        print:async pages=>{review();return printPages(pages,verifyPrint);},
+        download:async(pages,kind)=>{review();return download(pages,kind,editor?'sample':ref||'draft',verifyPrint);},
         onClose:()=>{if(ticket===turn){current=null;turn++;}}
       };
       const handle=window.MoshSalesStationeryUI.open(opts);
-      current={actor,handle};return handle;
+      current={actor,handle,samePrivacy};return handle;
     }catch(e){if(ticket===turn&&actor===account())fail(e);}
   }
   for(const name of ['mosh:session-expired','mosh:logout-complete'])document.addEventListener(name,revoke);
   for(const name of ['mosh:permissions-applied','mosh:refreshed'])document.addEventListener(name,()=>{
-    if(current&&(account()!==current.actor||!allowed()))revoke();
+    if(current&&(account()!==current.actor||!allowed()||!current.samePrivacy()))revoke();
   });
   window.MoshSalesStationery=Object.freeze({
     openSettings:(doc='contract')=>open(doc==='quote'?'quote':'contract',null),
-    previewQuote:q=>q&&open('quote',q),
-    previewContract:c=>c&&open('contract',c)
+    previewQuote:(q,getDraft)=>q&&open('quote',q,getDraft),
+    previewContract:(c,getDraft)=>c&&open('contract',c,getDraft)
   });
 })();

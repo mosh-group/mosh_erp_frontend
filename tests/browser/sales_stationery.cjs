@@ -15,6 +15,7 @@ const headers = {
 
 function documents(state) {
   const customer = state.customers[0].name;
+  Object.assign(state.customers[0],{contact:'QAPERSON',phone:'QAPHONE',jobTitle:'QAJOB',commercialRegister:'QAREG'});
   state.quotations = [{
     id:'quote1', number:'S00084', title:'عرض اختبار', customer, status:'draft', _version:1,
     currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'2027-01-10',
@@ -66,6 +67,8 @@ async function verify(browser) {
       };
     });
     const dialog=page.locator('#salesStationeryDialog[open]');
+    const sd=name=>dialog.locator('[data-sd="'+name+'"]');
+    const tab=name=>dialog.locator('[data-sd-tab="'+name+'"]');
     const ss=name=>dialog.locator('[data-ss="'+name+'"]');
     async function ready(mode) {
       await dialog.locator('[data-ss="viewer"][aria-busy="false"] [data-ss="stage"] canvas').waitFor();
@@ -158,6 +161,21 @@ async function verify(browser) {
     assert.equal(await ss('prev').isEnabled(),true);
     const pageCount=contract.match(/QAFIRST|QAMIDDLE|QALAST/g).length;
     await verifyPDF('MOSH-Contract-MSC-00428.pdf',pageCount);
+    assert.ok(contract.includes('QAPERSON') && !contract.includes('QAPHONE'));
+    await ss('customize').click();
+    await sd('terms.0.preset').selectOption('half');
+    await sd('terms.1.enabled').check();
+    await sd('terms.1.preset').selectOption('two');
+    await tab('stages').click();
+    await sd('addStage').click();
+    await sd('stages.0.title').fill('QASTAGE');
+    await sd('stages.0.date').fill('2027-01-16');
+    await ready('preview');
+    assert.ok((await markers()).includes('QASTAGE'));
+    await ss('apply').click();
+    await ss('apply').waitFor({state:'hidden'});
+    assert.equal(await page.evaluate(()=>workingServiceContract.salesPrint.stages[0].title),'QASTAGE');
+    assert.equal(await page.evaluate(()=>state.serviceContracts[0].salesPrint),undefined);
     await ss('back').click();
     await dialog.waitFor({state:'detached'});
 
@@ -170,7 +188,38 @@ async function verify(browser) {
     const quote=await markers();
     for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT']) assert.ok(quote.includes(label),'Missing quotation label '+label);
     assert.doesNotMatch(quote,/QA-INTERNAL-ONLY|QAFIRST|QAMIDDLE|QALAST|QACONTACT|QAPRICING/);
+    assert.ok(quote.includes('QAPERSON') && !quote.includes('QAPHONE'));
     await verifyPDF('MOSH-Quote-S00084.pdf',1);
+    await ss('customize').click();
+    await sd('showIntro').check();
+    await sd('intro').fill('QACUSTOM');
+    await tab('client').click();
+    await sd('visible.phone').check();
+    await tab('terms').click();
+    await sd('terms.2.enabled').uncheck();
+    await sd('addTerm').click();
+    await sd('terms.3.title').fill('QAEXTRA');
+    await resetMarkers();
+    await sd('terms.3.body').fill('QAEXTRABODY');
+    await ready('preview');
+    const changed=await markers();
+    assert.match(changed,/QAEXTRABODY/);
+    assert.match(changed,/QACUSTOM/);
+    assert.match(changed,/QAPHONE/);
+    assert.doesNotMatch(changed,/QADRAFT|QASTAGE|QA-INTERNAL/);
+    await ss('apply').click();
+    await ss('apply').waitFor({state:'hidden'});
+    await close();
+    await resetMarkers();
+    await page.locator('#salesDynamic button[onclick="previewQuote()"]').click();
+    await ready('preview');
+    assert.match(await markers(),/QAEXTRABODY/);
+    assert.doesNotMatch(await markers(),/QADRAFT/);
+    await page.setViewportSize({width:390,height:844});
+    await ss('customize').click();
+    await tab('client').click();
+    assert.equal(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1 && d.querySelector('[data-ss=documentTools]').clientHeight>100),true);
+    await ss('customize').click();
     await close();
     assert.equal(await page.locator('#fNotes').inputValue(),'QADRAFT');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').notes),'QAPRICING');

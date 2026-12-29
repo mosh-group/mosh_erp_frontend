@@ -471,10 +471,10 @@ function printNow23(){guard(print23,'افتح المعاينة أولاً.');val
 const previewPre23=preview;
 preview=function(html,title){openPrint23(genericPack23(html,title||'معاينة','تقرير مالي'));};
 doPrint=printNow23;
-window.previewQuote=function(){return window.MoshSalesStationery.previewQuote(syncQuoteFormToWorking());};
-window.saveQuotePdf=function(){return window.MoshSalesStationery.previewQuote(getQ()?syncQuoteFormToWorking():getSavedQ());};
+window.previewQuote=function(){return window.MoshSalesStationery.previewQuote(syncQuoteFormToWorking(),getQ);};
+window.saveQuotePdf=function(){return window.MoshSalesStationery.previewQuote(getQ()?syncQuoteFormToWorking():getSavedQ(),getQ);};
 window.savePreviewPdf=function(){if(print23)printNow23();else window.previewQuote();};
-window.openServiceContractPreview=function(){return window.MoshSalesStationery.previewContract(workingServiceContract);};
+window.openServiceContractPreview=function(){return window.MoshSalesStationery.previewContract(workingServiceContract,()=>workingServiceContract);};
 window.printServiceContractPdf=window.openServiceContractPreview;
 window.openSalesReportPreview=function(){openPrint23(genericPack23(buildSalesReportDocument(filterSalesReportRows()),'تقرير المبيعات','تقرير مبيعات','Sales Report'));};
 window.printSalesReportPdf=window.openSalesReportPreview;

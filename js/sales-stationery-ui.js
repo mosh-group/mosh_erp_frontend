@@ -63,7 +63,10 @@
     let snapshot = JSON.stringify(cleaned(profiles)), undo = null;
     let page = 0, pages = [], selected = role(doc,0,1), zoom = false;
     let timer, seq = 0, loading = false, busy = false, closed = false;
-    const isDirty = () => writable && snapshot !== JSON.stringify(cleaned(profiles));
+    const editable = !editor && !!opts.draft && !!opts.applyDraft;
+    let baseline = JSON.stringify(opts.draft);
+    const isDirty = () => editable ? baseline !== JSON.stringify(opts.draft)
+      : writable && snapshot !== JSON.stringify(cleaned(profiles));
 
     function add(parent,tag,name,text) {
       const el = document.createElement(tag);
@@ -101,7 +104,9 @@
       if (closed) return true;
       if (force !== true) {
         if (busy) return false;
-        if (isDirty() && !window.confirm(t('تجاهل تعديلات التصميم غير المحفوظة؟','Discard unsaved design changes?'))) return false;
+        if (isDirty() && !window.confirm(editable
+          ? t('تجاهل التعديلات التي لم تطبّقها على المستند؟','Discard changes not applied to this document?')
+          : t('تجاهل تعديلات التصميم غير المحفوظة؟','Discard unsaved design changes?'))) return false;
       }
       cleanup();
       return true;
@@ -145,7 +150,15 @@
         ui.undo.hidden = !undo;
         for (const k of ['quote','contract']) ui[k].disabled = busy;
         for (const k of slots) ui[k].disabled = unavailable || (k === 'last' && pages.length<2) || (k === 'middle' && pages.length<3);
-      } else ui.back.disabled = busy;
+      } else {
+        ui.back.disabled = busy;
+        if (editable) {
+          ui.customize.disabled=busy;
+          ui.documentTools.disabled=busy;
+          ui.apply.disabled=unavailable || !isDirty();
+          ui.apply.hidden=!isDirty();
+        }
+      }
     }
     function showPage(index,resetScroll=true) {
       if (!pages.length || closed) return;
@@ -347,6 +360,25 @@
       button(actions,'download',t('تنزيل النموذج PDF','Sample PDF'),download).hidden=!opts.download;
       button(actions,'save',t('حفظ التصميم','Save design'),save).hidden=!writable;
     } else {
+      if (editable) {
+        const label=doc==='quote'?t('تخصيص العرض','Customize quote'):t('تخصيص العقد','Customize contract');
+        button(actions,'customize',label,()=>{
+          const show=ui.documentTools.hidden;
+          ui.documentTools.hidden=!show;
+          dialog.classList.toggle('ss-edit-document',show);
+          ui.customize.setAttribute('aria-expanded',String(show));
+          ui.customize.textContent=show?t('إخفاء الخيارات','Hide options'):label;
+        }).setAttribute('aria-expanded','false');
+        button(actions,'apply',t('تطبيق على المسودة','Apply to draft'),()=>{
+          if(busy || loading || !isDirty())return;
+          try {
+            opts.applyDraft();
+            baseline=JSON.stringify(opts.draft);
+            notice(t('طُبّقت التعديلات. ارجع للنموذج واحفظ المستند للاحتفاظ بها.','Applied to the draft. Save the document from the form to keep these changes.'));
+            updateActions();
+          } catch(e){notice(e.message,true);}
+        });
+      }
       button(actions,'back',t('رجوع للتعديل','Back to edit'),()=>{ if (close()) opts.onEdit?.(); });
       if (opts.print) button(actions,'print',t('طباعة','Print'),()=>{
         if (loading || !pages.length) return;
@@ -367,6 +399,20 @@
     ui.status.hidden=true;
     const workspace=add(dialog,'div','workspace');
     if (editor) buildEditor(workspace);
+    if (editable) {
+      const host=add(workspace,'fieldset','documentTools');
+      host.hidden=true;
+      host.setAttribute('data-mosh-record','');
+      host.setAttribute('aria-label',t('تخصيص هذا المستند','Customize this document'));
+      window.MoshSalesDocumentUI.mount(host,{
+        kind:doc,options:opts.draft,privateCustomer:opts.privateCustomer,
+        onChange:()=>{
+          if (closed || busy) return;
+          notice();
+          render(210);
+        }
+      });
+    }
     const viewer=add(workspace,'div','viewer');
     const nav=add(viewer,'div','nav');
     button(nav,'prev',en?'←':'→',()=>showPage(page-1),t('الصفحة السابقة','Previous page'));
@@ -389,7 +435,7 @@
     dialog.showModal();
     document.addEventListener('mosh:logout-complete',revoke);
     document.addEventListener('mosh:session-expired',revoke);
-    if (writable) window.addEventListener('beforeunload',warn);
+    if (writable || editable) window.addEventListener('beforeunload',warn);
     active={dialog,close,isDirty};
     showFields();
     render();

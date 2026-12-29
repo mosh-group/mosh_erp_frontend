@@ -1,0 +1,87 @@
+/* Scoped to the settings for a single quotation or service contract. */
+#salesStationeryDialog .sd-options {
+  color: #f7f7f7;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+#salesStationeryDialog .sd-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  padding: 12px;
+  background: #202126;
+  border-bottom: 1px solid var(--ss-line);
+}
+#salesStationeryDialog .sd-tabs button {padding-inline: 2px; font-size: 13px}
+#salesStationeryDialog .sd-section {padding: 8px 15px 18px}
+#salesStationeryDialog .sd-hint {padding: 8px 0; font-size: 13px; color: var(--ss-note)}
+#salesStationeryDialog .sd-field {
+  display: block;
+  margin: 0 0 12px;
+  padding-top: 3px;
+  color: var(--ss-note);
+  font-size: 14px;
+}
+#salesStationeryDialog .sd-field :is(select, input, textarea) {
+  width: 100%;
+  margin-block: 5px 0;
+  color: #f8f8fa!important;
+  background: #111216!important;
+}
+#salesStationeryDialog .sd-field textarea {
+  display: block;
+  resize: vertical;
+  font: inherit;
+  padding: 8px 10px;
+  line-height: 1.7;
+  border: 1px solid #42444c!important;
+  border-radius: 8px;
+  box-shadow: none;
+}
+#salesStationeryDialog .sd-field textarea:focus-visible {
+  outline: 2px solid var(--ss-gold);
+  outline-offset: 2px;
+}
+#salesStationeryDialog .sd-toggle {
+  display: flex;
+  align-items: center;
+  min-height: 39px;
+  margin: 0;
+  padding-block: 6px;
+  gap: 9px;
+  cursor: pointer;
+  font-weight: 600;
+  color: inherit;
+}
+#salesStationeryDialog .sd-toggle input[type=checkbox] {
+  appearance: auto!important;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  accent-color: var(--ss-gold);
+}
+#salesStationeryDialog .sd-toggle input:not(:checked) + span {color: var(--ss-note); font-weight: 400}
+#salesStationeryDialog .sd-inline .sd-field {padding-top: 0}
+#salesStationeryDialog .sd-inline input {margin-top: 0}
+#salesStationeryDialog .sd-optional .sd-optional {padding-inline-start: 15px; border-inline-start: 1px solid var(--ss-line)}
+#salesStationeryDialog .sd-item {padding: 10px 0 13px; border-top: 1px solid var(--ss-line)}
+#salesStationeryDialog .sd-item .sd-toggle {font-size: 15px; color: var(--ss-gold)}
+#salesStationeryDialog .sd-options .sd-add {width: 100%; color: var(--ss-gold)!important; margin-block: 9px}
+#salesStationeryDialog .sd-options :is(.sd-remove,.sd-restore) {
+  font-size: 13px;
+  min-height: 33px;
+  padding-block: 4px;
+  background: transparent!important;
+}
+#salesStationeryDialog .sd-options .sd-remove {color: #ffb3af!important}
+@media (max-width: 760px) {
+  #salesStationeryDialog .sd-field :is(input,select,textarea) {font-size: 16px}
+}
