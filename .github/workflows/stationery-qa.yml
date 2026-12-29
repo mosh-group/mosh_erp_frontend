@@ -1,0 +1,32 @@
+name: Sales stationery Chrome QA
+on:
+  push:
+    branches: [qa/sales-stationery-20261229]
+permissions:
+  contents: read
+jobs:
+  isolated-browser:
+    name: Check Sales stationery in Chrome with synthetic data
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify application source
+        run: python3 scripts/ci/check-frontend.py && python3 scripts/ci/check-session-smoke.py
+      - name: Run offline Sales settings, previews and PDF tests in the runner's Chrome
+        run: |
+          google-chrome --version
+          npm install --prefix "$RUNNER_TEMP/qa" --no-audit --no-fund --ignore-scripts --no-save playwright-core@1.56.1 playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/qa/node_modules"
+          failed=0
+          for suite in sales_stationery sales_boards admin_sidebar_navigation work_delegations; do
+            echo "::group::$suite"
+            node "tests/browser/$suite.cjs" || failed=1
+            echo "::endgroup::"
+          done
+          exit $failed
