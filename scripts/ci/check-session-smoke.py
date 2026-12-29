@@ -9,7 +9,8 @@ import sys
 
 def main():
     files = ['tests/session_account_transport.cjs', 'tests/web_push_notifications.cjs',
-             'tests/login_account_choice.cjs', 'tests/sales_boards.cjs']
+             'tests/login_account_choice.cjs', 'tests/sales_boards.cjs',
+             'tests/sales_stationery.cjs', 'tests/sales_stationery_ui.cjs']
     if not all(Path(name).is_file() for name in files):
         raise RuntimeError('A required frontend smoke test file is missing.')
     run = subprocess.run(['node', '--test', '--test-reporter=tap', *files], capture_output=True, text=True, timeout=120)

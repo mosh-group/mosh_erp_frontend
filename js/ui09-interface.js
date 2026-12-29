@@ -159,13 +159,12 @@ function hrPage(){
  const hr=$('#hrApp');
  if(hrVisible($('#hrAppContent'))){
   if(hr.dataset.taskView==='assign')return {key:'assignment',run:()=>openDepartmentTaskView('hr','assign')};
-  const kind=hr.dataset.departmentTaskKind;
-  if(['subtask','personal'].includes(kind))return {key:kind==='personal'?kind:'subtasks',run:()=>openDepartmentTaskView('hr','running',kind)};
+  if(hr.dataset.departmentTaskKind==='personal')return {key:'personal',run:()=>openDepartmentTaskView('hr','running','personal')};
  }
  const current=window.MoshHR13?.navigation();
  if(!current)return null;
  return {...current,run:()=>{
-  if(['subtask','personal'].includes(hr.dataset.departmentTaskKind))hr.dataset.departmentTaskKind='main';
+  if(hr.dataset.departmentTaskKind==='personal')hr.dataset.departmentTaskKind='main';
   return current.run();
  }};
 }
@@ -324,7 +323,7 @@ function departmentHeaderActions(){
   let button=$('[data-department-action="'+key+'"]',bar);
   if(!canOpen()){button?.remove();return;}
   if(button){
-   if(key==='subtasks'){
+   if(key==='personal'){
     if(window.MoshLanguage)window.MoshLanguage.setText(button,label,english);
     else if(button.textContent!==label)button.textContent=label;
    }
@@ -341,8 +340,8 @@ function departmentHeaderActions(){
  const canRun=()=>auth()?.canModule(app,'running','work');
  const own=()=>window.MoshPermissions38?.ownTasksOnly?.(app)===true;
  const name=window.MoshPermissions38?.personalTabName?.(app);
- const label=name==null?'المهام الفرعية':name?'المهام الخاصة بـ '+name:'مهامي';
- const english=name==null?'Subtasks':name?'Tasks for '+name:'My tasks';
+ const label=name?'المهام الخاصة بـ '+name:'مهامي';
+ const english=name?'Tasks for '+name:'My tasks';
  if(admin)action('running','المهام الجارية','Running Tasks',canRun,()=>openDepartmentTaskView(app,'running'));
  const title=admin?$('[data-department-action="running"]',bar):$('[data-department-running-label]',bar);
  if(title){
@@ -364,15 +363,17 @@ function departmentHeaderActions(){
   action('workAssign','توزيع المهام','Assign tasks',()=>delegation()?.assign===true,()=>openDepartmentTaskView(app,'assign'));
   action('workApprove','اعتماد المهام','Review tasks',()=>delegation()?.approve===true,()=>window.MoshManagerApprovals28?.open(app));
  }
- const subtasks=action('subtasks',label,english,()=>canRun()&&!own(),()=>openDepartmentTaskView(app,'running',window.productiveTaskManager?.(app)?'personal':'subtask'));
- if(subtasks&&!admin){
-  subtasks.dataset.mode='subtasks';
+ // Employees use the native running tab. Only managers also need their own list.
+ const personal=action('personal',label,english,()=>canRun()&&!own()&&!!window.productiveTaskManager?.(app),
+  ()=>openDepartmentTaskView(app,'running','personal'));
+ if(personal&&!admin){
+  personal.dataset.mode='personal';
   const running=$('[data-mode="running"].active',bar);
-  if(running&&['subtask','personal'].includes(view.dataset.departmentTaskKind)){
+  if(running&&view.dataset.departmentTaskKind==='personal'){
    running.classList.remove('active');
    running.removeAttribute('aria-current');
-   subtasks.classList.add('active');
-   subtasks.setAttribute('aria-current','page');
+   personal.classList.add('active');
+   personal.setAttribute('aria-current','page');
   }
  }
  if(app==='sales')action('billing','فوترة مهام المبيعات','Sales Task Billing',()=>window.MoshSalesTaskBilling?.available(),()=>window.MoshSalesTaskBilling.open());

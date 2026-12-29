@@ -10,6 +10,8 @@ for (const app of ['sales','marketing','accounting','hr']) {
   nav.window.MoshCustomerPackages={available:()=>true,open:()=>calls.push('packages')};
   nav.window.MoshSalesBoards={available:()=>true,open:()=>calls.push('boards')};
   nav.refresh();nav.refresh();
+  assert.equal(nav.find('subtasks'),undefined);
+  assert.equal(nav.find('personal'),undefined);
   if(app!=='sales'){assert.equal(nav.find('boards'),undefined);continue;}
   assert.equal(nav.find('boards').textContent,'اللوحات الطرقية');
   assert.equal(nav.buttons.indexOf(nav.find('boards')),nav.buttons.indexOf(nav.find('customerPackages'))+1);
@@ -77,10 +79,10 @@ async function test(){
    assert.equal(headerClick(item),false);assert(boards.ownsFrame(source));assert(frame.isConnected);
  }
  window.confirm=()=>false;
- assert(headerClick('subtasks'));assert(frame.isConnected);
+ assert(headerClick('personal'));assert(frame.isConnected);
  source.moshBoardExitState=()=> 'busy';
  window.confirm=()=>true;
- assert(headerClick('subtasks'));assert(frame.isConnected);
+ assert(headerClick('personal'));assert(frame.isConnected);
  delete source.moshBoardExitState;
  await boards.request(source,'/state');
  await boards.request(source,'/state',{method:'PUT',body:'{"revision":2}'});
