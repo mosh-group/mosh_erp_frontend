@@ -30,7 +30,7 @@
     const frame = document.createElement('iframe');
     frame.title = 'اللوحات الطرقية';
     frame.id = 'salesBoardsWorkspace';
-    frame.src = 'pages/sales-boards/index.html?v=V24-erp2';
+    frame.src = 'pages/sales-boards/index.html?v=b0a79dc137c2';
     frame.referrerPolicy = 'no-referrer';
     return frame;
   }
@@ -55,7 +55,12 @@
     }
     return state !== 'draft' || window.confirm('عندك اختيارات أو تغييرات غير محفوظة باللوحات. بدك تغادر وتتجاهلها؟');
   }
-  panel?.addEventListener('cancel', event => { if (!mayLeave()) event.preventDefault(); });
+  panel?.addEventListener('cancel', event => {
+    if (current?.panel && current.frame.hasAttribute('data-stock-zoom')) {
+      event.preventDefault();
+      current.frame.contentWindow.moshCollapseStock?.();
+    } else if (!mayLeave()) event.preventDefault();
+  });
   byId('closeSalesBoardsOnly')?.addEventListener('click', () => {if (mayLeave()) close();});
 
   function close() {

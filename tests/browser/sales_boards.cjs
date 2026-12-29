@@ -54,6 +54,12 @@ async function fixture(page,key){
  if(key==='admin'){
    boards.boards=[];boards.companies[0].name='ميديا أب';boards.publicBase='erp';boards.quotes=[];
  }
+ if(key==='executive'){
+   // Force a scrollable inventory even after the shortcut's dialog expands.
+   const sample=boards.boards[0];
+   for(let i=4;i<=30;i++)boards.boards.push({...sample,id:'b'+i,code:'M'+String(i).padStart(4,'0'),
+     faces:[{...sample.faces[0],id:'b'+i+'f0'}]});
+ }
  page.on('pageerror',e=>errors.push(e.message));
  await fixtureSignIn(page,()=>boot);
  await page.context().route('**/*',async route=>{
@@ -161,6 +167,67 @@ async function verifyPublic(browser){
   console.log('PASS public link, anonymous image, paired submission, denial, closure');
  }finally{await context.close();}
 }
+async function verifyZoom(page,frame,key){
+ const zoom=frame.locator('#stockZoom'),search=frame.locator('#q'),list=frame.locator('#stockScroll');
+ const pick=frame.locator('[data-pick="b1f0"]'),workspace=page.locator('#salesBoardsWorkspace');
+ if(key==='gm'){
+   await frame.locator('[data-a="range"]').click();
+   const cycle=Number(await frame.locator('#cycleList input:checked').inputValue());
+   await frame.locator('#cycleList input[value="'+(cycle+1)+'"]').check();
+   await frame.locator('#rangeApply').click();
+   await frame.locator('.planGrid').waitFor();
+ }
+ const term=key==='executive'?'M0':'M0001';
+ await search.fill(term);
+ const dates=await frame.locator('.planDate').allTextContents();
+ if(key==='gm')assert.equal(dates.length,2);
+ const offset=key==='executive'?240:0;
+ if(offset)await list.evaluate((el,y)=>{el.scrollTop=y;},offset);
+ const original=await workspace.boundingBox();
+ async function check(expanded){
+   await frame.locator('#stockZoom[aria-pressed="'+expanded+'"]').waitFor();
+   assert.equal((await zoom.textContent()).trim(),expanded?'تصغير الجدول':'تكبير الجدول');
+   assert.equal(await search.inputValue(),term);
+   assert.equal(await frame.locator('.head').isVisible(),!expanded);
+   assert.equal(await frame.locator('.finder').isVisible(),!expanded);
+   assert.equal(await frame.locator('#foot').isVisible(),true);
+   assert.equal(await frame.locator('[data-a="filters"]').isVisible(),true);
+   assert.deepEqual(await frame.locator('.planDate').allTextContents(),dates);
+   if(key==='gm'){
+     const slots=frame.locator('[data-slot="b1f0"]');
+     assert.equal(await slots.nth(0).isChecked(),true);
+     assert.equal(await slots.nth(1).isChecked(),false);
+   }else assert.equal(await pick.isChecked(),true);
+   if(offset)assert.equal(await list.evaluate(el=>el.scrollTop),offset);
+ }
+ await check(false);
+ await zoom.click();
+ await page.waitForFunction(()=>{
+   const r=document.getElementById('salesBoardsWorkspace')?.getBoundingClientRect();
+   return r&&Math.abs(r.x)<2&&Math.abs(r.y)<2&&Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2;
+ });
+ await check(true);
+ if(key==='admin'){
+   await pick.click();assert.equal(await pick.isChecked(),false);
+   await pick.click();assert.equal(await pick.isChecked(),true);
+   await zoom.click();
+ }
+ else{
+   await frame.locator('[data-a="filters"]').click();
+   await frame.locator('#dialog[open]').waitFor();
+   await page.keyboard.press('Escape');
+   await frame.locator('#dialog').waitFor({state:'hidden'});
+   await check(true);
+   await zoom.press('Escape');
+ }
+ await check(false);
+ await page.waitForFunction(({width,height})=>{
+   const r=document.getElementById('salesBoardsWorkspace')?.getBoundingClientRect();
+   return r&&Math.abs(r.width-width)<2&&Math.abs(r.height-height)<2;
+ },original);
+ await search.fill('');
+ console.log('PASS zoom',key);
+}
 async function verify(browser,key){
  if(key==='public')return verifyPublic(browser);
  const context=await browser.newContext({viewport:{width:1550,height:1020},offline:true,serviceWorkers:'block',locale:'ar-SY'});
@@ -213,9 +280,11 @@ async function verify(browser,key){
       await frame.locator('#dialog [data-a="close"]').first().click();
       console.log('PASS private catalogue import and duplicate prevention');
     }
-    await pick.waitFor();assert.equal(await frame.locator('#stockBody tr').count(),4);
+    await pick.waitFor();
+    assert.equal(await frame.locator('#stockBody tr').count(),f.boards.boards.reduce((n,b)=>n+b.faces.length,0));
     assert.ok(f.operations.includes('GET /api/sales/boards/state'));
     await pick.click();assert.equal(await pick.isChecked(),true);
+    await verifyZoom(page,frame,key);
     if(process.env.MOSH_QA_SCREENSHOT)await page.screenshot({path:path.join(__dirname,key+'.png')});
     if(key==='admin'){
       await page.locator(byTab('customerPackages')).click();
