@@ -296,7 +296,11 @@ function html(t,preserveView=false){
   <div class="r34-error" data-chat34-error role="alert">${label(d.error)}</div>
  </section>`;
 }
-function root(id){const matches=$$('[data-chat34-task]').filter(e=>e.dataset.chat34Task===String(id));return matches.find(e=>e.getClientRects().length)||matches[0];}
+function chatViews(id){return $$('[data-chat34-task]').filter(e=>e.dataset.chat34Task===String(id));}
+function root(id){
+ const matches=chatViews(id),focused=document.activeElement?.closest?.('[data-chat34-task]');
+ return matches.includes(focused)?focused:matches.find(e=>e.getClientRects().length)||matches[0];
+}
 // Each open conversation owns its reading position. A hidden tab has zero
 // dimensions, so only a visible thread can change that position.
 const feeds=new Map();
@@ -357,6 +361,7 @@ function layout(r,latest=false){
 function releaseFeed(r){
  const f=feeds.get(r);
  if(!f)return;
+ f.unbindFileDrop?.();
  f.resize?.disconnect();
  f.thread.removeEventListener('scroll',f.onScroll);
  feeds.delete(r);
@@ -372,6 +377,11 @@ function bindFeed(r,reading=newPosition()){
  const byId=new Map(rows.map(row=>[row.dataset.message34,row]));
  const f={thread,rows,byId,messages,reading,position:messages?reading:newPosition(),
   button:$('[data-chat34="latest"]',r),owner:U.owner(),count:0};
+ f.unbindFileDrop=window.MoshChatFileDrop?.bind(r, files => stageSelectedFiles(r.dataset.chat34Task, files), () => {
+  if (f.owner !== U.owner() || !canAttach(task(r.dataset.chat34Task))) return false;
+  const draft=current(r.dataset.chat34Task);
+  return !draft.busy && !draft.pending && !!$('[data-file34]',r);
+ });
  feeds.set(r,f);
  if(messages){
   // Only count arrivals since this view was opened, never the existing history.
@@ -392,10 +402,19 @@ function bindFeed(r,reading=newPosition()){
  }
  layout(r);
 }
-function repaint(id,latest=false){
- const t=task(id),r=root(id);
- if(!t||!r)return;
- const old=feeds.get(r),d=current(id);
+function repaint(id,latest=false,source){
+ const t=task(id),views=chatViews(id);
+ if(!t||!views.length)return;
+ const active=views.includes(source)?source:root(id),d=current(id);
+ let activeView;
+ for(const r of views){
+  const next=paintView(r,t,d,latest&&r===active);
+  if(r===active)activeView=next;
+ }
+ return activeView;
+}
+function paintView(r,t,d,latest){
+ const old=feeds.get(r);
  const focus=r.contains(document.activeElement)?document.activeElement:null;
  const reading=old?.owner===U.owner()?old.reading:newPosition();
  if(latest){d.view='messages';reading.bottom=true;}
@@ -410,8 +429,7 @@ function repaint(id,latest=false){
   if(d.view==='events'||!activeSelection(selection))clearSelection();
   else paintSelection(next);
  }
- U.busy(next,d.busy);
- if(d.pending)$$('[data-text34],[data-link34],[data-chat34="link"],[data-chat34="remove"],[data-chat34="choose"],[data-chat34="voice"]',next).forEach(x=>x.disabled=true);
+ applyDraftLocks(next,d);
  const selector=latest?'[data-text34]':['[data-text34]','[data-link34]','.task-running-thread'].find(s=>focus?.matches(s));
  const field=selector&&$(selector,next);
  if(field){
@@ -421,6 +439,11 @@ function repaint(id,latest=false){
    field.scrollTop=focus.scrollTop;
   }
  }
+ return next;
+}
+function applyDraftLocks(view,d){
+ U.busy(view,d.busy);
+ if(d.pending)$$('[data-text34],[data-link34],[data-chat34="link"],[data-chat34="remove"],[data-chat34="choose"],[data-chat34="voice"]',view).forEach(x=>x.disabled=true);
 }
 // A background task sync can bring new messages without a chat refresh.
 // Append only a matching continuation. Leave the live composer, staged files,
@@ -455,15 +478,25 @@ function showArrivals(){
 }
 for(const event of ['mosh:tasks-refreshed','mosh:refreshed'])document.addEventListener(event,showArrivals);
 
-function progress(id){const r=root(id);if(!r)return;const d=current(id);const p=$('[data-progress34]',r);if(p)setUi(p,d.status,progressEnglish(d.status));const s=$('[data-staged34]',r);if(s)s.innerHTML=staged(id);$$('[data-chat34="remove"]',r).forEach(x=>x.disabled=d.busy||!!d.pending);const e=$('[data-chat34-error]',r);if(e)setUi(e,d.error);}
+function progress(id){
+ const d=current(id);
+ for(const r of chatViews(id)){
+  const p=$('[data-progress34]',r);if(p)setUi(p,d.status,progressEnglish(d.status));
+  const s=$('[data-staged34]',r);if(s)s.innerHTML=staged(id);
+  $$('[data-chat34="remove"]',r).forEach(x=>x.disabled=d.busy||!!d.pending);
+  const e=$('[data-chat34-error]',r);if(e)setUi(e,d.error);
+ }
+}
 async function stage(id,list){const t=task(id);if(!canAttach(t))throw new Error('المهمة غير متاحة للإرفاق.');const d=current(id);if(d.busy||d.pending){d.error='أكمل أو أكد الإرسال الجاري قبل تغيير المرفقات.';progress(id);return;}
  for(const f of Array.from(list||[])){const issue=typeof validateTaskAttachmentFile==='function'?validateTaskAttachmentFile({name:f.name||'recording.webm',size:f.size}):'';if(issue){d.error=issue;continue;}if(!(f instanceof Blob)||f.size===0){d.error='لا يمكن إرفاق ملف فارغ.';continue;}d.files.push({key:'taskchat/'+U.uid(),name:f.name||'recording.webm',size:f.size,type:f.type||'application/octet-stream',blob:f,kind:'task-chat',uploaded:false});}progress(id);return d.files.length;
 }
 async function refresh(id){const s=snapshot(),r=root(id);try{const out=await U.request('/r34/chat?taskId='+encodeURIComponent(id),{},s);if(!out?.task)return;const draft=current(id);draft.canPost=out.canPost;draft.canAttach=out.canAttach;permissions.set(key(id),out.messagePermissions||[]);cancelRights.set(key(id),!!out.canCancel);U.accept('tasks',out.task,s);if(root(id))repaint(id);const btn=root(id)?.querySelector('[data-chat34="cancel-task"]');if(btn)btn.hidden=!out.canCancel;}catch(e){if(r?.isConnected){current(id).error=e.message;progress(id);}}}
-async function send(id){
+async function send(id,control){
  const d=current(id),t=task(id);
  if(d.busy||!canPost(t))return;
- const s=snapshot(),chat=root(id);
+ const s=snapshot();
+ let chat=control?.closest('[data-chat34-task]')||root(id);
+ if(chat&&(!chat.isConnected||chat.dataset.chat34Task!==String(id)))return;
  if(!d.pending){
   d.text=chat?.querySelector('[data-text34]')?.value??d.text;
   d.link=chat?.querySelector('[data-link34]')?.value??d.link;
@@ -476,14 +509,14 @@ async function send(id){
  if(d.files.length&&!canAttach(t)){
   d.error='لا تملك صلاحية إرفاق الملفات.';progress(id);return;
  }
- d.busy=true;d.error='';d.status='جارٍ تجهيز الإرسال…';repaint(id);
- try{await window.MoshApi.flush?.();guard(s);
+ d.busy=true;d.error='';d.status='جارٍ تجهيز الإرسال…';
+ try{chat=repaint(id,false,chat);await window.MoshApi.flush?.();guard(s);
  for(const file of d.files){if(file.uploaded)continue;file.onProgress=p=>{guard(s);file.progress=({hashing:'فحص الملف',uploading:'رفع الملف',verifying:'التحقق من اكتماله',stored:'مرفق مكتمل بانتظار إرسال الرسالة',rate_limit:'انتظار السماح من الخادم؛ سيُستكمل الرفع تلقائياً'}[p.phase]||p.phase)+' '+p.percent+'٪';d.status=file.name+' — '+file.progress;progress(id);};await window.MoshUpload31.upload(file);guard(s);file.uploaded=true;}
  d.status='جارٍ حفظ الرسالة وربط المرفقات…';progress(id);
  const out=await U.commit(d,'/r34/chat/send',{taskId:String(id),text,files:d.files.map(f=>f.key),...(url?{links:[url]}:{})},'POST',s);U.accept('tasks',out,s);
  d.text='';d.link='';d.linkOpen=false;d.files=[];d.error='';d.status='تم الإرسال والحفظ.';
  }catch(e){try{guard(s);d.error=e.message||'تعذر الإرسال؛ الملفات المختارة محفوظة هنا لإعادة المحاولة.';d.status=d.pending?'قد يكون الخادم استلم الرسالة؛ اضغط إعادة التأكيد بنفس الطلب لمنع التكرار.':'لم تُرسل الرسالة؛ أعد المحاولة.';}catch(_){} }
- finally{d.busy=false;try{guard(s);repaint(id,!d.error);root(id)?.querySelector('[data-text34]')?.focus({preventScroll:true});if(!d.error)await refresh(id);}catch(_){}}
+ finally{d.busy=false;try{guard(s);repaint(id,!d.error,chat);if(!d.error)await refresh(id);}catch(_){}}
 }
 async function modify(id,mid,action){const t=task(id),m=t?.workChat?.find(m=>m.id===mid);if(!m||!canChange(t,m))return;const edit=action==='edit';const body=note(edit?'يبقى النص السابق مشطوباً، مع النص المصحح واسم المعدّل.':'يبقى النص أو اسم المرفق مشطوباً في نفس موضعه. لا حذف نهائي للسجل.')+(edit?U.area((window.MoshLanguage?window.MoshLanguage.uiCaption('النص المصحح',"Corrected Message"):('النص المصحح')),'text',m.text||'','required maxlength="20000"'):U.area((window.MoshLanguage?window.MoshLanguage.uiCaption('سبب الحذف (اختياري)',"Reason for Deletion (Optional)"):('سبب الحذف (اختياري)')),'reason','','maxlength="2000"'));
  const dialogTitle=edit?'تعديل رسالة':'حذف مع إبقاء الأثر';const confirmLabel=edit?'حفظ التصحيح':'تأكيد الحذف الموثّق';
@@ -505,12 +538,31 @@ document.addEventListener('input',e=>{
  if(!r||!e.target.matches('[data-text34],[data-link34]'))return;
  const id=r.dataset.chat34Task,d=current(id);
  if(d.busy||d.pending)return;
- if(e.target.matches('[data-link34]'))d.link=e.target.value;
+ const isLink=e.target.matches('[data-link34]'),selector=isLink?'[data-link34]':'[data-text34]';
+ if(isLink)d.link=e.target.value;
  else d.text=e.target.value;
+ for(const view of chatViews(id)){
+  if(view===r)continue;
+  const field=view.querySelector(selector);
+  if(field)field.value=e.target.value;
+ }
  if(d.error){d.error='';d.status='';progress(id);}
 });
-document.addEventListener('change',e=>{const r=e.target.closest?.('[data-chat34-task]');if(r&&e.target.matches('[data-file34]')){const id=r.dataset.chat34Task;void stage(id,e.target.files).catch(error=>{current(id).error=error.message;progress(id);});e.target.value='';}});
+function stageSelectedFiles(id, files) {
+ void stage(id, files).catch(error => {
+  current(id).error=error.message;
+  progress(id);
+ });
+}
+document.addEventListener('change',e=>{
+ const r=e.target.closest?.('[data-chat34-task]');
+ if(r&&e.target.matches('[data-file34]')){
+  stageSelectedFiles(r.dataset.chat34Task, e.target.files);
+  e.target.value='';
+ }
+});
 document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-chat34]');if(!b)return;const id=b.dataset.task,act=b.dataset.chat34,mid=b.dataset.message;e.preventDefault();
+ if(act==='send'){await send(id,b);return;}
  if(['select-files','share-file','cancel-files','share-whatsapp'].includes(act))return selectFiles(b,id,act,mid);
  if(act==='link'){
   const draft=current(id);
@@ -521,7 +573,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-ch
   return;
  }
  if((act==='choose'||act==='voice')&&!canAttach(task(id)))return;
- try{if(act==='view'){current(id).view=b.dataset.view;repaint(id);return;}if(act==='latest'){layout(b.closest('[data-chat34-task]'),true);return;}if(act==='more'){const menu=b.nextElementSibling,opening=menu.hidden;closeMenus36();if(opening){menu.hidden=false;const feed=b.closest('.task-running-thread');menu.classList.toggle('mw08-menu-up',!!feed&&menu.getBoundingClientRect().bottom>feed.getBoundingClientRect().bottom);b.setAttribute('aria-expanded','true');menu.querySelector('button')?.focus({preventScroll:true});}return;}if(act==='edit'||act==='delete')closeMenus36();if(act==='send')await send(id);else if(act==='choose')document.getElementById('taskChatAttachment_'+id)?.click();else if(act==='remove'){const d=current(id);if(d.busy||d.pending)return;d.files=d.files.filter(f=>f.key!==mid);progress(id);}else if(act==='refresh')await refresh(id);else if(act==='voice')await window.toggleTaskChatVoice?.(id);else if(act==='edit'||act==='delete')await modify(id,mid,act);else if(act==='download')await download(id,mid);else if(act==='cancel-task')window.MoshGovernance34?.requestCancel(id);}catch(err){current(id).error=err.message;progress(id);}
+ try{if(act==='view'){current(id).view=b.dataset.view;repaint(id);return;}if(act==='latest'){layout(b.closest('[data-chat34-task]'),true);return;}if(act==='more'){const menu=b.nextElementSibling,opening=menu.hidden;closeMenus36();if(opening){menu.hidden=false;const feed=b.closest('.task-running-thread');menu.classList.toggle('mw08-menu-up',!!feed&&menu.getBoundingClientRect().bottom>feed.getBoundingClientRect().bottom);b.setAttribute('aria-expanded','true');menu.querySelector('button')?.focus({preventScroll:true});}return;}if(act==='edit'||act==='delete')closeMenus36();if(act==='choose')document.getElementById('taskChatAttachment_'+id)?.click();else if(act==='remove'){const d=current(id);if(d.busy||d.pending)return;d.files=d.files.filter(f=>f.key!==mid);progress(id);}else if(act==='refresh')await refresh(id);else if(act==='voice')await window.toggleTaskChatVoice?.(id);else if(act==='edit'||act==='delete')await modify(id,mid,act);else if(act==='download')await download(id,mid);else if(act==='cancel-task')window.MoshGovernance34?.requestCancel(id);}catch(err){current(id).error=err.message;progress(id);}
 });
 let scheduled=false;const hydrated=new WeakSet();
 function mount(){
@@ -534,7 +586,7 @@ function mount(){
   bindFeed(r);
   hydrated.add(r);
   window.MoshChatReceipts?.bind(r,task(r.dataset.chat34Task));
-  U.busy(r,current(r.dataset.chat34Task).busy);
+  applyDraftLocks(r,current(r.dataset.chat34Task));
   // Explicit refresh rechecks permissions. Never fetch again on every render.
   if(!permissions.has(key(r.dataset.chat34Task))){
    permissions.set(key(r.dataset.chat34Task),[]);

@@ -109,6 +109,7 @@ function mountHrLayout(event){
 if($8('hrProNav'))mountHrLayout();
 else document.addEventListener('mosh:page-mounted',mountHrLayout);
 window.openHRPro=function($5x='dashboard',$5y){return $4w($5x==='dashboard'?'home':$5x);};window.hrProMarkNav=function($5z){$c.mark($5z);if($m.some($60=>$60[0]===$5z))$d=$5z;$1h();};window.renderProductiveDistributionBoard=function($61){if($61==='hr'&&$d!=='tasks')return $4w('home');return $c.render.apply(this,arguments);};window.openProductiveRunningTasksPage=function($62){if($62==='hr')return $4w('tasks','running');return $c.running.apply(this,arguments);};window.goApp=function($63){if($63==='hr'){hrScreen=null;$d='home';$h=false;}return $c.go.apply(this,arguments);};window.openStaffWorkflowConfig=function(){$4w('employees');};window.openStaffEmployeeForm=$4c;window.hrV209OpenEmployeeProfile=$4e;window.closeStaffEmployeeForm=function(){hrStaffFormOpen=false;hrStaffEditingId='';$4w('employees');};window.renderStaffWorkflowConfig=function(){if($f){$f.render=true;return;}const $64=$c.renderStaff.apply(this,arguments);if($h)$45();return $64;};window.hrProCloseModal=function(){if($f){$f.close=true;return;}return $c.close();};window.hrProOpenRequestForm=function($65,$66='hr'){
+ if(hrProPendingRequests.has(hrProRequestKey($65,$66)))return;
  $g=$d;
  const parent=$8('hrProModalRoot');
  const chooser=$66==='hr'?hrActionChoosers.get(parent):null;
@@ -133,8 +134,13 @@ window.openHRPro=function($5x='dashboard',$5y){return $4w($5x==='dashboard'?'hom
    if(footerBack)footerBack.onclick=$68.hrStepBack;
   }
 $68.querySelectorAll('label').forEach($69=>{const $6a=$69.parentElement.querySelector('input,select,textarea');if($6a?.id)$69.htmlFor=$6a.id;});const $6b=$8('hrReqEmployeeId');if($6b&&$66!=='self'){if(!$6b.querySelector('option[value=""]'))$6b.insertAdjacentHTML('afterbegin','<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Select employee…&quot;]}">اختر الموظف…</option>');$6b.value='';}const $6c=$68.querySelector('.hr-pro-modal-foot .primary');if($6c)window.MoshLanguage ? window.MoshLanguage.setText($6c,'إرسال وإغلاق') : ($6c.textContent='إرسال وإغلاق');}return $67;};const $6d=window.hrProSubmitRequest;window.hrProSubmitRequest=function(type,mode){
- if(!$5q(type))return false;
- if(!HR_LEAVE_REQUEST_TYPES.includes(type))return $5c($6d,[type,mode],'request');
+ if(hrProPendingRequests.has(hrProRequestKey(type,mode))||!$5q(type))return false;
+ if(!HR_LEAVE_REQUEST_TYPES.includes(type)){
+  const button=$8('hrProModalRoot')?.querySelector('.hr-pro-modal-foot .primary');
+  const release=hrProLockRequest(type,mode,button);
+  if(!release)return false;
+  return $5c($6d,[type,mode],'request').finally(release);
+ }
  return $6d(type,mode).then(saved=>{
   if(saved)$57('تم إرسال طلب الإجازة.');
   return saved;

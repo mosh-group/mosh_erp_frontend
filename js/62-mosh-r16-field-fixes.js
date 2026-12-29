@@ -6,8 +6,17 @@ const q=(s,r=document)=>r.querySelector(s),qa=(s,r=document)=>Array.from(r.query
 const txt=el=>String(el?.textContent||'').replace(/\s+/g,' ').trim();
 
 /* Task chat: Enter sends; Shift+Enter is a new line. */
-window.taskChatKeydown=function(event,taskId){if(event.key==='Enter'&&!event.shiftKey&&!event.ctrlKey&&!event.metaKey&&!event.altKey){event.preventDefault();event.stopPropagation();window.sendTaskChatMessage?.(taskId);}};
-document.addEventListener('keydown',e=>{const input=e.target?.closest?.('.task-chat-input');if(!input||e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey)return;e.preventDefault();e.stopImmediatePropagation();const m=String(input.id||'').match(/^taskChatInput_(.+)$/);if(m)window.sendTaskChatMessage?.(m[1]);},true);
+window.taskChatKeydown=function(event,taskId){
+ if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.key!=='Enter'||event.shiftKey||event.ctrlKey||event.metaKey||event.altKey)return;
+ event.preventDefault();
+ event.stopImmediatePropagation();
+ if(!event.repeat&&!event.target.disabled)window.sendTaskChatMessage?.(taskId,event.target);
+};
+document.addEventListener('keydown',event=>{
+ const input=event.target?.closest?.('.task-chat-input');
+ const taskId=input?.id.match(/^taskChatInput_(.+)$/)?.[1];
+ if(taskId)window.taskChatKeydown(event,taskId);
+},true);
 
 /* Voice: direct recording requires a secure origin. On HTTP, reliably open an audio picker without an alert stealing the click. */
 function openAudioPicker(input){if(!input)return false;const old=input.getAttribute('accept');input.setAttribute('accept','audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac,.webm');const restore=()=>{if(old===null)input.removeAttribute('accept');else input.setAttribute('accept',old);};input.addEventListener('change',restore,{once:true});try{input.click();return true;}catch(e){restore();return false;}}

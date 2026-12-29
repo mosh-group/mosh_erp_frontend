@@ -5,6 +5,7 @@ const { readFileSync }=require('node:fs');
 const vm=require('node:vm');
 const { File }=require('node:buffer');
 const traySource=readFileSync(require.resolve('../js/communication-attachments.js'),'utf8');
+const dropSource=readFileSync(require.resolve('../js/chat-file-drop.js'),'utf8');
 const source=readFileSync(require.resolve('../js/staff-composer.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -54,6 +55,8 @@ function setup({mobile=false,submit,record}={}) {
  host.firstElementChild=root;
  const navigator={mediaDevices:{getUserMedia:record}};
  const URL={createObjectURL:file=>'blob:'+file.name,revokeObjectURL:value=>released.push(value)};
+ vm.runInNewContext(dropSource,{window,document});
+ const initialDocumentEvents={...document.events};
  vm.runInNewContext(traySource,{window,document,URL,crypto:require('node:crypto').webcrypto});
  vm.runInNewContext(source,{window,document,navigator,File,URL,MediaRecorder:Recorder,setInterval,clearInterval});
  const composer=window.MoshStaffComposer.mount(host,{
@@ -62,8 +65,8 @@ function setup({mobile=false,submit,record}={}) {
  });
  const entry=root.querySelector('[data-scc-entry]');
  const click=(scc,index=0)=>root.events.click({target:{closest:()=>({dataset:{scc,index}})}});
- const key=options=>root.events.keydown({key:'Enter',target:entry,preventDefault(){},...options});
- return {composer,root,host,document,window,entry,sent,errors,released,recorders,click,key};
+ const key=options=>root.events.keydown({key:'Enter',target:entry,preventDefault(){},stopPropagation(){},...options});
+ return {composer,root,host,document,initialDocumentEvents,window,entry,sent,errors,released,recorders,click,key};
 }
 
 test('staff chat sends an explicit reply once and preserves it plus files and text after a failed request',async()=>{
@@ -87,13 +90,31 @@ test('staff chat sends an explicit reply once and preserves it plus files and te
 test('keyboard shortcuts respect mobile, IME, Shift+Enter and explicit desktop Enter',async()=>{
  const c=setup(),phone=setup({mobile:true});
  for(const s of [c,phone]){
-  s.composer.insert('سلام');s.key({isComposing:true});s.key({shiftKey:true});s.key({repeat:true});
+  s.composer.insert('سلام');s.key({isComposing:true});s.key({shiftKey:true});s.key({repeat:true});s.key({defaultPrevented:true});
   assert.equal(s.sent.length,0);s.key();
  }
  assert.equal(c.sent.length,1);assert.equal(phone.sent.length,0);
  phone.click('send');assert.equal(phone.sent.length,1);
  await tick();
  assert.equal(phone.entry.value,'');
+});
+
+test('staff chat holds the same send for Enter and click until a slow request settles',async()=>{
+ let finish;
+ const c=setup({submit:()=>new Promise(resolve=>{finish=resolve;})});
+ c.composer.insert('تأكيد');
+ c.key();c.click('send');c.key();
+ assert.equal(c.sent.length,1);
+ assert.equal(c.composer.busy(),true);
+ assert.equal(c.entry.disabled,true);
+ finish(false);await tick();
+ assert.equal(c.entry.value,'تأكيد');
+ assert.equal(c.entry.disabled,false);
+ c.click('send');c.key();
+ assert.equal(c.sent.length,2);
+ finish(true);await tick();
+ assert.equal(c.entry.value,'');
+ assert.equal(c.composer.busy(),false);
 });
 
 test('files are staged, deduplicated and validated without uploading on drop or paste',async()=>{
@@ -146,7 +167,7 @@ test('late microphone grants cannot record after chat teardown',async()=>{
  c.click('mic');c.composer.destroy();
  grant({getTracks:()=>[{stop(){stopped=true;}}]});await tick();
  assert.ok(stopped);assert.equal(c.recorders.length,0);
- assert.deepEqual(c.document.events,{});assert.deepEqual(c.window.events,{});assert.deepEqual(c.host.events,{});
+ assert.deepEqual(c.document.events,c.initialDocumentEvents);assert.deepEqual(c.window.events,{});assert.deepEqual(c.host.events,{});
  c.composer.insert('stale');c.click('send');assert.equal(c.sent.length,0);
 });
 

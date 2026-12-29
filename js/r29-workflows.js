@@ -35,9 +35,12 @@ function busy(d,v){d.setAttribute('aria-busy',String(v));$$('button,input,select
 async function refreshAfterWrite(){try{await api().refresh();}catch(e){ui().toast('حُفظ الإجراء على الخادم، لكن تعذر تحديث بقية الشاشة. حدّث البيانات قبل تعديل آخر.');}}
 /** Keep the same request identity on retry; never create a second operation after an ambiguous reply. */
 async function commitWithState(holder,path,payload){
- const signature=JSON.stringify(payload);if(holder.pending&&holder.pending.signature!==signature)throw new Error('نتيجة المحاولة السابقة لم تُحسم. أعد نفس الحفظ دون تغيير الحقول، أو حدّث الملف للتحقق.');
- if(!holder.pending)holder.pending={signature,body:{...payload,requestId:uid()}};
- try{const result=await api().request(path,{method:'POST',body:holder.pending.body});holder.pending=null;return result;}catch(e){if(e.status&&e.status<500&&![408,429].includes(e.status))holder.pending=null;throw e;}
+ const signature=JSON.stringify([path,payload]);if(holder.pending&&holder.pending.signature!==signature)throw new Error('نتيجة المحاولة السابقة لم تُحسم. أعد نفس الحفظ دون تغيير الحقول، أو حدّث الملف للتحقق.');
+ const command=holder.pending??={signature,body:{...payload,requestId:uid()}};
+ return window.MoshActionGuard.run(command,async()=>{
+  try{const result=await api().request(path,{method:'POST',body:command.body});holder.pending=null;return result;}
+  catch(e){if(e.status&&e.status<500&&![408,429].includes(e.status))holder.pending=null;throw e;}
+ });
 }
 function formDialog(id,title,html,submit,after,buttonText='حفظ على الخادم'){
  const who=owner(),holder={pending:null};const d=dialog(id,title,`<form data-r29-form>${html}<div data-r29-error class="r29-error" role="alert"></div><footer class="r29-actions"><button class="r29-btn primary" type="submit">${localCaption(buttonText)}</button><button class="r29-btn" type="button" data-r19-close="${id}">${localCaption('إلغاء')}</button></footer></form>`,true);
@@ -432,7 +435,7 @@ async function handle(action,id,b){
   await openTaskDetailsFromAll(id,{returnTo:'adminTasks'});
  }
 }
-document.addEventListener('click',ev=>{const b=ev.target.closest?.('[data-r29]');if(!b||b.disabled)return;const action=b.dataset.r29;if(['reason-ok','zoom-in','zoom-out','zoom-reset','blob-download','certificate-browser-print','add-settlement-line'].includes(action))return;ev.preventDefault();handle(action,b.dataset.id||'',b).catch(e=>{const d=b.closest('dialog');if(d)fail(d,e);else ui().toast(e?.message||String(e));});});
+document.addEventListener('click',ev=>{const b=ev.target.closest?.('[data-r29]');if(!b||b.disabled)return;const action=b.dataset.r29;if(['reason-ok','zoom-in','zoom-out','zoom-reset','blob-download','certificate-browser-print','add-settlement-line'].includes(action))return;ev.preventDefault();window.MoshActionGuard.run(b,()=>handle(action,b.dataset.id||'',b)).catch(e=>{const d=b.closest('dialog');if(d)fail(d,e);else ui().toast(e?.message||String(e));});});
 function appendToolbar(container,id,html){if(!container||document.getElementById(id))return;const node=document.createElement('div');node.id=id;node.className='r29-inlinebar';node.innerHTML=html;container.prepend(node);}
 const navIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>';
 function sectionEntry(parent,id,text,action,className='',before=null){

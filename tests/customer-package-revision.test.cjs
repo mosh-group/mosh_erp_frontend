@@ -44,17 +44,36 @@ function fixture(lang = 'ar') {
     addEventListener(type, fn){(events[type] ||= []).push(fn);},
   };
   let serial = 0;
-  const context = {document, crypto:{randomUUID:()=>String(++serial)}, confirm:()=>true,
+  const context = {document, addEventListener(){}, crypto:{randomUUID:()=>String(++serial)}, confirm:()=>true,
     MoshApi:app, MoshUI19:{toast:(...args)=>notices.push(args)}};
   context.window = context;
-  vm.runInNewContext(source('r34-ui.js') + '\n' + source('customer-packages.js'), context);
-  return {api:context.MoshCustomerPackages, app, user, pkg, task, requests, dialog, send, field, error, notices,
+  vm.runInNewContext([source('action-guard.js'),source('r34-ui.js'),source('customer-packages.js')].join('\n'), context);
+  return {api:context.MoshCustomerPackages, ui:context.Mosh34, app, user, pkg, task, requests, dialog, send, field, error, notices,
     click:cp=>dialog.click({target:{closest:()=>({dataset:{cp, id:task.id}})}}),
     emit:type=>events[type]?.forEach(handler=>handler()),
     enter:value=>{field.value=value;field.oninput();},
     submit:()=>form.onsubmit({preventDefault(){}}),
   };
 }
+
+test('a concurrent command sends one write and an uncertain retry keeps its request ID', async () => {
+  const f = fixture(), holder = {}, payload = {reason:'Revision'};
+  let fail;
+  f.app.save = () => new Promise((_, reject) => { fail = reject; });
+  const first = f.ui.commit(holder,'/revision',payload);
+  const second = f.ui.commit(holder,'/revision',payload);
+  assert.equal(f.requests.length,1);
+  await assert.rejects(f.ui.commit(holder,'/revision',{reason:'Different'}));
+  fail(new Error('Lost connection'));
+  const outcomes = await Promise.allSettled([first,second]);
+  assert.ok(outcomes.every(row => row.status === 'rejected'));
+  f.app.save = () => ({saved:true});
+  await f.ui.commit(holder,'/revision',payload);
+  assert.equal(f.requests.length,2);
+  assert.equal(f.requests[0].body.requestId,f.requests[1].body.requestId);
+  await f.ui.commit(holder,'/revision',payload);
+  assert.notEqual(f.requests[1].body.requestId,f.requests[2].body.requestId);
+});
 
 test('the server grant is independent of task read access, with per-deliverable completion and archive guards', async () => {
   const f = fixture();

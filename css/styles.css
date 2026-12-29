@@ -7144,3 +7144,10 @@ html[lang="en"] .p23-month-caption { display:block; position:absolute; inset-inl
 @media (prefers-reduced-motion: reduce) {
   #pageLoadStatus.is-loading::before { animation: none; }
 }
+button[data-mosh-action-pending],
+input[data-mosh-action-pending],
+[role="button"][data-mosh-action-pending],
+form[data-mosh-action-pending] :is(button:not([type]),button[type="submit"],input[type="submit"],input[type="image"]) {
+  cursor: progress;
+  opacity: .65;
+}

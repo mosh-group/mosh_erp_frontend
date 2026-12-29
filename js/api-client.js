@@ -86,14 +86,16 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     if(external?.aborted)abort();else external?.addEventListener('abort',abort,{once:true});
     const deadline=setTimeout(abort,timeout),write=method!=='GET'&&method!=='HEAD';
     // Receipts and private inbox markers never change the prepared task records.
-    const affectsTasks = write && path !== '/auth/activity' && path !== '/r34/chat/receipts' && path !== '/r34/chat/deliveries'
-      && path !== '/task-views/client-waiting' && path !== '/task-views/received-order';
+    const passive = path === '/auth/activity' || path === '/r34/chat/receipts' || path === '/r34/chat/deliveries'
+      || path === '/task-views/client-waiting' || path === '/task-views/received-order';
+    const affectsTasks = write && !passive;
     if(affectsTasks){
       discardPreparedDepartments();
       requestWrites++;
     }
     const requestOptions={...options};delete requestOptions.timeoutMs;delete requestOptions.showLoading;
     const finishLoading = options.showLoading && !controller.signal.aborted ? window.MoshPages?.beginLoading?.() : null;
+    const releaseControl = passive ? null : window.MoshActionGuard?.begin();
     try {
     let response;
     try { response = await fetch(window.API_BASE_URL.replace(/\/$/, '') + path, {...requestOptions, signal:controller.signal, method, headers, body, credentials: 'include'}); }
@@ -146,6 +148,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       clearTimeout(deadline);
       external?.removeEventListener('abort',abort);
       if(affectsTasks)requestWrites--;
+      releaseControl?.();
       finishLoading?.();
     }
   };
@@ -1226,6 +1229,14 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     for(const change of response.changes){mergeChange(state,change);mergeChange(baseline,change);}api.transactions.pop();
     document.dispatchEvent(new CustomEvent('mosh:refreshed'));
   };
+  // These commands can queue work or await preparation before their first HTTP request.
+  if (window.MoshActionGuard) {
+    for (const name of ['save', 'commitTask', 'commitWorkdesk', 'resolveWorkdesk', 'updateCustomer',
+      'createService', 'reserveTaskIds', 'acknowledgeAnnouncement', 'saveAccounts', 'undo', 'refresh', 'ensureSection']) {
+      const command = api[name];
+      api[name] = (...args) => window.MoshActionGuard.observe(command(...args));
+    }
+  }
   window.addEventListener('beforeunload',event=>{if(pending || taskPending || workdeskUncertain || api.hasRetainedDraft()){event.preventDefault();event.returnValue='';}});
 })();
 // Convert append-only audit entries to the original archive renderer's input shape.
