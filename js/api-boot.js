@@ -492,9 +492,27 @@
    }catch(_){lockIfExpired();}
    finally{reporting=false;}
   }
-  for(const name of ['pointerdown','keydown','input','wheel','touchstart']){
+  const gestures=['pointerdown','keydown','input','wheel','touchstart'];
+  for(const name of gestures){
    document.addEventListener(name,activity,{...options,capture:true,passive:true});
   }
+  // Input in a same-origin iframe does not bubble to the parent. Only a
+  // live, authorized board frame can supply activity, never its polling.
+  const watched=new WeakSet();
+  function watchBoards(frame){
+   if(frame?.id!=='salesBoardsWorkspace'||!window.MoshSalesBoards?.ownsFrame(frame.contentWindow))return;
+   const child=frame.contentDocument;
+   if(!child||watched.has(child))return;
+   watched.add(child);
+   const relay=event=>{
+    if(!lifetime.signal.aborted&&frame.contentDocument===child&&window.MoshSalesBoards?.ownsFrame(frame.contentWindow))
+     return activity(event);
+   };
+   // Bound to the child document so closing a frame releases its listeners.
+   for(const name of gestures)child.addEventListener(name,relay,{capture:true,passive:true});
+  }
+  document.addEventListener('load',event=>watchBoards(event.target),{...options,capture:true});
+  watchBoards(document.getElementById('salesBoardsWorkspace'));
   function schedule(){
    if(!lifetime.signal.aborted&&api.user)timer=setTimeout(check,2000);
   }

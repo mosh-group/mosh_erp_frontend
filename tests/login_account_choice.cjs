@@ -128,7 +128,7 @@ async function page(options = {}) {
   });
   await vm.runInContext(source, context);
   return {
-    elements, document, api, form, submit, status, retry, entry, calls, counts, server, shell, expectedBootstrapIds,
+    elements, document, api, form, submit, status, retry, entry, calls, counts, server, shell, expectedBootstrapIds, window, eventTarget,
     routes: () => calls.map(call => call.route),
     login: async (username, password) => {
       form.elements.username.focus();
@@ -419,4 +419,26 @@ test('remember-name by itself never enables quick entry',async t=>{
  assert.equal(second.form.elements.username.value,'sample');
  assert.equal(second.counts.bootstrap,0);
  assert(!second.elements.entry36Quick.checked);
+});
+
+test('only real input from the currently authorized board frame counts as session activity', async () => {
+  const p=await page({resume:{id:'previous-account'}});
+  const child=p.eventTarget(), frame={id:'salesBoardsWorkspace',contentWindow:{},contentDocument:child};
+  let owner=frame.contentWindow;
+  p.window.MoshSalesBoards={ownsFrame:value=>value===owner};
+  const count=()=>p.routes().filter(r=>r==='/auth/activity').length;
+  const interact=(trusted=true)=>child.dispatchEvent({type:'keydown',isTrusted:trusted});
+  await p.document.dispatchEvent({type:'load',target:frame});
+  await interact(false);assert.equal(count(),0);
+  p.hide(true);await interact();assert.equal(count(),0);
+  p.hide(false);await interact();assert.equal(count(),1);
+  await p.interact('input');assert.equal(count(),1);
+  p.advance(16);await interact();assert.equal(count(),2);
+  owner={};p.advance(16);await interact();assert.equal(count(),2);
+  owner=frame.contentWindow;frame.contentDocument=p.eventTarget();
+  await interact();assert.equal(count(),2);
+  await p.document.dispatchEvent({type:'load',target:frame});
+  await frame.contentDocument.dispatchEvent({type:'wheel',isTrusted:true});assert.equal(count(),3);
+  await p.document.dispatchEvent({type:'mosh:logout-complete'});
+  p.advance(16);await frame.contentDocument.dispatchEvent({type:'keydown',isTrusted:true});assert.equal(count(),3);
 });

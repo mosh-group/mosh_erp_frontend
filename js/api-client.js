@@ -958,7 +958,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
       'marketingTasksOnly','canTrackMarketingCustomers','canUseCustomerContacts','canManageCustomerPrivacy','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
       'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canCorrectTaskCustomer','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
-      'canBillApprovedTasks','canBillSalesTasks','taskPricingNeedsExecutive',
+      'canBillApprovedTasks','canBillSalesTasks','canManageSalesBoards','taskPricingNeedsExecutive',
       'canManagePublishingCards','canUsePublishingCards','canViewPublishingCards'];
     const assigned = map => Object.keys(map||{}).filter(department=>String(map[department])===String(user?.employeeId)).sort();
     const acting=assigned(coverage?.acting);
