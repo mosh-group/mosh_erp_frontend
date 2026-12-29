@@ -70,6 +70,30 @@ test('only the new customer is posted and confirmed in state, baseline and pendi
   assert.deepEqual(f.destinations, ['customergroup']);
   assert.deepEqual(f.errors, []);
 });
+test('a hidden customer keeps entered profile fields and secondary contacts in the create request', async () => {
+  const f = fixture({request:(_, {body}) => ({id:body.id,name:body.name,customerPrivate:true,_version:1})});
+  f.api.user.canManageCustomerPrivacy = true;
+  f.fields.newCustomerPhone = {value:'555-12345',defaultValue:''};
+  f.fields.newCustomerIndustry = {value:'Private industry',defaultValue:'',surveyIds:['branch-a']};
+  f.fields.newCustomerBillingAddress = {value:'Billing address',defaultValue:''};
+  f.fields.newCustomerPrivate = {checked:true,closest:() => ({querySelectorAll:() => [f.fields.newCustomerPhone]})};
+  f.context.collectSecondaryCustomerContacts = () => [{name:'Second contact',phone:'444'}];
+  f.context.MoshSurvey = {prepareCustomer() { throw new Error('Public marketing profile must not be generated'); }};
+  await f.save();
+  assert.deepEqual(f.errors,[]);
+  assert.equal(f.requests.length,1);
+  const submitted = f.requests[0].body;
+  assert.equal(submitted.customerPrivate,true);
+  assert.equal(submitted.phone,'555-12345');
+  assert.equal(submitted.billingAddress,'Billing address');
+  assert.deepEqual(submitted.industryBranches,['branch-a']);
+  assert.deepEqual(submitted.secondaryContacts,[{name:'Second contact',phone:'444'}]);
+  assert.equal(submitted.active,undefined);
+  for (const snapshot of [f.context.state,f.context.baseline,f.context.wanted]) {
+    assert.equal(snapshot.customers[0].phone,undefined);
+    assert.equal(snapshot.customers[0].billingAddress,undefined);
+  }
+});
 test('denied permission or invalid email never sends a request', async () => {
   const denied = fixture({permission:false});
   await denied.save();

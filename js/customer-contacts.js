@@ -26,7 +26,7 @@
  }
  function privacyToggle(creating,checked){
    const label=local('إخفاء معلومات العميل','Hide customer details');
-   const note=creating?local('يُحفظ اسم العميل فقط.','Only the customer name will be saved.'):
+   const note=creating?local('يظهر اسم العميل فقط وتُحفظ المعلومات المُدخلة.','Only the customer name is shown. Any details you enter are saved.'):
      local('يرى مدير المبيعات والأدمن وحدهما التفاصيل الخاصة. يشمل الإخفاء بيانات الفوترة، ولن تتمكن المحاسبة من تعديلها حتى تُظهرها مجدداً. يبقى استبيان التسويق متاحاً.','Only the Sales manager and admins can view private details. Hiding billing details also prevents Accounting from editing them until you restore visibility. Marketing can still use the survey.');
    return `<label class="cc-private"><input type="checkbox" ${creating?'id="newCustomerPrivate"':'name="customerPrivate"'} ${checked?'checked':''}>${label}<small>${note}</small></label>`;
  }

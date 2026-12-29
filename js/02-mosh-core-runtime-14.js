@@ -2276,14 +2276,35 @@ return contacts;}
 async function saveNewCustomer(){if(!hasPermission('createCustomers')){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('لا تملك صلاحية إضافة عميل.'))??(window.MoshLanguage.uiCaption('لا تملك صلاحية إضافة عميل.',"You don't have the power to add a client.")))):(window.MoshLanguage?.english('لا تملك صلاحية إضافة عميل.') ?? 'لا تملك صلاحية إضافة عميل.'))));return;}const get=id=>document.getElementById(id);const nameAr=(get('newCustomerName')?.value||'').trim(),nameEn=(get('newCustomerNameEn')?.value||'').trim(),name=nameAr||(get('newCustomerPrivate')?.checked?'':nameEn);if(!name){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('أدخل اسم العميل بالعربية أو الإنكليزية.'))??(window.MoshLanguage.uiCaption('أدخل اسم العميل بالعربية أو الإنكليزية.',"Enter the customer name in Arabic or English.")))):(window.MoshLanguage?.english('أدخل اسم العميل بالعربية أو الإنكليزية.') ?? 'أدخل اسم العميل بالعربية أو الإنكليزية.'))));get('newCustomerName')?.focus();return;}
 if(getCatalogCustomerByName(name)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.'))??(window.MoshLanguage.uiCaption('يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.',"There's an agent with that name already.")))):(window.MoshLanguage?.english('يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.') ?? 'يوجد عميل بهذا الاسم مسبقًا. استخدم تعديل معلومات عميل.'))));get('newCustomerName')?.focus();get('newCustomerName')?.select();return;}
 let customer;
-if(get('newCustomerPrivate')?.checked){
- if(!MoshApi.user?.canManageCustomerPrivacy)return;
- customer={id:nextCustomerId(),name,customerPrivate:true};
-}else{
+const privacyToggle = get('newCustomerPrivate');
+const privateCreation = !!privacyToggle?.checked;
+if (privateCreation && !MoshApi.user?.canManageCustomerPrivacy) return;
 const email=(get('newCustomerEmail')?.value||'').trim();if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.'))??(window.MoshLanguage.uiCaption('البريد الإلكتروني غير صحيح.',"The email address is invalid.")))):(window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.') ?? 'البريد الإلكتروني غير صحيح.'))));get('newCustomerEmail')?.focus();return;}
-const address=(get('newCustomerAddress')?.value||'').trim();const billingAddress=(get('newCustomerBillingAddress')?.value||'').trim()||address;const deliveryAddress=(get('newCustomerDeliveryAddress')?.value||'').trim()||address;const secondaryContacts=collectSecondaryCustomerContacts();if(secondaryContacts===null)return;customer={id:nextCustomerId(),type:get('newCustomerType')?.value||'company',name,nameAr,nameEn,legalName:(get('newCustomerLegalName')?.value||'').trim()||name,industry:(get('newCustomerIndustry')?.value||'').trim(),contact:(get('newCustomerContact')?.value||'').trim(),jobTitle:(get('newCustomerJobTitle')?.value||'').trim(),phone:(get('newCustomerPhone')?.value||'').trim(),alternatePhone:(get('newCustomerAlternatePhone')?.value||'').trim(),whatsapp:(get('newCustomerWhatsapp')?.value||'').trim(),email,website:(get('newCustomerWebsite')?.value||'').trim(),country:(get('newCustomerCountry')?.value||'').trim(),city:(get('newCustomerCity')?.value||'').trim(),address,billingAddress,deliveryAddress,taxNumber:(get('newCustomerTaxNumber')?.value||'').trim(),commercialRegister:(get('newCustomerCommercialRegister')?.value||'').trim(),paymentTerms:get('newCustomerPaymentTerms')?.value||'',currency:get('newCustomerCurrency')?.value||'USD',salesperson:(get('newCustomerSalesperson')?.value||'').trim(),source:get('newCustomerSource')?.value||'',preferredContact:get('newCustomerPreferredContact')?.value||'واتساب',notes:(get('newCustomerNotes')?.value||'').trim(),active:get('newCustomerActive')?.value!=='0',createdAt:new Date().toISOString(),createdBy:currentUserDisplayName(),secondaryContacts
+const address=(get('newCustomerAddress')?.value||'').trim();const billingAddress=(get('newCustomerBillingAddress')?.value||'').trim()||address;const deliveryAddress=(get('newCustomerDeliveryAddress')?.value||'').trim()||address;const secondaryContacts=collectSecondaryCustomerContacts();if(secondaryContacts===null)return;customer={id:nextCustomerId(),type:get('newCustomerType')?.value||'company',name,nameAr,nameEn,legalName:(get('newCustomerLegalName')?.value||'').trim()||name,industry:(get('newCustomerIndustry')?.value||'').trim(),contact:(get('newCustomerContact')?.value||'').trim(),jobTitle:(get('newCustomerJobTitle')?.value||'').trim(),phone:(get('newCustomerPhone')?.value||'').trim(),alternatePhone:(get('newCustomerAlternatePhone')?.value||'').trim(),whatsapp:(get('newCustomerWhatsapp')?.value||'').trim(),email,website:(get('newCustomerWebsite')?.value||'').trim(),country:(get('newCustomerCountry')?.value||'').trim(),city:(get('newCustomerCity')?.value||'').trim(),address,billingAddress,deliveryAddress,taxNumber:(get('newCustomerTaxNumber')?.value||'').trim(),commercialRegister:(get('newCustomerCommercialRegister')?.value||'').trim(),paymentTerms:get('newCustomerPaymentTerms')?.value||'',currency:get('newCustomerCurrency')?.value||'USD',salesperson:(get('newCustomerSalesperson')?.value||'').trim(),source:get('newCustomerSource')?.value||'',preferredContact:get('newCustomerPreferredContact')?.value||'واتساب',notes:(get('newCustomerNotes')?.value||'').trim(),secondaryContacts
 };
-window.MoshSurvey?.prepareCustomer(customer,get('newCustomerIndustry'));
+const industryInput = get('newCustomerIndustry');
+if (privateCreation) {
+  // The hidden inputs still hold the draft. Keep name-only creation when
+  // optional fields contain nothing beyond the initial form defaults.
+  const optionalFields = privacyToggle.closest('.panel').querySelectorAll(
+    '.field input[id]:not(#newCustomerName), .field select[id]:not(#newCustomerActive), .field textarea[id]'
+  );
+  const hasDetails = [...optionalFields].some(field => {
+    const initial = field.tagName === 'SELECT'
+      ? ([...field.options].find(option => option.defaultSelected) || field.options[0])?.value
+      : field.defaultValue;
+    return field.value !== initial;
+  });
+  if (!hasDetails && !secondaryContacts.length && !industryInput?.surveyIds?.length) {
+    customer = {id:customer.id, name};
+  }
+  customer.customerPrivate = true;
+  if (industryInput?.surveyIds?.length) customer.industryBranches = [...industryInput.surveyIds];
+} else {
+  customer.active = get('newCustomerActive')?.value !== '0';
+  customer.createdAt = new Date().toISOString();
+  customer.createdBy = currentUserDisplayName();
+  window.MoshSurvey?.prepareCustomer(customer,industryInput);
 }
 const button = get('newCustomerSaveButton');
 if (!button || button.disabled) return;
@@ -2306,7 +2327,8 @@ try {
     method:'POST', showLoading:true,
     headers:{'Idempotency-Key':attempt.customer.id}, body:attempt.customer,
   });
-  if (String(saved?.id || '') !== String(attempt.customer.id)) {
+  if (String(saved?.id || '') !== String(attempt.customer.id) ||
+      (privateCreation && saved.customerPrivate !== true)) {
     throw new Error('تعذّر تأكيد حفظ العميل. حدّث قائمة العملاء قبل إعادة المحاولة.');
   }
   await MoshApi.flush().catch(() => {});

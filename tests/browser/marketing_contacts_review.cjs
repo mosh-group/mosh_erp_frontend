@@ -40,10 +40,15 @@ async function test(browser,role,width){
      {version:{...v,questions:[{question:'ماذا تفضل؟',answer:'<img src=x>',internalNote:'خاص'}]}}:{versions:[v]});
    return route.fallback();
  });
+ const privateDrafts=new Map();
  await page.route('**/api/customers**',route=>{
    const req=route.request();
    if(req.method()==='POST'){
      const body=req.postDataJSON();writes.push(body);
+     if(body.customerPrivate){
+       privateDrafts.set(body.id,body);
+       return api(route,{id:body.id,name:body.name,customerPrivate:true,_version:1});
+     }
      return api(route,{...body,_version:1});
    }
    return api(route,{id:'c0',name:customer.name,_version:2,active:true});
@@ -54,6 +59,11 @@ async function test(browser,role,width){
      const body=req.postDataJSON();writes.push(body);
      Object.assign(customer,body,{_version:customer._version+1});
      return api(route,customer);
+   }
+   if(sales&&privateDrafts.has(id)){
+     const saved=privateDrafts.get(id);
+     return api(route,{customerId:id,name:saved.name,_version:1,customerPrivate:true,canViewPrivate:true,
+       canEdit:true,canEditOpinion:true,canManageCustomerPrivacy:true,phone:saved.phone,privateDetails:{industry:saved.industry}});
    }
    if(role==='admin'&&id==='c1')return api(route,{customerId:'c1',name:'شركة خاصة',customerPrivate:true,canViewPrivate:true,
      canEdit:false,canEditOpinion:false,canManageCustomerPrivacy:false,_version:1,privateDetails:{website:'shop.example'},
@@ -71,14 +81,27 @@ async function test(browser,role,width){
    if(sales){
      await page.evaluate(()=>renderNewCustomerForm());
      await page.locator('#newCustomerName').fill('اتفاق خاص');
-     await page.locator('#newCustomerPhone').fill('IGNORE');
-     await page.locator('#newCustomerIndustry').fill('IGNORE');
+     await page.locator('#newCustomerPhone').fill('0900123456');
+     await page.locator('#newCustomerIndustry').fill('إنتاج مرئي');
      await page.locator('#newCustomerPrivate').check();
      assert(await page.locator('#newCustomerPhone').isHidden());
+     await page.locator('#newCustomerPrivate').uncheck();
+     assert.equal(await page.locator('#newCustomerPhone').inputValue(),'0900123456');
+     await page.locator('#newCustomerPrivate').check();
      await page.locator('#newCustomerSaveButton').click();
      await page.locator('#salesDynamic [data-customer-contacts]').first().waitFor();
-     assert.deepEqual(Object.keys(writes[0]).sort(),['customerPrivate','id','name']);
      assert.equal(writes[0].customerPrivate,true);
+     assert.equal(writes[0].phone,'0900123456');
+     assert.equal(writes[0].industry,'إنتاج مرئي');
+     const savedId=writes[0].id;
+     await page.evaluate(id=>renderCustomerDetails(id),savedId);
+     const summary=page.locator('#salesDynamic');
+     assert.doesNotMatch(await summary.innerText(),/0900123456|إنتاج مرئي/);
+     await summary.locator('[data-customer-contacts]').click();
+     assert.equal(await d.locator('[name=phone]').inputValue(),'0900123456');
+     await d.locator('summary').click();
+     assert.match(await d.innerText(),/إنتاج مرئي/);
+     await d.locator('[data-cc=close]').click();
      await page.evaluate(()=>renderCustomerDetails('c0'));
      await page.locator('#salesDynamic [data-customer-contacts=c0]').click();
      assert.match(await d.locator('.cc-private').innerText(),/بيانات الفوترة/);
@@ -92,6 +115,12 @@ async function test(browser,role,width){
      assert.doesNotMatch(await info.innerText(),/مسؤول الفرع/);
      const c=await page.evaluate(()=>state.customers.find(c=>c.id==='c0'));
      assert.equal(c.customerPrivate,true);assert.equal(c.phone,undefined);assert.equal(c.salesOpinion,undefined);
+     await page.evaluate(()=>renderNewCustomerForm());
+     await page.locator('#newCustomerName').fill('عميل بالاسم فقط');
+     await page.locator('#newCustomerPrivate').check();
+     await page.locator('#newCustomerSaveButton').click();
+     await page.locator('#salesDynamic [data-customer-contacts]').first().waitFor();
+     assert.deepEqual(Object.keys(writes.at(-1)).sort(),['customerPrivate','id','name']);
    }else if(role==='admin'){
      await page.evaluate(()=>MoshCustomerContacts.open('c1'));
      assert.equal(await d.locator('[name=phone]').inputValue(),'999');
