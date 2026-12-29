@@ -821,7 +821,44 @@ function installationRuns(items){
  }
  return out.sort((a,b)=>boards.get(byFace.get(a.face).b.id)-boards.get(byFace.get(b.face).b.id)||a.start.localeCompare(b.start)||a.end.localeCompare(b.end))
 }
-function setPage(p){leaveStockList();page=p;q='';render();window.scrollTo(0,0)}
+let stockZoom=null
+function zoomLabel(){
+ const arrows=stockZoom
+  ?'M9 3v6H3M9 9 3 3M15 3v6h6M15 9l6-6M3 15h6v6M9 15l-6 6M21 15h-6v6M15 15l6 6'
+  :'M3 9V3h6M3 3l6 6M15 3h6v6M21 3l-6 6M3 15v6h6M3 21l6-6M21 15v6h-6M21 21l-6-6'
+ return `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="${arrows}"/></svg>`+(stockZoom?'تصغير الجدول':'تكبير الجدول')
+}
+function setStockZoom(expand){
+ if(!!stockZoom===expand||!window.MoshBoardAPI.expandTable(expand))return
+ const box=stockView?.box,previous=stockZoom
+ stockZoom=expand?{y:window.scrollY,box,top:box?.scrollTop,left:box?.scrollLeft}:null
+ document.body.classList.toggle('stockZoomed',expand)
+ const button=$('#stockZoom')
+ button.setAttribute('aria-pressed',String(expand))
+ button.innerHTML=zoomLabel()
+ window.scrollTo(0,expand?0:previous.y)
+ // A taller viewport can clamp the last rows. Only undo that clamp if
+ // the user hasn't scrolled to another part of the list while expanded.
+ const restore=!expand&&box&&box===previous.box&&box.scrollTop===previous.expandedTop&&box.scrollLeft===previous.expandedLeft
+ fitStockList()
+ if(expand&&box){
+  stockZoom.expandedTop=box.scrollTop
+  stockZoom.expandedLeft=box.scrollLeft
+ }else if(restore){
+  box.scrollTop=previous.top
+  box.scrollLeft=previous.left
+ }
+}
+act.stockZoom=()=>setStockZoom(!stockZoom)
+window.moshCollapseStock=()=>{
+ if(!stockZoom||dlg.open||sub.open)return false
+ setStockZoom(false)
+ return true
+}
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&!event.defaultPrevented&&!event.isComposing&&!event.repeat&&window.moshCollapseStock())event.preventDefault()
+})
+function setPage(p){setStockZoom(false);leaveStockList();page=p;q='';render();window.scrollTo(0,0)}
 act.tab=setPage
 function render(){
  const incoming=S.offers.filter(o=>o.submitted&&!o.closed).length
@@ -837,13 +874,14 @@ const quoteShortcut=()=>btn('quoteStart','عرض سعر','NotepadText','gold quo
 function stock(){
  let c=byCo.get(owner)
  if(!c){
+  setStockZoom(false)
   main.innerHTML=title('اختيار اللوحات',quoteShortcut())+empty('ما في شركات بعد','أضف شركة مالكة لتحديد الفترات وإدخال اللوحات.','Building2',btn('newcompany','إضافة شركة','Plus','gold'))
   leaveStockList();foot.hidden=true;foot.innerHTML='';painted=[]
   return
  }
  main.innerHTML=title('اختيار اللوحات',`<div class="tools">${modeControl('draftMode',draftMode)}${!c.auto?btn('manual','تحديد المتوفّر','SquareCheck','soft'):''}${btn('addboard','إضافة لوحة','Plus')}${quoteShortcut()}</div>`)+
  `<section class="finder panel">${lbl('الشركة المالكة',sel('owner',owner,S.companies.map(c=>[c.id,c.name])))}${periodControls(c)}${selector('gov','المحافظة',gov,'كل المحافظات')}${selector('area','المنطقة',area,'كل المناطق')}</section>
- <section class="panel"><div class="tabletop line"><div id="segments" class="seg"></div><div class="row ttools">${searchBox('ابحث برقم اللوحة أو الموقع…')}${btn('filters','تصفية','SlidersHorizontal',light||size?'soft':'')}</div></div><div id="results"></div></section>`
+ <section class="panel"><div class="tabletop line"><div id="segments" class="seg"></div><div class="row ttools stockTools">${searchBox('ابحث برقم اللوحة أو الموقع…')}${btn('filters','تصفية','SlidersHorizontal',light||size?'soft':'')}${btn('stockZoom',zoomLabel(),'','gold','',`id="stockZoom" aria-pressed="${!!stockZoom}" aria-controls="results"`)}</div></div><div id="results"></div></section>`
  table()
 }
 function searchBox(ph){return `<label class="search">${ic('Search')}<input id="q" type="search" placeholder="${ph}" aria-label="${ph}" value="${esc(q)}"></label>`}
