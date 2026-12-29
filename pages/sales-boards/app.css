@@ -348,3 +348,22 @@ button.removeConfirm:focus-visible{outline:2px solid #ff999e;outline-offset:3px}
 #faceEdits .oldFaceSite summary{font-size:14px;color:var(--gold);cursor:pointer}
 #faceEdits .oldFaceSite .field{margin-top:8px}
 #faceEdits .oldFaceSite small{display:block;color:var(--muted);margin-top:4px}
+
+/* Give selection the full workspace while keeping search and checkout reachable. */
+#stockZoom {white-space:nowrap}
+#stockZoom[aria-pressed="true"] {background:#211d14;color:var(--gold);border-color:var(--gold)}
+#stockZoom[aria-pressed="true"]:hover {background:#332b18}
+.stockZoomed > .head,
+.stockZoomed #main > .title,
+.stockZoomed #main > .finder {display:none}
+.stockZoomed #main.wrap {max-width:none;padding-inline:0;padding-top:0}
+.stockZoomed #main > .panel {border:0;border-radius:0}
+.stockZoomed #foot .wrap {max-width:none}
+@media(min-width:901px){
+ .ttools.stockTools {flex:1 1 455px;max-width:630px}
+ .stockZoomed .planGrid th:first-child {width:clamp(280px,28vw,480px);max-width:480px}
+}
+@media(max-width:520px){
+ .ttools.stockTools {display:grid;grid-template-columns:1fr 1fr;gap:7px}
+ .stockTools .search {grid-column:1/-1}
+}

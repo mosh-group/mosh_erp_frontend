@@ -2,13 +2,16 @@
 #appShell #salesApp[data-sales-boards="open"] > :not(#m15Tabs_sales, #salesBoardsWorkspace) {
   display:none !important;
 }
-#appShell #salesApp #salesBoardsWorkspace {
+#appShell #salesApp #salesBoardsWorkspace,
+#appShell #salesApp:has(> #salesBoardsWorkspace[data-stock-zoom])::after {
   display:block;
   width:100%;
   box-sizing:border-box;
   height:calc(100vh - 230px);
   height:calc(100dvh - 230px);
   min-height:520px;
+}
+#appShell #salesApp #salesBoardsWorkspace {
   border:1px solid var(--compact-soft-line,#393d3e);
   border-radius:14px;
   background:#101113;
@@ -20,7 +23,8 @@
   color:#efbf3c !important;
 }
 @media(max-width:760px) {
-  #appShell #salesApp #salesBoardsWorkspace {min-height: max(550px,72dvh);}
+  #appShell #salesApp #salesBoardsWorkspace,
+  #appShell #salesApp:has(> #salesBoardsWorkspace[data-stock-zoom])::after {min-height:max(550px,72dvh);}
 }
 
 #appSidebar #salesBoardsOnlyNav[hidden], #salesBoardsOnlyDialog:not([open]) {display:none !important}
@@ -33,3 +37,19 @@
 #salesBoardsOnlyDialog::backdrop {background:#050607d9}
 #closeSalesBoardsOnly {align-self:flex-end}
 #salesBoardsOnlyDialog #salesBoardsWorkspace {width:100%;flex:1;min-height:0;border:none}
+
+/* Expanding is scoped to the mounted editor. Removing it also releases the page. */
+html:has(#salesBoardsWorkspace[data-stock-zoom]),
+body:has(#salesBoardsWorkspace[data-stock-zoom]) {overflow:hidden !important}
+#appShell:has(#salesApp > #salesBoardsWorkspace[data-stock-zoom]) {visibility:hidden}
+/* Reserve the editor's original space so the Sales page keeps its scroll position. */
+#appShell #salesApp:has(> #salesBoardsWorkspace[data-stock-zoom])::after {content:""}
+#appShell #salesApp #salesBoardsWorkspace[data-stock-zoom] {
+  position:fixed;inset:0;z-index:10000;visibility:visible;
+  height:100vh;height:100dvh;min-height:0;margin:0;border:0;border-radius:0;
+}
+#salesBoardsOnlyDialog[open]:has(> #salesBoardsWorkspace[data-stock-zoom]) {
+  position:fixed;inset:0;margin:0;padding:0;border:0;border-radius:0;gap:0;
+  width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;
+}
+#salesBoardsOnlyDialog:has(> #salesBoardsWorkspace[data-stock-zoom]) #closeSalesBoardsOnly {display:none}

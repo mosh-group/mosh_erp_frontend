@@ -10,6 +10,13 @@
     return;
   }
   document.body.hidden = false;
+  // Keep the existing editor mounted so expanding never resets a draft.
+  function expandTable(expanded) {
+    if (!parent.MoshSalesBoards?.ownsFrame(window)) return false;
+    window.frameElement.toggleAttribute('data-stock-zoom', expanded);
+    return true;
+  }
+  expandTable(false);
   async function request(path, options) {
     if (parent === window || !parent.MoshSalesBoards) throw Error('افتح اللوحات من قسم المبيعات.');
     return parent.MoshSalesBoards.request(window, path, options);
@@ -49,5 +56,5 @@
   new MutationObserver(records=>{
     for(const record of records)for(const node of record.addedNodes)scan(node);
   }).observe(document.body,{childList:true,subtree:true});
-  window.MoshBoardAPI = Object.freeze({request,photo,assign});
+  window.MoshBoardAPI = Object.freeze({request,photo,assign,expandTable});
 })();
