@@ -5,6 +5,7 @@ const { readFileSync }=require('node:fs');
 const vm=require('node:vm');
 const { File }=require('node:buffer');
 const traySource=readFileSync(require.resolve('../js/communication-attachments.js'),'utf8');
+const dropSource=readFileSync(require.resolve('../js/chat-file-drop.js'),'utf8');
 const source=readFileSync(require.resolve('../js/staff-composer.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -54,6 +55,8 @@ function setup({mobile=false,submit,record}={}) {
  host.firstElementChild=root;
  const navigator={mediaDevices:{getUserMedia:record}};
  const URL={createObjectURL:file=>'blob:'+file.name,revokeObjectURL:value=>released.push(value)};
+ vm.runInNewContext(dropSource,{window,document});
+ const initialDocumentEvents={...document.events};
  vm.runInNewContext(traySource,{window,document,URL,crypto:require('node:crypto').webcrypto});
  vm.runInNewContext(source,{window,document,navigator,File,URL,MediaRecorder:Recorder,setInterval,clearInterval});
  const composer=window.MoshStaffComposer.mount(host,{
@@ -63,7 +66,7 @@ function setup({mobile=false,submit,record}={}) {
  const entry=root.querySelector('[data-scc-entry]');
  const click=(scc,index=0)=>root.events.click({target:{closest:()=>({dataset:{scc,index}})}});
  const key=options=>root.events.keydown({key:'Enter',target:entry,preventDefault(){},...options});
- return {composer,root,host,document,window,entry,sent,errors,released,recorders,click,key};
+ return {composer,root,host,document,initialDocumentEvents,window,entry,sent,errors,released,recorders,click,key};
 }
 
 test('staff chat sends an explicit reply once and preserves it plus files and text after a failed request',async()=>{
@@ -146,7 +149,7 @@ test('late microphone grants cannot record after chat teardown',async()=>{
  c.click('mic');c.composer.destroy();
  grant({getTracks:()=>[{stop(){stopped=true;}}]});await tick();
  assert.ok(stopped);assert.equal(c.recorders.length,0);
- assert.deepEqual(c.document.events,{});assert.deepEqual(c.window.events,{});assert.deepEqual(c.host.events,{});
+ assert.deepEqual(c.document.events,c.initialDocumentEvents);assert.deepEqual(c.window.events,{});assert.deepEqual(c.host.events,{});
  c.composer.insert('stale');c.click('send');assert.equal(c.sent.length,0);
 });
 

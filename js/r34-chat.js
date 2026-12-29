@@ -357,6 +357,7 @@ function layout(r,latest=false){
 function releaseFeed(r){
  const f=feeds.get(r);
  if(!f)return;
+ f.unbindFileDrop?.();
  f.resize?.disconnect();
  f.thread.removeEventListener('scroll',f.onScroll);
  feeds.delete(r);
@@ -372,6 +373,11 @@ function bindFeed(r,reading=newPosition()){
  const byId=new Map(rows.map(row=>[row.dataset.message34,row]));
  const f={thread,rows,byId,messages,reading,position:messages?reading:newPosition(),
   button:$('[data-chat34="latest"]',r),owner:U.owner(),count:0};
+ f.unbindFileDrop=window.MoshChatFileDrop?.bind(r, files => stageSelectedFiles(r.dataset.chat34Task, files), () => {
+  if (f.owner !== U.owner() || !canAttach(task(r.dataset.chat34Task))) return false;
+  const draft=current(r.dataset.chat34Task);
+  return !draft.busy && !draft.pending && !!$('[data-file34]',r);
+ });
  feeds.set(r,f);
  if(messages){
   // Only count arrivals since this view was opened, never the existing history.
@@ -509,7 +515,19 @@ document.addEventListener('input',e=>{
  else d.text=e.target.value;
  if(d.error){d.error='';d.status='';progress(id);}
 });
-document.addEventListener('change',e=>{const r=e.target.closest?.('[data-chat34-task]');if(r&&e.target.matches('[data-file34]')){const id=r.dataset.chat34Task;void stage(id,e.target.files).catch(error=>{current(id).error=error.message;progress(id);});e.target.value='';}});
+function stageSelectedFiles(id, files) {
+ void stage(id, files).catch(error => {
+  current(id).error=error.message;
+  progress(id);
+ });
+}
+document.addEventListener('change',e=>{
+ const r=e.target.closest?.('[data-chat34-task]');
+ if(r&&e.target.matches('[data-file34]')){
+  stageSelectedFiles(r.dataset.chat34Task, e.target.files);
+  e.target.value='';
+ }
+});
 document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-chat34]');if(!b)return;const id=b.dataset.task,act=b.dataset.chat34,mid=b.dataset.message;e.preventDefault();
  if(['select-files','share-file','cancel-files','share-whatsapp'].includes(act))return selectFiles(b,id,act,mid);
  if(act==='link'){

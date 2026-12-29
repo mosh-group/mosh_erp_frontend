@@ -1,4 +1,8 @@
 /* Attachment cards are shared by the private mail and chat composers only. */
+.chat-file-drop-active {
+ outline:2px dashed #c9a13d !important;
+ outline-offset:-4px;
+}
 #c09Compose {
  --ca-fg:#f6f5f2;--ca-muted:#babbbd;--ca-line:#37383c;--ca-field:#1e2024;
  --ca-accent:#e0bb5e;--ca-ok:#72dfbb;--ca-danger:#ffa9a7;

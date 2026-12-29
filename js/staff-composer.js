@@ -286,11 +286,6 @@ function mount(host,opts) {
  function outside(event) {
   if(which&&!pop.contains(event.target)&&!plus.contains(event.target)&&!emoji.contains(event.target))closePopup();
  }
- function drag(event) {
-  if(!Array.from(event.dataTransfer?.types||[]).includes('Files'))return;
-  event.preventDefault();
-  if(event.type==='drop')stage(event.dataTransfer.files);
- }
  function abandonStream() {
   discardVoice();closePopup();
  }
@@ -310,8 +305,7 @@ function mount(host,opts) {
    else notify('تعذّر لصق الملف. أرفقه من الملفات.','Unable to paste this PDF. Attach it from Files.');
   }
  });
- drop.addEventListener('dragover',drag);
- drop.addEventListener('drop',drag);
+ const unbindDrop=window.MoshChatFileDrop.bind(drop,stage,()=>live()&&!voice);
  document.addEventListener('pointerdown',outside,true);
  window.addEventListener('pagehide',abandonStream);
  update();
@@ -321,8 +315,7 @@ function mount(host,opts) {
   attachments.destroy();reply=null;entry.value='';
   document.removeEventListener('pointerdown',outside,true);
   window.removeEventListener('pagehide',abandonStream);
-  drop.removeEventListener('dragover',drag);
-  drop.removeEventListener('drop',drag);
+  unbindDrop();
   root.remove();
  }
  return {focus,stage,insert,importDraft,hasDraft,busy:()=>isBusy,destroy,cancel,reply:quoteMessage,

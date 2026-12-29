@@ -3406,9 +3406,27 @@ const productive=Object.entries(PRODUCTIVE_DEPARTMENTS)
 const departmentViews={adminApp:['الإدارة','adminAppTasks'],hrApp:['الموارد البشرية','hrAppTasks'],accountingApp:['المحاسبة','accountingDepartmentTasks'],purchasesApp:['المشتريات','purchasesAppTasks'],logisticsApp:['اللوجستيات','logisticsAppTasks']
 };const info=departmentViews[active.id];if(info && task.department===info[0]){renderDepartmentTasks(info[0],info[1]);}
 }
+const taskCreateDropPanels = new WeakSet();
+function bindTaskCreateDrop(panel,modal){
+ const drop=window.MoshChatFileDrop;
+ if(!drop || taskCreateDropPanels.has(panel))return;
+ const input=modal.querySelector('#standaloneAttachmentInput');
+ const picker=modal.querySelector('button[onclick*="standaloneAttachmentInput"]');
+ if(!input || !picker)return;
+ drop.bind(panel, files=>{
+  const before=standalonePendingAttachments.length;
+  addStandaloneAttachments(files);
+  if(panel.dataset.createPanel==='chat' && standalonePendingAttachments.length>before)selectTaskCreatePanel('files');
+ },()=>modal.classList.contains('show') && !panel.hidden && !standaloneSaveBusy &&
+   !input.disabled && !picker.disabled && !picker.hidden && !picker.classList.contains('mosh-auth-hidden'));
+ taskCreateDropPanels.add(panel);
+}
 function selectTaskCreatePanel(name){
  const modal=document.getElementById('standaloneTaskModal');
- for(const panel of modal.querySelectorAll('[data-create-panel]'))panel.hidden=panel.dataset.createPanel!==name;
+ for(const panel of modal.querySelectorAll('[data-create-panel]')){
+  panel.hidden=panel.dataset.createPanel!==name;
+  if(!panel.hidden && (name==='chat' || name==='files'))bindTaskCreateDrop(panel,modal);
+ }
  for(const button of modal.querySelectorAll('[data-create-tab]'))button.setAttribute('aria-pressed',String(button.dataset.createTab===name));
 }
 const taskCreationDefaultOptions = new WeakMap();
