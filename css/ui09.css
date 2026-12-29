@@ -20,13 +20,13 @@ html.mosh-meta #appShell .topbar .ui09-page-heading{gap:2px 10px!important}.ui09
 #salesApp .mgr28-badge[hidden]{display:none!important}
 
 .m15-dept-tabs>[data-department-action]{order:2;min-width:max-content}
-.m15-dept-tabs>[data-department-action="subtasks"]{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
-html[lang="en"] .m15-dept-tabs>[data-department-action="subtasks"]{direction:ltr}
+.m15-dept-tabs>[data-department-action="personal"]{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+html[lang="en"] .m15-dept-tabs>[data-department-action="personal"]{direction:ltr}
 .auth38-task-only>.m15-dept-tabs>[data-mode="running"]{max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
-.auth38-task-only>.m15-dept-tabs>:is([data-mode="distribution"],[data-mode="assign"],[data-mode="subtasks"]),
+.auth38-task-only>.m15-dept-tabs>:is([data-mode="distribution"],[data-mode="assign"],[data-mode="personal"]),
 .auth38-task-only>.menu-strip .m15-legacy-task-link{display:none!important}
 @media(max-width:375px){
- .m15-dept-tabs>[data-department-action="subtasks"]{min-width:min(120px,100%)!important}
+ .m15-dept-tabs>[data-department-action="personal"]{min-width:min(120px,100%)!important}
 }
 .design-running-filter[data-manager-tasks]{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
 .design-running-filter[data-manager-tasks] :is(.filter-field,.mosh-dropdown-search-field,select){min-width:0;width:100%}

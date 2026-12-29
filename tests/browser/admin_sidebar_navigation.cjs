@@ -258,6 +258,11 @@ async function main() {
     const assertFlat = async () => {
       assert.equal(await page.locator('#appSidebar .nav :is(details, .ui09-tree-arrow, .ui09-tree-children, a[aria-expanded], a[aria-controls])').count(), 0);
     };
+    const assertTaskControls = async app => {
+      const root = page.locator('#' + app + 'App');
+      assert.equal(await root.locator('[data-department-action="subtasks"],[data-mode="subtasks"]').count(), 0, app);
+      assert.equal((await root.getAttribute('data-department-task-kind')) ?? 'main', 'main', app);
+    };
     const dashboard = section('admin');
     const running = page.locator('#r24AdminRoot .r24-tabs [data-department-action="running"]');
     const assignment = page.locator('#adminApp [data-department-assignment-entry]');
@@ -280,6 +285,7 @@ async function main() {
       await page.locator('#adminProductiveWorkspace').waitFor({state: 'visible'});
       assert.equal(await page.locator('#r24AdminRoot').isVisible(), false);
       assert.equal(await page.locator('#adminTabRunning').isChecked(), true);
+      await assertTaskControls('admin');
       await page.waitForTimeout(350);
       assert.equal(await page.locator('#adminProductiveWorkspace').isVisible(), true);
 
@@ -354,11 +360,17 @@ async function main() {
       await bar.locator('.pv-menu-trigger').click();
       await page.locator('.pv-menu-floating:visible .pv-menu-group').first().waitFor();
       await page.keyboard.press('Escape');
-      await bar.locator('[data-department-action="subtasks"]').click();
-      const root = page.locator('#' + app + 'App');
-      assert.equal(await root.getAttribute('data-department-task-kind'), 'subtask');
       await bar.locator('[data-mode="running"]').click();
-      assert.equal(await root.getAttribute('data-department-task-kind'), 'main');
+      await assertTaskControls(app);
+      if (app === 'sales') {
+        const filter = page.locator('#salesApp [data-subtasks-only]:visible');
+        for (const expected of ['true','false']) {
+          await filter.click();
+          assert.equal(await filter.getAttribute('aria-pressed'),expected);
+          assert.equal(await bar.locator('[data-mode="running"]').getAttribute('aria-current'),'page');
+          await assertTaskControls(app);
+        }
+      }
       await assertFlat();
     }
     // The header now takes this capability from the server, independently of the role.
@@ -377,7 +389,8 @@ async function main() {
     await page.locator('#m15Tabs_social [data-department-action="social-menu"]').click();
     await menu.locator('summary').click();
     await page.locator('#moshPublishingCalendar').waitFor({state: 'visible'});
-    await page.locator('#m15Tabs_social [data-department-action="subtasks"]').click();
+    await page.locator('#m15Tabs_social [data-mode="running"]').click();
+    await assertTaskControls('social');
     assert.equal(await page.locator('#moshPublishingCalendar').isVisible(), false);
     await assertFlat();
     assert.equal(writes.length, writesBefore, 'Navigation must not write business data');

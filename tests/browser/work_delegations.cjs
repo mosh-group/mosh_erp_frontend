@@ -58,6 +58,10 @@ async function scenario(browser,role) {
   if (manager) {
     await page.locator('#appSidebar [href="?section=design"]').click();
     await page.locator('#r23ManagerTools_design .r23-manager-tools-toggle').click();
+    const tools=page.locator('#r23ManagerTools_design .r23-manager-tools-menu');
+    await tools.waitFor({state:'visible'});
+    assert.doesNotMatch(await tools.innerText(), /متابعة الطلبات|تقرير حضور القسم|إرسال تقرير للمدير التنفيذي|تقييمات وملفات فريقي|مهام الموظفين/);
+    assert.equal(await page.locator('#designApp .menu-strip button[onclick*="openDeptExecReportStep3"]:visible').count(),0);
     await page.locator('#r23ManagerTools_design button').filter({hasText:'تفويض إدارة العمل'}).click();
     await d.locator('form').waitFor();
     assert.equal(await page.evaluate(()=>MoshWorkDelegations.departmentFor('editing')),undefined);

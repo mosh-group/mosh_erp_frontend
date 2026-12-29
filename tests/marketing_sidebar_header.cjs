@@ -7,9 +7,10 @@ async function checkMarketing() {
   nav.link.click();
   assert.deepEqual(nav.calls, ['marketing', 'running/marketing']);
   nav.refresh();
-  assert.equal(nav.buttons[0], nav.native, 'Retain the native header controls');
-  nav.find('subtasks').onclick();
-  assert.equal(nav.view.dataset.departmentTaskKind, 'subtask');
+  assert.deepEqual(nav.buttons, [nav.native], 'Retain only the native header controls');
+  nav.running.onclick();
+  assert.equal(nav.calls.at(-1), 'running/marketing');
+  assert.equal(nav.view.dataset.departmentTaskKind ?? 'main', 'main');
   nav.permissions.add('dashboard');
   nav.window.goApp = async () => true;
   await nav.window.MoshSidebar09.openLinkedSection('marketing');

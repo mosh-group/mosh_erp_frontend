@@ -2376,13 +2376,18 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
        <div class="field" style="grid-column:1 / -1"><label><span data-mosh-language-label="Customer information"><span data-mosh-arabic-source>معلومات العميل</span></span></label><div id="fCustomerInfo" class="customer-info-box">${customerInfoMarkup(q.customerInfo || findCustomer(q.customer))}</div></div>
        <div class="field"><label><span data-mosh-language-label="Handover Date"><span data-mosh-arabic-source>تاريخ التسليم</span></span></label><input id="fExpiration" class="mosh-date" type="text" placeholder="YYYY-MM-DD" value="${q.expiration||''}" onfocus="pushQuoteUndo();this.type='date';this.showPicker&&this.showPicker()" onchange="updateWorkingField('expiration',this.value)" onblur="if(!this.value)this.type='text'"></div>
        <div class="field"><label><span data-mosh-language-label="Payment terms"><span data-mosh-arabic-source>شروط السداد</span></span></label><input id="fPaymentTerms" value="${esc(q.paymentTerms)}" onfocus="pushQuoteUndo()" oninput="updateWorkingField('paymentTerms',this.value)"></div>
+       <div class="field"><label for="fQuoteCurrency"><span data-mosh-language-label="Quotation currency"><span data-mosh-arabic-source>عملة العرض</span></span></label>
+        <select id="fQuoteCurrency" onfocus="pushQuoteUndo()" onchange="updateWorkingField('quoteBuilder',{...getQ().quoteBuilder,currency:this.value})">
+         <option value="">غير محددة</option>
+         ${['SYP','USD','AED','SAR','EUR'].map(code=>'<option value="'+code+'" '+((q.quoteBuilder?.currency??q.currency)===code?'selected':'')+'>'+code+'</option>').join('')}
+        </select></div>
       </div>
 
       <div class="tabs">
        <button class="tab active" onclick="switchTab('orderLines',this)"><span data-mosh-language-label="Request items"><span data-mosh-arabic-source>بنود الطلب</span></span></button>
        <button class="tab" onclick="switchTab('optionalProducts',this)"><span data-mosh-language-label="Optional services"><span data-mosh-arabic-source>الخدمات الاختيارية</span></span></button>
        <button class="tab" onclick="switchTab('otherInfo',this)"><span data-mosh-language-label="Other information"><span data-mosh-arabic-source>معلومات أخرى</span></span></button>
-       <button class="tab" onclick="switchTab('quoteBuilder',this)"><span data-mosh-language-label="PDF builder"><span data-mosh-arabic-source>منشئ PDF</span></span></button>
+       <button class="tab" onclick="switchTab('quoteBuilder',this)"><span data-mosh-language-label="Print design"><span data-mosh-arabic-source>المطبوعات</span></span></button>
       </div>
 
       <div id="orderLines" class="tabpage active">
@@ -2439,9 +2444,10 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
       </div>
 
       <div id="quoteBuilder" class="tabpage">
-       <div class="builder-box"><b><span data-mosh-language-label="PDF headers"><span data-mosh-arabic-source>رؤوس PDF</span></span></b><p class="muted"><span data-mosh-language-label="Choose covers or introductory pages to include with the quotation."><span data-mosh-arabic-source>اختيار أغلفة أو صفحات افتتاحية تُدمج مع عرض السعر.</span></span></p><button class="btn" onclick="toggleBuilder('header')"><span data-mosh-language-label="+ Add PDF header"><span data-mosh-arabic-source>+ إضافة رأس PDF</span></span></button></div>
-       <div class="builder-box"><b><span data-mosh-language-label="PDF footers"><span data-mosh-arabic-source>تذييلات PDF</span></span></b><p class="muted"><span data-mosh-language-label="General terms or closing pages to append after the quotation details."><span data-mosh-arabic-source>الشروط العامة أو صفحات ختامية تُدمج بعد تفاصيل العرض.</span></span></p><button class="btn" onclick="toggleBuilder('footer')"><span data-mosh-language-label="+ Add PDF footer"><span data-mosh-arabic-source>+ إضافة تذييل PDF</span></span></button></div>
-       <div class="muted"><span data-mosh-language-label="Current selection:"><span data-mosh-arabic-source>المحدد حاليًا:</span></span> ${(window.MoshLanguage?window.MoshLanguage.uiHtml((((q.quoteBuilder.headers||[]).join('، '))||(window.MoshLanguage.uiCaption('لا شيء',"None")))):((q.quoteBuilder.headers||[]).join('، ')||'لا شيء'))} / ${(window.MoshLanguage?window.MoshLanguage.uiHtml((((q.quoteBuilder.footers||[]).join('، '))||(window.MoshLanguage.uiCaption('لا شيء',"None")))):((q.quoteBuilder.footers||[]).join('، ')||'لا شيء'))}</div>
+       <div class="builder-box">
+        <button type="button" class="btn" onclick="MoshSalesStationery.openSettings('quote')"><span data-mosh-language-label="Print design"><span data-mosh-arabic-source>هوية المطبوعات</span></span></button>
+        <p class="muted"><span data-mosh-language-label="The design is shared by all sales quotations."><span data-mosh-arabic-source>ينطبق هذا التصميم على كل عروض أسعار المبيعات.</span></span></p>
+       </div>
       </div>
     </div>
    </div>
@@ -4180,8 +4186,7 @@ function productiveTaskManager(key){
 }
 function productiveRunningTaskKind(key,manager=productiveTaskManager(key)){
  const kind=document.getElementById(getProductiveConfig(key)?.appId)?.dataset?.departmentTaskKind;
- if(manager)return kind==='personal'?'personal':'main';
- return kind==='subtask'?'subtask':'main';
+ return manager&&kind==='personal'?'personal':'main';
 }
 function productiveRunningPage(key,kind){return 'prod_'+key+(kind==='personal'?'_personal':'_running');}
 function getProductiveRunningFilters(key,kind){
@@ -4199,15 +4204,9 @@ function getProductiveRunningFilters(key,kind){
 function setProductiveRunningFilter(key,type,value){
  const kind=productiveRunningTaskKind(key),filters=getProductiveRunningFilters(key,kind);
  if(type==='employee'||type==='status')filters[type]=value||'all';
- if(type==='customer')filters.customer=value;
- if(type==='subtasksOnly'){
-  if(productiveTaskManager(key))filters.subtasksOnly=value===true;
-  else{
-   const root=document.getElementById(getProductiveConfig(key).appId);
-   root.dataset.departmentTaskKind=value?'subtask':'main';
-   window.MoshUI15?.tabState?.(key,value?'subtasks':'running');
-  }
- }
+ else if(type==='customer')filters.customer=value;
+ else if(type==='subtasksOnly')filters.subtasksOnly=value===true;
+ else return;
  resetAppListPage(productiveRunningPage(key,kind));
  renderProductiveRunningTasks(key);
 }
@@ -4368,7 +4367,7 @@ function renderProductiveRunningTasks(key){
 if(window.MoshPermissions38?.ownTasksOnly?.(key))return window.MoshPermissions38.renderMine(key);
 const cfg=getProductiveConfig(key);if(!cfg)return;const box=document.getElementById(cfg.workspaceId);if(!box)return;setProductiveTopTab(key,'running');
 const manager=productiveTaskManager(key);
-const kind=productiveRunningTaskKind(key,manager),subtasks=kind==='subtask',personal=kind==='personal';
+const kind=productiveRunningTaskKind(key,manager),personal=kind==='personal';
 const includeUnassigned=!manager&&((key==='marketing'&&canViewUnassignedMarketingTasks())||canViewUnassignedProductionTasks(key,cfg.department));
 const list=manager?productiveManagerList(cfg.department,manager,personal):null;
 const departmentTasks=list?[]:(state.salesTasks||[]).filter(t=>t.department===cfg.department);
@@ -4380,7 +4379,7 @@ const all=productiveWithParentTitles(list?list.tasks:departmentTasks.filter(t=>{
 }).concat(teams?.grouped || []));
 const filters=getProductiveRunningFilters(key,kind),people=list?list.people:getProductiveTeamPeople(key);
 const employee=people.some(person=>(person.value??person.name)===filters.employee)?filters.employee:'all';
-const status=filters.status||'all',customer=filters.customer||'',subtasksOnly=manager?!!filters.subtasksOnly:subtasks;
+const status=filters.status||'all',customer=filters.customer||'',subtasksOnly=!!filters.subtasksOnly;
 const selected=all.filter(task=>(!customer||productiveTaskCustomer(task)===customer)
  && (!subtasksOnly||productiveIsSubtask(task))
  && (employee==='all'||(manager?productiveEmployeeMatches(task,employee):(task.teamMembers||[task]).some(member=>normalizeStaffName(member.assignee)===employee)))

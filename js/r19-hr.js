@@ -966,6 +966,7 @@
   function navButton(parent,id,label,action,requestDepartment,show,rail,english) {
     if (!parent) return;
     let container = document.getElementById(id), button;
+    const visibilityChanged = !container || container.hidden !== !show;
     if (!container) {
       container = document.createElement(rail ? 'button' : 'div'); container.id = id; container.className = rail ? 'r19-hr-rail-action' : 'menu r19-hr-nav-slot';
       if (rail) { container.type = 'button'; button = container; } else { button = document.createElement('button'); button.type = 'button'; button.className = 'design-menu-btn'; container.append(button); }
@@ -976,6 +977,7 @@
     if (container.hidden !== !show) container.hidden = !show;
     const display = show ? '' : 'none';
     if (container.style.display !== display) container.style.display = display;
+    return visibilityChanged;
   }
   function mount() {
     mountDailyPresence(presenceRefreshPending);
@@ -985,13 +987,13 @@
     const identity = userId();
     if (identity && initialAttemptIdentity !== identity) { initialAttemptIdentity = identity; readSnapshot().catch(() => {}); }
     const departments = myDepartments(), caps = capabilities();
+    let requestNavChanged = false;
     Object.entries(DEPARTMENTS).forEach(([key,name]) => {
       const menu = document.getElementById(key+'App')?.querySelector('.menu-strip'); if (!menu) return;
       const visible = caps.requestDisciplinary === true && departments.includes(name);
-      navButton(menu,'r19HRNew-'+key,'طلب خصم أو عقوبة','new',name,visible,false);
-      navButton(menu,'r19HRTrack-'+key,'متابعة الطلبات','inbox','',visible,false);
-      navButton(menu,'r19HRAtt-'+key,'تقرير حضور القسم','attendance','',visible,false);
+      if (navButton(menu,'r19HRNew-'+key,'طلب خصم أو عقوبة','new',name,visible,false)) requestNavChanged = true;
     });
+    if (requestNavChanged) document.dispatchEvent(new CustomEvent('mosh:r19-request-nav-change'));
     const count = status => rows().filter(record => record.status === status && record.canReview).length;
     const hr = document.getElementById('hrProNav');
     const hrSuffix = count('pending_hr') ? ' · '+count('pending_hr') : '';

@@ -862,7 +862,9 @@ function setPage(p){setStockZoom(false);leaveStockList();page=p;q='';render();wi
 act.tab=setPage
 function render(){
  const incoming=S.offers.filter(o=>o.submitted&&!o.closed).length
- $('#tabs').innerHTML=[['stock','التوفّر','CalendarDays'],['offers','العروض','FileText'],['pricing','التسعير','NotepadText'],['book','الحجوزات','ClipboardCheck']].map(([p,t,i])=>btn('tab',t+(p==='offers'&&incoming?` <span class="count bright">${incoming}</span>`:''),i,'navitem '+(page===p?'active':''),p)).join('')+`<div class="grow"></div><span class="mode">${ic(offline?'Monitor':'LockKeyhole')}<span>${memory?'تجربة بلا حفظ':offline?'نسخة محلية':S.publicBase?'متصل بالخادم':'خادم محلي'}</span></span>`
+ const mode=memory?'تجربة بلا حفظ':offline?'نسخة محلية':S.publicBase?'':'خادم محلي'
+ const badge=mode?`<div class="grow"></div><span class="mode">${ic(offline?'Monitor':'LockKeyhole')}<span>${mode}</span></span>`:''
+ $('#tabs').innerHTML=[['stock','التوفّر','CalendarDays'],['offers','العروض','FileText'],['pricing','التسعير','NotepadText'],['book','الحجوزات','ClipboardCheck']].map(([p,t,i])=>btn('tab',t+(p==='offers'&&incoming?` <span class="count bright">${incoming}</span>`:''),i,'navitem '+(page===p?'active':''),p)).join('')+badge
  foot.hidden=page!=='stock'||!S.companies.length
  if(page==='stock')stock();else if(page==='pricing')pricePage();else cards()
 }
