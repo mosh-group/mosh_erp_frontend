@@ -51,6 +51,9 @@ const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Creden
 async function fixture(page,key){
  const boot=bootstrap(key),errors=[],operations=[],failed=[];
  let boards=inventory(),access=boot.user.canManageSalesBoards;
+ if(key==='admin'){
+   boards.boards=[];boards.companies[0].name='ميديا أب';boards.publicBase='erp';boards.quotes=[];
+ }
  page.on('pageerror',e=>errors.push(e.message));
  await fixtureSignIn(page,()=>boot);
  await page.context().route('**/*',async route=>{
@@ -192,6 +195,24 @@ async function verify(browser,key){
     if(hasSales)await tab.click();
     else {assert.equal(await nav.isVisible(),false);await shortcut.click();}
     const pick=frame.locator('[data-pick="b1f0"]');
+    if(key==='admin'){
+      await frame.locator('[data-a="settings"]').click();
+      const sample=inventory();
+      sample.companies[0].name='ميديا أب';
+      sample.offers=[{id:'do-not-import'}];
+      const source='<script>window.MOSH_LOCAL='+JSON.stringify(sample)+';window.MOSH_PREVIEW="";throw new Error("must never execute")</script>';
+      await frame.locator('#starterFile').setInputFiles({name:'sample.html',mimeType:'text/html',buffer:Buffer.from(source)});
+      await frame.locator('#sub [data-a=yes]').click();
+      await pick.waitFor();
+      assert.equal(f.boards.revision,1);
+      assert.equal(f.boards.offers.length,0);
+      assert.equal(f.boards.boards.length,3);
+      await frame.locator('[data-a="settings"]').click();
+      await frame.locator('#dialog[open]').waitFor();
+      assert.equal(await frame.locator('#starterFile').count(),0);
+      await frame.locator('#dialog [data-a="close"]').first().click();
+      console.log('PASS private catalogue import and duplicate prevention');
+    }
     await pick.waitFor();assert.equal(await frame.locator('#stockBody tr').count(),4);
     assert.ok(f.operations.includes('GET /api/sales/boards/state'));
     await pick.click();assert.equal(await pick.isChecked(),true);
@@ -205,7 +226,7 @@ async function verify(browser,key){
       await frame.locator('#client').fill('عميل تجريبي');
       await frame.locator('[data-a="saveOffer"]').click();
       await frame.locator('#review').waitFor();
-      assert.equal(f.boards.revision,1);assert.equal(f.boards.offers.length,1);
+      assert.equal(f.boards.revision,2);assert.equal(f.boards.offers.length,1);
       assert.equal(f.boards.offers[0].client,'عميل تجريبي');assert.equal(f.boards.offers[0].items.length,1);
       assert.equal(f.boards.offers[0].items[0].face,'b1f0');
     }else if(key==='gm'){
