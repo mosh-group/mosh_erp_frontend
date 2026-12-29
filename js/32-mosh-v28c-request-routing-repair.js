@@ -39,6 +39,19 @@ function repairOne(r){
 function repairAll(doSave=true){let changed=false;arr(state.hrProRequests).forEach(r=>{if(repairOne(r))changed=true;});if(changed&&doSave){try{save()}catch(e){console.error('Request routing repair save failed',e);}}try{MoshManagerApprovals28?.refresh()}catch(e){}try{MoshRequestResults28B?.refresh()}catch(e){}return changed;}
 const previousSubmit=window.hrProSubmitRequest;
 if(typeof previousSubmit==='function')window.hrProSubmitRequest=function(){const result=previousSubmit.apply(this,arguments);setTimeout(()=>repairAll(true),0);return result;};
+// Wrap the final routed decisions as well as HR's staff-record commands. A second
+// click can otherwise reach the next approval stage while the first save is pending.
+for(const name of ['saveStaffProfile','hrAddLeaveRecord','hrAddAttendance','hrAddDisciplinary',
+ 'hrAddReward','hrSavePerformanceCoefficient','hrAdvanceApproval','setDepartmentManager',
+ 'hrRequestTermination','hrProCycleRequisition','hrProApproveRequest','hrProRejectRequest']){
+ const command=window[name];
+ if(typeof command!=='function')continue;
+ const action=['hrProApproveRequest','hrProRejectRequest'].includes(name)?'hr-request-decision':name;
+ window[name]=function(...args){
+  const key=JSON.stringify(['hr-record',window.MoshApi?.user?.id,action,String(args[0]??'')]);
+  return window.MoshActionGuard.observe(window.MoshActionGuard.run(key,()=>command.apply(this,args)));
+ };
+}
 window.MoshRequestRouting28C={repair:()=>repairAll(true),version:'28C'};
 function init(){repairAll(true);setTimeout(()=>repairAll(true),600);setTimeout(()=>repairAll(true),1800);}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();

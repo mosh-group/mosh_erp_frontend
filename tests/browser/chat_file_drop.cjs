@@ -141,7 +141,9 @@ async function exercise(browser, kind) {
   } finally { await page.close(); }
 }
 
-(async () => {
+module.exports = {fixture};
+
+if (require.main === module) (async () => {
   const browser = await chromium.launch({channel:process.env.MOSH_TEST_BROWSER || 'chrome', headless:true,
     args:['--disable-background-networking','--disable-sync']});
   try {

@@ -274,12 +274,13 @@ function mount(host,opts) {
   return false;
  }
  function key(event) {
-  if(event.isComposing||event.keyCode===229)return;
+  if(event.defaultPrevented||event.isComposing||event.keyCode===229)return;
   if(event.key==='Escape'&&cancel()){event.stopPropagation();event.preventDefault();return;}
   if(event.target!==entry||!live())return;
   if(event.key==='Enter'){
    if(event.shiftKey||event.altKey||(!event.metaKey&&!event.ctrlKey&&window.matchMedia?.('(pointer: coarse)').matches))return;
    event.preventDefault();
+   event.stopPropagation();
    if(!event.repeat)void submit();
   }
  }

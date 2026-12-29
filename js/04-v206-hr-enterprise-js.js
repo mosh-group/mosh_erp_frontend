@@ -184,6 +184,26 @@ function hrProServiceField(id,name,label,control,wide=false){
  return '<div class="hr-pro-form-field'+(wide?' full':'')+'"><label for="'+id+'">'+hrProSystemCaption(label)+'</label>'+
   control.replace('__FIELD__','id="'+id+'" name="'+name+'"')+'</div>';
 }
+const hrProPendingRequests=new Set();
+function hrProRequestKey(type,mode){
+ return JSON.stringify([window.MoshApi?.user?.id,type,mode]);
+}
+function hrProLockRequest(type,mode,button){
+ const key=hrProRequestKey(type,mode);
+ const modal=button?.closest('#hrProModalRoot');
+ if(!modal||button.disabled||hrProPendingRequests.has(key))return null;
+ const controls=[...modal.querySelectorAll('.hr-pro-modal-head button,.hr-pro-modal-foot button')].filter(control=>!control.disabled);
+ hrProPendingRequests.add(key);
+ modal.dataset.hrRequestPending='';
+ button.setAttribute('aria-busy','true');
+ for(const control of controls)control.disabled=true;
+ return ()=>{
+  hrProPendingRequests.delete(key);
+  delete modal.dataset.hrRequestPending;
+  button.removeAttribute('aria-busy');
+  for(const control of controls)control.disabled=false;
+ };
+}
 async function hrProOpenMonthlyAdvance(){
  const api=window.MoshApi,who=api?.user?.id,employeeId=api?.user?.employeeId;
  if(!who)return;
@@ -215,18 +235,21 @@ async function hrProOpenMonthlyAdvance(){
   const payload={type:'advance',employeeId:String(employeeId),reason:reason.value.trim(),data:{amount:amount.value,currency:limit.currency}};
   const signature=JSON.stringify(payload);
   if(attempt?.signature!==signature)attempt={signature,id:'HRR/'+crypto.randomUUID()};
-  button.disabled=true;
+  const release=hrProLockRequest('advance','self',button);
+  if(!release)return;
   say('');
   try{
    const saved=await api.request('/hr-requests',{method:'POST',headers:{'Idempotency-Key':attempt.id},body:{...payload,id:attempt.id}});
    if(api.user?.id!==who)return;
    if(saved?.id!==attempt.id||!Number.isInteger(saved._version))throw new Error('تعذّر تأكيد إرسال طلب السلفة.');
    api.acceptServerChanges([{resource:'hr-requests',id:saved.id,data:saved}],who);
-   if(form.isConnected)hrProCloseModal();
-   renderEmployeePortal();
-   window.MoshEmployeePortal20?.openSection('requests');
+   if(form.isConnected){
+    hrProCloseModal();
+    renderEmployeePortal();
+    window.MoshEmployeePortal20?.openSection('requests');
+   }
   }catch(error){if(current())say(error.message||'تعذّر تأكيد إرسال طلب السلفة.');}
-  finally{button.disabled=false;}
+  finally{release();}
  };
 }
 function hrProOpenAttendanceCorrection(){
@@ -417,8 +440,8 @@ async function hrProSendLeaveRequest(type,mode,data){
  const reportInput=type==='sick_leave'?document.getElementById('hrReqMedicalReport'):null;
  const file=reportInput?.files[0];
  if(type==='sick_leave'&&!file)throw new Error('يرجى إرفاق تقرير طبي قبل إرسال الإجازة المرضية.');
- button.disabled=true;
- button.setAttribute('aria-busy','true');
+ const release=hrProLockRequest(type,mode,button);
+ if(!release)return false;
  const progress=reportInput?button.parentElement.querySelector('#hrReqMedicalStatus'):null;
  if(reportInput)reportInput.disabled=true;
  try{
@@ -440,9 +463,11 @@ async function hrProSendLeaveRequest(type,mode,data){
   const options={method:'POST',headers:{'Idempotency-Key':id},body:{id,...payload}};
   hrProMedicalProgress(progress,'جارٍ إرسال طلب الإجازة…');
   const saved=await api.request('/hr-requests',options);
+  if(String(api.user?.id||'')!==ownerId)return false;
   if(saved?.id!==id||!Number.isInteger(Number(saved._version)))throw new Error('تعذّر تأكيد إرسال طلب الإجازة. أعد المحاولة من النموذج.');
   api.acceptServerChanges([{resource:'hr-requests',id,data:saved}],ownerId);
-  if(button.isConnected)hrProCloseModal();
+  if(!button.isConnected)return true;
+  hrProCloseModal();
   hrProUpdateEmployeeServiceStatus();
   if(document.getElementById('employeePortalApp')?.classList.contains('active'))renderEmployeePortal();
   if(document.getElementById('hrApp')?.classList.contains('active'))openHRPro('requests');
@@ -450,8 +475,7 @@ async function hrProSendLeaveRequest(type,mode,data){
  }finally{
    hrProMedicalProgress(progress,'');
    if(reportInput)reportInput.disabled=false;
-   button.removeAttribute('aria-busy');
-   button.disabled=false;
+   release();
  }
 }
 
@@ -599,7 +623,7 @@ function hrProOpenRequestDetails(id){const r=(state.hrProRequests||[]).find(x=>S
 async function hrProApproveRequest(id){const r=(state.hrProRequests||[]).find(x=>String(x.id)===String(id));if(!r||r.status!=='pending'||(r.type==='profile_photo_change'&&!hrProCanDecideRequest(r)))return;r.history=r.history||[];r.history.push({action:'approved_stage',stage:hrProRequestStage(r),by:currentUserDisplayName(),time:new Date().toISOString()});if((r.stageIndex||0)>=(r.route||[]).length-1){r.status='approved';r.completedAt=new Date().toISOString();hrProApplyRequest(r)}else r.stageIndex=(r.stageIndex||0)+1;await save();hrProCloseModal();openHRPro('requests');hrProUpdateEmployeeServiceStatus()}
 async function hrProRejectRequest(id){const r=(state.hrProRequests||[]).find(x=>String(x.id)===String(id));if(!r||(r.type==='profile_photo_change'&&!hrProCanDecideRequest(r)))return;const note=prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('سبب الرفض:'))??(window.MoshLanguage.uiCaption('سبب الرفض:',"Reason for refusal:")))):(window.MoshLanguage?.english('سبب الرفض:') ?? 'سبب الرفض:'))),'');if(note===null)return;r.status='rejected';r.completedAt=new Date().toISOString();r.history=r.history||[];r.history.push({action:'rejected',stage:hrProRequestStage(r),by:currentUserDisplayName(),time:new Date().toISOString(),note});await save();hrProCloseModal();openHRPro('requests');hrProUpdateEmployeeServiceStatus()}
 function hrProApplyRequest(){ /* Applied atomically by Laravel after final approval. */ }
-function hrProShowModal(inner){hrProCloseModal();const d=document.createElement('div');d.id='hrProModalRoot';d.className='hr-pro-modal-backdrop';d.innerHTML=`<div class="hr-pro-modal">${inner}</div>`;d.addEventListener('click',e=>{if(e.target===d)hrProCloseModal()});document.body.appendChild(d)}
+function hrProShowModal(inner){hrProCloseModal();const d=document.createElement('div');d.id='hrProModalRoot';d.className='hr-pro-modal-backdrop';d.innerHTML=`<div class="hr-pro-modal">${inner}</div>`;d.addEventListener('click',e=>{if(e.target===d&&!d.hasAttribute('data-hr-request-pending'))hrProCloseModal()});document.body.appendChild(d)}
 function hrProCloseModal(){document.getElementById('hrProModalRoot')?.remove()}
 function hrProAddRequisition(){const title=prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('المسمى الوظيفي المطلوب:'))??(window.MoshLanguage.uiCaption('المسمى الوظيفي المطلوب:',"Required job title:")))):(window.MoshLanguage?.english('المسمى الوظيفي المطلوب:') ?? 'المسمى الوظيفي المطلوب:'))),'');if(!title)return;const department=prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('القسم:'))??(window.MoshLanguage.uiCaption('القسم:',"Department:")))):(window.MoshLanguage?.english('القسم:') ?? 'القسم:'))),'');const headcount=Math.max(1,Number(prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('عدد الشواغر:'))??(window.MoshLanguage.uiCaption('عدد الشواغر:',"Number of vacancies:")))):(window.MoshLanguage?.english('عدد الشواغر:') ?? 'عدد الشواغر:'))),'1'))||1);state.hrRecruitmentRequisitions.push({id:'JOB/'+Date.now(),title,department,headcount,status:'open',approved:true,createdAt:new Date().toISOString(),createdBy:currentUserDisplayName(),candidates:[]});hrProSaveAndRefresh('recruitment')}
 function hrProAddCandidate(jobId){const j=(state.hrRecruitmentRequisitions||[]).find(x=>String(x.id)===String(jobId));if(!j)return;const name=prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('اسم المرشح:'))??(window.MoshLanguage.uiCaption('اسم المرشح:',"Name of candidate:")))):(window.MoshLanguage?.english('اسم المرشح:') ?? 'اسم المرشح:'))),'');if(!name)return;const contact=prompt(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('الهاتف أو البريد:'))??(window.MoshLanguage.uiCaption('الهاتف أو البريد:',"Telephone or post:")))):(window.MoshLanguage?.english('الهاتف أو البريد:') ?? 'الهاتف أو البريد:'))),'')||'';j.candidates=j.candidates||[];j.candidates.push({id:'CAN/'+Date.now(),name,contact,stage:'screening',createdAt:new Date().toISOString()});hrProSaveAndRefresh('recruitment')}

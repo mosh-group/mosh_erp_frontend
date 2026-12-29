@@ -65,7 +65,7 @@ function setup({mobile=false,submit,record}={}) {
  });
  const entry=root.querySelector('[data-scc-entry]');
  const click=(scc,index=0)=>root.events.click({target:{closest:()=>({dataset:{scc,index}})}});
- const key=options=>root.events.keydown({key:'Enter',target:entry,preventDefault(){},...options});
+ const key=options=>root.events.keydown({key:'Enter',target:entry,preventDefault(){},stopPropagation(){},...options});
  return {composer,root,host,document,initialDocumentEvents,window,entry,sent,errors,released,recorders,click,key};
 }
 
@@ -90,13 +90,31 @@ test('staff chat sends an explicit reply once and preserves it plus files and te
 test('keyboard shortcuts respect mobile, IME, Shift+Enter and explicit desktop Enter',async()=>{
  const c=setup(),phone=setup({mobile:true});
  for(const s of [c,phone]){
-  s.composer.insert('سلام');s.key({isComposing:true});s.key({shiftKey:true});s.key({repeat:true});
+  s.composer.insert('سلام');s.key({isComposing:true});s.key({shiftKey:true});s.key({repeat:true});s.key({defaultPrevented:true});
   assert.equal(s.sent.length,0);s.key();
  }
  assert.equal(c.sent.length,1);assert.equal(phone.sent.length,0);
  phone.click('send');assert.equal(phone.sent.length,1);
  await tick();
  assert.equal(phone.entry.value,'');
+});
+
+test('staff chat holds the same send for Enter and click until a slow request settles',async()=>{
+ let finish;
+ const c=setup({submit:()=>new Promise(resolve=>{finish=resolve;})});
+ c.composer.insert('تأكيد');
+ c.key();c.click('send');c.key();
+ assert.equal(c.sent.length,1);
+ assert.equal(c.composer.busy(),true);
+ assert.equal(c.entry.disabled,true);
+ finish(false);await tick();
+ assert.equal(c.entry.value,'تأكيد');
+ assert.equal(c.entry.disabled,false);
+ c.click('send');c.key();
+ assert.equal(c.sent.length,2);
+ finish(true);await tick();
+ assert.equal(c.entry.value,'');
+ assert.equal(c.composer.busy(),false);
 });
 
 test('files are staged, deduplicated and validated without uploading on drop or paste',async()=>{

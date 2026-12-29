@@ -12,10 +12,13 @@ let epoch=0;const dialogs=new Set();
 const snapshot=()=>({owner:owner(),epoch}),guard=s=>{if(!s?.owner||s.owner!==owner()||s.epoch!==epoch)throw new Error('تغير حساب الدخول؛ افتح النافذة من حسابك الحالي.');};
 async function request(path,options={},s=snapshot()){guard(s);const result=await window.MoshApi.request(path,options);guard(s);return result;}
 async function commit(holder,path,body,method='POST',s=snapshot()){
+ guard(s);
  const signature=JSON.stringify([path,body,method]);if(holder.pending&&holder.pending.signature!==signature)throw new Error('نتيجة الإرسال السابق غير مؤكدة. أعد نفس الإرسال أو حدّث السجل قبل تغييره.');
- holder.pending??={signature,body:{...body,requestId:uid()}};
- try{const result=await request(path,{method,body:holder.pending.body},s);holder.pending=null;return result;}
- catch(e){if(e.status&&e.status<500&&![408,429].includes(e.status))holder.pending=null;throw e;}
+ const command=holder.pending??={signature,body:{...body,requestId:uid()}};
+ return window.MoshActionGuard.run(command,async()=>{
+  try{const result=await request(path,{method,body:command.body},s);holder.pending=null;return result;}
+  catch(e){if(e.status&&e.status<500&&![408,429].includes(e.status))holder.pending=null;throw e;}
+ });
 }
 function dialog(id,title,html,dirty=false){const d=window.MoshUI19.dialog(id,title,`<div class="r34">${html}</div>`,{wide:true,dirty});d.classList.add('r34-dialog');dialogs.add(id);return d;}
 function close(id){window.MoshUI19.close(id,true);dialogs.delete(id);}
