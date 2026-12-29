@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  function mount(host, {kind, options, onChange, privateCustomer = false}) {
+  function mount(host, {kind, options, onChange, splitPayment, privateCustomer = false}) {
     const t = (ar, en) => document.documentElement.lang === 'en' ? en : ar;
     const quote = kind === 'quote';
     const notify = () => onChange(options);
@@ -126,11 +126,16 @@
         select.dataset.sd = prefix + 'preset';
         element(select, 'option', t('صياغة خاصة', 'Custom wording')).value = 'custom';
         for (const [value, label] of choices) element(select, 'option', label).value = value;
-        select.value = choices.find(choice => choice[2] === item.body)?.[0] || 'custom';
+        select.value = item.preset || choices.find(choice => choice[2] === item.body)?.[0] || 'custom';
         if (select.value === 'custom') custom.set(item, item.body);
         select.addEventListener('change', () => {
           const preset = choices.find(choice => choice[0] === select.value);
           item.body = preset ? preset[2] : custom.get(item) ?? item.body;
+          delete item.preset;
+          if (item.key==='payment' && splitPayment && ['half','approve'].includes(select.value)) {
+            item.preset=select.value;
+            item.body=splitPayment(item.preset);
+          }
           body.value = item.body;
           notify();
         });
@@ -139,6 +144,7 @@
         id: prefix + 'body', rows: 4,
         after(value) {
           if (select) {
+            delete item.preset;
             custom.set(item, value);
             select.value = 'custom';
           }
@@ -166,6 +172,7 @@
         });
         if (terms) {
           wording(fields, item, prefix);
+          if (item.key==='payment') element(fields,'p',t('تتحدّث مبالغ الدفعتين مع الإجمالي. عند تعديل النص يدويّاً تبقى صياغتك كما كتبتها.','Split payments track the total. Editing the wording freezes your text.'),'sd-hint');
         } else {
           field(fields, item, 'date', t('موعد التسليم', 'Delivery date'), {id: prefix + 'date', type:'date'});
           field(fields, item, 'body', t('ما يتسلّمه العميل', 'Deliverables'), {id: prefix + 'body', rows: 3});
@@ -175,6 +182,8 @@
             const old = original.get(item);
             item.title = old.title;
             item.body = old.body;
+            if (old.preset) item.preset=old.preset;
+            else delete item.preset;
             custom.delete(item);
             itemEditor(row, item, index);
             notify();

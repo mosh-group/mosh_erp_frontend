@@ -405,7 +405,7 @@
       host.setAttribute('data-mosh-record','');
       host.setAttribute('aria-label',t('تخصيص هذا المستند','Customize this document'));
       window.MoshSalesDocumentUI.mount(host,{
-        kind:doc,options:opts.draft,privateCustomer:opts.privateCustomer,
+        kind:doc,options:opts.draft,privateCustomer:opts.privateCustomer,splitPayment:opts.splitPayment,
         onChange:()=>{
           if (closed || busy) return;
           notice();

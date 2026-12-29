@@ -15,6 +15,13 @@
   const term = (key,title,body) => ({key,title,body:text(body),enabled:!!text(body)});
   const printableDate = iso => text(iso).split('-').reverse().join('/');
 
+  function issueDay(value) {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text(value))) return text(value);
+    const date=value ? new Date(value) : new Date();
+    if (!Number.isFinite(date.valueOf())) return text(value);
+    return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+  }
+
   function card(d) {
     // Do not look up a real customer when editing the shared design.
     if (d.salesExample) return d.customerInfo || {};
@@ -39,6 +46,8 @@
       }
       for (const [key,label] of contractTerms) terms.push(term(key,label,d[key]));
     } else terms.push(term('notes','ملاحظات',d.notes));
+    terms.push({...term('media','تكاليف النشر','لا تشمل القيمة تكاليف الترويج المدفوع أو شراء المساحات الإعلانية.'),enabled:false});
+    if (!contract) terms.push({...term('acceptance','اعتماد العرض','يُرجى تأكيد الموافقة بالبريد الإلكتروني مع ذكر رقم العرض.'),enabled:false});
     return {
       version:1, project:contract?'':text(d.title), client:text(c.legalName || d.customer || c.name),
       contact:text(contract ? d.customerRepresentative ?? c.contact : c.contact),
@@ -68,6 +77,10 @@
         if (!item) continue;
         if (own(saved,'title')) item.title=text(saved.title);
         if (own(saved,'body')) item.body=text(saved.body);
+        if (item.key==='payment' && ['half','approve'].includes(saved.preset)) {
+          item.preset=saved.preset;
+          item.body=window.MoshSalesStationeryRender.splitPayment(kind,d,item.preset);
+        }
         if (typeof saved.enabled==='boolean') item.enabled=saved.enabled;
       }
       o.stages=(Array.isArray(p.stages)?p.stages:[]).filter(Boolean).map(s=>({
@@ -81,7 +94,7 @@
   }
   function resolve(kind,d) {
     const o=options(kind,d), contract=kind==='contract';
-    o.issued=contract?d.createdAt:(d.deliveryDate||d.createdAt);
+    o.issued=issueDay(contract?d.createdAt:(d.deliveryDate||d.createdAt));
     o.end=d.expiration;
     if (!o.showIntro) o.intro='';
     for (const [key,shown] of Object.entries(o.visible)) {
@@ -114,9 +127,10 @@
     for (const t of o.terms) {
       const src=base.terms.find(u=>u.key===t.key);
       const row={key:t.key,enabled:t.enabled};
-      if (!src || src.body!==text(t.body)) row.body=text(t.body);
+      if (t.key==='payment' && ['half','approve'].includes(t.preset)) row.preset=t.preset;
+      else if (!src || src.body!==text(t.body)) row.body=text(t.body);
       if (!src || src.title!==text(t.title)) row.title=text(t.title);
-      if (!src || src.enabled!==t.enabled || own(row,'body') || own(row,'title')) p.terms.push(row);
+      if (!src || row.preset || src.enabled!==t.enabled || own(row,'body') || own(row,'title')) p.terms.push(row);
     }
     return p;
   }
@@ -149,7 +163,7 @@
     const clause=['billingCycle','paymentDueDays','paymentTerms'].includes(key)?'payment':
       ['autoRenew','renewalPeriod','noticeDays'].includes(key)?'renewal':key;
     const row=p.terms?.find(t=>t.key===clause);
-    if (row) { delete row.body; if (row.enabled) delete row.enabled; }
+    if (row) { delete row.body; delete row.preset; if (row.enabled) delete row.enabled; }
   }
   function switchCustomer(d,name) {
     if (d.customer===name) return;
@@ -163,5 +177,5 @@
       d.clientSignatory=d.clientSignatoryTitle=d.customerRepresentative=d.customerRepresentativeTitle='';
     }
   }
-  window.MoshSalesDocument=Object.freeze({options,resolve,isPrivate,snapshot,validate,formChanged,switchCustomer});
+  window.MoshSalesDocument=Object.freeze({options,resolve,isPrivate,snapshot,validate,formChanged,switchCustomer,issueDay});
 })();

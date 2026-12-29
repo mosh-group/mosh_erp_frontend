@@ -2573,7 +2573,7 @@ function applyQuoteTemplate(templateName){if(!workingQuote)return;const template
 if(template.validityDays && !workingQuote.salesPrint?.expires){
  const days=Number(template.validityDays)||0;
  if(days>0){
-  const base=new Date((workingQuote.deliveryDate||todayStr())+'T12:00:00Z');
+  const base=new Date((workingQuote.deliveryDate||window.MoshSalesDocument?.issueDay(workingQuote.createdAt)||todayStr())+'T12:00:00Z');
   if(Number.isFinite(base.valueOf())){
    base.setUTCDate(base.getUTCDate()+days);
    const settings=workingQuote.salesPrint??={version:1};

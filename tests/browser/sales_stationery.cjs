@@ -164,6 +164,7 @@ async function verify(browser) {
     assert.ok(contract.includes('QAPERSON') && !contract.includes('QAPHONE'));
     await ss('customize').click();
     await sd('terms.0.preset').selectOption('half');
+    assert.match(await sd('terms.0.body').inputValue(),/740/);
     await sd('terms.1.enabled').check();
     await sd('terms.1.preset').selectOption('two');
     await tab('stages').click();
@@ -198,9 +199,9 @@ async function verify(browser) {
     await tab('terms').click();
     await sd('terms.2.enabled').uncheck();
     await sd('addTerm').click();
-    await sd('terms.3.title').fill('QAEXTRA');
+    await sd('terms.5.title').fill('QAEXTRA');
     await resetMarkers();
-    await sd('terms.3.body').fill('QAEXTRABODY');
+    await sd('terms.5.body').fill('QAEXTRABODY');
     await ready('preview');
     const changed=await markers();
     assert.match(changed,/QAEXTRABODY/);

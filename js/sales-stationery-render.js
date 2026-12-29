@@ -24,6 +24,31 @@
   const font=(size,bold,face='body')=>(bold?'700 ':'400 ')+size+'px '+families[face]+',sans-serif';
   const role = (kind,i,count) => kind==='quote' ? 'quote' : i===0 ? 'first' : i===count-1 ? 'last' : 'middle';
   const currency = d => text(d.quoteBuilder?.currency ?? d.currency);
+  function lineValue(l,contract,optional=false) {
+    const qty=number(l.qty),price=number(l.price);
+    const discount=contract||optional?0:number(l.discount);
+    const net=qty*price*(1-discount/100),vat=optional||contract?0:net*number(l.tax)/100;
+    return {price,discount,net,vat};
+  }
+  // Use the same subtotal, discounts, tax and rounding as the PDF.
+  function splitPayment(kind,d,preset) {
+    const contract=kind==='contract';
+    let total=0,tax=0;
+    for (const l of Array.isArray(d.lines)?d.lines:[]) {
+      if (!contract && ['note','section'].includes(l.type)) continue;
+      const values=lineValue(l,contract);
+      total+=values.net;
+      tax+=values.vat;
+    }
+    total+=contract?total*number(d.taxRate)/100:tax;
+    const cents=Math.round(Number(money(total).replace(/,/g,''))*100);
+    const first=money(Math.ceil(cents/2)/100),second=money(Math.floor(cents/2)/100);
+    const at=contract||preset==='half'?'توقيع العقد':'اعتماد العرض';
+    if (cents<=0) return 'يسدّد العميل 50% من القيمة عند '+at+' و50% عند التسليم النهائي.';
+    const unit=currency(d),suffix=unit==='SYP'?' ليرة سورية جديدة':unit?' '+unit:'';
+    if (contract && first===second) return 'يسدّد العميل قيمة العقد على دفعتين متساويتين، قيمة كلّ منهما '+first+suffix+'.\nتستحقّ الدفعة الأولى عند توقيع العقد، والثانية عند تسلّم المواد النهائية.';
+    return first+suffix+' عند '+at+' و'+second+suffix+' عند تسليم المواد النهائية.';
+  }
   const clauses = [
     ['scopeText','نطاق العقد'],['moshObligations','التزامات موش جروب'],['clientObligations','التزامات العميل'],
     ['confidentiality','السرية'],['intellectualProperty','الملكية الفكرية'],['termination','إنهاء العقد'],
@@ -240,9 +265,7 @@
         }
         if(note)add(l.description,span-38,19,section,section?ink:secondary);
         else{
-          const qty=number(l.qty),price=number(l.price);
-          const discount=contract||optional?0:number(l.discount);
-          const net=qty*price*(1-discount/100),vat=optional||contract?0:net*number(l.tax)/100;
+          const {price,discount,net,vat}=lineValue(l,contract,optional);
           if(!optional){subtotal+=net;tax+=vat;priced=priced||price>0;}
           amounts.push(money(net+vat));
           if(hasTax)amounts.push(number(l.tax));
@@ -560,5 +583,5 @@
     }
     return result;
   }
-  window.MoshSalesStationeryRender={render,plan,defaults,currency};
+  window.MoshSalesStationeryRender={render,plan,defaults,currency,splitPayment};
 })();

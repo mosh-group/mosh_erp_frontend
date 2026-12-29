@@ -144,7 +144,7 @@
       const ref=data?.number||data?.contractNumber;
       const opts={
         editor,doc,canPrint:canPrint(),
-        draft,privateCustomer,
+        draft,privateCustomer,splitPayment:preset=>renderer.splitPayment(doc,data,preset),
         applyDraft:()=>{
           checkDraft();
           model.validate(doc,data,draft);
