@@ -5,7 +5,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../js/02-mosh-core-runtime-14.js'),'utf8');
 const open=source.slice(source.indexOf('function socialAssignmentLocked('),source.indexOf('function canDistributeDepartmentTask('))+
- source.slice(source.indexOf('function canEditTaskAssignment('),source.indexOf('function openTaskDetails('))+
+ source.slice(source.indexOf('function adminPublicationEdit('),source.indexOf('function openTaskDetails('))+
  source.slice(source.indexOf('function openSubTaskDetails('),source.indexOf('function saveSubTaskChanges('));
 function render(taskId,parentId,argumentId,argumentParent,socialFlow){
  let workspace,hidden=false,refreshed=false;

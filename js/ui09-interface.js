@@ -383,6 +383,7 @@ function departmentHeaderActions(){
   action('publishingCardReport','تقرير بطاقات الدفع','Payment card report',()=>window.MoshPublishingCards?.available(true),()=>window.MoshPublishingCards.open(true));
  }
  if(['sales','marketing','accounting','admin'].includes(app))action('customerPackages','باقات العملاء','Customer packages',()=>window.MoshCustomerPackages?.available(),()=>window.MoshCustomerPackages.open());
+ if(app==='sales')action('boards','اللوحات الطرقية','Roadside billboards',()=>window.MoshSalesBoards?.available(),()=>window.MoshSalesBoards.open());
  if(app==='social'){
   action('publishingCards','بطاقات الدفع','Payment cards',()=>window.MoshPublishingCards?.available(),()=>window.MoshPublishingCards.open());
   socialHeaderMenu(bar,action('social-menu','قائمة القسم ⌄','Department Menu ⌄',()=>true));

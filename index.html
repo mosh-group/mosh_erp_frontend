@@ -211,6 +211,7 @@ html[data-mosh-theme=light] #moshWelcome{--welcome-bg:#fffdf7;--welcome-surface:
 <template data-r36-deferred-style><link rel="stylesheet" href="css/communication-rail.css?v=9ca1ac983426" data-r36-deferred-style></template>
 <link rel="stylesheet" href="css/publishing-card-picker.css?v=ae541956675c">
 <link rel="stylesheet" href="css/publishing-payment-cards.css?v=5d471f8c7a35">
+<link rel="stylesheet" href="css/sales-boards.css?v=0a5a8463da50">
 <link rel="stylesheet" href="css/customer-packages.css?v=a94d5c1a8c29">
 <link rel="stylesheet" href="css/form-dialogs.css?v=d13b3118b488">
 <link rel="stylesheet" href="css/system-changes.css?v=4b32332ecede">
@@ -287,6 +288,9 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 
 <div id="moshBootScreen9" role="status" aria-live="polite" dir="rtl"><div class="mosh-boot-box"><strong><b class="mosh-group-brand" role="img" aria-label="موش غروب · MOSH GROUP">MOSH GROUP</b></strong><p id="moshBootMessage9">جاري فتح مساحة العمل…</p><a id="moshBootRetry9" href="" hidden>إعادة المحاولة</a></div></div>
 <noscript><div style="position:fixed;inset:0;z-index:2147483647;background:#0b0e10;color:#edece6;padding:40px;text-align:center">يلزم تفعيل JavaScript لفتح التطبيق.</div></noscript>
+<dialog id="salesBoardsOnlyDialog" aria-label="المبيعات · اللوحات الطرقية">
+<button type="button" class="btn r35-ui-navigation" id="closeSalesBoardsOnly">إغلاق</button>
+</dialog>
 <div class="app sidebar-collapsed mv-sidebar-collapsed" id="appShell" inert aria-busy="true">
 <aside class="sidebar" id="appSidebar">
 <div class="nav">
@@ -299,6 +303,7 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 <a href="?section=admin" title="قسم الإدارة" onclick="goApp('admin',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M9 20v-5h6v5M8 11h.01M12 11h.01M16 11h.01" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">قسم الإدارة</span></a>
 <a href="?section=hr" title="قسم الموارد البشرية" onclick="goApp('hr',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="16.5" cy="10" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M4.5 19a4.5 4.5 0 0 1 9 0M13.5 19a3.5 3.5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">قسم الموارد البشرية</span></a>
 <a href="?section=sales" title="قسم المبيعات" onclick="goApp('sales',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="6" width="14" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 9.5h8M9 14.5h2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">قسم المبيعات</span></a>
+<a id="salesBoardsOnlyNav" href="#salesBoardsOnlyDialog" class="r35-ui-navigation" hidden title="المبيعات · اللوحات الطرقية" aria-haspopup="dialog"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M8 16v5m8-5v5"/></svg></span><span class="nav-label">اللوحات الطرقية</span></a>
 <a href="?section=marketing" title="قسم التسويق" onclick="goApp('marketing',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13V8.5A1.5 1.5 0 0 1 5.5 7H8l7-3v13l-7-3H5.5A1.5 1.5 0 0 1 4 13Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8 14.5 9.5 19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span><span class="nav-label">قسم التسويق</span></a>
 <a href="?section=social" onclick="goApp('social',this)" title="قسم النشر"><span class="nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v12H9l-5 4V4Z"/><path d="M8 8h8M8 12h5"/></svg></span><span class="nav-label">قسم النشر</span></a>
 <a href="?section=design" title="قسم التصميم" onclick="goApp('design',this)"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5A7.5 7.5 0 1 0 19.5 12a2.5 2.5 0 0 1-2.5 2.5H15.5a2 2 0 0 0 0 4h.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="11" r="1" fill="currentColor"/><circle cx="11" cy="8" r="1" fill="currentColor"/><circle cx="15" cy="9" r="1" fill="currentColor"/><circle cx="8.5" cy="15" r="1" fill="currentColor"/></svg></span><span class="nav-label">قسم التصميم</span></a>
@@ -1045,9 +1050,9 @@ if(!window.matchMedia('(max-width:767px)').matches)window.MoshEntryStyles36.acti
 
 <script src="js/mosh-language.js?v=bb10af1458a2"></script>
 <script src="config.js"></script>
-<script src="js/api-client.js?v=373421346607"></script>
+<script src="js/api-client.js?v=84ebbd80939e"></script>
 <script src="js/ui-auto-update.js?v=4cf584e137f1"></script>
 <script src="js/page-loader.js?v=f1ae48e67fea"></script>
-<script src="js/api-boot.js?v=6bf817d35678"></script>
+<script src="js/api-boot.js?v=dc29eaa3d65f"></script>
 </body>
 </html>
