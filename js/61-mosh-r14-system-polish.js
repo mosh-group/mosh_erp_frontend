@@ -91,7 +91,7 @@ function performEscape(){
 document.addEventListener('input',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('change',e=>{if(isEditorControl(e.target)){editRevision++;setDirty(true)}},true);
 document.addEventListener('click',e=>{
- if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox,#customerPackagesDialog,#systemChangesDialog,#systemChangesPreview,#hbEditor,#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice'))return;
+ if(e.target.closest?.('#r14UnsavedDialog,#taskImageLightbox,#salesStationeryDialog,#customerPackagesDialog,#systemChangesDialog,#systemChangesPreview,#hbEditor,#personalRemindersDialog,#personalRemindersToday,#personalRemindersNotice'))return;
  if(bypassExit||!dirty())return;const b=e.target.closest('button,a');if(!b||!visible(b)||!exitCandidate(b))return;
  e.preventDefault();e.stopImmediatePropagation();requestUnsavedExit(()=>b.click());
 },true);
@@ -103,11 +103,11 @@ document.addEventListener('keydown',e=>{
      e.preventDefault();e.stopImmediatePropagation();window.closeTaskChatImage();return;
    }
    // Let these dialogs handle their own cancel event, not the draft underneath.
-   if(q('#r14UnsavedDialog[open],#customerPackagesDialog[open],#systemChangesDialog[open],#systemChangesPreview[open],#hbEditor[open],#personalRemindersDialog[open]'))return;
+   if(q('#r14UnsavedDialog[open],#salesStationeryDialog[open],#customerPackagesDialog[open],#systemChangesDialog[open],#systemChangesPreview[open],#hbEditor[open],#personalRemindersDialog[open]'))return;
    e.preventDefault();e.stopImmediatePropagation();if(dirty())requestUnsavedExit(performEscape);else performEscape();return;
  }
  if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey)return;
- const t=e.target;if(t?.closest('.task-chat-input,#hbEditor,#personalRemindersDialog'))return; // These controls handle their own Enter key.
+ const t=e.target;if(t?.closest('.task-chat-input,#salesStationeryDialog,#hbEditor,#personalRemindersDialog'))return; // These controls handle their own Enter key.
  // Enter confirms the department selection. It must not also submit the task.
  if(t?.matches('select[id^="taskEditDepartment_"],select[id^="managerTransferDept_"]'))return;
  if(t?.matches('textarea,[contenteditable=true]'))return;

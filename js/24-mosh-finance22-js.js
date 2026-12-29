@@ -471,15 +471,26 @@ function printNow23(){guard(print23,'افتح المعاينة أولاً.');val
 const previewPre23=preview;
 preview=function(html,title){openPrint23(genericPack23(html,title||'معاينة','تقرير مالي'));};
 doPrint=printNow23;
-window.previewQuote=function(){const q=syncQuoteFormToWorking();if(q)openPrint23(quotePack23(q));};
-window.saveQuotePdf=function(){const q=getSavedQ();if(q)openPrint23(quotePack23(q));};
+window.previewQuote=function(){return window.MoshSalesStationery.previewQuote(syncQuoteFormToWorking());};
+window.saveQuotePdf=function(){return window.MoshSalesStationery.previewQuote(getQ()?syncQuoteFormToWorking():getSavedQ());};
 window.savePreviewPdf=function(){if(print23)printNow23();else window.previewQuote();};
-window.openServiceContractPreview=function(){if(workingServiceContract)openPrint23(genericPack23(buildServiceContractDocument(workingServiceContract),'عقد مبيعات','عقد مبيعات','Sales Contract'));};
+window.openServiceContractPreview=function(){return window.MoshSalesStationery.previewContract(workingServiceContract);};
 window.printServiceContractPdf=window.openServiceContractPreview;
 window.openSalesReportPreview=function(){openPrint23(genericPack23(buildSalesReportDocument(filterSalesReportRows()),'تقرير المبيعات','تقرير مبيعات','Sales Report'));};
 window.printSalesReportPdf=window.openSalesReportPreview;
 const configPre23=window.renderQuoteTemplatesConfig;
-window.renderQuoteTemplatesConfig=function(){configPre23();const n=Q('cfgTemplateStyle');if(n){n.innerHTML='<option value="custom23" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Custom layout — configured in the print editor&quot;]}">تصميمك الحر — يحدد من محرر الطباعة</option>';const label=n.closest('.field');if(label)label.insertAdjacentHTML('beforeend',btn23('فتح مصمم عروض الأسعار','design-sample23','عرض مبيعات','primary'));}const host=Q('salesDynamic');if(host&&!Q('p23SalesDesignHelp'))host.insertAdjacentHTML('afterbegin','<div class="f21-note" id="p23SalesDesignHelp"><span data-mosh-language-label="Customize sections, text, fonts, columns, and margins, and save several layouts. Earlier validity and terms have been preserved."><span data-mosh-arabic-source>لم تعد ملزماً بالقوالب الثلاثة. عدّل المقاطع والنصوص والخطوط والأعمدة والهوامش بحرية واحفظ عدة تصاميم. بيانات الصلاحية والشروط القديمة بقيت محفوظة.</span></span></div>');};
+window.renderQuoteTemplatesConfig=function(){
+ configPre23();
+ const style=Q('cfgTemplateStyle');
+ if(!style)return;
+ const field=style.closest('.field');
+ if(field)field.hidden=true;
+ const button=document.createElement('button');
+ button.type='button';button.className='btn';
+ button.textContent=document.documentElement.lang==='en'?'Print design':'هوية المطبوعات';
+ button.onclick=()=>window.MoshSalesStationery.openSettings('quote');
+ Q('salesDynamic').prepend(button);
+};
 function samplePack23(family){const p=genericPack23('<h2><span data-mosh-language-label="Preview layout"><span data-mosh-arabic-source>معاينة التصميم</span></span></h2><p><span data-mosh-language-label="The counterparty and document date come from the original document."><span data-mosh-arabic-source>اسم الطرف وتاريخ المستند يظهران من المستند الفعلي.</span></span></p>','تصميم '+family,family);p.columns=invoicePack23({kind:'customer',total:1,currency:'USD',lines:[]}).columns;p.rows=[{name:'اسم البند',description:'وصف تفصيلي للبند — هذه عينة للمعاينة فقط',qty:'1',price:'—',discount:'—',tax:'—',total:'—'}];p.parts.meta='<h2><span data-mosh-language-label="Document title or number"><span data-mosh-arabic-source>عنوان المستند / رقمه</span></span></h2><p><span data-mosh-language-label="Counterparty, date, and reference"><span data-mosh-arabic-source>بيانات الطرف والتاريخ والمرجع</span></span></p>';p.parts.totals='<h3><span data-mosh-language-label="Total from the original document"><span data-mosh-arabic-source>الإجمالي من المستند الفعلي</span></span></h3>';return p;}
 function printSettings23(){return head('مصمم الطباعة الحر','تصاميم مستقلة تحفظها بنفسك؛ ليست ثلاثة أشكال جاهزة. لا تغيّر أرقام الفواتير من المعاينة.')+'<div class="x22-home-links">'+['عرض مبيعات','فاتورة عميل','فاتورة مورد','تقرير مالي','كشف رواتب','قسيمة راتب'].map(f=>btn23('تصميم '+f,'design-sample23',f)).join('')+'</div>'+table(['التصميم','نوع المستند','آخر تعديل',''],D23().layouts.map(t=>'<tr><td>'+E(t.name)+'</td><td>'+E(t.family)+'</td><td>'+E(t.updatedBy||'')+'</td><td>'+btn23('تحرير','layout-open23',t.id)+btn23('حذف','layout-delete23',t.id,'danger')+'</td></tr>').join(''));}
 // Preserve standard section task tabs; only restructure the accounting rail.
@@ -517,7 +528,7 @@ document.addEventListener('click',async e=>{const pb=e.target.closest('[data-f21
  else if(a==='run-print23')openPrint23(genericPack23(runPaper23(run23(v)),'كشف الرواتب','كشف رواتب'));
  else if(a==='payslip23')openPrint23(genericPack23(payslip23(doc(v)),'قسيمة الراتب','قسيمة راتب'));
  else if(a==='report-print23')openPrint23(genericPack23(statementReport23(v,true),v==='income23'?'قائمة الدخل':'المركز المالي','تقرير مالي',v==='income23'?'Income Statement':'Balance Sheet'));
- else if(a==='design-sample23'){openPrint23(samplePack23(v));print23.editor=true;printPanel23();}
+ else if(a==='design-sample23'){if(v==='عرض مبيعات')return window.MoshSalesStationery.openSettings('quote');openPrint23(samplePack23(v));print23.editor=true;printPanel23();}
  else if(a==='layout-open23'){const t=D23().layouts.find(t=>t.id===v);guard(t);openPrint23(samplePack23(t.family));print23.t=C(t);print23.editor=true;printPanel23();}
  else if(a==='layout-delete23'){const t=D23().layouts.find(t=>t.id===v);guard(t);if(await ask('حذف تصميم الطباعة المحفوظ؟')){await tx(()=>{D23().layouts=D23().layouts.filter(x=>x.id!==v);Object.keys(D23().defaults).forEach(k=>{if(D23().defaults[k]===v)delete D23().defaults[k];});audit('print-layout-delete23',v,t.name);});route('print23');toast('تم حذف التصميم.');}}
  else if(a==='designer-toggle23'){print23.editor=!print23.editor;printPanel23();}

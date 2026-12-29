@@ -243,7 +243,10 @@ async function verify(browser,key){
   if(hasSales){
     await nav.click();
     await page.locator('#salesApp.active').waitFor();
-    await page.locator('#m15Tabs_sales [data-department-action="subtasks"]').first().waitFor({state:'attached'});
+    // All Sales fixtures have package access. Wait until department actions are mounted.
+    await page.locator(byTab('customerPackages')).waitFor({state:'attached'});
+    assert.equal(await page.locator(byTab('subtasks')).count(),0);
+    assert.equal(await page.locator(byTab('personal')).count(),key==='sales'?1:0);
     assert.equal(await shortcut.isVisible(),false);
   }
   if(!allowed){

@@ -212,6 +212,30 @@ test('department and manager lists isolate filters, active assignments and depar
   assert.equal(JSON.stringify(c.state),before);
 });
 
+test('department subtask filter stays on the same tab and retains the customer filter',()=>{
+  const c=managerViews();
+  c.MoshApi.user={id:'staff',employeeId:'d'};
+  const base={...c.task,assigneeId:'d',assignee:'موظف',customer:'Client A'};
+  c.state.salesTasks=[base,{...base,id:'child',parentTaskId:'T'},
+    {...base,id:'second',parentTaskId:'T',customer:'Client B'}];
+  // A stale view from the removed tab must not restrict the list.
+  assert.match(c.show('subtask'),/data-subtasks-only aria-pressed="false"/);
+  assert.deepEqual(c.rows,['T','child','second']);
+  c.show('main');
+  c.filter('customer','Client A');
+  const modes=[];
+  c.MoshUI15={tabState:(_,mode)=>modes.push(mode)};
+  c.toggle.click();
+  assert.equal(c.page,'prod_design_running');
+  assert.equal(c.fields.designApp.dataset.departmentTaskKind,'main');
+  assert.match(c.fields.designTasks.innerHTML,/data-subtasks-only aria-pressed="true"/);
+  assert.deepEqual(c.rows,['child']);
+  c.toggle.click();
+  assert.deepEqual(c.rows,['T','child']);
+  assert.equal(c.fields.designApp.dataset.departmentTaskKind,'main');
+  assert.deepEqual(modes,[]);
+});
+
 test('employee refreshes always render the personal list, even after a manager used the same page',()=>{
   const c=managerViews();
   Object.assign(c.task,{assigneeId:'manager',assignee:'المدير'});
