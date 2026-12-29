@@ -1,0 +1,247 @@
+// Offline Playwright fixture. No real login, server, customer or inventory.
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const root=process.env.MOSH_FRONT_ROOT||path.resolve(__dirname,'../..');
+const {fixtureSignIn}=require(path.join(root,'tests/browser/fixture_signin.cjs'));
+const manifest=JSON.parse(fs.readFileSync(path.join(root,'api-map.json'),'utf8'));
+const origin='http://localhost:5500';
+const profiles={
+ admin:['أدمن تجريبي',true,true,true],
+ gm:['مدير عام تجريبي',false,true,true],
+ executive:['مدير تنفيذي تجريبي',false,false,true],
+ sales:['مدير مبيعات تجريبي',false,true,false],
+ secondadmin:['مسؤول آخر',true,true,false],
+ staff:['موظف تجريبي',false,false,false],
+};
+function bootstrap(key){
+ const [name,isRoot,hasSales,canManageSalesBoards]=profiles[key];
+ const state={salesOrders:[]};
+ const set=(key,value)=>{
+   const sections=key.split('.'); let a=state;
+   for(const s of sections.slice(0,-1))a=a[s]??={};
+   a[sections.at(-1)]=value;
+ };
+ for(const spec of Object.values(manifest.resources))set(spec.statePath,spec.mode==='map'?{}:[]);
+ for(const spec of Object.values(manifest.settings))set(spec,{});
+ const grants=Object.fromEntries('view dashboard running list details edit assign create status attachments approve approvals'.split(' ').map(x=>[x,hasSales]));
+ const user={id:'TEST-'+key,employeeId:'E-'+key,name,username:'mock-'+key,active:true,isRoot,
+ roleId:isRoot?'role_programmer':'role_manager',taskScope:isRoot?'all':'department',
+ canManageSalesBoards,department:key==='sales'?'المبيعات':'الإدارة',landing:'dashboard',_version:1,
+ moduleOverrides:{sales:grants,dashboard:{view:true,dashboard:true}},
+ customerPackagePermissions:{view:hasSales,create:hasSales,link:hasSales},welcomeAcknowledgedAt:'2026-01-01'};
+ state.staffProfiles=[{id:user.employeeId,name,department:user.department,active:true,employmentStatus:'active',_version:1}];
+ state.departmentManagers=key==='sales'?{'المبيعات':user.employeeId}:{};
+ state.customers=[{id:'QA01',name:'عميل تجريبي',_version:1}];
+ return {state,user,users:[user],roles:[],security:{sessionMinutes:480},resources:manifest.resources,settingPaths:manifest.settings,
+  loadedResources:Object.keys(manifest.resources),settings:{},csrfToken:'offline-ui-fixture',revision:1};
+}
+function inventory(){
+ const boards=[1,2,3].map(i=>({id:'b'+i,company:'mu',code:'M000'+i,ref:String(i),gov:'دمشق',area:'منطقة تجريبية',address:'موقع تجريبي '+i,
+ size:'6 × 3',light:'',note:'',publicNote:'',out:false,paired:i===2,
+ faces:Array.from({length:i===2?2:1},(_,j)=>({id:'b'+i+'f'+j,label:i===2?(j?'الوجه الثاني':'الوجه الأول'):'وجه واحد',image:'',video:'',address:''}))}));
+ return {revision:0,companies:[{id:'mu',name:'شركة تجريبية',start:'2027-01-01',days:14,auto:true}],
+  boards,manual:{},offers:[],bookings:[],prefs:{},publicBase:''};
+}
+const types={'.js':'text/javascript','.css':'text/css','.json':'application/json','.html':'text/html','.svg':'image/svg+xml','.woff2':'font/woff2','.webp':'image/webp','.png':'image/png','.woff':'font/woff','.jpg':'image/jpeg'};
+const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Credentials':'true',
+ 'Access-Control-Allow-Headers':'Content-Type, X-CSRF-TOKEN, Idempotency-Key, X-Mosh-Account',
+ 'Access-Control-Allow-Methods':'GET, HEAD, POST, PATCH, DELETE, PUT, OPTIONS'};
+async function fixture(page,key){
+ const boot=bootstrap(key),errors=[],operations=[],failed=[];
+ let boards=inventory(),access=boot.user.canManageSalesBoards;
+ page.on('pageerror',e=>errors.push(e.message));
+ await fixtureSignIn(page,()=>boot);
+ await page.context().route('**/*',async route=>{
+   const req=route.request(),{hostname,pathname}=new URL(req.url()),method=req.method();
+   if(hostname!=='localhost')return route.abort();
+   if(pathname.startsWith('/api/')){
+     let data={items:[],employees:[],totals:{},capabilities:{}};
+     if(method==='OPTIONS')return route.fulfill({status:204,headers});
+     if(pathname==='/api/bootstrap')data=boot;
+     if(pathname.startsWith('/api/sales/boards/')){
+       operations.push(method+' '+pathname);
+       if(req.headers()['x-mosh-account']!==boot.user.id)errors.push('Account header mismatch');
+       if(!access)return route.fulfill({status:403,headers,json:{success:false,message:'لا توجد صلاحية'}});
+       if(pathname.endsWith('/state')&&method==='GET')data=boards;
+       else if(pathname.endsWith('/revision')&&method==='GET')data={revision:boards.revision};
+       else if(pathname.endsWith('/state')&&method==='PUT'){
+         const next=req.postDataJSON();
+         if(req.headers()['x-csrf-token']!==boot.csrfToken)errors.push('No CSRF header');
+         if(next.revision!==boards.revision)return route.fulfill({status:409,headers,json:{success:false}});
+         boards={...next,revision:boards.revision+1};
+         data={revision:boards.revision};
+       }else errors.push('Unexpected board operation '+method+' '+pathname);
+     }
+     return route.fulfill({headers,json:{success:true,data}});
+   }
+   const file=path.resolve(root,'.'+decodeURIComponent(pathname==='/'?'/index.html':pathname));
+   if(!file.startsWith(root+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){
+     failed.push(pathname);return route.fulfill({status:404,body:''});
+   }
+   return route.fulfill({body:fs.readFileSync(file),contentType:types[path.extname(file)]||'application/octet-stream'});
+ });
+ return {boot,errors,operations,failed,revoke(){access=false;},get boards(){return boards;}};
+}
+const byTab=k=>'#m15Tabs_sales [data-department-action="'+k+'"]';
+// The customer has no ERP session. Route the public projection separately and
+// explicitly reject accidental inventory access, remote images and token leaks.
+async function verifyPublic(browser){
+ const context=await browser.newContext({viewport:{width:390,height:844},offline:true,serviceWorkers:'block',locale:'ar-SY'});
+ try{
+  const page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  const token='3d'.repeat(32),api='http://localhost:8000',folder='/pages/sales-boards/';
+  const url=origin+folder+'preview.html',errors=[],calls=[];
+  const record={client:'عميل تجريبي',fields:['code','gov','area','address','size','period','image','label'],
+   selected:[],submitted:'',items:[0,1,2].map(idx=>({
+    idx,group:idx===2?2:0,paired:idx<2,available:idx<2,
+    availabilityNote:idx===2?'تم تأكيد الحجز لعميل آخر':'',code:idx===2?'M0002':'M0001',
+    gov:'دمشق',area:'منطقة تجريبية',address:'ساحة الاختبار',size:'6 × 3',label:'الوجه '+(idx+1),
+    period:'2027-01-01 – 2027-01-14',
+    image:idx===0?'/api/o/'+token+'/image/0':idx===1?'https://example.invalid/private-photo.jpg':''
+   }))};
+  let closed=false;
+  const jpeg=Buffer.from(await page.evaluate(()=>document.createElement('canvas').toDataURL('image/jpeg').split(',')[1]),'base64');
+  await context.addCookies([{url:api,name:'test_cookie',value:'never-forward'}]);
+  page.on('pageerror',e=>errors.push(e.message));
+  await context.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.origin===origin&&['/config.js','preview.html','continuity.js','index.html','app.js','app.css','erp.js','export.js','jspdf.js','jszip.js']
+     .some(name=>u.pathname===(name[0]==='/'?name:folder+name))){
+    const file=path.join(root,u.pathname);
+    return route.fulfill({body:fs.readFileSync(file),contentType:types[path.extname(file)]});
+   }
+   const action=u.pathname.match(/^\/api\/public\/sales-boards\/(offer|submit|image)$/)?.[1];
+   if(u.origin!==api||!action||u.search||u.hash){
+    errors.push('Unexpected public request '+u.pathname);return route.abort();
+   }
+   if(req.method()==='OPTIONS')return route.fulfill({headers,status:204});
+   calls.push({action,method:req.method(),headers:await req.allHeaders(),body:req.postDataJSON()});
+   if(closed)return route.fulfill({headers,status:410,json:{message:'Closed'}});
+   if(action==='image')return route.fulfill({headers,contentType:'image/jpeg',body:jpeg});
+   if(action==='submit'){record.selected=[0,1];record.submitted='sent';}
+   return route.fulfill({headers,json:action==='submit'?{submitted:true}:record});
+  });
+  await page.goto(url+'#invalid');
+  await page.getByText('رابط العرض غير صالح.').waitFor();
+  await page.goto(origin+folder+'index.html');
+  await page.getByText('هذه الصفحة غير متاحة.').waitFor();
+  assert.equal(calls.length,0);
+  await page.goto(url+'#'+token);
+  await page.locator('#line0 input').waitFor();
+  assert.equal(await page.locator('#name').innerText(),record.client);
+  assert.equal(await page.locator('#line2 input').isDisabled(),true);
+  await page.locator('.photo img').scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>document.querySelector('.photo img')?.naturalWidth>0);
+  assert.match(await page.locator('.photo img').getAttribute('src'),/^blob:/);
+  await page.locator('#line0 input').check();
+  await page.locator('#send').click();
+  await page.locator('#submit').click();
+  await page.locator('#message.good').waitFor();
+  assert.equal(await page.locator('#bar').isVisible(),false);
+  assert.deepEqual(calls.filter(c=>c.action==='submit').map(c=>c.body),[{token,selected:[0,1],itemCount:3}]);
+  assert.ok(calls.some(c=>c.action==='image'));
+  closed=true;
+  await page.reload();
+  await page.getByText(/العرض مغلق أو الرابط غير صالح/).waitFor();
+  assert.equal(await page.locator('#offer').isVisible(),false);
+  assert.equal(calls.at(-1).action,'offer');
+  for(const call of calls){
+   assert.equal(call.method,'POST');
+   assert.match(call.headers['content-type'],/^application\/json/);
+   for(const name of ['referer','cookie','authorization','x-csrf-token','x-mosh-account'])assert.equal(call.headers[name],undefined,name);
+   if(call.action!=='submit')assert.deepEqual(call.body,call.action==='image'?{token,index:0}:{token});
+  }
+  assert.deepEqual(errors,[]);
+  console.log('PASS public link, anonymous image, paired submission, denial, closure');
+ }finally{await context.close();}
+}
+async function verify(browser,key){
+ if(key==='public')return verifyPublic(browser);
+ const context=await browser.newContext({viewport:{width:1550,height:1020},offline:true,serviceWorkers:'block',locale:'ar-SY'});
+ const page=await context.newPage();
+ page.setDefaultTimeout(10000);
+ const f=await fixture(page,key);
+ try{
+  await page.goto(origin,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.querySelector('#appShell')&&!document.getElementById('moshEntry36'),null,{timeout:30000});
+  const [name,isRoot,hasSales,allowed]=profiles[key];
+  const nav=page.locator('#appSidebar .nav a[href="?section=sales"]'),shortcut=page.locator('#salesBoardsOnlyNav');
+  const tab=page.locator(byTab('boards')),frame=page.frameLocator('#salesBoardsWorkspace');
+  if(hasSales){
+    await nav.click();
+    await page.locator('#salesApp.active').waitFor();
+    await page.locator('#m15Tabs_sales [data-department-action="subtasks"]').first().waitFor({state:'attached'});
+    assert.equal(await shortcut.isVisible(),false);
+  }
+  if(!allowed){
+    assert.equal(await tab.isVisible(),false);
+    assert.equal(await shortcut.isVisible(),false);
+    assert.equal(await page.evaluate(()=>window.MoshSalesBoards.open()),false);
+    assert.equal(await page.locator('#salesBoardsWorkspace').count(),0);
+    const direct=await context.newPage();
+    direct.setDefaultTimeout(10000);
+    direct.on('pageerror',e=>f.errors.push(e.message));
+    await direct.goto(origin+'/pages/sales-boards/index.html',{waitUntil:'load'});
+    await direct.getByText('هذه الصفحة غير متاحة.').waitFor();
+    await direct.close();
+    assert.equal(f.operations.length,0);
+  }else{
+    if(hasSales)await tab.click();
+    else {assert.equal(await nav.isVisible(),false);await shortcut.click();}
+    const pick=frame.locator('[data-pick="b1f0"]');
+    await pick.waitFor();assert.equal(await frame.locator('#stockBody tr').count(),4);
+    assert.ok(f.operations.includes('GET /api/sales/boards/state'));
+    await pick.click();assert.equal(await pick.isChecked(),true);
+    if(process.env.MOSH_QA_SCREENSHOT)await page.screenshot({path:path.join(__dirname,key+'.png')});
+    if(key==='admin'){
+      await page.locator(byTab('customerPackages')).click();
+      const dialog=page.locator('#customerPackagesDialog');
+      await dialog.waitFor();await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+      assert.equal(await pick.isChecked(),true,'Selection lost opening packages');
+      await frame.locator('[data-a="makeoffer"]').click();
+      await frame.locator('#client').fill('عميل تجريبي');
+      await frame.locator('[data-a="saveOffer"]').click();
+      await frame.locator('#review').waitFor();
+      assert.equal(f.boards.revision,1);assert.equal(f.boards.offers.length,1);
+      assert.equal(f.boards.offers[0].client,'عميل تجريبي');assert.equal(f.boards.offers[0].items.length,1);
+      assert.equal(f.boards.offers[0].items[0].face,'b1f0');
+    }else if(key==='gm'){
+      await frame.locator('[data-pick="b2f0"]').click();
+      assert.equal(await frame.locator('[data-pick="b2f1"]').isChecked(),true);
+      await frame.locator('#clearpick').click();
+      assert.equal(await frame.locator('[data-pick]:checked').count(),0);
+      f.revoke();
+      // Trigger a normal revision poll after a synthetic server-side revocation.
+      await page.locator('#salesBoardsWorkspace').waitFor({state:'detached',timeout:16000});
+      assert.equal(await tab.isVisible(),false);
+    }else{
+      await frame.locator('#clearpick').click();
+      await page.locator('#closeSalesBoardsOnly').click();
+      await page.locator('#salesBoardsWorkspace').waitFor({state:'detached'});
+    }
+  }
+  assert.deepEqual(f.errors,[]);
+  console.log('PASS',key,name,JSON.stringify(f.operations));
+ }catch(e){
+  const snapshot=await page.evaluate(()=>({text:document.body.innerText.slice(0,470),visibleSales:window.MoshAuth37?.canModule('sales','view'),
+    grants:window.MoshApi?.user?.canManageSalesBoards,ready:window.MoshSalesBoards?.available(),
+    tab:document.querySelector('#m15Tabs_sales')?.innerText.slice(0,420),
+    frame:document.querySelector('#salesBoardsWorkspace')?.contentDocument?.body?.innerText.slice(0,630)})).catch(()=>null);
+  console.error('FAIL',key,{snapshot,operations:f.operations,errors:f.errors,failed:f.failed.slice(0,10)});
+  if(process.env.MOSH_QA_SCREENSHOT)await page.screenshot({path:path.join(__dirname,key+'-error.png')}).catch(()=>{});
+  throw e;
+ }finally{await context.close();}
+}
+module.exports={verify,fixture,bootstrap,inventory};
+if(require.main===module)(async()=>{
+ const {chromium}=require(process.env.CI ? 'playwright-core' : 'playwright');
+ const browser=await chromium.launch({...(process.env.MOSH_BROWSER_PATH?{executablePath:process.env.MOSH_BROWSER_PATH}:{channel:process.env.MOSH_TEST_BROWSER||'chrome'}),headless:true,
+   args:['--disable-background-networking','--disable-component-update','--disable-domain-reliability','--disable-sync','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
+ try{
+  const chosen=process.argv.slice(2);
+  for(const key of chosen.length?chosen:[...Object.keys(profiles),'public'])await verify(browser,key);
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

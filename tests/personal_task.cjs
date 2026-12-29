@@ -12,7 +12,10 @@ test('personal task details show the saved creator and leave the origin out of t
   const start = source.indexOf('${window.MoshPersonalTask?.isPersonal(t)?', details);
   const end = source.indexOf('    <div class="field">\n     <label><span data-mosh-language-label="Current department">', start);
   assert.ok(start > details && end > start);
-  const snippet = '`' + source.slice(start, end) + '`';
+  const helpers = source.slice(source.indexOf('function adminPublicationEdit('), source.indexOf('function confirmTaskEdit('));
+  const reference = source.slice(details, start).match(/const referenceReadonly=[^;]+;/)?.[0];
+  assert.ok(reference);
+  const snippet = helpers + '\n' + reference + '\n`' + source.slice(start, end) + '`';
   const window = {};
   vm.runInNewContext(read('mosh-personal-task.js'), {window});
   const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('"', '&quot;');

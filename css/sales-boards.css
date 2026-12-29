@@ -1,0 +1,35 @@
+/* Keep the original Sales page intact when switching into the boards editor. */
+#appShell #salesApp[data-sales-boards="open"] > :not(#m15Tabs_sales, #salesBoardsWorkspace) {
+  display:none !important;
+}
+#appShell #salesApp #salesBoardsWorkspace {
+  display:block;
+  width:100%;
+  box-sizing:border-box;
+  height:calc(100vh - 230px);
+  height:calc(100dvh - 230px);
+  min-height:520px;
+  border:1px solid var(--compact-soft-line,#393d3e);
+  border-radius:14px;
+  background:#101113;
+  color-scheme:dark;
+}
+#appShell #m15Tabs_sales > button[data-department-action="boards"][aria-current="page"] {
+  background:#302817 !important;
+  border-color:#efbf3c !important;
+  color:#efbf3c !important;
+}
+@media(max-width:760px) {
+  #appShell #salesApp #salesBoardsWorkspace {min-height: max(550px,72dvh);}
+}
+
+#appSidebar #salesBoardsOnlyNav[hidden], #salesBoardsOnlyDialog:not([open]) {display:none !important}
+#salesBoardsOnlyDialog[open] {
+  display:flex;flex-direction:column;gap:8px;
+  width:min(97vw,1680px);height:94vh;height:94dvh;
+  padding:12px;border:1px solid #393d3e;border-radius:14px;
+  color:#f6f6f6;background:#101113;
+}
+#salesBoardsOnlyDialog::backdrop {background:#050607d9}
+#closeSalesBoardsOnly {align-self:flex-end}
+#salesBoardsOnlyDialog #salesBoardsWorkspace {width:100%;flex:1;min-height:0;border:none}
