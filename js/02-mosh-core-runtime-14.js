@@ -503,6 +503,14 @@ function getQuoteTemplateOption(name){return(state.quoteTemplates||[]).find(t=>t
 function quoteTemplateSelectOptions(selected){return `<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No template&quot;]}">بدون قالب</option>`+activeQuoteTemplates().map(t=>`<option value="${esc(t.name)}" ${String(selected||'')===String(t.name)?'selected':''}>${esc(t.name)} — ${esc(quoteTemplateStyleLabel(t.style))}${t.isDefault?' ★':''}</option>`).join('');}
 function activeQuoteTemplates(){return(state.quoteTemplates||[]).filter(t=>t.active!==false);}
 function salespersonDatalistOptions(){return activeSalespeople().map(p=>`<option value="${esc(p.name||'')}"></option>`).join('');}
+function quotationContactOptions(selected=''){
+ const names=new Set(getDepartmentStaff('المبيعات')
+  .filter(person=>person.active!==false&&!person.archivedAt&&!person.deletedAt)
+  .map(person=>normalizeStaffName(person.name)).filter(Boolean));
+ // Retain the name on an existing document if that employee has since left Sales.
+ const historical=selected&&!names.has(selected)?`<option value="${esc(selected)}" selected disabled>${esc(selected)}</option>`:'';
+ return historical+Array.from(names,name=>`<option value="${esc(name)}"${name===selected?' selected':''}>${esc(name)}</option>`).join('');
+}
 function salesTeamDatalistOptions(){return activeSalesTeams().map(t=>`<option value="${esc(t.name||'')}"></option>`).join('');}
 function quoteTemplateDatalistOptions(){return activeQuoteTemplates().map(t=>`<option value="${esc(t.name||'')}"></option>`).join('');}
 function renderNewSalespersonForm(){const host=document.getElementById('salesDynamic');if(!host)return;document.getElementById('crumb').innerHTML='<b><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / التهيئة / إضافة مندوب مبيعات';const teams=activeSalesTeams();host.innerHTML=`
@@ -2013,7 +2021,12 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
     </div>
     <div class="form-body">
       <div class="field-grid">
-       <div class="field" style="grid-column:1 / -1"><label><span data-mosh-language-label="Quotation title"><span data-mosh-arabic-source>عنوان عرض السعر</span></span></label><input id="fQuoteTitle" value="${esc(q.title||'')}" onfocus="pushQuoteUndo()" oninput="updateWorkingField('title',this.value)"></div>
+       <div class="field"><label><span data-mosh-language-label="Quotation title"><span data-mosh-arabic-source>عنوان عرض السعر</span></span></label><input id="fQuoteTitle" value="${esc(q.title||'')}" onfocus="pushQuoteUndo()" oninput="updateWorkingField('title',this.value)"></div>
+       <div class="field"><label for="fQuotationContactName"><span data-mosh-language-label="Sales employee shown on the quotation (optional)"><span data-mosh-arabic-source>موظف المبيعات الظاهر في العرض (اختياري)</span></span></label>
+        <select id="fQuotationContactName" onfocus="pushQuoteUndo()" onchange="updateWorkingField('quoteBuilder',{...getQ().quoteBuilder,quotationContactName:this.value})">
+         <option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;No name&quot;]}">بدون اسم</option>
+         ${quotationContactOptions(q.quoteBuilder?.quotationContactName)}
+        </select></div>
        <div class="field"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label>
          <select id="fCustomer" onchange="handleCustomerChange(this.value)">
            <option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose a customer&quot;]}">اختر العميل</option>

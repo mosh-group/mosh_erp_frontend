@@ -25,7 +25,7 @@
       ['تقرير الأداء','نتائج الشهر وتوصيات للشهر التالي',1,6000]
     ];
     const lines=rows.map(([service,description,qty,price])=>({type:'product',service,product:service,description,qty,price}));
-    if(doc==='quote')return {...common,lines,number:'S00042',title:'خدمات إدارة المحتوى لشهر كانون الثاني 2027',createdBy:'موظف تجريبي',
+    if(doc==='quote')return {...common,lines,number:'S00042',title:'خدمات إدارة المحتوى لشهر كانون الثاني 2027',quoteBuilder:{quotationContactName:'موظف تجريبي'},
       deliveryDate:'2026-12-29',expiration:'2027-01-31',paymentTerms:'تُصدر فاتورة في نهاية الشهر وتُسدّد خلال 7 أيام.',
       notes:'يبدأ العمل بعد اعتماد خطة المحتوى وتسلّم الصور والشعار من العميل.\nتشمل الأسعار جولة تعديلات واحدة لكل تصميم أو فيديو.'};
     return {...common,lines,contractNumber:'MSC/00018',contractTitle:'عقد إدارة المحتوى لشهر كانون الثاني 2027',
