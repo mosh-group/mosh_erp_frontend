@@ -49,12 +49,154 @@
      if(toggle.checked)name.focus();
    };
  }
+ const hiddenBadge=()=>`<span class="cc-hidden-badge"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.8 5.3a11 11 0 0 1 12 6.7 14 14 0 0 1-3.1 4.1M6.3 6.3A14 14 0 0 0 2 12c2 4.4 5.8 7 10 7a11 11 0 0 0 5.5-1.6"/></svg>${local('مخفي','Hidden')}</span>`;
+ const mayReadProfile=()=>allowed()&&!!(user().canManageCustomerPrivacy||user().isRoot||user().roleId==='role_admin');
+ const masterFields=['type','nameAr','nameEn','legalName','industry','website','country','city','address',
+   'billingAddress','deliveryAddress','taxNumber','commercialRegister','paymentTerms','currency','salesperson','source','notes'];
+ let profile;
+ const profileRights=()=>[user()?.id,mayReadProfile(),user()?.canManageCustomerPrivacy,window.MoshAuth37?.can?.('editCustomers')].join('|');
+ const currentProfile=ctx=>profile===ctx&&ctx.page.isConnected&&ctx.owner===user()?.id;
+ function closeProfile(){
+   if(!profile)return;
+   const ctx=profile;
+   profile=null;
+   ctx.read.abort();
+   ctx.observer.disconnect();
+   ctx.page.replaceChildren();
+ }
  function privateSummary(host,c){
-   const access=user()?.canManageCustomerPrivacy||user()?.isRoot||user()?.roleId==='role_admin';
-   host.innerHTML=`<div class="panel">
-     <div class="toolbar"><button class="btn" onclick="salesList('customergroup')">${local('رجوع','Back')}</button><h3>${record(c.name)}</h3></div>
-     <div class="customer-form-section cc-private-heading"><h4>${local('عميل خاص · المعلومات مخفية','Private customer · Details hidden')}</h4>
-       ${access?button(c.id):''}</div></div>`;
+   closeProfile();
+   const page=document.createElement('section');
+   page.dataset.ccProfile=c.id;
+   host.replaceChildren(page);
+   const ctx={page,id:String(c.id),name:c.name,owner:user()?.id,rights:profileRights(),read:new AbortController(),dirty:false,busy:false};
+   profile=ctx;
+   ctx.observer=new MutationObserver(()=>{if(!page.isConnected&&profile===ctx)closeProfile()});
+   ctx.observer.observe(host,{childList:true});
+   page.innerHTML=`<div class="panel"><div class="toolbar"><button type="button" class="btn" onclick="salesList('customergroup')">${local('رجوع','Back')}</button>
+     <h3>${record(c.name)} ${hiddenBadge()}</h3></div><p role="status"></p></div>`;
+   if(!mayReadProfile())return;
+   const status=page.querySelector('[role=status]');
+   status.innerHTML=local('جارٍ تحميل معلومات العميل…','Loading customer details…');
+   api().request(route+'?customerId='+encodeURIComponent(ctx.id),{cache:'no-store',signal:ctx.read.signal}).then(data=>{
+     if(!currentProfile(ctx)||!mayReadProfile())return;
+     status.textContent='';
+     if(data.customerPrivate&&data.canViewPrivate&&String(data.customerId)===ctx.id)renderPrivateForm(ctx,data);
+   }).catch(error=>{
+     if(currentProfile(ctx))status.textContent=error.message||label('تعذّر تحميل معلومات العميل.','Unable to load customer details.');
+   });
+ }
+ function renderPrivateForm(ctx,data){
+   const page=ctx.page;
+   const editContacts=data.canEdit===true&&user().canManageCustomerPrivacy===true;
+   const editMaster=editContacts&&data.canEditPrivateProfile===true;
+   ctx.name=data.name;ctx.dirty=false;
+   // Render the catalogue form detached. Its ordinary save action and field IDs
+   // must never see a private value, even if a second customer editor is open.
+   const layout=document.createElement('div');
+   window.renderNewCustomerForm(layout,true);
+   for(const node of layout.querySelectorAll('[id^="newCustomer"]'))node.id=node.id.replace('newCustomer','privateCustomer');
+   const secondaryHost=layout.querySelector('#secondaryCustomerContacts');
+   secondaryHost.id='privateSecondaryCustomerContacts';
+   const heading=layout.querySelector('.toolbar h3');
+   heading.innerHTML=`${local(editMaster||editContacts?'تعديل معلومات عميل':'معلومات العميل',editMaster||editContacts?'Edit customer details':'Customer details')} — ${record(data.name)} ${hiddenBadge()}`;
+   const sub=layout.querySelector('.toolbar .muted');
+   sub.className='cc-private-heading';
+   sub.innerHTML=button(ctx.id);
+   const inputs=new Map();
+   for(const key of [...masterFields,...Object.keys(fields)]){
+     const suffix=key==='nameAr'?'Name':key[0].toUpperCase()+key.slice(1);
+     const input=layout.querySelector('#privateCustomer'+suffix);
+     const isContact=Object.hasOwn(fields,key);
+     let value=(isContact?data:data.privateDetails)?.[key]??'';
+     if(key==='nameAr'&&!value&&!data.privateDetails?.nameEn)value=data.name;
+     if(input.tagName==='SELECT'&&![...input.options].some(o=>o.value===value))input.add(new Option(value||'—',value));
+     input.value=value;
+     input.disabled=isContact?!editContacts:!editMaster;
+     if(!input.disabled)inputs.set(key,input);
+   }
+   const statusInput=layout.querySelector('#privateCustomerActive');
+   statusInput.value='1';statusInput.disabled=true; // Archived customers use the existing archive workflow.
+   const add=layout.querySelector('[onclick^="addSecondaryCustomerContact"]');
+   add.removeAttribute('onclick');add.hidden=!editContacts;add.classList.add('r35-ui-navigation');
+   const addContact=values=>{
+     window.addSecondaryCustomerContact(values,secondaryHost);
+     const row=secondaryHost.lastElementChild;
+     const remove=row.querySelector('.secondary-contact-remove');
+     remove.removeAttribute('onclick');remove.hidden=!editContacts;remove.classList.add('r35-ui-navigation');
+     remove.onclick=()=>{row.remove();changed()};
+     for(const input of row.querySelectorAll('input'))input.disabled=!editContacts;
+     return row;
+   };
+   for(const contact of data.secondaryContacts||[])addContact(contact);
+   const initialFields=Object.fromEntries([...inputs].map(([key,node])=>[key,node.value.trim()]));
+   const secondaryValues=()=>[...secondaryHost.children].map(row=>Object.fromEntries(
+     [...row.querySelectorAll('[data-secondary-field]')].map(node=>[node.dataset.secondaryField,node.value.trim()]))).filter(row=>Object.values(row).some(Boolean));
+   const initialContacts=JSON.stringify(secondaryValues());
+   const actions=layout.querySelector('.customer-form-actions');
+   const save=actions.querySelector('.primary'),cancel=actions.querySelector('.btn:not(.primary)');
+   // Like the contact dialog, these controls use the scoped response's grants.
+   // The disabled delete control only explains why the action is unavailable.
+   save.classList.add('r35-ui-navigation');cancel.classList.add('r35-ui-navigation');
+   save.removeAttribute('onclick');save.innerHTML=local('حفظ التعديلات','Save changes');
+   save.hidden=!(editMaster||editContacts);
+   cancel.removeAttribute('onclick');cancel.innerHTML=local('إلغاء الأمر','Cancel');
+   actions.insertAdjacentHTML('beforeend',`<button type="button" class="btn danger cc-profile-delete r35-ui-navigation" disabled aria-describedby="cc-profile-delete-note">${local('حذف العميل','Delete customer')}</button>
+     <small id="cc-profile-delete-note">${local('ألغِ إخفاء معلومات العميل أولاً لتتمكّن من حذفه.','Unhide the customer before deleting it.')}</small>`);
+   const feedback=document.createElement('div');
+   feedback.setAttribute('role','status');
+   feedback.className='cc-profile-status';
+   actions.after(feedback);
+   function changed(){
+     ctx.dirty=[...inputs].some(([key,node])=>node.value.trim()!==initialFields[key])||JSON.stringify(secondaryValues())!==initialContacts;
+     if(!ctx.busy&&!feedback.querySelector('button'))feedback.textContent='';
+   }
+   layout.oninput=layout.onchange=changed;
+   add.onclick=()=>{if(editContacts&&secondaryHost.children.length<50)addContact({}).querySelector('input').focus()};
+   cancel.onclick=()=>{if(!ctx.busy&&discard(ctx))window.salesList('customergroup')};
+   save.onclick=async()=>{
+     if(!currentProfile(ctx)||!mayReadProfile()||ctx.busy||save.hidden)return;
+     const master={},patch={};
+     for(const [key,input] of inputs){
+       const value=input.value.trim();
+       if(value===initialFields[key])continue;
+       if(!input.checkValidity()){input.closest('details')?.setAttribute('open','');input.reportValidity();return}
+       (Object.hasOwn(fields,key)?patch:master)[key]=value;
+     }
+     if(Object.hasOwn(master,'nameAr')||Object.hasOwn(master,'nameEn')){
+       const name=inputs.get('nameAr').value.trim()||inputs.get('nameEn').value.trim();
+       if(!name){feedback.textContent=label('أدخل اسم العميل بالعربية أو الإنكليزية.','Enter the customer name in Arabic or English.');return}
+       if(name!==data.name)master.name=name;
+     }
+     if(Object.keys(master).length)patch.privateDetails=master;
+     if(editContacts&&JSON.stringify(secondaryValues())!==initialContacts){
+       const contacts=window.collectSecondaryCustomerContacts(secondaryHost);
+       if(contacts===null)return;
+       patch.secondaryContacts=contacts;
+     }
+     if(!Object.keys(patch).length){feedback.textContent=label('لا توجد تعديلات للحفظ.','No changes to save.');return}
+     ctx.busy=true;layout.inert=true;layout.setAttribute('aria-busy','true');
+     try{
+       const saved=await api().request(route,{method:'POST',body:{customerId:ctx.id,_version:data._version,...patch}});
+       if(!currentProfile(ctx)||!mayReadProfile())return;
+       if(String(saved.customerId)!==ctx.id||!saved.customerPrivate||!saved.canViewPrivate||!(Number(saved._version)>=Number(data._version)))
+         throw new Error(label('لم يتأكد الحفظ. أعد فتح الملف للتحقق.','Save not confirmed. Reopen the record to check.'));
+       api().acceptCustomerContacts(saved,ctx.owner,data._version);
+       renderPrivateForm(ctx,saved);
+       page.querySelector('.cc-profile-status').textContent=label('حُفظت التعديلات','Changes saved');
+     }catch(error){
+       if(!currentProfile(ctx))return;
+       if([401,403,404].includes(error.status)){page.replaceChildren();page.textContent=error.message;ctx.dirty=false;return}
+       feedback.textContent=error.message||label('تعذّر حفظ التعديلات.','Unable to save changes.');
+       if(error.status===409){
+         const reload=document.createElement('button');reload.type='button';reload.className='btn r35-ui-navigation';
+         reload.innerHTML=local('إعادة تحميل الملف','Reload profile');
+         reload.onclick=()=>{if(discard(ctx))privateSummary(page.parentElement,{id:ctx.id,name:ctx.name})};
+         feedback.append(' ',reload);
+       }
+     }finally{ctx.busy=false;layout.inert=false;layout.removeAttribute('aria-busy')}
+   };
+   page.replaceChildren(layout);
  }
  function privateDetails(data){
    if(!data.customerPrivate||!data.canViewPrivate||!data.privateDetails)return '';
@@ -236,9 +378,21 @@
  document.addEventListener('click',e=>{
    const b=e.target.closest?.('[data-customer-contacts]');
    if(!b||e.defaultPrevented||active)return;
+   if(profile?.page.contains(b)&&(profile.busy||!discard(profile)))return;
    void open(b.dataset.customerContacts,b.closest('#marketingExecContentV33')?.querySelector('[data-survey-editor]')?.survey?.contactSaved);
  });
  for(const event of ['mosh:session-expired','mosh:logout-complete','mosh:section-enter'])document.addEventListener(event,dispose);
- document.addEventListener('mosh:permissions-applied',()=>{if(active&&!live(active))dispose()});
+ for(const event of ['mosh:session-expired','mosh:logout-complete'])document.addEventListener(event,closeProfile);
+ document.addEventListener('mosh:section-enter',e=>{if(e.detail?.app!=='sales')closeProfile()});
+ document.addEventListener('mosh:permissions-applied',()=>{
+   if(active&&!live(active))dispose();
+   if(!profile||profile.rights===profileRights())return;
+   if(!currentProfile(profile)){closeProfile();return}
+   dispose();
+   privateSummary(profile.page.parentElement,{id:profile.id,name:profile.name});
+ });
+ window.addEventListener('beforeunload',event=>{
+   if(profile?.page.isConnected&&profile.dirty){event.preventDefault();event.returnValue=''}
+ });
  window.MoshCustomerContacts={button,open,privateSummary,setupCreation};
 })();
