@@ -2040,7 +2040,7 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
 
       <div id="orderLines" class="tabpage active">
        <table class="lines">
-        <thead><tr><th><span data-mosh-language-label="Service"><span data-mosh-arabic-source>الخدمة</span></span></th><th><span data-mosh-language-label="Description"><span data-mosh-arabic-source>الوصف</span></span></th><th><span data-mosh-language-label="Quantity"><span data-mosh-arabic-source>الكمية</span></span></th><th><span data-mosh-language-label="Unit price"><span data-mosh-arabic-source>سعر الوحدة</span></span></th><th><span data-mosh-language-label="Discount %"><span data-mosh-arabic-source>خصم %</span></span></th><th><span data-mosh-language-label="Tax %"><span data-mosh-arabic-source>ضريبة %</span></span></th><th><span data-mosh-language-label="Cost"><span data-mosh-arabic-source>التكلفة</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>المجموع</span></span></th><th></th></tr></thead>
+        <thead><tr><th><span data-mosh-language-label="Service"><span data-mosh-arabic-source>الخدمة</span></span></th><th><span data-mosh-language-label="Description"><span data-mosh-arabic-source>الوصف</span></span></th><th><span data-mosh-language-label="Quantity"><span data-mosh-arabic-source>الكمية</span></span></th><th><span data-mosh-language-label="Unit price"><span data-mosh-arabic-source>سعر الوحدة</span></span></th><th><span data-mosh-language-label="Discount %"><span data-mosh-arabic-source>خصم %</span></span></th><th><span data-mosh-language-label="Tax %"><span data-mosh-arabic-source>ضريبة %</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>المجموع</span></span></th><th></th></tr></thead>
         <tbody id="lineRows">${renderLines(q)}</tbody>
        </table>
        <div class="line-actions">
@@ -2127,14 +2127,13 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
    </section>
   </div>
  </div>`;refreshSaveButtons();}
-function renderLines(q){return q.lines.map((l,i)=>{if(l.type==='section')return `<tr><td colspan="8"><input style="font-weight:800;color:var(--gold2)" value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td><td><button class="btn" onclick="delLine(${i})">×</button></td></tr>`;if(l.type==='note')return `<tr><td colspan="8"><input style="font-style:italic" value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td><td><button class="btn" onclick="delLine(${i})">×</button></td></tr>`;const sub=Number(l.qty||0)*Number(l.price||0)*(1-Number(l.discount||0)/100)*(1+Number(l.tax||0)/100);return `<tr>
+function renderLines(q){return q.lines.map((l,i)=>{if(l.type==='section')return `<tr><td colspan="7"><input style="font-weight:800;color:var(--gold2)" value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td><td><button class="btn" onclick="delLine(${i})">×</button></td></tr>`;if(l.type==='note')return `<tr><td colspan="7"><input style="font-style:italic" value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td><td><button class="btn" onclick="delLine(${i})">×</button></td></tr>`;const sub=Number(l.qty||0)*Number(l.price||0)*(1-Number(l.discount||0)/100)*(1+Number(l.tax||0)/100);return `<tr>
    <td><input value="${esc(l.product)}" onchange="updateLine(${i},'product',this.value)"></td>
    <td><input value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td>
    <td><input type="number" value="${l.qty===''?'':l.qty}" onchange="updateLine(${i},'qty',this.value)"></td>
    <td><input type="number" value="${l.price}" onchange="updateLine(${i},'price',this.value)"></td>
    <td><input type="number" value="${l.discount}" onchange="updateLine(${i},'discount',this.value)"></td>
    <td><input type="number" value="${l.tax}" onchange="updateLine(${i},'tax',this.value)"></td>
-   <td><input type="number" value="${l.cost}" onchange="updateLine(${i},'cost',this.value)"></td>
    <td>${money(sub)}</td><td><button class="btn" onclick="delLine(${i})">×</button></td>
   </tr>`;}).join('');}
 function switchTab(id,btn){document.querySelectorAll('.tabpage').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));btn.classList.add('active')}

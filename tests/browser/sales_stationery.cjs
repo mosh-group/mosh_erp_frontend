@@ -19,7 +19,10 @@ function documents(state) {
     id:'quote1', number:'S00084', title:'عرض اختبار', customer, salesperson:'QA-SALES-REP', createdBy:'QA-PREPARER', status:'draft', _version:1,
     currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'',
     expiration:'2027-01-16', notes:'QAPRICING', followupNotes:[{text:'QA-INTERNAL-ONLY'}],
-    lines:[{type:'product', product:'طباعة', description:'QAPRODUCT', qty:4, price:50, discount:10, tax:0, cost:25}],
+    lines:[
+      {type:'product', product:'طباعة', description:'QAPRODUCT', qty:4, price:50, discount:10, tax:0, cost:25},
+      {type:'section',description:'قسم إضافي'}
+    ],
     optional:[], quoteBuilder:{headers:[],footers:[]}, chatter:[]
   }];
   state.serviceContracts = [{
@@ -190,6 +193,25 @@ async function verify(browser) {
     assert.equal(await page.locator('#fNotes').inputValue(),'QADRAFT');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').notes),'QAPRICING');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').salesperson),'QA-SALES-REP');
+    const orderLines=page.locator('#orderLines');
+    const rows=orderLines.locator('#lineRows tr');
+    const columns=await orderLines.locator('thead th').allInnerTexts();
+    assert.deepEqual(columns,['الخدمة','الوصف','الكمية','سعر الوحدة','خصم %','ضريبة %','المجموع','']);
+    await orderLines.getByRole('button',{name:'+ إضافة خدمة',exact:true}).click();
+    const service=rows.last();
+    assert.equal(await rows.first().locator('td').count(),columns.length);
+    assert.equal(await service.locator('td').count(),columns.length);
+    for (const [index,value] of [[0,'تصميم'],[2,'2'],[3,'20'],[5,'5']]) {
+      const input=service.locator('td').nth(index).locator('input');
+      await input.fill(value);
+      await input.press('Tab');
+    }
+    assert.equal(await service.locator('td').nth(6).innerText(),'42.00');
+    assert.equal(await orderLines.locator('#grandTotal').innerText(),'222.00');
+    await orderLines.getByRole('button',{name:'+ إضافة ملاحظة',exact:true}).click();
+    for (const row of [rows.nth(1),rows.last()]) {
+      assert.deepEqual(await row.locator('td').evaluateAll(cells=>cells.map(cell=>cell.colSpan)),[columns.length-1,1]);
+    }
     const dates={};
     for (const [id,key] of [['fDocDate','deliveryDate'],['fExpiration','expiration']]) {
       const input=page.locator('#'+id);
@@ -226,6 +248,8 @@ async function verify(browser) {
     await page.locator('#salesDynamic tr.data').filter({hasText:'S00084'}).click();
     assert.equal(update.deliveryDate,dates.deliveryDate);
     assert.equal(update.expiration,dates.expiration);
+    assert.equal(update.lines[0].cost,25);
+    assert.equal(await orderLines.locator('#marginTotal').innerText(),'120.00 (54.5%)');
     assert.equal(await page.locator('#fDocDate').inputValue(),dates.deliveryDate);
     assert.equal(await page.locator('#fExpiration').inputValue(),dates.expiration);
     assert.equal(await page.evaluate(()=>getQ().createdBy),'QA-PREPARER');
