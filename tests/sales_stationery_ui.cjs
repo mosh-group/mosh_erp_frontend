@@ -147,7 +147,7 @@ test('Read-only editor does not persist. Failed saves retain the draft and resto
 });
 
 test('The system hotkeys and unsaved-exit capture handlers leave the stationery dialog in charge of its own draft.',()=>{
-  const polish=fs.readFileSync(path.join(__dirname,'../js/61-mosh-r14-system-polish.js'),'utf8');
+  const polish=fs.readFileSync(path.join(__dirname,'../js/61-mosh-r14-system-polish.js'),'utf8').replace(/\r\n/g,'\n');
   const start=polish.indexOf("document.addEventListener('click',e=>{\n if(e.target.closest?.('#r14UnsavedDialog");
   const end=polish.indexOf('/* Task-chat microphone fallback',start);
   assert.ok(start>=0 && end>start);
@@ -178,11 +178,32 @@ test('Direct printing passes all preview pages to the printer without saving or 
   assert.equal(b.back.disabled,false);
 });
 
-test('Preview-only users have no print or download command',async()=>{
+test('Preview-only users have no contract print or download command',async()=>{
   const f=fixture();
   const {fields:b}=f.open({editor:false,canPrint:false,print:async()=>{}});
   await tick();
   assert.equal(b.print.hidden,true);
   assert.equal(b.download.hidden,true);
   assert.equal(b.back.disabled,false);
+});
+
+test('Quotation export appears after the preview renders and explains a missing PDF permission',async()=>{
+  const f=fixture();
+  for (const canPrint of [true,false]) {
+    const {fields:b,handle}=f.open({editor:false,doc:'quote',canPrint});
+    assert.equal(b.download.hidden,true);
+    await tick();
+    assert.equal(b.download.hidden,false);
+    assert.equal(b.download.disabled,!canPrint);
+    assert.equal(b.download.textContent,'تصدير PDF');
+    if (!canPrint) {
+      assert.equal(b.download['aria-describedby'],b.notice.id);
+      assert.match(b.notice.textContent,/طباعة \/ PDF/);
+    }
+    b.download.onclick();
+    await tick();
+    handle.close();
+  }
+  assert.equal(f.downloads.length,1);
+  assert.equal(f.downloads[0].doc,'quote');
 });

@@ -22,6 +22,7 @@ function documents(state) {
     lines:[{type:'product', product:'طباعة', description:'QAPRODUCT', qty:4, price:50, discount:10, tax:0, cost:25}],
     optional:[], quoteBuilder:{headers:[],footers:[]}, chatter:[]
   }];
+  state.quotations.push({...state.quotations[0],id:'approved',number:'S00085',status:'order'});
   state.serviceContracts = [{
     id:'contract1', contractNumber:'MSC/00428', contractTitle:'عقد اختبار', status:'draft',
     startDate:'2027-01-01', endDate:'2027-02-28', billingCycle:'شهري', paymentDueDays:7,
@@ -100,10 +101,19 @@ async function verify(browser) {
       assert.ok(pdf.startsWith('%PDF-'));
       assert.equal((pdf.match(/\/Type\s*\/Page\b/g)||[]).length,count,'PDF matches preview');
     }
-    await page.goto(origin,{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>document.querySelector('#appShell')&&!document.getElementById('moshEntry36'),null,{timeout:30000});
-    await page.locator('#appSidebar .nav a[href="?section=sales"]').click();
-    await page.locator('#salesApp.active').waitFor();
+    async function openSales() {
+      await page.goto(origin,{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>document.querySelector('#appShell')&&!document.getElementById('moshEntry36'),null,{timeout:30000});
+      await page.locator('#appSidebar .nav a[href="?section=sales"]').click();
+      await page.locator('#salesApp.active').waitFor();
+    }
+    async function approvedPreview() {
+      await menu('العروض والعقود','العروض المعتمدة');
+      await page.locator('#salesDynamic tr.data').filter({hasText:'S00085'}).click();
+      await page.locator('#salesDynamic button[onclick="previewQuote()"]').click();
+      await ready('preview');
+    }
+    await openSales();
     await menu('التقارير والإعدادات','إعدادات المبيعات');
     const settings=page.locator('#salesDynamic button[data-m15="sales"][data-value="stationery"]');
     await settings.click();
@@ -174,11 +184,24 @@ async function verify(browser) {
     await close();
     assert.equal(await page.locator('#fNotes').inputValue(),'QADRAFT');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').notes),'QAPRICING');
+    const exportPdf=dialog.getByRole('button',{name:'تصدير PDF',exact:true});
+    await approvedPreview();
+    assert.ok(await exportPdf.isEnabled());
+    await verifyPDF('MOSH-Quote-S00085.pdf',1);
+    await close();
+
+    f.boot.user.moduleOverrides.sales.print=false;
+    await openSales();
+    await approvedPreview();
+    assert.ok(await exportPdf.isVisible());
+    assert.ok(await exportPdf.isDisabled());
+    assert.ok(await dialog.getByText(/يتطلّب صلاحية «طباعة \/ PDF»/).isVisible());
+    await close();
     assert.equal(puts.length,1,'Preview and download do not write settings');
     assert.ok(requests.every(actor=>actor===f.boot.user.id));
     assert.deepEqual(f.failed.filter(s=>s.includes('sales-stationery')),[]);
     assert.deepEqual(f.errors,[]);
-    console.log('PASS Sales settings, independent contract layouts, save, real previews and both PDFs.');
+    console.log('PASS Sales settings, contract PDF, draft and approved quote PDFs, and print permission.');
   } finally { await context.close(); }
 }
 
