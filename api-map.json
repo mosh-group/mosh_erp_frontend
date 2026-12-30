@@ -11,7 +11,7 @@
       "html": "pages/employeePortal.html?v=9c9793deb6a8"
     },
     "sales": {
-      "html": "pages/sales.html?v=0d4be479a73b"
+      "html": "pages/sales.html?v=30c9feaa6ffb"
     },
     "tasks": {
       "html": "pages/tasks.html?v=70dbcfd96aa2"
@@ -247,7 +247,7 @@
     "js/55-mosh-workday-model.js?v=82d8852bb87c",
     "js/01-mosh-auth-v37-prelock.js?v=86a9815e4783",
     "js/r36-customer-names.js?v=2df12746525a",
-    "js/02-mosh-core-runtime-14.js?v=67e303e99840",
+    "js/02-mosh-core-runtime-14.js?v=10716f8ce5c8",
     "js/03-inline.js?v=63ba391b7d7c",
     "js/04-v206-hr-enterprise-js.js?v=f7227185f7c3",
     "js/05-v207-safe-dashboard-js.js?v=3ae92e2f4239",
@@ -264,11 +264,11 @@
     "js/16-mosh-hr13-runtime.js?v=5dbdfcf258b6",
     "js/17-mosh-documents-14-runtime.js?v=2de0a8e2245a",
     "js/18-mosh-hr14-complete.js?v=0b7940a9a44c",
-    "js/19-mosh-v15-runtime.js?v=3176a10e0f3a",
+    "js/19-mosh-v15-runtime.js?v=4ed668814d5a",
     "js/20-mosh-v16-runtime.js?v=9ff394fd0db9",
     "js/22-mosh-ops18-js.js?v=4a9cef61483d",
     "js/23-mosh-calm19-runtime.js?v=f2e5219b4296",
-    "js/24-mosh-finance22-js.js?v=5c64c677626f",
+    "js/24-mosh-finance22-js.js?v=0fe4d0345172",
     "js/25-mosh-v25-dark-controls-js.js?v=dcedb19ef0f0",
     "js/26-mosh-wisdom-v26-js.js?v=5bc24703b8cc",
     "js/27-mosh-sidebar-order-v27a.js?v=23f185912f39",
@@ -294,7 +294,7 @@
     "js/customer-contacts.js?v=2e5442096e3e",
     "js/marketing-client-ui.js?v=b938495918ce",
     "js/42-mosh-v36-prebeta-stability-js.js?v=3d78ee8eb519",
-    "js/43-mosh-auth-v37-js.js?v=edd3d1ce1621",
+    "js/43-mosh-auth-v37-js.js?v=76d06fd23267",
     "js/44-mosh-v38-my-tasks-enforcement-js.js?v=88a4517f54c0",
     "js/45-mosh-v41-employee-task-sync-js.js?v=333bce895c9e",
     "js/46-mosh-v42-employee-link-reconcile-js.js?v=1dad9319ef17",
@@ -315,7 +315,7 @@
     "js/58-mosh-activity-reminder.js?v=9f780413eb20",
     "js/59-mosh-home-notices.js?v=32b7c166b5d1",
     "js/61-mosh-zkteco-admin.js?v=d6247b65079e",
-    "js/61-mosh-r14-system-polish.js?v=8b4700c080ca",
+    "js/61-mosh-r14-system-polish.js?v=27db566cde61",
     "js/62-mosh-r16-field-fixes.js?v=ab58b5c2b47a",
     "js/63-mosh-mini-workdesk.js?v=1f5165e0c2ac",
     "js/r19-home.js?v=03dd18269d98",
@@ -357,7 +357,7 @@
     "js/r34-governance.js?v=f8a833785ce4",
     "js/r34-social.js?v=dba7a2fb92ad",
     "js/r34-social-publishing.js?v=0b54c4846c79",
-    "js/r35-navigation.js?v=fb67e5c2aa8b",
+    "js/r35-navigation.js?v=ea9d542b8990",
     "js/hr-collaborators.js?v=f55e8ceb63d1",
     "js/mosh-xlsx.js?v=82b4bbe6b6a1",
     "js/mosh-xlsx-import.js?v=6546e87f990d",

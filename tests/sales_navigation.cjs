@@ -60,12 +60,12 @@ sales.refresh();
 assert.equal(sales.find('billing'), undefined);
 
 const quote = make('button', '', 'عروض الأسعار'), count = make('span', 'm15-count', '2'); quote.append(count);
-const customer = make('button', '', 'العملاء'), report = make('button', '', 'تقارير المبيعات');
-const sources = [quote, customer, report];
+const customer = make('button', '', 'العملاء'), settings = make('button', '', 'إعدادات المبيعات');
+const sources = [quote, customer, settings];
 for (const source of sources) source.isConnected = true;
 let quoteClicks = 0;
 quote.onclick = () => quoteClicks++;
-const groupRows = [{name: 'العروض والعقود', rows: [quote]}, {name: 'العملاء والخدمات', rows: [customer]}, {name: 'التقارير والإعدادات', rows: [report]}];
+const groupRows = [{name: 'العروض والعقود', rows: [quote]}, {name: 'العملاء والخدمات', rows: [customer]}, {name: 'الإعدادات', rows: [settings]}];
 // Execute the header popup code: Sales opens on click and the same click closes it.
 const panel = make('div'), sub = make('div'); panel.hidden = sub.hidden = true;
 const trigger = make('button');

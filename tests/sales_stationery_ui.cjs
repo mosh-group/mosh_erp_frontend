@@ -147,7 +147,7 @@ test('Read-only editor does not persist. Failed saves retain the draft and resto
 });
 
 test('The system hotkeys and unsaved-exit capture handlers leave the stationery dialog in charge of its own draft.',()=>{
-  const polish=fs.readFileSync(path.join(__dirname,'../js/61-mosh-r14-system-polish.js'),'utf8');
+  const polish=fs.readFileSync(path.join(__dirname,'../js/61-mosh-r14-system-polish.js'),'utf8').replace(/\r\n/g,'\n');
   const start=polish.indexOf("document.addEventListener('click',e=>{\n if(e.target.closest?.('#r14UnsavedDialog");
   const end=polish.indexOf('/* Task-chat microphone fallback',start);
   assert.ok(start>=0 && end>start);

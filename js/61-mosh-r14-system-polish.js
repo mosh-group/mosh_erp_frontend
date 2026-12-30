@@ -10,7 +10,7 @@ let bypassExit=false,pendingStaffPhoto=null,savingStaffPhoto=false,editRevision=
 function dirty(){try{return typeof appIsDirty!=='undefined'&&!!appIsDirty}catch(e){return document.body.dataset.r14Dirty==='1'}}
 function setDirty(v=true){try{if(typeof setDirtyState==='function')setDirtyState(v);else document.body.dataset.r14Dirty=v?'1':'0'}catch(e){document.body.dataset.r14Dirty=v?'1':'0'}}
 function activeSurface(){return qa('.modal.show,.hr-pro-modal-root:not([hidden]),dialog[open],.auth37-editorback,#mgr28Modal').filter(visible).pop()||qa('#emp47TaskOverlay.show').find(visible)||q('.view.active')||document.body}
-function isFilter(el){if(!el)return false;return el.matches('input[type=search],[data-filter],#wd50LogDate,#appListSearch,#salesReportSearch')||/بحث|فلتر|filter/i.test(el.id||'')}
+function isFilter(el){if(!el)return false;return el.matches('input[type=search],[data-filter],#wd50LogDate,#appListSearch')||/بحث|فلتر|filter/i.test(el.id||'')}
 function isEditorControl(el){if(!el||isFilter(el)||el.disabled||el.readOnly||el.closest('[data-chat34-task]')||/^(managerAssignee_|managerTransferDept_|managerTransferAdmin_)/.test(el.id||''))return false;const surface=el.closest('.modal.show,.hr-profile-shell,.hr-pro-modal,.o18-dialog,.auth37-editorbox,.sales-task-card,.service-contract-editor,.quote-editor,.settings-editor');return !!surface&&el.matches('input:not([type=search]),textarea,select,[contenteditable=true]')}
 
 function ensureDialog(){
@@ -471,7 +471,12 @@ window.MoshStationery={
 };
 
 function installStationeryWrappers(){
- ['buildSalesReportDocument','buildServiceContractDocument'].forEach(name=>{const fn=window[name];if(typeof fn!=='function'||fn.__r14Stationery)return;const wrapped=function(){const html=fn.apply(this,arguments);return /r14-stationery/.test(String(html))?html:MoshStationery.wrap(html,name==='buildServiceContractDocument'?'عقد':'تقرير');};wrapped.__r14Stationery=true;window[name]=wrapped;});
+ const buildContract=window.buildServiceContractDocument;
+ if(typeof buildContract==='function'&&!buildContract.__r14Stationery){
+  const wrapped=function(){const html=buildContract.apply(this,arguments);return /r14-stationery/.test(String(html))?html:MoshStationery.wrap(html,'عقد');};
+  wrapped.__r14Stationery=true;
+  window.buildServiceContractDocument=wrapped;
+ }
  if(window.MoshV16&&typeof MoshV16.previewPrint==='function'&&!MoshV16.previewPrint.__r14Stationery){const fn=MoshV16.previewPrint;const wrapped=function(html){return fn.call(this,/r14-stationery/.test(String(html))?html:MoshStationery.wrap(html,'مستند الموارد البشرية'));};wrapped.__r14Stationery=true;MoshV16.previewPrint=wrapped;}
 }
 

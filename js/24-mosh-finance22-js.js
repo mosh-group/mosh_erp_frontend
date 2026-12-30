@@ -476,8 +476,6 @@ window.saveQuotePdf=function(){return window.MoshSalesStationery.previewQuote(ge
 window.savePreviewPdf=function(){if(print23)printNow23();else window.previewQuote();};
 window.openServiceContractPreview=function(){return window.MoshSalesStationery.previewContract(workingServiceContract);};
 window.printServiceContractPdf=window.openServiceContractPreview;
-window.openSalesReportPreview=function(){openPrint23(genericPack23(buildSalesReportDocument(filterSalesReportRows()),'تقرير المبيعات','تقرير مبيعات','Sales Report'));};
-window.printSalesReportPdf=window.openSalesReportPreview;
 const configPre23=window.renderQuoteTemplatesConfig;
 window.renderQuoteTemplatesConfig=function(){
  configPre23();
