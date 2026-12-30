@@ -16,7 +16,7 @@ const headers = {
 function documents(state) {
   const customer = state.customers[0].name;
   state.quotations = [{
-    id:'quote1', number:'S00084', title:'عرض اختبار', customer, salesperson:'QA-SALES-REP', status:'draft', _version:1,
+    id:'quote1', number:'S00084', title:'عرض اختبار', customer, salesperson:'QA-SALES-REP', createdBy:'QA-PREPARER', status:'draft', _version:1,
     currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'',
     expiration:'2027-01-16', notes:'QAPRICING', followupNotes:[{text:'QA-INTERNAL-ONLY'}],
     lines:[{type:'product', product:'طباعة', description:'QAPRODUCT', qty:4, price:50, discount:10, tax:0, cost:25}],
@@ -183,7 +183,7 @@ async function verify(browser) {
     await page.locator('#salesDynamic button[onclick="previewQuote()"]').click();
     await ready('preview');
     const quote=await markers();
-    for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT','قسم المبيعات']) assert.ok(quote.includes(label),'Missing quotation label '+label);
+    for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT','قسم المبيعات','QA-PREPARER']) assert.ok(quote.includes(label),'Missing quotation label '+label);
     assert.doesNotMatch(quote,/مندوب المبيعات|QA-SALES-REP|QA-INTERNAL-ONLY|QAFIRST|QAMIDDLE|QALAST|QACONTACT|QAPRICING/);
     await verifyPDF('MOSH-Quote-S00084.pdf',1);
     await close();
@@ -214,18 +214,27 @@ async function verify(browser) {
     await page.route('**/api/transactions',route=>{
       if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
       const {operations}=route.request().postDataJSON();
-      update=operations.find(op=>op.resource==='quotations'&&op.id==='quote1');
-      const record={...f.boot.state.quotations[0],...update.data,_version:2};
-      return route.fulfill({headers,json:{success:true,data:{transactionId:'dates',changes:[
-        {resource:'quotations',id:record.id,data:record}
-      ]}}});
+      const changes=operations.map(({resource,id,data})=>{
+        assert.equal(resource,'quotations');
+        const previous=f.boot.state.quotations.find(q=>q.id===id);
+        if (id==='quote1') update=data;
+        return {resource,id,data:{...previous,...data,id,_version:(previous?._version||0)+1}};
+      });
+      return route.fulfill({headers,json:{success:true,data:{changes}}});
     });
     await page.locator('#salesDynamic button[onclick="saveQuoteForm()"]').click();
     await page.locator('#salesDynamic tr.data').filter({hasText:'S00084'}).click();
-    assert.equal(update.data.deliveryDate,dates.deliveryDate);
-    assert.equal(update.data.expiration,dates.expiration);
+    assert.equal(update.deliveryDate,dates.deliveryDate);
+    assert.equal(update.expiration,dates.expiration);
     assert.equal(await page.locator('#fDocDate').inputValue(),dates.deliveryDate);
     assert.equal(await page.locator('#fExpiration').inputValue(),dates.expiration);
+    assert.equal(await page.evaluate(()=>getQ().createdBy),'QA-PREPARER');
+    await page.evaluate(()=>duplicateQuote());
+    assert.equal(await page.evaluate(()=>getQ().createdBy),f.boot.user.name);
+    assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').createdBy),'QA-PREPARER');
+    await menu('العروض والعقود','عروض الأسعار');
+    await page.locator('#salesDynamic button[onclick="newQuote()"]').click();
+    assert.equal(await page.evaluate(()=>getQ().createdBy),f.boot.user.name);
     assert.equal(puts.length,1,'Preview and download do not write settings');
     assert.ok(requests.every(actor=>actor===f.boot.user.id));
     assert.deepEqual(f.failed.filter(s=>s.includes('sales-stationery')),[]);
