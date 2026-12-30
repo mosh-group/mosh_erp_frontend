@@ -10,16 +10,19 @@ async function test(browser,role,width){
  page.setDefaultTimeout(5500);
  const errors=[],writes=[],privateReads=[];
  page.on('pageerror',err=>errors.push(err.message));
- const sales=role==='sales';
- const section=sales||role==='admin'?'sales':'marketing';
+ const sales=role==='sales',primaryAdmin=role==='primary-admin',programmer=role==='programmer';
+ const admin=primaryAdmin||role==='admin',canHide=primaryAdmin||sales;
+ const section=admin||sales||programmer?'sales':'marketing';
  await setup(page,boot=>{
    prepare(boot,role==='reader'?'reader':'manager');
    boot.user.canUseCustomerContacts=true;
    if(role==='admin')boot.user.roleId='role_admin';
-   boot.user.canManageCustomerPrivacy=sales;
+   if(primaryAdmin||programmer)Object.assign(boot.user,{roleId:'app_programmer',username:primaryAdmin?'mosh_admin':'developer',isRoot:true});
+   boot.user.canManageCustomerPrivacy=canHide;
+   boot.user.canViewPrivateCustomerDetails=admin;
    boot.user.moduleOverrides.sales={...boot.user.moduleOverrides.marketing,view:true,list:true,details:true};
    boot.state.customers[1]={id:'c1',name:'شركة خاصة',customerPrivate:true,_version:1};
-   if(sales){
+   if(primaryAdmin||sales){
      boot.user.department='المبيعات';
      boot.user.moduleOverrides.sales={...boot.user.moduleOverrides.marketing,create:true};
      boot.user.globalOverrides={...boot.user.globalOverrides,editCustomers:true};
@@ -31,7 +34,7 @@ async function test(browser,role,width){
   {customerId:'c1',customerName:'المكتبة',requestedBy:'مدير التسويق',requestedAt:now,reason:'طلب ذاتي',_version:1,canDecide:false}];
  const v={id:'prev/1',actor:'فريق المبيعات',createdAt:now,questionCount:1,answeredCount:1};
  const customer={customerId:'c0',name:'مقهى ورد',_version:1,contact:'مسؤول الفرع',phone:'009',
-   secondaryContacts:[],canEdit:true,canEditOpinion:true,canManageCustomerPrivacy:sales,canViewPrivate:sales,salesOpinion:'تعليق داخلي'};
+   secondaryContacts:[],canEdit:true,canEditOpinion:true,canManageCustomerPrivacy:canHide,canViewPrivate:admin,salesOpinion:'تعليق داخلي'};
  await page.route('**/api/marketing/surveys/**',route=>{
    const req=route.request(),url=new URL(req.url());
    if(req.method()==='POST'){
@@ -72,9 +75,12 @@ async function test(browser,role,width){
        return api(route,saved);
      }
      Object.assign(customer,body,{_version:customer._version+1});
+     if(customer.customerPrivate&&admin)Object.assign(customer,{canEditPrivateProfile:canHide,privateDetails:{industry:'مقهى'}});
+     if(customer.customerPrivate&&!admin)return api(route,{customerId:customer.customerId,name:customer.name,
+       _version:customer._version,customerPrivate:true,canManageCustomerPrivacy:false,canViewPrivate:false,canEdit:false,canEditOpinion:false});
      return api(route,customer);
    }
-   if(sales&&privateDrafts.has(id)){
+   if(admin&&privateDrafts.has(id)){
      return api(route,privateDrafts.get(id));
    }
    if(id)privateReads.push(id);
@@ -91,7 +97,7 @@ async function test(browser,role,width){
    await page.goto(origin+'/?section='+section);
    await page.locator('#'+section+'App.active').waitFor();
    await page.waitForFunction(()=>window.MoshCustomerContacts&&window.MoshSurveyReview&&window.MoshAuth37?.current());
-   if(sales){
+   if(primaryAdmin){
      await page.evaluate(()=>renderNewCustomerForm());
      await page.locator('#newCustomerName').fill('اتفاق خاص');
      await page.locator('#newCustomerPhone').fill('0900123456');
@@ -146,25 +152,18 @@ async function test(browser,role,width){
      assert.equal(await summary.locator('#privateCustomerLegalName').inputValue(),'Hidden Office LLC');
      assert.equal(await summary.locator('#privateCustomerPhone').inputValue(),'0999888777');
      await page.evaluate(()=>renderCustomerDetails('c0'));
-     await page.locator('#salesDynamic [data-customer-contacts=c0]').click();
-     assert.match(await d.locator('.cc-private').innerText(),/بيانات الفوترة/);
-     await d.locator('input[name=customerPrivate]').check();
-     await d.locator('[type=submit]').click();
-     await d.getByText('حُفظت التعديلات').first().waitFor();
-     assert.deepEqual(writes[2],{customerId:'c0',_version:1,customerPrivate:true});
-     await d.locator('[data-cc=close]').click();
      const info=page.locator('#salesDynamic');
+     await info.locator('[data-cc-privacy-action="hide"]').click();
      await info.getByText('مخفي',{exact:true}).first().waitFor();
+     assert.equal(await d.count(),0);
+     assert.deepEqual(writes[2],{customerId:'c0',_version:1,customerPrivate:true});
      const c=await page.evaluate(()=>state.customers.find(c=>c.id==='c0'));
      assert.equal(c.customerPrivate,true);assert.equal(c.phone,undefined);assert.equal(c.salesOpinion,undefined);
-     await info.locator('[data-customer-contacts=c0]').click();
-     await d.locator('input[name=customerPrivate]').uncheck();
      page.once('dialog',dialog=>dialog.accept());
-     await d.locator('[type=submit]').click();
-     await d.getByText('حُفظت التعديلات').first().waitFor();
-     assert.deepEqual(writes.at(-1),{customerId:'c0',_version:2,customerPrivate:false});
-     await d.locator('[data-cc=close]').click();
+     await info.locator('[data-cc-privacy-action="unhide"]').click();
      await page.waitForFunction(()=>state.customers.find(c=>c.id==='c0')?.phone==='009');
+     assert.deepEqual(writes.at(-1),{customerId:'c0',_version:2,customerPrivate:false});
+     assert.equal(await d.count(),0);
      await info.locator('[data-cc-profile]').waitFor({state:'detached'});
      await page.evaluate(()=>renderNewCustomerForm());
      await page.locator('#newCustomerName').fill('عميل بالاسم فقط');
@@ -177,6 +176,33 @@ async function test(browser,role,width){
      assert.equal(await summary.locator('#newCustomerName').inputValue(),'مقهى ورد');
      assert.equal(await summary.locator('[data-cc-profile]').count(),0);
      assert(await summary.getByRole('button',{name:'حذف العميل'}).isEnabled());
+   }else if(sales){
+     const info=page.locator('#salesDynamic');
+     await page.evaluate(()=>salesList('editcustomer'));
+     await info.getByRole('row').filter({hasText:'مقهى ورد'}).click();
+     const hide=info.locator('[data-cc-privacy-action=hide]');
+     const name=info.locator('#newCustomerName'),original=await name.inputValue();
+     await name.fill('تعديل غير محفوظ');
+     await hide.click();
+     assert.equal(writes.length,0);
+     assert.equal(await name.inputValue(),'تعديل غير محفوظ');
+     await name.fill(original);
+     const readsBeforeHide=privateReads.length;
+     await hide.click();
+     await info.getByText('مخفي',{exact:true}).first().waitFor();
+     assert.equal(await d.count(),0);
+     assert.deepEqual(writes,[{customerId:'c0',_version:1,customerPrivate:true}]);
+     assert.equal(await info.locator('[data-cc-privacy-action=unhide],#privateCustomerPhone,#newCustomerName').count(),0);
+     assert.equal(await page.evaluate(()=>state.customers.find(c=>c.id==='c0')?.industry),undefined);
+     await page.evaluate(()=>renderCustomerDetails('c0'));
+     await info.getByText('مخفي',{exact:true}).first().waitFor();
+     assert.equal(privateReads.length,readsBeforeHide);
+   }else if(programmer){
+     await page.evaluate(()=>renderCustomerDetails('c1'));
+     const profile=page.locator('#salesDynamic');
+     await profile.getByText('مخفي',{exact:true}).first().waitFor();
+     assert.equal(await profile.locator('[data-cc-privacy-action],#privateCustomerPhone').count(),0);
+     assert.deepEqual(privateReads,[]);
    }else if(role==='admin'){
      await page.evaluate(()=>salesList('customergroup'));
      const profile=page.locator('#salesDynamic');
@@ -195,7 +221,18 @@ async function test(browser,role,width){
      await d.locator('summary').click();
      assert.match(await d.innerText(),/shop\.example/);
      assert.deepEqual(writes,[]);
-     await d.locator('[data-cc=close]').click();
+     await page.evaluate(()=>{
+       MoshApi.user.canViewPrivateCustomerDetails=false;
+       document.dispatchEvent(new CustomEvent('mosh:permissions-applied'));
+     });
+     await d.waitFor({state:'detached'});
+     await profile.locator('#privateCustomerPhone').waitFor({state:'detached'});
+     assert.doesNotMatch(await profile.innerHTML(),/shop\.example|999/);
+     await page.evaluate(()=>{
+       MoshApi.user.canViewPrivateCustomerDetails=true;
+       document.dispatchEvent(new CustomEvent('mosh:permissions-applied'));
+     });
+     await profile.locator('#privateCustomerPhone').waitFor();
      await page.evaluate(()=>document.dispatchEvent(new CustomEvent('mosh:session-expired')));
      await profile.locator('#privateCustomerPhone').waitFor({state:'detached'});
    }else if(role==='reader'){
@@ -272,6 +309,8 @@ async function test(browser,role,width){
    await test(browser,'reader',390);
    await test(browser,'manager',1440);
    await test(browser,'sales',1440);
+   await test(browser,'primary-admin',1440);
+   await test(browser,'programmer',1440);
    await test(browser,'admin',1440);
    console.log('PASS customer contact permissions, privacy, survey review and history');
  }finally{await browser.close()}

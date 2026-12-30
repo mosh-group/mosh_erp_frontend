@@ -314,6 +314,18 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       return;
     }
     let value = copy(change.data);
+    if (existing && change.resource === 'customers' && (existing.customerPrivate || value.customerPrivate)) {
+      if (Number(existing._version) > Number(value._version)) return;
+      if (value.customerPrivate) {
+        // A redacted receipt can replace a previously public card, even mid-edit.
+        // Remove vanished fields from the original object so references cannot retain them.
+        for (const key of Object.keys(existing)) {
+          if (!Object.hasOwn(value, key)) delete existing[key];
+        }
+        Object.assign(existing, value);
+        return;
+      }
+    }
     if (existing && sent) {
       // Retain an edit entered while an earlier request was in flight.
       for (const key of Object.keys(existing)) {
@@ -960,7 +972,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   function accountAccess(user, roles, coverage = api.departmentManagerCoverage) {
     const fields = ['id','roleId','department','employeeId','isRoot','active','mustChange','taskScope','moduleOverrides','globalOverrides',
-      'marketingTasksOnly','canTrackMarketingCustomers','canUseCustomerContacts','canManageCustomerPrivacy','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
+      'marketingTasksOnly','canTrackMarketingCustomers','canUseCustomerContacts','canManageCustomerPrivacy','canViewPrivateCustomerDetails','marketingEmployeePermissions','canReceiveSocialTasks','canExecuteMarketingAssignment','workPermissions',
       'canCreateGeneralTask','generalTaskDefault','canOpenTasksSection','canCorrectTaskCustomer','canTrackCompanyTasks','completedPackageTasksOnly','canSetTaskPrice','canApproveTaskPricing',
       'canBillApprovedTasks','canBillSalesTasks','canManageSalesBoards','taskPricingNeedsExecutive',
       'canManagePublishingCards','canUsePublishingCards','canViewPublishingCards'];
