@@ -563,6 +563,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
         current.customerPrivate=true;
       }
       if (Number(current._version)!==Number(expectedVersion)) continue;
+      if (saved.customerPrivate && typeof saved.name==='string' && current.name===prior.name) current.name=saved.name;
       if (!saved.customerPrivate && !current.customerPrivate) {
         for (const k of fields) {
           if (Object.hasOwn(saved,k) && equal(current[k],prior[k])) current[k]=copy(saved[k]);
