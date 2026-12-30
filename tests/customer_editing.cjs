@@ -51,6 +51,18 @@ function fixture({permission = true, request} = {}) {
   vm.runInContext(section(core, 'async function saveEditedCustomer(', 'async function deleteCustomerConfig('), context);
   return {context, api, button, fields, requests, errors, events, destinations, save:() => context.saveEditedCustomer('CUST/synthetic')};
 }
+test('a hidden customer receipt clears old details and prevents an older public receipt from restoring them', () => {
+  const {context} = fixture();
+  const row = context.state.customers[0];
+  row.email = 'private@example.test';
+  const submitted = copy(context.state);
+  row.email = 'unsent@example.test';
+  const hidden = {id:row.id, name:'Public alias', customerPrivate:true, _version:4};
+  context.mergeChange(context.state, {resource:'customers', id:row.id, data:hidden}, submitted);
+  context.mergeChange(context.state, {resource:'customers', id:row.id, data:submitted.customers[0]});
+  assert.deepEqual(copy(row), hidden);
+  assert.equal(context.state.customers[0], row);
+});
 test('English-name edit sends exactly one versioned customer operation without unrelated drafts', async () => {
   const f = fixture();
   await f.save();

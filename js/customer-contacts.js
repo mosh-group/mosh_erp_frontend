@@ -26,8 +26,7 @@
  }
  function privacyToggle(creating,checked){
    const label=local('إخفاء معلومات العميل','Hide customer details');
-   const note=creating?local('يظهر اسم العميل فقط وتُحفظ المعلومات المُدخلة.','Only the customer name is shown. Any details you enter are saved.'):
-     local('يرى مدير المبيعات والأدمن وحدهما التفاصيل الخاصة. يشمل الإخفاء بيانات الفوترة، ولن تتمكن المحاسبة من تعديلها حتى تُظهرها مجدداً. يبقى استبيان التسويق متاحاً.','Only the Sales manager and admins can view private details. Hiding billing details also prevents Accounting from editing them until you restore visibility. Marketing can still use the survey.');
+   const note=local('تُحفظ التفاصيل الخاصة ويشاهدها الأدمن فقط. يظهر اسم العرض لباقي المستخدمين.','Private details are saved and visible only to admins. Other users see the display name.');
    return `<label class="cc-private"><input type="checkbox" ${creating?'id="newCustomerPrivate"':'name="customerPrivate"'} ${checked?'checked':''}>${label}<small>${note}</small></label>`;
  }
  function setupCreation(host){
@@ -50,7 +49,7 @@
    };
  }
  const hiddenBadge=()=>`<span class="cc-hidden-badge"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.8 5.3a11 11 0 0 1 12 6.7 14 14 0 0 1-3.1 4.1M6.3 6.3A14 14 0 0 0 2 12c2 4.4 5.8 7 10 7a11 11 0 0 0 5.5-1.6"/></svg>${local('مخفي','Hidden')}</span>`;
- const mayReadProfile=()=>allowed()&&!!(user().canManageCustomerPrivacy||user().isRoot||user().roleId==='role_admin');
+ const mayReadProfile=()=>allowed()&&user().canViewPrivateCustomerDetails===true;
  const masterFields=['type','nameAr','nameEn','legalName','industry','website','country','city','address',
    'billingAddress','deliveryAddress','taxNumber','commercialRegister','paymentTerms','currency','salesperson','source','notes'];
  let profile;
@@ -63,6 +62,62 @@
    // Public records omit the flag. Local projections merge fields, so they
    // need an explicit false to clear a previously confirmed private marker.
    return {...fresh,customerPrivate:false};
+ }
+ function setupPrivacyAction(panel,customer,{editing=false,privateCard=false,dirty}={}){
+   if(!panel)return;
+   if(!privateCard)panel.dataset.ccPublicCustomer=customer.id;
+   if(!allowed()||!user().canManageCustomerPrivacy||
+       (privateCard&&(!mayReadProfile()||!customer.canManageCustomerPrivacy)))return;
+   const owner=user().id;
+   const id=String(privateCard?customer.customerId:customer.id);
+   const version=Number(customer._version);
+   const button=document.createElement('button');
+   button.type='button';button.className='btn r35-ui-navigation';
+   button.dataset.ccPrivacyAction=privateCard?'unhide':'hide';
+   button.innerHTML=privateCard?local('إلغاء إخفاء معلومات العميل','Unhide customer details'):local('إخفاء معلومات العميل','Hide customer details');
+   const bar=panel.querySelector('.toolbar'),feedback=document.createElement('div');
+   feedback.setAttribute('role','status');feedback.className='cc-profile-status';
+   bar.append(button);bar.after(feedback);
+   const formValues=()=>JSON.stringify([...panel.querySelectorAll('[id^="newCustomer"]:is(input,textarea,select), [data-secondary-field]')].map(el=>el.value));
+   const initial=editing?formValues():null;
+   button.onclick=async()=>{
+     if(button.disabled||user()?.id!==owner||!allowed()||!user().canManageCustomerPrivacy||
+       (privateCard&&!mayReadProfile())||panel.querySelector('[aria-busy="true"]'))return;
+     if(dirty?.()||(editing&&formValues()!==initial)){
+       feedback.textContent=label('احفظ تعديلاتك أولاً ثم غيّر إخفاء العميل.','Save your changes before changing customer visibility.');
+       return;
+     }
+     if(privateCard&&!window.confirm(label('إظهار معلومات هذا العميل مجدداً للمخوّلين؟','Show customer details to authorized staff again?')))return;
+     const hidden=!privateCard;
+     button.disabled=true;panel.inert=true;panel.setAttribute('aria-busy','true');
+     try{
+       const saved=await api().request(route,{method:'POST',body:{customerId:id,_version:version,customerPrivate:hidden}});
+       if(owner!==user()?.id)return;
+       if(String(saved.customerId)!==id||saved.customerPrivate!==hidden||!(Number(saved._version)>version))
+         throw new Error(label('لم يتأكد الحفظ. حدّث قائمة العملاء.','Save was not confirmed. Refresh the customer list.'));
+       if(hidden)api().acceptCustomerContacts(saved,owner,version);
+       else{
+         const fresh=await publicCustomer(id,saved._version);
+         if(owner!==user()?.id)return;
+         api().acceptCreatedCustomer(fresh,owner);
+       }
+       if(button.isConnected&&owner===user()?.id)window.renderCustomerDetails(id);
+       else if(hidden)concealOpenViews();
+     }catch(error){
+       if(button.isConnected&&owner===user()?.id)feedback.textContent=error.message||label('تعذّر تغيير إخفاء العميل. حدّث قائمة العملاء.','Could not update visibility. Refresh the customer list.');
+     }finally{button.disabled=false;panel.inert=false;panel.removeAttribute('aria-busy')}
+   };
+ }
+ // A public card or contact dialog can stay open while someone else hides the customer.
+ function concealOpenViews(){
+   if(typeof state==='undefined')return;
+   const hidden=id=>state.customers?.find(c=>String(c.id)===id&&c.customerPrivate);
+   const panel=document.querySelector('#salesDynamic [data-cc-public-customer]');
+   if(panel&&hidden(panel.dataset.ccPublicCustomer)){
+     if(panel.closest('#salesApp.active'))window.renderCustomerDetails(panel.dataset.ccPublicCustomer);
+     else panel.replaceChildren();
+   }
+   if(active?.publicId&&!mayReadProfile()&&hidden(active.publicId))dispose();
  }
  function closeProfile(){
    if(!profile)return;
@@ -212,6 +267,7 @@
        }
      }finally{ctx.busy=false;layout.inert=false;layout.removeAttribute('aria-busy')}
    };
+   setupPrivacyAction(layout,data,{privateCard:true,dirty:()=>ctx.dirty});
    page.replaceChildren(layout);
  }
  function privateDetails(data){
@@ -280,7 +336,10 @@
  }
  function form(ctx,data){
    const {customerId,_version,canEdit,canEditOpinion}=data;
-   const privateOnly=data.customerPrivate&&!data.canViewPrivate;
+   const known=typeof state!=='undefined'&&state.customers?.find(c=>String(c.id)===String(customerId));
+   const privateOnly=(data.customerPrivate&&(!mayReadProfile()||!data.canViewPrivate))||
+     (!mayReadProfile()&&known?.customerPrivate&&Number(known._version)>=Number(_version));
+   ctx.publicId=data.customerPrivate||privateOnly?null:String(customerId);
    const privacy=!!(user().canManageCustomerPrivacy&&data.canManageCustomerPrivacy);
    const heading=`<div class="cc-row"><h3>${record(data.name)}</h3>${ctx.fromList?control('list','قائمة العملاء','Customer list'):''}</div>`;
    ctx.dirty=false;
@@ -370,6 +429,7 @@
        }
        form(ctx,saved);
        ctx.body.querySelector('[role=status]').innerHTML=local('حُفظت التعديلات','Changes saved');
+       if(saved.customerPrivate)concealOpenViews();
        await ctx.onSaved?.(saved,_version);
      },true);
    };
@@ -380,7 +440,7 @@
    d.id='moshCustomerContacts';d.setAttribute('aria-labelledby','ccHeading');
    d.innerHTML=`<header><h2 id="ccHeading">${title()}</h2>${control('close','إغلاق','Close')}</header>
      <div role="alert"></div><div class="cc-body"></div>`;
-   const ctx={d,owner:user().id,onSaved,fromList:!customerId,close:d.querySelector('[data-cc=close]'),
+   const ctx={d,owner:user().id,rights:profileRights(),onSaved,fromList:!customerId,close:d.querySelector('[data-cc=close]'),
      body:d.querySelector('.cc-body'),error:d.querySelector('[role=alert]')};
    active=ctx;
    ctx.close.onclick=()=>{if(!ctx.writing&&discard(ctx))dispose()};
@@ -399,9 +459,10 @@
  });
  for(const event of ['mosh:session-expired','mosh:logout-complete','mosh:section-enter'])document.addEventListener(event,dispose);
  for(const event of ['mosh:session-expired','mosh:logout-complete'])document.addEventListener(event,closeProfile);
+ for(const event of ['mosh:refreshed','mosh:saved'])document.addEventListener(event,concealOpenViews);
  document.addEventListener('mosh:section-enter',e=>{if(e.detail?.app!=='sales')closeProfile()});
  document.addEventListener('mosh:permissions-applied',()=>{
-   if(active&&!live(active))dispose();
+   if(active&&(!live(active)||active.rights!==profileRights()))dispose();
    if(!profile||profile.rights===profileRights())return;
    if(!currentProfile(profile)){closeProfile();return}
    dispose();
@@ -410,5 +471,5 @@
  window.addEventListener('beforeunload',event=>{
    if(profile?.page.isConnected&&profile.dirty){event.preventDefault();event.returnValue=''}
  });
- window.MoshCustomerContacts={button,open,privateSummary,setupCreation};
+ window.MoshCustomerContacts={button,open,privateSummary,setupCreation,setupPrivacyAction};
 })();
