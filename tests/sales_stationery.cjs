@@ -239,7 +239,7 @@ test('The registered sales settings menu and live document actions use the same 
   vm.runInNewContext(section(source,'const salesCaption=','const input=')+
     section(source,'function salesOpen(type)','api.sales=')+
     section(core,'function syncQuoteFormToWorking()','async function saveQuoteForm()')+
-    section(finance,'window.previewQuote=function()','window.openSalesReportPreview='),ctx);
+    section(finance,'window.previewQuote=function()','const configPre23='),ctx);
   ctx.window.salesList('settings15');
   assert.match(boxes.salesDynamic.innerHTML,/هوية المطبوعات.*data-m15="sales" data-value="stationery"/);
   const settings=await ctx.window.salesList('stationery');

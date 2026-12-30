@@ -41,6 +41,7 @@ async function verify(browser) {
     const f=await fixture(page,'sales');
     // This synthetic Sales manager is exercising the print workflow.
     f.boot.user.moduleOverrides.sales.print=true;
+    f.boot.user.moduleOverrides.sales.reports=true;
     documents(f.boot.state);
     const puts=[], requests=[];
     let saved={_version:0,canEdit:true,styles:null};
@@ -104,7 +105,21 @@ async function verify(browser) {
     await page.waitForFunction(()=>document.querySelector('#appShell')&&!document.getElementById('moshEntry36'),null,{timeout:30000});
     await page.locator('#appSidebar .nav a[href="?section=sales"]').click();
     await page.locator('#salesApp.active').waitFor();
-    await menu('التقارير والإعدادات','إعدادات المبيعات');
+    const retiredSalesReports=['reports15','salesreport','customerreport','salespeople','productsreport'];
+    const sales=page.locator('#salesApp');
+    assert.equal(await sales.locator('[onclick*="openDeptExecReportStep3"],[data-m15="sales-exec"]').count(),0);
+    for (const route of retiredSalesReports) {
+      assert.equal(await sales.locator(`[data-m15="sales"][data-value="${route}"],[onclick="salesList('${route}')"]`).count(),0,route);
+      await page.evaluate(type=>window.salesList(type),route);
+      assert.equal(await sales.locator('#salesDynamic').getByRole('heading',{name:'قسم المبيعات',exact:true}).isVisible(),true,route);
+    }
+    await page.locator('#m15Tabs_sales .pv-menu-trigger').click();
+    const groups=page.locator('.pv-menu-group:visible');
+    assert.equal(await groups.filter({hasText:'التقارير'}).count(),0);
+    await groups.filter({hasText:'الإعدادات'}).click();
+    const settingsMenu=page.locator('.pv-menu-leaf:visible');
+    assert.equal(await settingsMenu.filter({hasText:'تقارير المبيعات'}).count(),0);
+    await settingsMenu.filter({hasText:'إعدادات المبيعات'}).click();
     const settings=page.locator('#salesDynamic button[data-m15="sales"][data-value="stationery"]');
     await settings.click();
     await ready('editor');
