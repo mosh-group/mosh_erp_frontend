@@ -60,7 +60,6 @@
     const ui = {};
     const profiles = copy(opts.styles);
     let doc = opts.doc === 'quote' ? 'quote' : 'contract';
-    const quotePreview = !editor && doc === 'quote';
     let snapshot = JSON.stringify(cleaned(profiles)), undo = null;
     let page = 0, pages = [], selected = role(doc,0,1), zoom = false;
     let timer, seq = 0, loading = false, busy = false, closed = false;
@@ -133,8 +132,7 @@
     function updateActions() {
       const unavailable = busy || loading || !pages.length;
       ui.close.disabled = busy;
-      ui.download.disabled = unavailable || opts.canPrint===false;
-      if (quotePreview) ui.download.hidden = loading || !pages.length;
+      ui.download.disabled = unavailable;
       if (ui.print) ui.print.disabled = unavailable;
       ui.prev.disabled = unavailable || page === 0;
       ui.next.disabled = unavailable || page >= pages.length-1;
@@ -237,7 +235,7 @@
       });
     }
     function download() {
-      if (ui.download.disabled) return;
+      if (loading || !pages.length) return;
       void process(t('جارٍ تجهيز الملف…','Preparing file…'),async()=>{
         await opts.download(pages,doc);
         notice();
@@ -357,23 +355,14 @@
           notice();
         });
       });
-      button(actions,'download',quotePreview?t('تصدير PDF','Export PDF'):t('تنزيل PDF','Download PDF'),download);
+      button(actions,'download',t('تنزيل PDF','Download PDF'),download);
     }
     if (opts.canPrint===false) {
-      if (!quotePreview) ui.download.hidden=true;
+      ui.download.hidden=true;
       if (ui.print) ui.print.hidden=true;
     }
     button(top,'close','×',()=>close(),t('إغلاق','Close'));
-    const exportHint=quotePreview && opts.canPrint===false
-      ? t('تصدير عرض السعر يتطلّب صلاحية «طباعة / PDF» في المبيعات.','Exporting a quotation requires the Sales Print / PDF permission.') : '';
-    if (opts.notice || exportHint) {
-      const note=add(dialog,'p','notice',[exportHint, opts.notice].filter(Boolean).join(' '));
-      note.setAttribute('data-mosh-record','');
-      if (exportHint) {
-        note.id='salesQuoteExportPermission';
-        ui.download.setAttribute('aria-describedby',note.id);
-      }
-    }
+    if (opts.notice) add(dialog,'p','notice',String(opts.notice)).setAttribute('data-mosh-record','');
     add(dialog,'p','status').setAttribute('role','status');
     ui.status.hidden=true;
     const workspace=add(dialog,'div','workspace');
