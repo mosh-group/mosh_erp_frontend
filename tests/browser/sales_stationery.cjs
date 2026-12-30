@@ -17,7 +17,7 @@ function documents(state) {
   const customer = state.customers[0].name;
   state.quotations = [{
     id:'quote1', number:'S00084', title:'عرض اختبار', customer, salesperson:'QA-SALES-REP', status:'draft', _version:1,
-    currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'2027-01-10',
+    currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'',
     expiration:'2027-01-16', notes:'QAPRICING', followupNotes:[{text:'QA-INTERNAL-ONLY'}],
     lines:[{type:'product', product:'طباعة', description:'QAPRODUCT', qty:4, price:50, discount:10, tax:0, cost:25}],
     optional:[], quoteBuilder:{headers:[],footers:[]}, chatter:[]
@@ -190,6 +190,42 @@ async function verify(browser) {
     assert.equal(await page.locator('#fNotes').inputValue(),'QADRAFT');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').notes),'QAPRICING');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').salesperson),'QA-SALES-REP');
+    const dates={};
+    for (const [id,key] of [['fDocDate','deliveryDate'],['fExpiration','expiration']]) {
+      const input=page.locator('#'+id);
+      const wrapper=page.locator('.m14-date').filter({has:input});
+      const icon=wrapper.getByRole('button');
+      const before=await input.inputValue();
+      await icon.click();
+      await page.locator('#'+id+':open').waitFor({state:'attached'});
+      await page.keyboard.press('Escape');
+      assert.equal(await input.inputValue(),before);
+      await icon.click();
+      await page.locator('#'+id+':open').waitFor({state:'attached'});
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+      const selected=await input.inputValue();
+      assert.match(selected,/^\d{4}-\d{2}-\d{2}$/);
+      assert.notEqual(selected,before);
+      assert.equal(await wrapper.locator('.m14-date-text').inputValue(),selected.split('-').reverse().join(' / '));
+      dates[key]=selected;
+    }
+    let update;
+    await page.route('**/api/transactions',route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+      const {operations}=route.request().postDataJSON();
+      update=operations.find(op=>op.resource==='quotations'&&op.id==='quote1');
+      const record={...f.boot.state.quotations[0],...update.data,_version:2};
+      return route.fulfill({headers,json:{success:true,data:{transactionId:'dates',changes:[
+        {resource:'quotations',id:record.id,data:record}
+      ]}}});
+    });
+    await page.locator('#salesDynamic button[onclick="saveQuoteForm()"]').click();
+    await page.locator('#salesDynamic tr.data').filter({hasText:'S00084'}).click();
+    assert.equal(update.data.deliveryDate,dates.deliveryDate);
+    assert.equal(update.data.expiration,dates.expiration);
+    assert.equal(await page.locator('#fDocDate').inputValue(),dates.deliveryDate);
+    assert.equal(await page.locator('#fExpiration').inputValue(),dates.expiration);
     assert.equal(puts.length,1,'Preview and download do not write settings');
     assert.ok(requests.every(actor=>actor===f.boot.user.id));
     assert.deepEqual(f.failed.filter(s=>s.includes('sales-stationery')),[]);
