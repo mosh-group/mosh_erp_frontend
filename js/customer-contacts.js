@@ -340,7 +340,11 @@
          try{
            const fresh=await api().request('/customers/'+encodeURIComponent(customerId),{cache:'no-store'});
            if(!live(ctx))return;
-           api().acceptCreatedCustomer(fresh,ctx.owner);
+           if(String(fresh?.id)!==String(customerId)||fresh.customerPrivate||!(Number(fresh._version)>=Number(saved._version)))
+             throw new Error('Unconfirmed public customer');
+           // Canonical public rows omit the flag; explicitly clear the old
+           // private marker when merging the confirmed row into local views.
+           api().acceptCreatedCustomer({...fresh,customerPrivate:false},ctx.owner);
          }catch{
            if(!live(ctx))return;
            ctx.error.textContent=label('حُفظ التغيير. حدّث قائمة العملاء لعرض الملف مجدداً.','Saved. Refresh the customer list to reload the full profile.');
