@@ -56,6 +56,14 @@
  let profile;
  const profileRights=()=>[user()?.id,mayReadProfile(),user()?.canManageCustomerPrivacy,window.MoshAuth37?.can?.('editCustomers')].join('|');
  const currentProfile=ctx=>profile===ctx&&ctx.page.isConnected&&ctx.owner===user()?.id;
+ async function publicCustomer(id,version,signal){
+   const fresh=await api().request('/customers/'+encodeURIComponent(id),{cache:'no-store',signal});
+   if(String(fresh?.id)!==String(id)||fresh.customerPrivate||!(Number(fresh._version)>=Number(version)))
+     throw new Error(label('تغيّر ملف العميل. حدّث قائمة العملاء وأعد فتحه.','The customer changed. Refresh the customer list and reopen the record.'));
+   // Public records omit the flag. Local projections merge fields, so they
+   // need an explicit false to clear a previously confirmed private marker.
+   return {...fresh,customerPrivate:false};
+ }
  function closeProfile(){
    if(!profile)return;
    const ctx=profile;
@@ -78,10 +86,18 @@
    if(!mayReadProfile())return;
    const status=page.querySelector('[role=status]');
    status.innerHTML=local('جارٍ تحميل معلومات العميل…','Loading customer details…');
-   api().request(route+'?customerId='+encodeURIComponent(ctx.id),{cache:'no-store',signal:ctx.read.signal}).then(data=>{
+   api().request(route+'?customerId='+encodeURIComponent(ctx.id),{cache:'no-store',signal:ctx.read.signal}).then(async data=>{
      if(!currentProfile(ctx)||!mayReadProfile())return;
      status.textContent='';
-     if(data.customerPrivate&&data.canViewPrivate&&String(data.customerId)===ctx.id)renderPrivateForm(ctx,data);
+     if(String(data.customerId)!==ctx.id)return;
+     if(data.customerPrivate&&data.canViewPrivate)renderPrivateForm(ctx,data);
+     if(data.customerPrivate===false){
+       const fresh=await publicCustomer(ctx.id,data._version,ctx.read.signal);
+       if(!currentProfile(ctx)||!mayReadProfile())return;
+       const confirmed=api().acceptCreatedCustomer(fresh,ctx.owner);
+       if(confirmed?.customerPrivate===false)window.renderCustomerDetails(ctx.id);
+       else status.textContent=label('حدّث قائمة العملاء لعرض الملف الحالي.','Refresh the customer list to open the current record.');
+     }
    }).catch(error=>{
      if(currentProfile(ctx))status.textContent=error.message||label('تعذّر تحميل معلومات العميل.','Unable to load customer details.');
    });
@@ -338,13 +354,9 @@
        const existing=typeof state!=='undefined'&&state.customers?.find(c=>String(c.id)===String(customerId));
        if(existing&&existing.customerPrivate&&!saved.customerPrivate){
          try{
-           const fresh=await api().request('/customers/'+encodeURIComponent(customerId),{cache:'no-store'});
+           const fresh=await publicCustomer(customerId,saved._version);
            if(!live(ctx))return;
-           if(String(fresh?.id)!==String(customerId)||fresh.customerPrivate||!(Number(fresh._version)>=Number(saved._version)))
-             throw new Error('Unconfirmed public customer');
-           // Canonical public rows omit the flag; explicitly clear the old
-           // private marker when merging the confirmed row into local views.
-           api().acceptCreatedCustomer({...fresh,customerPrivate:false},ctx.owner);
+           api().acceptCreatedCustomer(fresh,ctx.owner);
          }catch{
            if(!live(ctx))return;
            ctx.error.textContent=label('حُفظ التغيير. حدّث قائمة العملاء لعرض الملف مجدداً.','Saved. Refresh the customer list to reload the full profile.');
