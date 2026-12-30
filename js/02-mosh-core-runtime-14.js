@@ -2020,9 +2020,9 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
            ${customerOptions(q.customer)}
          </select>
        </div>
-       <div class="field"><label>${(window.MoshLanguage?window.MoshLanguage.uiHtml(((q.status==='order')?(window.MoshLanguage.uiCaption('تاريخ التثبيت',"Confirmation date")):(window.MoshLanguage.uiCaption('تاريخ عرض السعر',"Quote date")))):(q.status==='order'?'تاريخ التثبيت':'تاريخ عرض السعر'))}</label><input id="fDocDate" class="mosh-date" type="text" placeholder="YYYY-MM-DD" value="${q.deliveryDate||''}" onfocus="pushQuoteUndo();this.type='date';this.showPicker&&this.showPicker()" onchange="updateWorkingField('deliveryDate',this.value)" onblur="if(!this.value)this.type='text'"></div>
+       <div class="field"><label for="fDocDate">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((q.status==='order')?(window.MoshLanguage.uiCaption('تاريخ التثبيت',"Confirmation date")):(window.MoshLanguage.uiCaption('تاريخ عرض السعر',"Quote date")))):(q.status==='order'?'تاريخ التثبيت':'تاريخ عرض السعر'))}</label><input id="fDocDate" class="mosh-date" type="date" value="${esc(q.deliveryDate||'')}" onchange="updateQuoteDate('deliveryDate',this.value)"></div>
        <div class="field" style="grid-column:1 / -1"><label><span data-mosh-language-label="Customer information"><span data-mosh-arabic-source>معلومات العميل</span></span></label><div id="fCustomerInfo" class="customer-info-box">${customerInfoMarkup(q.customerInfo || findCustomer(q.customer))}</div></div>
-       <div class="field"><label><span data-mosh-language-label="Handover Date"><span data-mosh-arabic-source>تاريخ التسليم</span></span></label><input id="fExpiration" class="mosh-date" type="text" placeholder="YYYY-MM-DD" value="${q.expiration||''}" onfocus="pushQuoteUndo();this.type='date';this.showPicker&&this.showPicker()" onchange="updateWorkingField('expiration',this.value)" onblur="if(!this.value)this.type='text'"></div>
+       <div class="field"><label for="fExpiration"><span data-mosh-language-label="Handover Date"><span data-mosh-arabic-source>تاريخ التسليم</span></span></label><input id="fExpiration" class="mosh-date" type="date" value="${esc(q.expiration||'')}" onchange="updateQuoteDate('expiration',this.value)"></div>
        <div class="field"><label><span data-mosh-language-label="Payment terms"><span data-mosh-arabic-source>شروط السداد</span></span></label><input id="fPaymentTerms" value="${esc(q.paymentTerms)}" onfocus="pushQuoteUndo()" oninput="updateWorkingField('paymentTerms',this.value)"></div>
        <div class="field"><label for="fQuoteCurrency"><span data-mosh-language-label="Quotation currency"><span data-mosh-arabic-source>عملة العرض</span></span></label>
         <select id="fQuoteCurrency" onfocus="pushQuoteUndo()" onchange="updateWorkingField('quoteBuilder',{...getQ().quoteBuilder,currency:this.value})">
@@ -2208,6 +2208,12 @@ if(template.validityDays && !String(workingQuote.expiration||'').trim()){const d
 }
 markQuoteDirty();}
 function updateWorkingField(key,value){const q=getQ();if(!q)return;q[key]=value;setDirtyState(true);}
+function updateQuoteDate(key,value){
+ const quote=getQ();
+ if(!quote || (quote[key]||'')===value)return;
+ pushQuoteUndo();
+ updateWorkingField(key,value);
+}
 function getQ(){return workingQuote}
 function getSavedQ(){return state.quotations.find(x=>String(x.id)===String(currentQuoteId))}
 function appendFollowupLog(q,text,target){if(!q)return;const key = target ||(q.status==='order' ? 'salesFollowup':'quoteFollowup');q[key]= q[key]|| '';q[key]+=(q[key]? '\n':'')+ '• ' + text;}
