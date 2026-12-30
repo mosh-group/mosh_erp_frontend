@@ -16,7 +16,7 @@ const headers = {
 function documents(state) {
   const customer = state.customers[0].name;
   state.quotations = [{
-    id:'quote1', number:'S00084', title:'عرض اختبار', customer, status:'draft', _version:1,
+    id:'quote1', number:'S00084', title:'عرض اختبار', customer, salesperson:'QA-SALES-REP', status:'draft', _version:1,
     currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'2027-01-10',
     expiration:'2027-01-16', notes:'QAPRICING', followupNotes:[{text:'QA-INTERNAL-ONLY'}],
     lines:[{type:'product', product:'طباعة', description:'QAPRODUCT', qty:4, price:50, discount:10, tax:0, cost:25}],
@@ -62,7 +62,7 @@ async function verify(browser) {
       const draw=CanvasRenderingContext2D.prototype.fillText;
       window.fixtureMarkers=[];
       CanvasRenderingContext2D.prototype.fillText=function(text,...args) {
-        if (String(text).includes('QA')) window.fixtureMarkers.push(String(text));
+        if (String(text).includes('QA') || text==='قسم المبيعات' || text==='مندوب المبيعات') window.fixtureMarkers.push(String(text));
         return draw.call(this,text,...args);
       };
     });
@@ -183,12 +183,13 @@ async function verify(browser) {
     await page.locator('#salesDynamic button[onclick="previewQuote()"]').click();
     await ready('preview');
     const quote=await markers();
-    for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT']) assert.ok(quote.includes(label),'Missing quotation label '+label);
-    assert.doesNotMatch(quote,/QA-INTERNAL-ONLY|QAFIRST|QAMIDDLE|QALAST|QACONTACT|QAPRICING/);
+    for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT','قسم المبيعات']) assert.ok(quote.includes(label),'Missing quotation label '+label);
+    assert.doesNotMatch(quote,/مندوب المبيعات|QA-SALES-REP|QA-INTERNAL-ONLY|QAFIRST|QAMIDDLE|QALAST|QACONTACT|QAPRICING/);
     await verifyPDF('MOSH-Quote-S00084.pdf',1);
     await close();
     assert.equal(await page.locator('#fNotes').inputValue(),'QADRAFT');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').notes),'QAPRICING');
+    assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').salesperson),'QA-SALES-REP');
     assert.equal(puts.length,1,'Preview and download do not write settings');
     assert.ok(requests.every(actor=>actor===f.boot.user.id));
     assert.deepEqual(f.failed.filter(s=>s.includes('sales-stationery')),[]);
