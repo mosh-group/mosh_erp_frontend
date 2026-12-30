@@ -74,6 +74,10 @@
       const w=span/cells.length;space(80);
       cells.forEach(([k,v],i)=>{
         const x=R-(i+1)*w;
+        if(!k){
+          box(x,y,w,78);write(v,x+w/2,y+39,18,true,dark,w-9);
+          return;
+        }
         box(x,y,w,35);box(x,y+35,w,43);
         write(k,x+w/2,y+17.5,18,true,dark,w-9);
         write(v,x+w/2,y+56,19,false,ink,w-9);
@@ -98,11 +102,13 @@
     });
     y=partEnd;
     const title=text(contract?d.contractTitle:d.title);
+    const contactName=text(d.quoteBuilder?.quotationContactName);
     const meta=contract?[
       ['بداية العقد',date(d.startDate)],['نهاية العقد',date(d.endDate)],
       ['التجديد التلقائي',d.autoRenew?('نعم'+(d.renewalPeriod?' · '+text(d.renewalPeriod):'')):'لا'],
       ['إشعار عدم التجديد',d.autoRenew&&text(d.noticeDays)?text(d.noticeDays)+' يوم':'']
-    ]:[['تاريخ العرض',issued],['تاريخ التسليم',date(d.expiration)],['قسم المبيعات',text(d.createdBy)||'—']];
+    ]:[['تاريخ العرض',issued],['تاريخ التسليم',date(d.expiration)],
+      contactName?['قسم المبيعات',contactName]:['','قسم المبيعات']];
     if(title)heading(title);
     details(meta);y+=20;
 

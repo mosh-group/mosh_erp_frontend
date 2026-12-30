@@ -70,15 +70,18 @@ test('A long service, many rows and long clauses paginate without losing text, r
   }
 });
 
-test('The Sales department cell identifies the recorded preparer of the quotation',()=>{
-  const quote={number:'Q-401',salesperson:'AssignedRep'};
-  for (const [createdBy,expected] of [['Preparer','Preparer'],[undefined,'—']]) {
-    const body=plan('quote',{...quote,createdBy})[0].body;
+test('The Sales department cell prints only the selected quotation contact',()=>{
+  const quote={number:'Q-401',salesperson:'AssignedRep',createdBy:'Preparer'};
+  for (const quotationContactName of [undefined,'','SelectedContact']) {
+    const body=plan('quote',{...quote,quoteBuilder:{quotationContactName}})[0].body;
     const header=body.find(op=>op.type==='text' && op.v==='قسم المبيعات');
     assert.ok(header);
-    const below=body.find(op=>op.type==='text' && op.x===header.x && op.y>header.y);
-    assert.equal(below?.v,expected);
-    assert.ok(!labels(body).includes(quote.salesperson));
+    const values=labels(body);
+    assert.ok(!values.includes(quote.salesperson) && !values.includes(quote.createdBy));
+    if (quotationContactName) {
+      const below=body.find(op=>op.type==='text' && op.x===header.x && op.y>header.y);
+      assert.equal(below?.v,quotationContactName);
+    } else assert.ok(!values.includes('SelectedContact'));
   }
 });
 

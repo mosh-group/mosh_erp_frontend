@@ -15,6 +15,11 @@ const headers = {
 
 function documents(state) {
   const customer = state.customers[0].name;
+  state.staffProfiles.push(
+    {id:'E-contact',name:'QA-QUOTE-CONTACT',department:'المبيعات',active:true,employmentStatus:'active'},
+    {id:'E-designer',name:'QA-DESIGNER',department:'التصميم',active:true,employmentStatus:'active'},
+    {id:'E-former',name:'QA-FORMER-SALES',department:'المبيعات',active:false,employmentStatus:'inactive'}
+  );
   state.quotations = [{
     id:'quote1', number:'S00084', title:'عرض اختبار', customer, salesperson:'QA-SALES-REP', createdBy:'QA-PREPARER', status:'draft', _version:1,
     currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'',
@@ -85,6 +90,12 @@ async function verify(browser) {
     async function close() {
       await ss('close').click();
       await dialog.waitFor({state:'detached'});
+    }
+    async function previewQuote() {
+      await resetMarkers();
+      await page.locator('#salesDynamic button[onclick="previewQuote()"]').click();
+      await ready('preview');
+      return markers();
     }
     async function verifyPDF(filename,count) {
       const readyDownload=page.waitForEvent('download',{timeout:30000});
@@ -181,13 +192,19 @@ async function verify(browser) {
 
     await menu('العروض والعقود','عروض الأسعار');
     await page.locator('#salesDynamic tr.data').filter({hasText:'S00084'}).click();
+    const contact=page.locator('select#fQuotationContactName');
+    assert.equal(await contact.inputValue(),'');
+    assert.equal(await contact.getByRole('option',{name:'QA-DESIGNER',exact:true}).count(),0);
+    assert.equal(await contact.getByRole('option',{name:'QA-FORMER-SALES',exact:true}).count(),0);
+    const legacy=await previewQuote();
+    assert.match(legacy,/قسم المبيعات/);
+    assert.doesNotMatch(legacy,/QA-PREPARER|QA-SALES-REP|QA-QUOTE-CONTACT/);
+    await close();
+    await contact.selectOption({label:'QA-QUOTE-CONTACT'});
     await page.locator('#fNotes').fill('QADRAFT');
-    await resetMarkers();
-    await page.locator('#salesDynamic button[onclick="previewQuote()"]').click();
-    await ready('preview');
-    const quote=await markers();
-    for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT','قسم المبيعات','QA-PREPARER']) assert.ok(quote.includes(label),'Missing quotation label '+label);
-    assert.doesNotMatch(quote,/مندوب المبيعات|QA-SALES-REP|QA-INTERNAL-ONLY|QAFIRST|QAMIDDLE|QALAST|QACONTACT|QAPRICING/);
+    const quote=await previewQuote();
+    for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT','قسم المبيعات','QA-QUOTE-CONTACT']) assert.ok(quote.includes(label),'Missing quotation label '+label);
+    assert.doesNotMatch(quote,/QA-PREPARER|QA-SALES-REP|QA-INTERNAL-ONLY|QAFIRST|QAMIDDLE|QALAST|QACONTACT|QAPRICING/);
     await verifyPDF('MOSH-Quote-S00084.pdf',1);
     await close();
     assert.equal(await page.locator('#fNotes').inputValue(),'QADRAFT');
@@ -240,7 +257,9 @@ async function verify(browser) {
         assert.equal(resource,'quotations');
         const previous=f.boot.state.quotations.find(q=>q.id===id);
         if (id==='quote1') update=data;
-        return {resource,id,data:{...previous,...data,id,_version:(previous?._version||0)+1}};
+        const record={...previous,...data,id,_version:(previous?._version||0)+1};
+        if (previous) Object.assign(previous,record);
+        return {resource,id,data:record};
       });
       return route.fulfill({headers,json:{success:true,data:{changes}}});
     });
@@ -252,12 +271,24 @@ async function verify(browser) {
     assert.equal(await orderLines.locator('#marginTotal').innerText(),'120.00 (54.5%)');
     assert.equal(await page.locator('#fDocDate').inputValue(),dates.deliveryDate);
     assert.equal(await page.locator('#fExpiration').inputValue(),dates.expiration);
+    assert.equal(update.quoteBuilder.quotationContactName,'QA-QUOTE-CONTACT');
+    assert.equal(await contact.locator('option:checked').innerText(),'QA-QUOTE-CONTACT');
     assert.equal(await page.evaluate(()=>getQ().createdBy),'QA-PREPARER');
+    await contact.selectOption('');
+    await page.locator('#salesDynamic button[onclick="saveQuoteForm()"]').click();
+    await page.locator('#salesDynamic tr.data').filter({hasText:'S00084'}).click();
+    assert.equal(update.quoteBuilder.quotationContactName||'','');
+    assert.equal(await contact.inputValue(),'');
+    const cleared=await previewQuote();
+    assert.match(cleared,/قسم المبيعات/);
+    assert.doesNotMatch(cleared,/QA-QUOTE-CONTACT|QA-PREPARER|QA-SALES-REP/);
+    await close();
     await page.evaluate(()=>duplicateQuote());
     assert.equal(await page.evaluate(()=>getQ().createdBy),f.boot.user.name);
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').createdBy),'QA-PREPARER');
     await menu('العروض والعقود','عروض الأسعار');
     await page.locator('#salesDynamic button[onclick="newQuote()"]').click();
+    assert.equal(await contact.inputValue(),'');
     assert.equal(await page.evaluate(()=>getQ().createdBy),f.boot.user.name);
     assert.equal(puts.length,1,'Preview and download do not write settings');
     assert.ok(requests.every(actor=>actor===f.boot.user.id));
