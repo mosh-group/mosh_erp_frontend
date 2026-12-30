@@ -57,7 +57,7 @@ async function test(browser,role,width){
      }
      return api(route,{...body,_version:1});
    }
-   return api(route,{id:'c0',name:customer.name,_version:2,active:true});
+   return api(route,{id:'c0',name:customer.name,_version:customer._version,active:true,phone:customer.phone});
  });
  await page.route('**/api/customer-contacts**',route=>{
    const req=route.request(),id=new URL(req.url()).searchParams.get('customerId');
@@ -111,6 +111,14 @@ async function test(browser,role,width){
      await summary.getByRole('row').filter({hasText:'اتفاق خاص'}).click();
      assert.equal(await summary.locator('#privateCustomerPhone').inputValue(),'0900123456');
      await summary.getByText('مخفي',{exact:true}).first().waitFor();
+     // Re-run the actual permission sweep after the interactive form replaces the loading state.
+     await page.evaluate(()=>new Promise(resolve=>{
+       document.addEventListener('mosh:permissions-applied',()=>requestAnimationFrame(resolve),{once:true});
+       document.dispatchEvent(new CustomEvent('mosh:refreshed'));
+     }));
+     for(const name of ['حفظ التعديلات','إلغاء الأمر','حذف العميل']){
+       assert(await summary.getByRole('button',{name}).isVisible(),name);
+     }
      assert(await summary.getByRole('button',{name:'حذف العميل'}).isDisabled());
      assert.match(await summary.innerText(),/إلغاء إخفاء|ألغِ إخفاء|إلغاء الإخفاء/);
      assert.equal(await summary.locator('#newCustomerPrivate').count(),0);
@@ -149,6 +157,15 @@ async function test(browser,role,width){
      await info.getByText('مخفي',{exact:true}).first().waitFor();
      const c=await page.evaluate(()=>state.customers.find(c=>c.id==='c0'));
      assert.equal(c.customerPrivate,true);assert.equal(c.phone,undefined);assert.equal(c.salesOpinion,undefined);
+     await info.locator('[data-customer-contacts=c0]').click();
+     await d.locator('input[name=customerPrivate]').uncheck();
+     page.once('dialog',dialog=>dialog.accept());
+     await d.locator('[type=submit]').click();
+     await d.getByText('حُفظت التعديلات').first().waitFor();
+     assert.deepEqual(writes.at(-1),{customerId:'c0',_version:2,customerPrivate:false});
+     await d.locator('[data-cc=close]').click();
+     await page.waitForFunction(()=>state.customers.find(c=>c.id==='c0')?.phone==='009');
+     await info.locator('[data-cc-profile]').waitFor({state:'detached'});
      await page.evaluate(()=>renderNewCustomerForm());
      await page.locator('#newCustomerName').fill('عميل بالاسم فقط');
      await page.locator('#newCustomerPrivate').check();
@@ -156,8 +173,8 @@ async function test(browser,role,width){
      await page.locator('#salesDynamic [data-customer-contacts]').first().waitFor();
      assert.deepEqual(Object.keys(writes.at(-1)).sort(),['customerPrivate','id','name']);
      await page.evaluate(()=>salesList('editcustomer'));
-     await summary.getByRole('row').filter({hasText:'مكتبة اللوز'}).click();
-     assert.equal(await summary.locator('#newCustomerName').inputValue(),'مكتبة اللوز');
+     await summary.getByRole('row').filter({hasText:'مقهى ورد'}).click();
+     assert.equal(await summary.locator('#newCustomerName').inputValue(),'مقهى ورد');
      assert.equal(await summary.locator('[data-cc-profile]').count(),0);
      assert(await summary.getByRole('button',{name:'حذف العميل'}).isEnabled());
    }else if(role==='admin'){
