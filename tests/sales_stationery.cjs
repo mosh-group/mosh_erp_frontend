@@ -70,8 +70,16 @@ test('A long service, many rows and long clauses paginate without losing text, r
   }
 });
 
-test('A quotation identifies the Sales department even when no representative has been assigned',()=>{
-  assert.ok(text(plan('quote',{number:'Q-401'})).includes('قسم المبيعات'));
+test('The Sales department cell identifies the recorded preparer of the quotation',()=>{
+  const quote={number:'Q-401',salesperson:'AssignedRep'};
+  for (const [createdBy,expected] of [['Preparer','Preparer'],[undefined,'—']]) {
+    const body=plan('quote',{...quote,createdBy})[0].body;
+    const header=body.find(op=>op.type==='text' && op.v==='قسم المبيعات');
+    assert.ok(header);
+    const below=body.find(op=>op.type==='text' && op.x===header.x && op.y>header.y);
+    assert.equal(below?.v,expected);
+    assert.ok(!labels(body).includes(quote.salesperson));
+  }
 });
 
 test('Quotation discounts precede tax, optional services and internal notes never affect the total',()=>{
