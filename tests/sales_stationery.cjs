@@ -70,6 +70,10 @@ test('A long service, many rows and long clauses paginate without losing text, r
   }
 });
 
+test('A quotation identifies the Sales department even when no representative has been assigned',()=>{
+  assert.ok(text(plan('quote',{number:'Q-401'})).includes('قسم المبيعات'));
+});
+
 test('Quotation discounts precede tax, optional services and internal notes never affect the total',()=>{
   const pages=plan('quote',{number:'Q-400',customer:contract.customer,quoteBuilder:{currency:'SYP'},
     deliveryDate:'2027-01-01',expiration:'2027-02-01',notes:'CustomerNotes',

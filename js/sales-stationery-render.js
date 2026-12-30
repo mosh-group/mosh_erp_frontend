@@ -102,7 +102,7 @@
       ['بداية العقد',date(d.startDate)],['نهاية العقد',date(d.endDate)],
       ['التجديد التلقائي',d.autoRenew?('نعم'+(d.renewalPeriod?' · '+text(d.renewalPeriod):'')):'لا'],
       ['إشعار عدم التجديد',d.autoRenew&&text(d.noticeDays)?text(d.noticeDays)+' يوم':'']
-    ]:[['تاريخ العرض',issued],['تاريخ التسليم',date(d.expiration)],['مندوب المبيعات',d.salesperson]];
+    ]:[['تاريخ العرض',issued],['تاريخ التسليم',date(d.expiration)],['القسم','قسم المبيعات']];
     if(title)heading(title);
     details(meta);y+=20;
 
