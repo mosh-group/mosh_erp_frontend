@@ -9,6 +9,7 @@
   const endpoint = '/customer-packages';
   const permissions = () => window.MoshApi?.user?.customerPackagePermissions;
   const available = () => Boolean(ui.owner()) && permissions()?.view === true;
+  const canOpenDetail = () => available() || (Boolean(ui.owner()) && permissions()?.reviewReductions === true);
   const allowed = action => Boolean(ui.owner()) && permissions()?.[action] === true
     && (action === 'create' || available());
   const english = () => document.documentElement.lang === 'en';
@@ -93,7 +94,7 @@
   function current(view) {
     return !!view && view.session.owner === ui.owner()
       && (view.inline ? archivePage === view && archivePanel.isConnected : page === view && dialog.open)
-      && (view.type === 'compose' ? allowed('create') : available());
+      && (view.type === 'compose' ? allowed('create') : view.type === 'detail' && !view.archived ? canOpenDetail() : available());
   }
 
   function clearArchive() {
@@ -136,13 +137,13 @@
     const heading = view.inline ? 'cpArchiveHeading' : 'cpHeading';
     root.dataset.page = view.records ? 'records' : view.type;
     root.dir = t('rtl','ltr');
-    const back = view.type !== 'list' && !view.fromTask && !view.records;
-    const backLabel = view.type === 'revision' ? t('العودة للباقة','Back to package') : t('العودة للباقات','Back to packages');
+    const back = view.type !== 'list' && !view.fromTask && !view.records && (view.type !== 'detail' || available());
+    const backLabel = ['revision','reduction'].includes(view.type) ? t('العودة للباقة','Back to package') : t('العودة للباقات','Back to packages');
     root.innerHTML = `<div class="cp-head">
       ${back && !view.inline ? tool('back', backLabel) : icon('stack')}
       <h2 tabindex="-1" id="${heading}">${title}</h2>
       ${back && view.inline ? button('back', icon('back') + backLabel) : ''}
-      ${view.inline || ['compose','price','revision'].includes(view.type) ? '' : tool('refresh', t('تحديث','Refresh'))}
+      ${view.inline || ['compose','price','revision','reduction'].includes(view.type) ? '' : tool('refresh', t('تحديث','Refresh'))}
       ${view.inline ? '' : tool('close',t('إغلاق','Close'))}
       </div><div class="cp-body">${html}</div>`;
     if (!view.inline && !dialog.open) dialog.showModal();
@@ -220,6 +221,7 @@
       ${finished ? periodFilters(items) : view.archived ? '' : `<select id="cpStage" data-mosh-select-search="off" aria-label="${t('حالة الباقة','Package status')}">
         <option value="">${t('كل الحالات','All statuses')}</option>
         ${Object.entries(labels).map(([key,title]) => `<option value="${key}" ${key === filters.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
+        ${items.some(pkg => pkg.pendingReduction) ? `<option value="reduction" ${filters.status === 'reduction' ? 'selected' : ''}>${t('طلبات تخفيض بانتظار الموافقة','Pending quantity reductions')}</option>` : ''}
         ${allowed('pricing') ? `<optgroup label="${t('الفوترة','Billing')}">
           ${Object.entries(billingLabels).map(([key,title]) => `<option value="${key}" ${key === filters.status ? 'selected' : ''}>${t(...title)}</option>`).join('')}
         </optgroup>` : ''}
@@ -239,7 +241,8 @@
       const query = filters.query.trim().toLocaleLowerCase();
       if (finished) {filters.year = year.value; filters.month = month.value;}
       const matches = items.filter(pkg =>
-        (!filters.status || summary(pkg).status === filters.status || billingState(pkg) === filters.status)
+        (!filters.status || summary(pkg).status === filters.status || billingState(pkg) === filters.status ||
+          (filters.status === 'reduction' && pkg.pendingReduction))
         && (!filters.year || new Date(pkg.finishedAt).getFullYear() === Number(filters.year))
         && (!filters.month || new Date(pkg.finishedAt).getMonth()+1 === Number(filters.month))
         && [pkg.name,pkg.customer,pkg.number].some(s => String(s).toLocaleLowerCase().includes(query)));
@@ -247,6 +250,7 @@
         const stats = !view.archived && summary(pkg);
         return button('detail', `<span class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small>
           <strong>${value(pkg.name)}</strong>
+          ${pkg.pendingReduction ? `<small>${t('طلب تخفيض بانتظار الموافقة','Quantity reduction pending approval')}</small>` : ''}
           ${pkg.finishedAt && !view.archived ? `<small>${t('أنهاها','Finished by')} ${value(pkg.finishedBy)} · ${date(pkg.finishedAt)}</small>` : ''}
           ${!view.archived && billingState(pkg) ? `<small>${t(...billingLabels[pkg.billingStatus])}</small>` : ''}</span>${view.archived
             ? archiveSummary(pkg.archive)
@@ -646,6 +650,119 @@
       : t('مسودة فاتورة الباقة متاحة في المحاسبة.','Package invoice draft available in Accounting.'));
   }
 
+  function reductionControls(pkg) {
+    const request = pkg.latestReduction;
+    const statuses = {
+      pending:t('بانتظار الموافقة','Pending approval'),
+      approved:t('تمت الموافقة','Approved'),
+      rejected:t('مرفوض','Rejected')
+    };
+    const start = pkg.canRequestReduction ? button('reduction',t('طلب تخفيض العدد','Request quantity reduction')) : '';
+    if (!request || !Object.hasOwn(kinds, request.kind) || !Object.hasOwn(statuses, request.status)) return start;
+    return `<section class="cp-card">
+      <h4>${t('طلب تخفيض العدد','Quantity reduction')} · ${statuses[request.status]}</h4>
+      <p>${t(...kinds[request.kind])} · ${t('من','From')} ${value(request.from)} ${t('إلى','to')} ${value(request.target)}</p>
+      <p class="cp-notes">${t('السبب','Reason')} · ${value(request.reason)}</p>
+      <p><small>${t('طلبه','Requested by')} ${value(request.requestedBy)} · ${date(request.requestedAt)}</small></p>
+      ${request.reviewedBy ? `<p><small>${t('راجعه','Reviewed by')} ${value(request.reviewedBy)} · ${date(request.reviewedAt)}</small></p>` : ''}
+      ${pkg.canReviewReduction && request.status === 'pending' ? `
+        ${button('approve-reduction',t('موافقة على التخفيض','Approve reduction'),'','cp-gold')}
+        ${button('reject-reduction',t('رفض الطلب','Reject request'))}` : ''}
+      <p id="cpReductionError" role="alert" hidden></p>
+    </section>${start}`;
+  }
+
+  function reductionForm(source) {
+    const pkg = source.data;
+    if (!pkg.canRequestReduction || source.type !== 'detail') return;
+    const total = summary(pkg).total;
+    const choices = Object.keys(kinds).filter(kind => pkg.targets[kind] > 0);
+    if (!choices.length || total <= 1) return;
+    const view = page = {type:'reduction', id:pkg.id, data:pkg, session:source.session};
+    layout(view, t('طلب تخفيض العدد','Request quantity reduction'), `
+      <div class="cp-identity"><small>${value(pkg.number)} · ${value(pkg.customer)}</small><h3>${value(pkg.name)}</h3></div>
+      <form id="cpReductionForm">
+        <div class="cp-pair">
+          <label class="cp-field">${t('البند','Deliverable')}
+            <select name="kind" data-mosh-select-search="off">${choices.map(kind =>
+              `<option value="${kind}">${t(...kinds[kind])} (${pkg.targets[kind]})</option>`).join('')}</select>
+          </label>
+          <label class="cp-field">${t('العدد المطلوب بعد التخفيض','New quantity')}
+            <input name="target" type="number" step="1" inputmode="numeric" required>
+          </label>
+        </div>
+        <label class="cp-field">${t('سبب التخفيض','Reason for reducing the quantity')}
+          <textarea name="reason" rows="3" maxlength="1000" required dir="auto"></textarea>
+        </label>
+        <p class="cp-notes">${t('يصل الطلب للمدير التنفيذي ومحمد الشويكي. يُحدَّث العدد عند موافقة أحدهما.',
+          'The executive director and Mohammad Al-Shweiki receive the request. Either can approve the new quantity.')}</p>
+        <div id="cpReductionError" role="alert" hidden></div>
+        <div class="cp-footer"><button type="submit" class="cp-btn cp-gold r35-ui-navigation">${t('إرسال للموافقة','Send for approval')}</button>
+          ${button('back',t('رجوع','Back'))}
+        </div>
+      </form>`);
+    const form = byId('cpReductionForm');
+    const {kind, target, reason} = form.elements;
+    const setRange = () => {
+      const currentTarget = Number(pkg.targets[kind.value]);
+      target.min = currentTarget === total ? 1 : 0;
+      target.max = currentTarget - 1;
+      target.value = '';
+    };
+    setRange();
+    kind.onchange = setRange;
+    form.oninput = () => {
+      view.dirty = true;
+      reason.setCustomValidity('');
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (!current(view) || view.saving) return;
+      reason.setCustomValidity(/[^\s\p{C}]/u.test(reason.value) ? '' : t('اكتب سبب التخفيض.','Enter the reason for the reduction.'));
+      if (form.reportValidity()) void submitReduction(view, {kind:kind.value, target:target.valueAsNumber, reason:reason.value.trim()});
+    };
+    target.focus();
+  }
+
+  async function submitReduction(view, input) {
+    const pkg = view.data;
+    const deciding = !!input.decision;
+    if (!current(view) || view.saving || !pkg.reductionVersion) return;
+    if (deciding ? !pkg.canReviewReduction || pkg.latestReduction?.status !== 'pending' : !pkg.canRequestReduction) return;
+    const base = endpoint + '/' + encodeURIComponent(pkg.id) + '/reductions';
+    const path = deciding ? base + '/' + encodeURIComponent(pkg.latestReduction.id) + '/decision' : base;
+    const error = byId('cpReductionError');
+    view.saving = true;
+    ui.busy(dialog,true);
+    error.hidden = true;
+    let updated;
+    try {
+      updated = await ui.commit(view, path, {version:pkg.reductionVersion, ...input}, 'POST', view.session);
+      if (!current(view)) return;
+      if (updated?.id !== pkg.id || !updated.latestReduction) throw new Error(t('حدّث الباقة للتحقق من الطلب.','Refresh the package to check the request.'));
+    } catch (e) {
+      if (current(view)) {
+        error.textContent = e.message;
+        error.hidden = false;
+        error.scrollIntoView({block:'nearest'});
+      }
+      return;
+    } finally {
+      view.saving = false;
+      if (current(view)) {
+        ui.busy(dialog,false);
+        // A retry must send the original payload until the server confirms the outcome.
+        if (!deciding) {
+          const form = byId('cpReductionForm');
+          for (const field of [form.elements.kind, form.elements.target, form.elements.reason]) field.disabled = !!view.pending;
+          form.querySelector('[type=submit]').textContent = view.pending ? t('إعادة المحاولة','Retry') : t('إرسال للموافقة','Send for approval');
+        }
+      }
+    }
+    const next = page = {type:'detail', session:view.session, id:pkg.id, data:updated};
+    detail(next);
+  }
+
   function canFinish(view) {
     const pkg = view.data;
     return view.type === 'detail' && !view.inline && !view.archived && !pkg?.archive && !pkg?.finishedAt &&
@@ -709,6 +826,7 @@
       ${pkg.notes ? `<p class="cp-notes" data-mosh-record>${E(pkg.notes)}</p>` : ''}
       <h3>${t('محتوى الباقة','Deliverables')}</h3>
       <div class="cp-grid">${Object.keys(kinds).map(kind => service(pkg, kind)).join('')}</div>
+      ${reductionControls(pkg)}
       <h3>${t('المهام المرتبطة','Linked tasks')} <small>(${stats.created})</small></h3>
       <div>${pkg.tasks.map(task => taskRow(task, view)).join('') || `<p class="cp-empty">${t('الباقة بانتظار مدير التسويق لإنشاء أول مهمة.','Waiting for the marketing manager to create the first task.')}</p>`}</div>
       ${pkg.archivePreview?.blockedReason ? `<p role="alert">${E(pkg.archivePreview.blockedReason)}</p>`
@@ -716,7 +834,7 @@
   }
 
   async function load(id, notice = '', archived = false, inline = false) {
-    if (!available() || (!inline && page?.saving)) return;
+    if (!(id && !archived ? canOpenDetail() : available()) || (!inline && page?.saving)) return;
     const view = {type:id ? 'detail' : 'list', id, archived, inline, session:ui.snapshot()};
     if (inline) archivePage = view;
     else page = view;
@@ -858,14 +976,14 @@
       ? t('تجاهل سبب التعديل والرجوع؟','Discard the revision reason and go back?') : fromTask
       ? t('ترجع للمهمة وتتجاهل بيانات الباقة غير المحفوظة؟','Return to the task and discard unsaved package details?')
       : t('تجاهل بيانات الباقة غير المحفوظة؟','Discard unsaved package details?'))) return;
-    if (toList) return void load(['price','revision'].includes(page.type) ? page.id : null, '', page.archived);
+    if (toList) return void load(['price','revision','reduction'].includes(page.type) ? page.id : null, '', page.archived);
     close();
     if (fromTask) mode.querySelector('[data-cp=service]').focus();
   }
 
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    exitForm(page?.type === 'revision');
+    exitForm(['revision','reduction'].includes(page?.type));
   });
   archivePanel.addEventListener('click', event => {
     const action = event.target.closest('[data-cp]');
@@ -882,7 +1000,7 @@
     const {cp, id, kind} = action.dataset;
     if (cp === 'close' || (cp === 'service' && page.fromTask)) return exitForm();
     if (cp === 'back') return exitForm(true);
-    if (page.type === 'revision') return;
+    if (['revision','reduction'].includes(page.type)) return;
     if (cp === 'refresh') return void (page.records
       ? window.MoshGovernance34.refreshCancelled(dialog) : load(page.id, '', page.archived));
     if (['current','finished','archives'].includes(cp)) {
@@ -891,6 +1009,10 @@
       return void load(null, '', cp === 'archives');
     }
     if (cp === 'finish') return void finish(page);
+    if (cp === 'reduction') return reductionForm(page);
+    if (cp === 'approve-reduction' || cp === 'reject-reduction') {
+      return void submitReduction(page,{decision:cp === 'approve-reduction' ? 'approve' : 'reject'});
+    }
     if (cp === 'archive') return confirmArchive(page);
     if (cp === 'revision' && page.type === 'detail') return revision(page, page.data?.tasks?.find(task => String(task.id) === id));
     if (cp === 'price') return editPrice(page);

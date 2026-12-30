@@ -153,15 +153,18 @@
   const setLabelAttr = (node,name,source,translated) => { if(window.MoshLanguage)window.MoshLanguage.setAttribute(node,name,source,translated);else node.setAttribute(name,source); };
   const isDistribution = n => n?.type === 'task' && n.taskEvent === 'distribution';
   const isPendingPackage = n => n?.type === 'customer-package-distribution';
+  const isPackageReduction = n => n?.type === 'customer-package-reduction';
   const isLongPrimary = n => n?.type === 'long-primary';
-  const canOpenPackage = n => isPendingPackage(n) && !!n.sourceId && belongsToCurrent(n)
-    && window.MoshApi?.user?.customerPackagePermissions?.link === true
-    && window.MoshCustomerPackages?.available?.();
+  const canOpenPackage = n => !!n?.sourceId && belongsToCurrent(n) && (
+    (isPendingPackage(n) && window.MoshApi?.user?.customerPackagePermissions?.link === true && window.MoshCustomerPackages?.available?.())
+    || (isPackageReduction(n) && window.MoshApi?.user?.customerPackagePermissions?.reviewReductions === true
+      && typeof window.MoshCustomerPackages?.show === 'function')
+  );
   const packageLabel = () => viewLabel('فتح الباقة ←','Open package →');
   // Reading an alert does not complete the underlying assignment.
   function pendingAssignments() {
     if (!user() || identity() !== lastIdentity) return [];
-    return inbox.items.filter(n => distributionApp(n) || canOpenPackage(n));
+    return inbox.items.filter(n => distributionApp(n) || (isPendingPackage(n) && canOpenPackage(n)));
   }
   function distributionApp(n) {
     if (!isDistribution(n) || !n.taskId || !n.source || !belongsToCurrent(n)) return '';
@@ -237,6 +240,7 @@
     const [label, english] = isDistribution(notice) || notice.taskEvent === 'assignment'
       ? assignmentHeadings.find(([prefix]) => title.startsWith(prefix)) ?? []
       : isPendingPackage(notice) ? ['باقة بانتظار التوزيع:', 'Package awaiting assignment:']
+      : isPackageReduction(notice) ? ['طلب تخفيض محتوى الباقة:', 'Package reduction request:']
       : notice.taskEvent === 'deadline' ? ['تذكير بموعد التسليم:', 'Task deadline reminder:'] : [];
     if (label && title.startsWith(label)) {
       const taskTitle = title.slice(label.length);
@@ -929,6 +933,7 @@
   function badge(n) {
     const label = n.type === 'work-delegation-ending' ? viewLabel('تفويض إدارة العمل','Work delegation')
       : isLongPrimary(n) ? viewLabel('وقت المهمة','Task timer')
+      : isPackageReduction(n) ? viewLabel('طلب تخفيض باقة','Package reduction request')
       : isPendingPackage(n) ? viewLabel('باقة سوشال ميديا','Social media package') : viewLabel(typeLabels[n.type]);
     return '<span class="r19-alert-type ' + E(n.type) + '">' + label + '</span>' + (n.urgent ? '<span class="r19-urgent-badge"><span data-mosh-language-label="Important"><span data-mosh-arabic-source>مهم</span></span></span>' : '');
   }
