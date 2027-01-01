@@ -56,7 +56,8 @@ async function page(options = {}) {
         };
       }
       if (route === '/auth/session'||route === '/auth/session?idle=1') {
-        return {authenticated: !!server.accountId, accountId: server.accountId, idleSeconds: server.idleSeconds ?? 14400};
+        return {authenticated: !!server.accountId, accountId: server.accountId, idleSeconds: server.idleSeconds ?? 14400,
+          salesCustomerRevision:server.salesCustomerRevision};
       }
       if (route === '/auth/activity') return {idleSeconds:14400};
       if (route === '/auth/me') return {id: server.accountId};
@@ -78,7 +79,7 @@ async function page(options = {}) {
       api.user = {id: server.accountId};
       return {user: api.user};
     },
-    initialize: () => counts.initialized++, showError() {},
+    initialize: () => counts.initialized++, showError() {}, checkSalesCustomerRevision() {},
   };
   const eventTarget = () => {
     const events = new Map();
@@ -114,9 +115,9 @@ async function page(options = {}) {
   let now=100000;
   const context = vm.createContext({
     BroadcastChannel:options.browser?.Channel,crypto:require('node:crypto').webcrypto,
-    localStorage:options.browser?.storage,
+    localStorage:options.browser?.storage, sessionStorage:options.tabStorage,
     Date:{now:()=>now},
-    window, document, navigator: {onLine: true}, performance: {mark() {}}, AbortController,
+    window, document, navigator: {onLine: true}, performance: {mark() {}, getEntriesByType:()=>[{type:options.navigation}]}, AbortController,
     setTimeout: (fn, ms) => ms === 2000 ? null : setTimeout(fn, ms), clearTimeout, queueMicrotask,
     requestAnimationFrame: fn => queueMicrotask(fn), CustomEvent: FakeEvent, Event: FakeEvent,
     location: {reload() { counts.reloads++; }},
@@ -265,6 +266,34 @@ test('a revision reload resumes a matching authenticated account', async () => {
   assert.equal(p.counts.finished, 1);
   assert.equal(p.api.user.id, 'previous-account');
   assert.equal(p.routes().includes('/auth/login'), false);
+});
+
+test('session polling locks a changed sales workspace with an open dialog and resumes the same account', async () => {
+  const values = new Map(), tabStorage = {
+    setItem:(key,value)=>values.set(key,value), getItem:key=>values.get(key), removeItem:key=>values.delete(key),
+  };
+  const server = {accountId:'sales', salesCustomerRevision:'first'};
+  const p = await page({resume:{id:'sales'}, server, tabStorage});
+  const dialog = {open:true, close(){this.open=false;}};
+  p.document.querySelectorAll = selector => selector === 'dialog[open]' ? [dialog] : [];
+  p.api.checkSalesCustomerRevision = revision => {
+    if(revision === 'second') p.document.dispatchEvent({type:'mosh:sales-customers-changed'});
+  };
+  await p.focus();
+  assert.equal(p.counts.reloads, 0);
+  assert.equal(dialog.open, true);
+  server.salesCustomerRevision = 'second';
+  await p.focus();
+  await p.focus();
+  assert.equal(p.counts.reloads, 1);
+  assert.equal(p.shell.attributes.inert, '');
+  assert.equal(dialog.open, false);
+  assert.equal(p.retry.hidden, false);
+  assert.deepEqual(p.routes(), ['/auth/status','/auth/session?idle=1','/auth/session?idle=1']);
+  const resumed = await page({navigation:'reload', server, tabStorage});
+  assert.equal(resumed.api.user.id, 'sales');
+  assert.equal(resumed.counts.bootstrap, 1);
+  assert.deepEqual(resumed.routes(), ['/auth/status']);
 });
 
 test('a revision marker cannot resume a different or logged-out account', async () => {

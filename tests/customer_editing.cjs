@@ -18,7 +18,7 @@ function fixture({permission = true, request} = {}) {
   const button = {disabled:false, isConnected:true, customerEditVersion:3, setAttribute() {}, removeAttribute() {}};
   const input = value => ({value, focus() {}, select() {}});
   const fields = {newCustomerSaveButton:button, newCustomerName:input('Original customer'), newCustomerNameEn:input('English name'), newCustomerEmail:input('')};
-  const initial = {customers:[{id:'CUST/synthetic', _version:3, name:'Original customer', nameEn:''}],
+  const initial = {customers:[{id:'CUST/synthetic', _version:3, name:'Original customer', nameEn:'', salesperson:'Historic name'}],
     salesTasks:[{id:'task-1', _version:2, customer:'Original customer', notes:'Original task notes'}], settings:{unrelated:'original'}};
   const context = vm.createContext({
     crypto:webcrypto, CustomEvent, ready:true, taskPending:null, pending:null, wanted:null,
@@ -51,6 +51,14 @@ function fixture({permission = true, request} = {}) {
   vm.runInContext(section(core, 'async function saveEditedCustomer(', 'async function deleteCustomerConfig('), context);
   return {context, api, button, fields, requests, errors, events, destinations, save:() => context.saveEditedCustomer('CUST/synthetic')};
 }
+test('a confirmed Administration edit returns to assignment without entering Sales', async () => {
+  const f = fixture();
+  f.button.closest = () => ({returnToAssignments:id => f.destinations.push(id)});
+  await f.save();
+  assert.equal(f.requests.length, 1);
+  assert.deepEqual(f.destinations, ['CUST/synthetic']);
+  assert.deepEqual(f.errors, []);
+});
 test('a hidden customer receipt clears old details and prevents an older public receipt from restoring them', () => {
   const {context} = fixture();
   const row = context.state.customers[0];
@@ -75,6 +83,8 @@ test('English-name edit sends exactly one versioned customer operation without u
   assert.equal(operation.action, 'update');
   assert.equal(operation.version, 3);
   assert.equal(operation.data.nameEn, 'English name');
+  assert.equal(Object.hasOwn(operation.data,'salesperson'), false);
+  assert.equal(f.context.state.customers[0].salesperson, 'Historic name');
   assert.equal(operation.data.settings, undefined);
   assert.equal(f.context.state.settings.unrelated, 'keep this draft');
   assert.equal(f.context.baseline.settings.unrelated, 'original');

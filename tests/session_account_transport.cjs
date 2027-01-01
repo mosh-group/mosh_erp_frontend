@@ -25,6 +25,7 @@ function transport(handle = () => ok({})) {
   const context = vm.createContext({
     API_BASE_URL: 'https://fixture.example.invalid/api', document, Headers, Blob, FormData, AbortController,
     CustomEvent, URLSearchParams, setTimeout, clearTimeout, addEventListener() {},
+    state: {}, customersCatalog: [], servicesCatalog: [], lastSavedStateRaw: '',
     async fetch(url, options) {
       const request = {url: new URL(url), ...options};
       requests.push(request);
@@ -33,8 +34,64 @@ function transport(handle = () => ok({})) {
   });
   context.window = context;
   vm.runInContext(source, context);
-  return {api: context.MoshApi, requests, events};
+  return {api: context.MoshApi, requests, events, context};
 }
+
+async function salesWorkspace(revision) {
+  const server = {revision};
+  let deliver;
+  const f = transport(({url}) => {
+    if (url.pathname === '/api/bootstrap') return ok({
+      user: {id:'sales', salesCustomerRevision:server.revision}, users:[], roles:[],
+      state: {customers:[{id:'one'}], quotations:[], services:[]},
+      resources: {customers:{statePath:'customers'}}, settings:{}, settingPaths:{},
+    });
+    if (url.pathname === '/api/customers/one') return new Promise(resolve => {deliver=resolve;});
+    return ok({});
+  });
+  f.api.status = {accountId:'sales'};
+  f.context.state = (await f.api.bootstrap()).state;
+  f.api.initialize();
+  return {...f, server, completeRead:() => deliver(ok({id:'one'}))};
+}
+
+test('a changed customer scope blocks stale drafts, late reads and writes before reload', async () => {
+  const {api, requests, events, context, completeRead} = await salesWorkspace('first');
+  api.checkSalesCustomerRevision('first');
+  api.checkSalesCustomerRevision(undefined);
+  assert.deepEqual(events, []);
+  const read = api.request('/customers/one');
+  context.state.customers[0].name='draft';
+  // A separate profile update must not reset which records are on screen.
+  api.user = {id:'sales', salesCustomerRevision:'second'};
+  const stale = {reason:'sales_customers_changed'};
+  assert.throws(() => api.checkSalesCustomerRevision('second'), stale);
+  completeRead();
+  await assert.rejects(read, stale);
+  await assert.rejects(api.save(), stale);
+  await assert.rejects(api.request('/transactions', {method:'POST', body:{}}), stale);
+  assert.deepEqual(requests.map(r => r.url.pathname), ['/api/bootstrap', '/api/customers/one']);
+  assert.deepEqual(events.map(e => e.type), ['mosh:sales-customers-changed']);
+});
+
+test('a section bootstrap detects assignment changes even before polling, including role transitions', async () => {
+  for (const [from,to] of [['first','second'],[null,'first'],['first',null]]) {
+    const {api, events, server} = await salesWorkspace(from);
+    server.revision = to;
+    await assert.rejects(api.refresh({section:'sales'}), {reason:'sales_customers_changed'});
+    assert.equal(api.user.salesCustomerRevision, from);
+    assert.deepEqual(events.map(e => e.type), ['mosh:sales-customers-changed']);
+  }
+});
+
+test('unchanged, unrestricted and legacy customer scopes leave the session usable', async () => {
+  for (const revision of ['same',null,undefined]) {
+    const {api, events} = await salesWorkspace(revision);
+    api.checkSalesCustomerRevision(revision);
+    await api.request('/tasks');
+    assert.deepEqual(events, []);
+  }
+});
 
 test('only protected workspace requests carry the authenticated account hint', async () => {
   const {api, requests} = transport();

@@ -16,6 +16,8 @@ async function test(browser,role,width){
  await setup(page,boot=>{
    prepare(boot,role==='reader'?'reader':'manager');
    boot.user.canUseCustomerContacts=true;
+   boot.user.canManageCustomerRecords=sales||admin;
+   boot.user.canManageCustomerAssignments=sales||admin;
    if(role==='admin')boot.user.roleId='role_admin';
    if(primaryAdmin||programmer)Object.assign(boot.user,{roleId:'app_programmer',username:primaryAdmin?'mosh_admin':'developer',isRoot:true});
    boot.user.canManageCustomerPrivacy=canHide;
@@ -176,6 +178,18 @@ async function test(browser,role,width){
      assert.equal(await summary.locator('#newCustomerName').inputValue(),'مقهى ورد');
      assert.equal(await summary.locator('[data-cc-profile]').count(),0);
      assert(await summary.getByRole('button',{name:'حذف العميل'}).isEnabled());
+     await page.evaluate(()=>renderCustomerDetails('c0'));
+     await summary.locator('[data-customer-contacts=c0]').click();
+     assert.match(await d.locator('.cc-private').innerText(),/الأدمن فقط/);
+     await d.locator('[name=phone]').fill('+999');
+     await d.locator('[data-cc=add]').click();
+     await d.locator('[name=name]').fill('فرع ثان');
+     await d.locator('input[name=customerPrivate]').check();
+     await d.locator('[type=submit]').click();
+     await d.getByText('حُفظت التعديلات').first().waitFor();
+     assert.deepEqual(writes.at(-1),{customerId:'c0',_version:3,customerPrivate:true,phone:'+999',
+       secondaryContacts:[{name:'فرع ثان',phone:'',whatsapp:'',jobTitle:'',email:''}]});
+     await d.locator('[data-cc=close]').click();
    }else if(sales){
      const info=page.locator('#salesDynamic');
      await page.evaluate(()=>salesList('editcustomer'));
@@ -197,6 +211,8 @@ async function test(browser,role,width){
      await page.evaluate(()=>renderCustomerDetails('c0'));
      await info.getByText('مخفي',{exact:true}).first().waitFor();
      assert.equal(privateReads.length,readsBeforeHide);
+     assert(await info.locator('[data-customer-assignment=c0]').isVisible());
+     assert.equal(await info.locator('[data-customer-contacts]').count(),0);
    }else if(programmer){
      await page.evaluate(()=>renderCustomerDetails('c1'));
      const profile=page.locator('#salesDynamic');
@@ -247,18 +263,17 @@ async function test(browser,role,width){
      await d.locator('[data-cc=list]').click();
      await d.locator('[type=search]').fill('مقهى');
      await d.locator('[data-cc-row=c0]').click();
-     await d.locator('[name=phone]').fill('+999');
+     assert.equal(await d.locator('[name=phone]').inputValue(),'009');
+     assert(await d.locator('[name=phone]').isDisabled());
      assert.equal(await d.locator('input[name=customerPrivate]').count(),0);
-     await d.locator('[data-cc=add]').click();
-     await d.locator('[name=name]').fill('فرع ثان');
+     assert.equal(await d.locator('[data-cc=add]').count(),0);
      await d.locator('[name=salesOpinion]').fill('رأي داخلي');
      await d.locator('[type=submit]').click();
      await d.getByText('حُفظت التعديلات').first().waitFor();
-     assert.deepEqual(writes,[{customerId:'c0',_version:1,phone:'+999',salesOpinion:'رأي داخلي',
-       secondaryContacts:[{name:'فرع ثان',phone:'',whatsapp:'',jobTitle:'',email:''}]}]);
+     assert.deepEqual(writes,[{customerId:'c0',_version:1,salesOpinion:'رأي داخلي'}]);
      assert.equal(await d.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
      const c=await page.evaluate(()=>state.customers.find(c=>c.id==='c0'));
-     assert.equal(c._version,2);assert.equal(c.phone,'+999');assert.equal(c.salesOpinion,undefined);
+     assert.equal(c._version,2);assert.equal(c.phone,'009');assert.equal(c.salesOpinion,undefined);
      assert.equal(c.marketingProfile.discoveryQuestions.length,15);
      await page.keyboard.press('Escape');await d.waitFor({state:'detached'});
      await host.locator('[data-client-profiles]').click();
@@ -296,7 +311,7 @@ async function test(browser,role,width){
      await page.waitForFunction(()=>window.restoreConfirmed);
      assert.deepEqual(writes[1],{customerId:'c0',versionId:'prev/1',_version:2});
      await page.evaluate(()=>renderNewCustomerForm());
-     assert.equal(await page.locator('#newCustomerPrivate').count(),0);
+     assert.equal(await page.locator('#newCustomerName,#r25MarketingAddCustomer').count(),0);
    }
    assert.deepEqual(errors,[]);
  }catch(e){console.error(role,errors,writes,await page.locator('#'+section+'App').innerText().then(s=>s.slice(0,300)));throw e}

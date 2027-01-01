@@ -48,8 +48,15 @@ test('validation with no acknowledgement closes the confirmation and preserves t
 });
 function transport(drain){
  const events=[],context=vm.createContext({api:{user:{id:'account-1'}},ready:true,taskPending:null,pending:null,wanted:null,workdeskUncertain:null,requestWrites:0,copy:x=>JSON.parse(JSON.stringify(x)),state:{customers:[]},lastSavedStateRaw:'',drain,document:{dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options?.detail;}}});
+ context.staleSalesCustomers=null;
  vm.runInContext(client.slice(client.indexOf('  api.save = function'),client.indexOf('  // Narrow, server-confirmed task actions.')),context);return {context,events};
 }
+test('a revoked portfolio cannot submit the old editor or confirm a save',async()=>{
+ const f=transport(()=>assert.fail('stale editor should not write'));
+ f.context.staleSalesCustomers=new Error('Customer reassigned');
+ await assert.rejects(f.context.api.save(),/Customer reassigned/);
+ assert.equal(f.events.length,0);
+});
 test('transport confirms a successful no-op save after draining, with no pending request left',async()=>{
  const f=transport(async()=>{});await f.context.api.save();assert.equal(f.events.length,1);assert.equal(f.events[0].type,'mosh:save-confirmed');assert.equal(f.context.api.isSaving(),false);
 });

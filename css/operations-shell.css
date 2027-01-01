@@ -1,0 +1,14 @@
+/* The task-specific picker replaces the two creation shortcuts, never their history. */
+html.ops-enabled .task-support-panel .task-support-actions {display:none!important}
+#opsHome {display:grid;gap:10px;margin-block:0 14px;min-width:0}
+#opsHome>div:empty {display:none}
+#opsMyRequests svg {width:18px;height:18px;flex:none}
+#opsMyRequests {display:inline-flex;gap:6px;align-items:center}
+#topAccount #opsMyRequests {width:100%;justify-content:flex-start;padding:10px}
+#opsAuthoritySettings {display:flex;align-items:center;gap:8px}
+.ops-task-slot {margin-block:12px;min-width:0}
+.ops-board-slot {min-width:0;max-width:100%;grid-column:1/-1}
+.ops-previous {margin-top:16px;border:1px solid #35393d;border-radius:10px;padding:12px}
+.ops-previous>summary {font-weight:700;cursor:pointer;padding:4px}
+.ops-previous[open]>summary {margin-bottom:14px}
+html.mosh-meta.mosh-compact01.ops-enabled #appShell .topbar #topActivity:has(#opsMyRequests) {--tool-width:clamp(56px,4.86vw,81px)}

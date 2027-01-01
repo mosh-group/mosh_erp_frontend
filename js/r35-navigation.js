@@ -30,6 +30,9 @@ function sources(app){
  if(!view)return [];
  if(app==='it'&&!window.MoshAuth37?.canModule('it','list'))return [];
  let buttons=$$(roots[app]+' button',view);
+ if(app==='sales'&&window.MoshApi?.user?.salesCustomerRevision&&window.MoshPermissions38?.ownTasksOnly?.(app)){
+  buttons=buttons.filter(button=>window.MoshAuth37?.salesCustomerRoute?.(button.dataset.value)===true);
+ }
  if(app==='marketing'){
   if(window.MoshAuth37?.taskScope?.()==='mine')return [];
   buttons=buttons.filter(button=>button.dataset.mk33View!=='dashboard');
@@ -68,6 +71,8 @@ function position(el,rect,side=false){el.hidden=false;const r=el.getBoundingClie
 function showGroup(g,b,toggle=false){if(!trigger||owner()!==session||active()!==app){close();return;}if(toggle&&parentRow===b&&!sub.hidden){closeSubmenu(true);return;}parentRow=b;$$('.pv-menu-group',panel).forEach(n=>n.setAttribute('aria-expanded',String(n===b)));sub.replaceChildren(menuHeader(make('div','pv-menu-caption',g.name),'submenu',()=>closeSubmenu(true)));
  if(innerWidth<700){const back=make('button','pv-menu-row r35-ui-navigation','‹ العودة إلى المجموعات');back.type='button';back.onclick=()=>closeSubmenu(true);sub.append(back);}
  for(const original of g.rows){if(!allowed(original))continue;const text=label(original),leaf=make('button','pv-menu-row pv-menu-leaf',text);leaf.type='button';leaf.setAttribute('role','menuitem');
+ // The original button performs the live, account-specific permission check.
+ if(app==='sales'&&window.MoshAuth37?.salesCustomerRoute?.(original.dataset.value)===true)leaf.classList.add('r35-ui-navigation');
  const count=$('.badge,.hr-count,.m15-count',original)?.textContent.trim();if(count&&!(app==='sales'&&Number(count)===0))leaf.append(make('span','r35-menu-count',count));
  leaf.onclick=()=>{const section=app,actor=session;if(!trigger||owner()!==actor||active()!==section){close();return;}
  const target=original.isConnected?original:sources(section).find(n=>label(n)===text);close();if(allowed(target)){target.click();schedule();}else message('لم يعد هذا الإجراء متاحاً. افتح القائمة مجدداً.');};sub.append(leaf);}

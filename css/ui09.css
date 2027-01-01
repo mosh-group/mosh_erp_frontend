@@ -25,6 +25,8 @@ html[lang="en"] .m15-dept-tabs>[data-department-action="personal"]{direction:ltr
 .auth38-task-only>.m15-dept-tabs>[data-mode="running"]{max-width:100%;white-space:normal!important;overflow-wrap:anywhere}
 .auth38-task-only>.m15-dept-tabs>:is([data-mode="distribution"],[data-mode="assign"],[data-mode="personal"]),
 .auth38-task-only>.menu-strip .m15-legacy-task-link{display:none!important}
+#appShell #salesApp.auth38-sales-scoped.auth38-task-only:not([data-sales-customer-page]):not([data-r36-employee-task]) > .m15-sales-layout{display:none!important}
+#salesApp.auth38-task-only[data-sales-customer-page]{--auth38-task-host-display:none}
 @media(max-width:375px){
  .m15-dept-tabs>[data-department-action="personal"]{min-width:min(120px,100%)!important}
 }

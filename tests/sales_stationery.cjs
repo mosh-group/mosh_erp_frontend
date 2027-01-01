@@ -139,7 +139,7 @@ function fixture() {
     }}
   };
   load('sales-stationery.js',{window,document});
-  return {controller:window.MoshSalesStationery,document,api,requests,errors,server,permissions,dialogs};
+  return {controller:window.MoshSalesStationery,document,api,requests,errors,server,permissions,dialogs,window};
 }
 
 test('Settings round-trip separate profiles, advance the version and surface concurrent edits',async()=>{
@@ -246,7 +246,7 @@ test('The registered sales settings menu and live document actions use the same 
   const q={notes:'Initial',customer:'QA'}, saved={notes:'Previous'}, f=fixture();
   const ctx={window:{MoshSalesStationery:f.controller},document:{getElementById:id=>boxes[id],querySelectorAll:()=>[]},
     tabState:()=>{},salesActive:()=>{},salesBuild:()=>{},Q:id=>boxes[id],E:String,
-    getQ:()=>q,getSavedQ:()=>saved,findCustomer:()=>({}),workingServiceContract:contract};
+    getQ:()=>q,getSavedQ:()=>saved,findCustomer:()=>({}),workingServiceContract:contract,validateQuoteDiscounts:()=>true};
   const section=(src,start,end)=>{
     const a=src.indexOf(start), b=src.indexOf(end,a+start.length);
     assert.ok(a>=0&&b>a,start);return src.slice(a,b);
@@ -254,13 +254,14 @@ test('The registered sales settings menu and live document actions use the same 
   vm.runInNewContext(section(source,'const salesCaption=','const input=')+
     section(source,'function salesOpen(type)','api.sales=')+
     section(core,'function syncQuoteFormToWorking()','async function saveQuoteForm()')+
-    section(finance,'window.previewQuote=function()','const configPre23='),ctx);
+    section(core,'function previewQuote()','async function sendPreviewWhatsApp()')+
+    section(finance,'window.openServiceContractPreview=function()','const configPre23='),ctx);
   ctx.window.salesList('settings15');
   assert.match(boxes.salesDynamic.innerHTML,/هوية المطبوعات.*data-m15="sales" data-value="stationery"/);
   const settings=await ctx.window.salesList('stationery');
   assert.equal(settings.opts.editor,true);
   for(const action of ['previewQuote','saveQuotePdf','openServiceContractPreview','printServiceContractPdf']){
-    const {opts}=await ctx.window[action]();
+    const {opts}=await (ctx.window[action]||ctx[action])();
     assert.equal(opts.editor,false);
     const quote=action.includes('Quote');
     assert.equal(opts.doc,quote?'quote':'contract');
@@ -305,4 +306,53 @@ test('Viewing and editing a design do not grant Sales print access',async()=>{
   assert.equal(opts.canPrint,false);
   await assert.rejects(opts.print([]),/طباعة/);
   await assert.rejects(opts.download([],'contract'),/طباعة/);
+});
+
+test('A draft or unavailable approval state always stays internal, even with full Sales print access',async()=>{
+  const {controller,window}=fixture();
+  window.MoshAuth37.canModule=()=>true;
+  for(const status of ['missing','draft','pending','returned']){
+    if(status!=='missing')window.MoshQuoteReview={canRelease:q=>q.salesReview?.state==='approved'};
+    const {opts}=await controller.previewQuote({number:'Q1',salesReview:{state:status}});
+    assert.equal(opts.internalOnly,true);
+    assert.equal(opts.canPrint,false);
+    assert.match(opts.notice,/معاينة داخلية/);
+    window.MoshQuoteReview={canRelease:()=>true};
+    await assert.rejects(opts.print([]),/معاينة داخلية/);
+    await assert.rejects(opts.download([],'quote'),/معاينة داخلية/);
+  }
+});
+
+test('Assigned staff preview without settings access and cannot release an older version on a late change',async()=>{
+  const {controller,window,api,permissions,errors}=fixture();
+  permissions.own=true;
+  api.user.salesCustomerRevision='portfolio';
+  api.user.salesCustomerActions=['details'];
+  window.MoshQuoteReview={canRelease:q=>q.salesReview?.state==='approved'};
+  assert.equal(await controller.openSettings('quote'),undefined);
+  assert.equal(errors.length,1);
+  const quote={id:'Q',_version:1,salesReview:{state:'approved'}};
+  const {opts}=await controller.previewQuote(quote);
+  assert.equal(opts.canPrint,true);
+  api.user.moduleOverrides={sales:{print:false}};
+  await assert.rejects(opts.download([],'quote'),/طباعة/);
+  delete api.user.moduleOverrides;
+  window.MoshQuoteReview.canRelease=()=>false;
+  await assert.rejects(opts.print([]),/معاينة داخلية/);
+  await assert.rejects(opts.download([],'quote'),/معاينة داخلية/);
+});
+
+test('A denied server check after preparing the PDF never releases a file',async()=>{
+  const {controller,window}=fixture();
+  window.MoshAuth37.canModule=()=>true;
+  const checks=[];
+  window.MoshQuoteReview={canRelease:()=>true,authorizeOutput:async q=>{
+    checks.push([q.id,q._version]);
+    return false;
+  }};
+  window.jspdf={jsPDF:class{output(){assert.fail('an obsolete quotation must not be downloaded');}}};
+  const {opts}=await controller.previewQuote({id:'Q4',_version:3});
+  assert.equal(opts.canPrint,true);
+  await assert.rejects(opts.download([],'quote'),/معاينة داخلية/);
+  assert.deepEqual(checks,[['Q4',3]]);
 });

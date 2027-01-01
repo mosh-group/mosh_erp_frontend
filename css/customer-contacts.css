@@ -37,13 +37,22 @@ html[data-mosh-theme=light] #moshCustomerContacts{
 #moshCustomerContacts [data-cc=remove]{font-size:14px}
 #moshCustomerContacts .cc-list{display:grid;gap:8px;max-height:59dvh;overflow:auto;padding:3px 3px 16px}
 #moshCustomerContacts footer{border-top:1px solid var(--cc-edge);margin-top:15px;padding-block:12px;position:sticky;bottom:0}
-#moshCustomerContacts [type=submit]{background:#efc14c;border-color:#efc14c;color:#211802;font-weight:700}
+#moshCustomerContacts [type=submit],#moshCustomerContacts [data-cc=save]{background:#efc14c;border-color:#efc14c;color:#211802;font-weight:700}
+#moshCustomerContacts.cc-assignments .cc-list{max-block-size:42dvh}
+#moshCustomerContacts.cc-assignments .cc-list button{display:grid;gap:3px}
+#moshCustomerContacts.cc-assignments .cc-list small{color:var(--cc-muted)}
+#moshCustomerContacts .cc-choice{
+ display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;border:1px solid var(--cc-edge);border-radius:9px
+}
+#moshCustomerContacts .cc-choice:has(:checked){background:#dfac3114;border-color:var(--cc-accent);color:var(--cc-text)}
+#moshCustomerContacts.cc-assignments [hidden]{display:none}
+#moshCustomerContacts.cc-assignments footer{margin:0}
 #moshCustomerContacts .cc-private,.customer-form-section .cc-private{
  display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;background:#cda03d16;
  border:1px solid #bd97584d;border-radius:10px;cursor:pointer;margin-bottom:14px;color:inherit
 }
-#moshCustomerContacts .cc-private input,.customer-form-section .cc-private input{
- appearance:auto;width:18px;height:18px;min-block-size:18px;margin:0;padding:0;accent-color:#dfac31
+#moshCustomerContacts .cc-choice input,#moshCustomerContacts .cc-private input,.customer-form-section .cc-private input{
+ appearance:auto;width:18px;height:18px;flex-shrink:0;min-block-size:18px;margin:0;padding:0;accent-color:#dfac31
 }
 #salesDynamic .cc-private-heading{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
 .cc-private-hidden{display:none!important}

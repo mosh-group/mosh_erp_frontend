@@ -99,7 +99,7 @@ test('order tasks keep the source customer regardless of the select and cannot s
   sandbox.standaloneTaskSourceOrderId=42;
   const order={id:42,status:'order'};
   sandbox.state.quotations=[order];
-  sandbox.getSalesTaskForOrder=()=>null;
+  sandbox.MoshSalesOrderWork={canCreate:id=>id===order.id};
   await sandbox.saveStandaloneTask();
   assert.equal(posted.length,0);
   assert.match(invalid[0][1],/أمر المبيعات/);

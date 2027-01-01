@@ -36,6 +36,43 @@ function fixture({tabs=false,sourceCode=source}={}){
  if(sourceCode.includes("document.addEventListener('mosh:refreshed',refreshPermissions);"))vm.runInContext("document.addEventListener('mosh:refreshed',refreshPermissions);",context);
  return {context,user,links,ids,controls,extraLinks,events,toasts,refresh(){context.document.dispatchEvent(new context.CustomEvent('mosh:refreshed'));}};
 }
+test('a Sales portfolio grants only the customer directory and scoped document controls',()=>{
+ const {context:c,user}=fixture();
+ Object.assign(user,{department:'المبيعات',roleId:'role_employee',taskScope:'mine',salesCustomerRevision:'first',
+  salesCustomerActions:['list','details','create','edit']});
+ c.MoshApi.auth.roles=[{id:'role_employee',scope:'department_limited',scopeActions:{view:true,running:true,details:true}}];
+ user.moduleOverrides.sales={};
+ const allowed=(command,label='')=>{
+  const el=new Element(label,command);
+  el.closest=selector=>selector==='#salesDynamic'?{}:null;
+  const action=c.controlAction(el);
+  return !action||c.controlPermission('sales',action,el);
+ };
+ for(const type of ['quotes','orders','cancelledquotes','servicecontracts','customergroup'])assert.equal(c.salesCustomerRoute(type),true);
+ assert.equal(c.salesCustomerRoute('settings15'),null);
+ for(const op of ['list','create','edit','assign','dashboard'])assert.equal(c.modulePerm('sales',op),false,op);
+ assert.equal(allowed('openSalesTaskModal()','إنشاء مهمة مبيعات'),false);
+ assert.equal(allowed('deleteQuote()','حذف'),false);
+ assert.equal(c.globalPerm('createCustomers'),false);
+ assert.equal(allowed('newQuote()'),true);
+ assert.equal(allowed('newServiceContract()'),true);
+ assert.equal(allowed("renderCustomerDetails('one')"),true);
+ c.currentQuoteId='draft';c.unsavedNewQuoteId='draft';c.currentServiceContractId=null;
+ user.moduleOverrides.sales.edit=false;
+ for(const handler of ['saveQuoteForm()','saveServiceContract()','addContractLine()','addProductLine()'])assert.equal(allowed(handler),true,handler);
+ c.currentQuoteId='existing';c.currentServiceContractId='existing';
+ for(const handler of ['saveQuoteForm()','saveServiceContract()','addContractLine()','addProductLine()'])assert.equal(allowed(handler),false,handler);
+ user.moduleOverrides.sales={create:false,details:false};
+ assert.equal(allowed('newQuote()'),false);
+ assert.equal(allowed("openQuote('one')"),false);
+ assert.equal(allowed('saveServiceContract()'),true);
+ user.salesCustomerActions=[];
+ assert.equal(c.salesCustomerRoute('customergroup'),false);
+ assert.equal(allowed('saveServiceContract()'),false);
+ user.salesCustomerActions=['list'];
+ user.moduleOverrides.sales.view=false;
+ assert.equal(c.salesCustomerRoute('quotes'),false);
+});
 test('assigned Marketing entry overrides legacy navigation only and never grants other module rights',()=>{
  const f=fixture({tabs:true});
  Object.assign(f.user,{department:'السوشال ميديا',employeeId:'E1',roleId:'role_employee',taskScope:'mine',

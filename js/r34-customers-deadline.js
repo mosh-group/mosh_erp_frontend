@@ -1,7 +1,7 @@
 (function(){'use strict';
 const U=window.Mosh34,{E,$,$$,B}=U;
 const stateNow=()=>{try{return state;}catch(_){return{};}},customer=id=>(stateNow().customers||[]).find(c=>String(c.id)===String(id));
-function canArchive(){return !!(window.MoshApi?.user?.isRoot||window.MoshAuth37?.can?.('editCustomers'));}
+function canArchive(){return window.MoshAuth37?.can?.('editCustomers')===true;}
 function actions(c){return canArchive()?`<button type="button" class="mk33-btn" data-archive34="${E(c.id)}">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((c.active===false)?(window.MoshLanguage.uiCaption('إعادة تفعيل العميل',"Reactivate Customer")):(window.MoshLanguage.uiCaption('أرشفة العميل',"Archive customer")))):(c.active===false?'إعادة تفعيل العميل':'أرشفة العميل'))}</button>`:'';}
 async function archive(id){const c=customer(id);if(!c||!canArchive())return;const arch=c.active!==false;
  U.form('r34ArchiveCustomer',(window.MoshLanguage?((arch)?(window.MoshLanguage.uiCaption('أرشفة العميل',"Archive customer")):(window.MoshLanguage.uiCaption('إعادة تفعيل العميل',"Reactivate Customer"))):(arch?'أرشفة العميل':'إعادة تفعيل العميل')),U.note((window.MoshLanguage?window.MoshLanguage.uiTemplate([""," — يبقى نفس الملف والمعرّف وكل المحادثات والمرفقات والمهام والفواتير. لا تُغلق المهام تلقائياً."],"[MOSH0] — The customer keeps the same record, ID, conversations, attachments, tasks, and invoices. Open tasks stay open.",[(c.name)]):(c.name+' — يبقى نفس الملف والمعرّف وكل المحادثات والمرفقات والمهام والفواتير. لا تُغلق المهام تلقائياً.')))+U.area((window.MoshLanguage?window.MoshLanguage.uiCaption('سبب الإجراء',"Reason for Action"):('سبب الإجراء')),'reason','','required minlength="3" maxlength="2000"'),async(fd,f,h,s)=>{
