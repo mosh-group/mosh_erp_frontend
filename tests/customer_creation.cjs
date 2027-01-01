@@ -51,6 +51,14 @@ function fixture({permission = true, marketing = false, request, flush} = {}) {
   vm.runInContext(section(core, 'async function saveNewCustomer(', 'function renderSalesHome('), context);
   return {context, api, button, fields, requests, errors, destinations, events, save:() => context.saveNewCustomer()};
 }
+test('creating a customer from Administration returns to assignment of the confirmed customer', async () => {
+  const f = fixture({marketing:true});
+  f.fields.r39MarketingCustomerModal.returnToAssignments = id => f.destinations.push(id);
+  await f.save();
+  assert.equal(f.requests.length, 1);
+  assert.deepEqual(f.destinations, [f.context.state.customers[0].id]);
+  assert.deepEqual(f.errors, []);
+});
 test('only the new customer is posted and confirmed in state, baseline and pending snapshot', async () => {
   const f = fixture();
   await f.save();
@@ -59,6 +67,7 @@ test('only the new customer is posted and confirmed in state, baseline and pendi
   assert.equal(req.url, '/customers');
   assert.equal(req.method, 'POST');
   assert.equal(req.body.name, 'Synthetic customer');
+  assert.equal(Object.hasOwn(req.body,'salesperson'), false);
   assert.equal(req.headers['Idempotency-Key'], req.body.id);
   assert.equal(req.body.settings, undefined);
   for (const snapshot of [f.context.state, f.context.baseline, f.context.wanted]) {

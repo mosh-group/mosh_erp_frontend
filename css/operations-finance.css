@@ -1,0 +1,76 @@
+#operations-finance {
+  --of-bg:var(--ui-panel,#141619);
+  --of-row:var(--ui-panel2,#1d2024);
+  --of-line:var(--ui-border,#393d42);
+  --of-accent:var(--ui-primary,#e8bf59);
+  --of-ink:var(--ui-text,#f3f2ed);
+  width:min(780px,calc(100% - 24px));
+  max-height:90dvh;
+  padding:0;
+  margin:auto;
+  color:var(--of-ink);
+  background:var(--of-bg);
+  border:1px solid var(--of-line);
+  border-radius:16px;
+  box-shadow:0 15px 55px #0008;
+  overflow:auto;
+  overscroll-behavior:contain;
+  text-align:start;
+  font:inherit;
+}
+#operations-finance::backdrop {background:#000a}
+#operations-finance [hidden], #operations-finance :is(p,div):empty {display:none}
+#operations-finance * {box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#operations-finance header, #operations-finance header>div, #operations-finance .of-row,
+#operations-finance :is(.of-quote,.of-request) {
+  display:flex;align-items:center;flex-wrap:wrap;gap:10px;
+}
+#operations-finance header {
+  position:sticky;top:0;z-index:1;justify-content:space-between;
+  background:var(--of-bg);padding:14px 18px;border-bottom:1px solid var(--of-line);
+}
+#operations-finance h2 {font-size:19px;margin:0}
+#operations-finance h3 {font-size:17px;margin:0}
+#operations-finance p {line-height:1.6;margin:0;white-space:pre-wrap}
+#operations-finance .of-content {padding:18px}
+#operations-finance :is(.of-content,form,.of-levels,.of-accounts,.of-offers,fieldset) {display:grid;gap:13px}
+#operations-finance :is(.of-quote,.of-request,fieldset,.of-summary,.of-preview) {
+  padding:14px;background:var(--of-row);border:1px solid var(--of-line);border-radius:10px;
+  margin:0;text-align:start;color:inherit;
+}
+#operations-finance .of-request {cursor:pointer;width:100%}
+#operations-finance .of-request:hover {border-color:var(--of-accent)}
+#operations-finance .of-quote bdi {font-weight:700;font-size:16px}
+#operations-finance .of-quote span, #operations-finance .of-request span, #operations-finance .of-summary strong,
+#operations-finance legend {color:var(--of-accent);font-weight:600}
+#operations-finance :is(legend,summary) {font-size:15px}
+#operations-finance details>p {padding-block:8px;border-bottom:1px solid var(--of-line)}
+#operations-finance .of-summary {display:grid;gap:5px}
+#operations-finance .of-summary bdi {font-size:12px}
+#operations-finance .of-summary p {font-size:14px}
+#operations-finance label {margin:0;display:flex;gap:7px;align-items:center;font-weight:500}
+#operations-finance .of-field {display:grid;gap:6px;align-content:start;flex:1 1 190px}
+#operations-finance :is(input:not([type=checkbox],[type=radio]),textarea,select) {
+  color:inherit;background:var(--ui-field,#0b0d0f);width:100%;min-height:41px;
+  padding:8px;border:1px solid var(--of-line);border-radius:8px;font:inherit;
+}
+#operations-finance textarea {resize:vertical}
+#operations-finance .of-row>select,#operations-finance .of-row>input {flex:1 1 180px}
+#operations-finance :is(input[type=radio],input[type=checkbox]) {accent-color:var(--of-accent);width:19px;height:19px;flex-shrink:0}
+#operations-finance [data-route], #operations-finance .of-warning {padding:11px;background:color-mix(in srgb,var(--of-accent) 10%,var(--of-bg));border-inline-start:3px solid var(--of-accent)}
+#operations-finance [role=alert] {color:#ff9999;margin:0 18px 18px}
+#operations-finance .of-preview :is(img,iframe) {display:block;max-width:100%;max-height:50dvh;border:0;object-fit:contain;margin:0 auto 10px}
+#operations-finance .of-preview iframe {width:100%;height:48dvh;background:white}
+#operations-finance [data-of=reject] {color:#ff9999}
+#operations-finance[aria-busy=true] {cursor:progress}
+#operations-finance[aria-busy=true] form {opacity:.6;pointer-events:none}
+html[data-mosh-theme=light] #operations-finance {
+  --of-bg:#fff;--of-row:#f5f5f3;--of-accent:#815700;--of-ink:#252525;--of-line:#c6c8cd;--ui-field:white;
+}
+html[data-mosh-theme=light] #operations-finance :is([role=alert],[data-of=reject]) {color:#9e2424}
+@media(max-width:580px){
+  #operations-finance :is(header,.of-content,.of-summary,.of-preview,fieldset){padding:11px}
+  #operations-finance :is(input,textarea,select){font-size:16px}
+  #operations-finance button {min-height:44px}
+  #operations-finance h2 {font-size:16px}
+}

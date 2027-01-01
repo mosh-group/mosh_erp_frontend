@@ -1,0 +1,32 @@
+#salesDynamic [data-order-work]{
+  margin:0 18px 16px;padding:12px 15px;border:1px solid #bc9e554d;border-radius:12px;line-height:1.55
+}
+#salesDynamic .sow-head,#salesDynamic .sow-head>div{
+  display:flex;align-items:center;flex-wrap:wrap;gap:10px
+}
+#salesDynamic .sow-head>div{margin-inline-start:auto}
+#salesDynamic .sow-stage{border-radius:8px;padding:4px 10px;background:#d6aa4230;font-weight:700}
+#salesDynamic .sow-invoiced,#salesDynamic .sow-ready{background:#66cf9826}
+#salesDynamic [data-order-work] ul{list-style:none;padding:0;margin:10px 0 0;max-height:14rem;overflow:auto}
+#salesDynamic [data-order-work] li{
+  display:grid;align-items:center;gap:10px;grid-template-columns:8rem minmax(0,1fr) minmax(6rem,20%) 6rem;
+  padding:9px 0;border-block-start:1px solid #94949442;overflow-wrap:anywhere
+}
+#salesDynamic [data-order-work] li bdi{font-variant-numeric:tabular-nums;font-size:13px}
+#salesDynamic [data-order-work] li small{font-size:13px}
+#salesDynamic [data-order-work] .sow-done{font-weight:bold}
+#salesDynamic .sow-picker{overflow-wrap:anywhere}
+#salesDynamic .sow-picker p{margin:10px 0}
+#salesDynamic .sow-picker label{display:grid;gap:5px;font-size:13px}
+#salesDynamic .sow-picker input{width:100%;min-width:0}
+#salesDynamic .sow-picker [data-candidates] li{grid-template-columns:8rem minmax(0,1fr) minmax(6rem,20%) 6rem auto}
+#salesDynamic .sow-picker [data-candidates] ul{max-height:min(22rem,45vh)}
+@media(max-width:900px){
+  #salesDynamic .sow-picker [data-candidates] li{grid-template-columns:7rem minmax(0,1fr);gap:4px 8px}
+  #salesDynamic .sow-picker li button{grid-column:1/-1}
+}
+@media(max-width:700px){
+  #salesDynamic [data-order-work]{padding:10px;margin-inline:4px}
+  #salesDynamic .sow-head>div{width:100%;margin:0}
+  #salesDynamic [data-order-work] li{grid-template-columns:7rem minmax(0,1fr);gap:4px 8px}
+}

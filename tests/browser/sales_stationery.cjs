@@ -9,11 +9,12 @@ const origin = 'http://localhost:5500';
 const headers = {
   'Access-Control-Allow-Origin':origin,
   'Access-Control-Allow-Credentials':'true',
-  'Access-Control-Allow-Methods':'GET, PUT, OPTIONS',
+  'Access-Control-Allow-Methods':'GET, PUT, POST, OPTIONS',
   'Access-Control-Allow-Headers':'Content-Type, X-CSRF-TOKEN, Idempotency-Key, X-Mosh-Account'
 };
 
 function documents(state) {
+  state.operations18.approvers=[];
   const customer = state.customers[0].name;
   state.staffProfiles.push(
     {id:'E-contact',name:'QA-QUOTE-CONTACT',department:'المبيعات',active:true,employmentStatus:'active'},
@@ -21,7 +22,8 @@ function documents(state) {
     {id:'E-former',name:'QA-FORMER-SALES',department:'المبيعات',active:false,employmentStatus:'inactive'}
   );
   state.quotations = [{
-    id:'quote1', number:'S00084', title:'عرض اختبار', customer, salesperson:'QA-SALES-REP', createdBy:'QA-PREPARER', status:'draft', _version:1,
+    id:'quote1', number:'S00084', title:'عرض اختبار', customer, customerId:state.customers[0].id,
+    salesperson:'QA-SALES-REP', createdBy:'QA-PREPARER', status:'draft', _version:1, salesReview:{state:'approved'},
     currency:'USD', createdAt:'2026-12-29T10:00:00Z', deliveryDate:'',
     expiration:'2027-01-16', notes:'QAPRICING', followupNotes:[{text:'QA-INTERNAL-ONLY'}],
     lines:[
@@ -29,6 +31,10 @@ function documents(state) {
       {type:'section',description:'قسم إضافي'}
     ],
     optional:[], quoteBuilder:{headers:[],footers:[]}, chatter:[]
+  },{
+    // Historical confirmed orders may have no review record or optional fields.
+    id:'older',number:'S00323',status:'order',customer,_version:4,
+    lines:[{type:'product',product:'old',price:15,qty:3,discount:0,tax:0}]
   }];
   state.serviceContracts = [{
     id:'contract1', contractNumber:'MSC/00428', contractTitle:'عقد اختبار', status:'draft',
@@ -51,7 +57,20 @@ async function verify(browser) {
     f.boot.user.moduleOverrides.sales.print=true;
     f.boot.user.moduleOverrides.sales.reports=true;
     documents(f.boot.state);
-    const puts=[], requests=[];
+    const puts=[], requests=[],approvalChecks=[];
+    let nextNumber=324;
+    await page.route('**/api/sales/document-number',route=>{
+      if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+      return route.fulfill({headers,json:{success:true,data:{number:'S'+String(nextNumber++).padStart(5,'0')}}});
+    });
+    await page.route('**/api/sales/quotation-review',route=>{
+      const request=route.request();
+      if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+      const body=request.postDataJSON();
+      approvalChecks.push(body);
+      const quotation=f.boot.state.quotations.find(q=>q.id===body.id);
+      return route.fulfill({headers,json:{success:true,data:{quotation}}});
+    });
     let saved={_version:0,canEdit:true,styles:null};
     await page.route(url=>url.hostname==='localhost' && url.pathname==='/api/ui/sales-stationery',route=>{
       const request=route.request();
@@ -70,7 +89,7 @@ async function verify(browser) {
       const draw=CanvasRenderingContext2D.prototype.fillText;
       window.fixtureMarkers=[];
       CanvasRenderingContext2D.prototype.fillText=function(text,...args) {
-        if (String(text).includes('QA') || text==='قسم المبيعات' || text==='مندوب المبيعات') window.fixtureMarkers.push(String(text));
+        if (String(text).includes('QA') || text==='معاينة داخلية فقط' || text==='قسم المبيعات' || text==='مندوب المبيعات') window.fixtureMarkers.push(String(text));
         return draw.call(this,text,...args);
       };
     });
@@ -190,6 +209,12 @@ async function verify(browser) {
     await ss('back').click();
     await dialog.waitFor({state:'detached'});
 
+    await page.evaluate(()=>{currentSalesMode='orders';openQuote('older',false);});
+    await page.locator('#salesDynamic button[onclick="previewQuote()"]').click();
+    await ready('preview');
+    assert.equal(await ss('download').isVisible(),true);
+    await verifyPDF('MOSH-Quote-S00323.pdf',1);
+    await close();
     await menu('العروض والعقود','عروض الأسعار');
     await page.locator('#salesDynamic tr.data').filter({hasText:'S00084'}).click();
     const contact=page.locator('select#fQuotationContactName');
@@ -199,13 +224,23 @@ async function verify(browser) {
     const legacy=await previewQuote();
     assert.match(legacy,/قسم المبيعات/);
     assert.doesNotMatch(legacy,/QA-PREPARER|QA-SALES-REP|QA-QUOTE-CONTACT/);
+    assert.doesNotMatch(await markers(),/معاينة داخلية فقط/);
+    await verifyPDF('MOSH-Quote-S00084.pdf',1);
+    assert.deepEqual(approvalChecks,[{id:'older',version:4,action:'authorize-output'},
+      {id:'quote1',version:1,action:'authorize-output'}]);
     await close();
     await contact.selectOption({label:'QA-QUOTE-CONTACT'});
     await page.locator('#fNotes').fill('QADRAFT');
     const quote=await previewQuote();
     for (const label of ['QAQUOTE','QAPRODUCT','QADRAFT','قسم المبيعات','QA-QUOTE-CONTACT']) assert.ok(quote.includes(label),'Missing quotation label '+label);
     assert.doesNotMatch(quote,/QA-PREPARER|QA-SALES-REP|QA-INTERNAL-ONLY|QAFIRST|QAMIDDLE|QALAST|QACONTACT|QAPRICING/);
-    await verifyPDF('MOSH-Quote-S00084.pdf',1);
+    assert.match(quote,/معاينة داخلية فقط/);
+    assert.equal(await ss('print').isVisible(),false);
+    assert.equal(await ss('download').isVisible(),false);
+    assert.equal(approvalChecks.length,2);
+    await page.emulateMedia({media:'print'});
+    assert.equal(await ss('viewer').isVisible(),false);
+    await page.emulateMedia({media:'screen'});
     await close();
     assert.equal(await page.locator('#fNotes').inputValue(),'QADRAFT');
     assert.equal(await page.evaluate(()=>state.quotations.find(q=>q.id==='quote1').notes),'QAPRICING');
@@ -213,8 +248,8 @@ async function verify(browser) {
     const orderLines=page.locator('#orderLines');
     const rows=orderLines.locator('#lineRows tr');
     const columns=await orderLines.locator('thead th').allInnerTexts();
-    assert.deepEqual(columns,['الخدمة','الوصف','الكمية','سعر الوحدة','خصم %','ضريبة %','المجموع','']);
-    await orderLines.getByRole('button',{name:'+ إضافة خدمة',exact:true}).click();
+    assert.deepEqual(columns,['الخدمة','الوصف','الكمية','سعر الوحدة','حسم سابق %','ضريبة %','المجموع','']);
+    await orderLines.getByRole('button',{name:'+ إضافة خدمة يدوياً',exact:true}).click();
     const service=rows.last();
     assert.equal(await rows.first().locator('td').count(),columns.length);
     assert.equal(await service.locator('td').count(),columns.length);
@@ -257,8 +292,9 @@ async function verify(browser) {
         assert.equal(resource,'quotations');
         const previous=f.boot.state.quotations.find(q=>q.id===id);
         if (id==='quote1') update=data;
-        const record={...previous,...data,id,_version:(previous?._version||0)+1};
+        const record={...previous,...data,id,_version:(previous?._version||0)+1,salesReview:{state:'draft'}};
         if (previous) Object.assign(previous,record);
+        else f.boot.state.quotations.push(record);
         return {resource,id,data:record};
       });
       return route.fulfill({headers,json:{success:true,data:{changes}}});

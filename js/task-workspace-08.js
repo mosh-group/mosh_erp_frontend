@@ -971,6 +971,11 @@
   const top=make('div','mw08-top'),info=make('section','mw08-info'),readHead=make('div','mw08-section-head'),brief=make('p','mw08-brief'),facts=make('dl','mw08-facts');
   const editor=disclosure('تعديل التفاصيل','mw08-editor'),editorBody=make('div','mw08-editor-body'),saveActions=make('div','mw08-save-actions');editor.append(editorBody,saveActions);
   readHead.append(nodeUi('h3','','تفاصيل المهمة'));info.append(readHead,brief,facts,editor);top.append(info);
+  if(window.MoshApi?.operationsRequests?.enabled&&window.OperationsRequests){
+   const requests=make('div','ops-task-slot');
+   info.insertBefore(requests,editor);
+   queueMicrotask(()=>{if(requests.isConnected)window.OperationsRequests.task(id,requests);});
+  }
   const management=disclosure('إجراءات المهمة','mw08-management'),nativeActions=make('div','mw08-native-actions');management.append(nativeActions);
   const execution=make('div','mw08-execution');
   toolbar.before(root);root.append(chrome,header,workflowFeedback,execution,card);card.prepend(top);card.append(management);

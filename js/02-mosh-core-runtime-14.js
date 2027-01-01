@@ -4,7 +4,9 @@ const STORAGE='mosh_erp_sales_deep_v1';const ROLE_DEFINITIONS={app_programmer:{i
 }
 }
 };const currentUser=Object.assign({id:"",username:"",name:"",company:"Mosh Group",roleId:""},MoshApi.user||{});function getCurrentRole(){return ROLE_DEFINITIONS[currentUser.roleId]||null;}
-function hasPermission(permission){try{if(window.MoshAuth37?.can)return !!window.MoshAuth37.can(permission);}catch(e){}const role=getCurrentRole();return !!(role && role.permissions && role.permissions[permission]);}
+function hasPermission(permission){
+ if(permission==='createCustomers'||permission==='editCustomers')return window.MoshAuth37?.can?.(permission)===true;
+ try{if(window.MoshAuth37?.can)return !!window.MoshAuth37.can(permission);}catch(e){}const role=getCurrentRole();return !!(role && role.permissions && role.permissions[permission]);}
 function currentUserDisplayName(){return currentUser.name||currentUser.username||'مستخدم';}
 function currentUserInitial(){const name=currentUserDisplayName().trim();return name ? name.charAt(0):'م';}
 let state=JSON.parse(JSON.stringify(MoshApi.initialState));
@@ -43,7 +45,9 @@ function customerInfoMarkup(info){
   ];
   return fields.map(([source,english,value])=>taskViewMarkup(source,english)+' <span data-mosh-record>'+esc(value||"").replace(/\n/g,"<br>")+'</span>').join("<br>");
 }
-function customerOptions(selected,rows=customersCatalog){return rows.map(c=>`<option value="${esc(c.name)}" ${c.name===selected?'selected':''}>${esc(MoshCustomerNames36.display(c))}</option>`).join('');}
+function customerOptions(selected,rows=customersCatalog,selectedId=''){
+ return rows.map(c=>`<option value="${esc(c.name)}" data-customer-id="${esc(c.id||'')}" ${(selectedId?String(c.id)===String(selectedId):c.name===selected)?'selected':''}>${esc(MoshCustomerNames36.display(c))}</option>`).join('');
+}
 function normalizeCustomerName(value){return String(value||'').trim().toLocaleLowerCase();}
 function getCatalogCustomerByName(value){const key=normalizeCustomerName(value);if(!key)return null;return MoshCustomerNames36.find(customersCatalog,value);}
 function taskCustomerChoices(){
@@ -425,10 +429,93 @@ if(details){details.innerHTML=renderArchiveHumanDetails(entry);}
 document.getElementById('archiveDetailsModal').classList.add('show');}
 function closeArchiveDetails(){const modal=document.getElementById('archiveDetailsModal');if(modal)modal.classList.remove('show');}
 function save(){return MoshApi.save();}
-function money(n){return Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function money(n,currency=''){
+ const digits=currency==='JOD'?3:2;
+ return Number(n||0).toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits});
+}
+function quoteMoney(q,n){return money(n,q.quoteBuilder?.currency??q.currency)}
+function quoteAmountStep(q){return (q.quoteBuilder?.currency??q.currency)==='JOD'?'0.001':'0.01'}
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]))}
-function quoteTotals(q){let subtotal=0,tax=0,cost=0;q.lines.filter(x=>x.type==='product').forEach(l=>{const base=Number(l.qty||0)*Number(l.price||0)*(1-Number(l.discount||0)/100);subtotal+=base;tax+=base*Number(l.tax||0)/100;cost+=Number(l.qty||0)*Number(l.cost||0)
-});return{subtotal,tax,total:subtotal+tax,margin:subtotal-cost,marginPct:subtotal?((subtotal-cost)/subtotal*100):0};}
+// Amounts on a quotation are in its currency. Legacy quotations stored a
+// percentage. Reading one must never reinterpret that percentage as money.
+function quoteDiscountMode(q){
+ return q.discountMode||((q.lines||[]).some(l=>(!l.type||l.type==='product')&&Number(l.discount))?'legacy':'line');
+}
+function quoteTotals(q){
+ const lines=q.lines||[],rows=[],fixed=!!q.discountMode;
+ const places=(q.quoteBuilder?.currency??q.currency)==='JOD'?3:2,scale=10**places;
+ let gross=0,discount=0,subtotal=0,tax=0,cost=0,error=null;
+ const fail=(ar,en)=>{if(!error)error=[ar,en]};
+ const minor=(v,places)=>{
+   if(v==null||v==='')return 0n;
+   const s=String(v),[whole,fraction='']=s.split('.');
+   if(!/^\d+(?:\.\d+)?$/.test(s)||whole.length>14||fraction.length>places){
+     if(places!==4)fail('تحقّق من المبالغ وعدد الخانات العشرية المسموح بها بعملة العرض.','Check amounts and the number of decimal places allowed in this currency.');
+     else fail('تحقّق من الكمية والضريبة. الحدّ الأقصى أربع خانات عشرية.','Check quantity and tax. Use at most four decimal places.');
+     return 0n;
+   }
+   return BigInt(whole+fraction.padEnd(places,'0'));
+ };
+ // Round each taxable line in cents. A cumulative allocation preserves the
+ // exact discount even if one cent is shared across several differently taxed lines.
+ const rounded=(n,d)=>(2n*n+d)/(2n*d);
+ const items=[];
+ let full=0n;
+ lines.forEach((l,i)=>{
+   if(l.type&&l.type!=='product')return;
+   cost+=Number(l.qty||0)*Number(l.cost||0);
+   if(!fixed){
+     const base=Number(l.qty||0)*Number(l.price||0),pct=Number(l.discount||0);
+     if(!Number.isFinite(pct)||pct<0||pct>100)fail('راجع نسبة الحسم القديمة.','Check the legacy percentage.');
+     const net=base*(1-pct/100),vat=net*Number(l.tax||0)/100;
+     gross+=base;discount+=base-net;subtotal+=net;tax+=vat;
+     rows[i]={total:net+vat,net,discount:base-net,percent:pct};
+     return;
+   }
+   const qty=minor(l.qty,4),price=minor(l.price,places);
+   if(!qty||qty>=10000000000000n)fail('أدخل كمية أكبر من صفر لكل خدمة.','Enter a positive quantity for each service.');
+   if(l.price==null||l.price===''||price>=90000000000000n)fail('تحقّق من سعر كل خدمة.','Check the price of each service.');
+   const raw=qty*price,base=rounded(raw,10000n);
+   full+=base;
+   items.push({i,raw,base,line:l});
+ });
+ if(fixed){
+   const overall=q.discountMode==='total',amount=minor(q.discountTotal,places);
+   if((!overall&&(q.discountMode!=='line'||amount))||(overall&&items.some(({line})=>Number(line.discountAmount)))){
+     fail('اختر الحسم على الخدمات أو على الإجمالي فقط.','Choose either line or total discount.');
+   }
+   if(amount>full)fail('الحسم أكبر من مجموع الخدمات قبل الضريبة.','The discount exceeds the total before tax.');
+   let running=0n,allocated=0n,vatTotal=0n,discounted=0n;
+   for(const {i,raw,base,line} of items){
+     running+=base;
+     const cumulative=full?rounded(amount*running,full):0n;
+     const cut=overall?cumulative-allocated:minor(line.discountAmount,places);
+     allocated=cumulative;
+     if(cut>base)fail('حسم الخدمة أكبر من قيمتها قبل الضريبة.','The discount exceeds the service amount before tax.');
+     const rate=minor(line.tax,4);
+     if(rate>1000000n)fail('نسبة الضريبة بين 0 و100.','Tax must be between 0 and 100 percent.');
+     const net=base>cut?base-cut:0n,vat=rounded(rate*net,1000000n);
+     const pct=base?rounded((base-net)*1000000n,base):0n;
+     rows[i]={net:Number(net)/scale,total:Number(net+vat)/scale,discount:Number(cut)/scale,
+       percent:Number(pct)/10000,exact:rounded(raw*(1000000n-pct),10000000000n)===net};
+     discounted+=cut;vatTotal+=vat;
+   }
+   if(full>=90000000000000n)fail('راجع قيمة العرض.','Check the quotation amount.');
+   gross=Number(full)/scale;discount=Number(discounted)/scale;
+   subtotal=Number(full-discounted)/scale;tax=Number(vatTotal)/scale;
+ }
+ return {gross,discount,subtotal,tax,total:fixed?Number((subtotal+tax).toFixed(places)):subtotal+tax,
+   margin:subtotal-cost,marginPct:subtotal?((subtotal-cost)/subtotal*100):0,rows,error};
+}
+function validateQuoteDiscounts(q){
+ const totals=quoteTotals(q);
+ if(totals.error){
+   alert(totals.error[document.documentElement.lang==='en'?1:0]);
+   return false;
+ }
+ if(q.discountMode)totals.rows.forEach((row,i)=>{q.lines[i].discount=row.percent});
+ return true;
+}
 const MENU_FIRST_DEPARTMENT_APPS=new Set(['sales','admin','hr','marketing','social','design','photo','editing','promotion','logistics','purchases','accounting','platform'
 ]);const PRODUCTIVE_DEPARTMENTS={social:{app:'social',appId:'socialApp',contentId:'socialAppContent',workspaceId:'socialTaskWorkspace',department:'النشر',label:'النشر'},it:{app:'it',appId:'itApp',contentId:'itAppContent',workspaceId:'itTaskList',department:'تكنولوجيا المعلومات',label:'تكنولوجيا المعلومات'},admin:{app:'admin',appId:'adminApp',contentId:'adminProductiveWorkspace',workspaceId:'adminProductiveWorkspace',department:'الإدارة',label:'الإدارة'},sales:{app:'sales',appId:'salesApp',contentId:'salesDynamic',workspaceId:'salesDynamic',department:'المبيعات',label:'المبيعات'},hr:{app:'hr',appId:'hrApp',contentId:'hrAppContent',workspaceId:'hrAppTasks',department:'الموارد البشرية',label:'الموارد البشرية'},design:{app:'design',appId:'designApp',contentId:'designAppContent',workspaceId:'designTaskWorkspace',department:'التصميم',label:'التصميم'},marketing:{app:'marketing',appId:'marketingApp',contentId:'marketingAppContent',workspaceId:'marketingTaskWorkspace',department:'التسويق',label:'التسويق'},photo:{app:'photo',appId:'photoApp',contentId:'photoAppContent',workspaceId:'photoTaskWorkspace',department:'التصوير',label:'التصوير'},editing:{app:'editing',appId:'editingApp',contentId:'editingAppContent',workspaceId:'editingTaskWorkspace',department:'المونتاج',label:'المونتاج'},promotion:{app:'promotion',appId:'promotionApp',contentId:'promotionAppContent',workspaceId:'promotionTaskWorkspace',department:'الترويج',label:'الترويج'},logistics:{app:'logistics',appId:'logisticsApp',contentId:'logisticsAppContent',workspaceId:'logisticsAppTasks',department:'اللوجستيات',label:'اللوجستيات'},purchases:{app:'purchases',appId:'purchasesApp',contentId:'purchasesAppContent',workspaceId:'purchasesAppContent',department:'المشتريات',label:'المشتريات'},accounting:{app:'accounting',appId:'accountingApp',contentId:'accountingTasksContent',workspaceId:'accountingDepartmentTasks',department:'المحاسبة',label:'المحاسبة'},platform:{app:'platform',appId:'platformApp',contentId:'platformAppContent',workspaceId:'platformTaskWorkspace',department:'MOSH MEDIA',label:'MOSH MEDIA'}
 };function resetDepartmentLanding(app){document.querySelectorAll('.dropdown').forEach(d=>d.classList.remove('show'));if(app==='sales'){const host=document.getElementById('salesDynamic');if(host)host.innerHTML='';currentSalesMode='';return;}
@@ -483,7 +570,7 @@ if(type==='editcustomer'){renderEditCustomerList();return;}
 if(type==='newservice'){renderNewServiceForm();return;}
 if(type==='editservice'){renderEditServiceList();return;}
 if(type==='servicelist'){renderServiceList();return;}
-if(type==='customergroup'){const allCustomers=(customersCatalog||[]).filter(c=>c.active!==false),result=filterAndPageAppList('customers',allCustomers,c=>[c.name,c.legalName,c.contact,c.phone,c.whatsapp,c.email,c.city,c.salesperson,c.source].join(' ')),customers=result.items;document.getElementById('salesDynamic').innerHTML=`<div class="panel"><div class="toolbar" style="padding:12px;margin:0"><div class="toolbar-left"><h3 style="margin:0"><span data-mosh-language-label="Customers"><span data-mosh-arabic-source>قائمة العملاء</span></span></h3>${window.MoshCustomerContacts?.button()||''}<button type="button" class="btn" onclick="MoshR29.openCustomers('archived')"><span data-mosh-language-label="Former customers"><span data-mosh-arabic-source>عملاء سابقون</span></span></button><span class="muted">${result.total} <span data-mosh-language-label="Customer"><span data-mosh-arabic-source>عميل</span></span></span></div></div>${customers.length?`<table class="list-table"><thead><tr><th><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th><span data-mosh-language-label="Customer name"><span data-mosh-arabic-source>اسم العميل</span></span></th></tr></thead><tbody>${customers.map((c,i)=>`<tr onclick="renderCustomerDetails('${esc(c.id||'')}')" style="cursor:pointer"><td>${result.start+i+1}</td><td><div class="customer-list-name">${esc(MoshCustomerNames36.display(c)||'—')}</div></td></tr>`).join('')}</tbody></table>`:`<div class="empty"><span data-mosh-language-label="No customers match the search."><span data-mosh-arabic-source>لا يوجد عملاء مطابقين.</span></span></div>`}${appListPagerHtml('customers',result,{placeholder:'بحث باسم العميل أو جهة التواصل...'})}</div>`;return;}
+if(type==='customergroup'){const allCustomers=(customersCatalog||[]).filter(c=>c.active!==false),result=filterAndPageAppList('customers',allCustomers,c=>[MoshCustomerNames36.search(c),c.whatsapp,c.source].join(' ')),customers=result.items;document.getElementById('salesDynamic').innerHTML=`<div class="panel"><div class="toolbar" style="padding:12px;margin:0"><div class="toolbar-left"><h3 style="margin:0"><span data-mosh-language-label="Customers"><span data-mosh-arabic-source>قائمة العملاء</span></span></h3>${window.MoshCustomerContacts?.assignmentButton()||''}${window.MoshCustomerContacts?.button()||''}<button type="button" class="btn" onclick="MoshR29.openCustomers('archived')"><span data-mosh-language-label="Former customers"><span data-mosh-arabic-source>عملاء سابقون</span></span></button><span class="muted">${result.total} <span data-mosh-language-label="Customer"><span data-mosh-arabic-source>عميل</span></span></span></div></div>${customers.length?`<table class="list-table"><thead><tr><th><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th><span data-mosh-language-label="Customer name"><span data-mosh-arabic-source>اسم العميل</span></span></th></tr></thead><tbody>${customers.map((c,i)=>`<tr onclick="renderCustomerDetails('${esc(c.id||'')}')" style="cursor:pointer"><td>${result.start+i+1}</td><td><div class="customer-list-name">${esc(MoshCustomerNames36.display(c)||'—')}</div></td></tr>`).join('')}</tbody></table>`:`<div class="empty"><span data-mosh-language-label="No customers match the search."><span data-mosh-arabic-source>لا يوجد عملاء مطابقين.</span></span></div>`}${appListPagerHtml('customers',result,{placeholder:'بحث باسم العميل أو جهة التواصل...'})}</div>`;return;}
 document.getElementById('salesDynamic').innerHTML=`
  <div class="panel">
   <div class="toolbar" style="padding:12px;margin:0">
@@ -707,8 +794,71 @@ const duplicate=(state.salesTeamsCfg||[]).find(t=>String(t.name||'').trim().toLo
 const members=[...(get('cfgTeamMembers')?.selectedOptions||[])].map(o=>o.value);const leader=get('cfgTeamLeader')?.value||'';if(leader && !members.includes(leader))members.unshift(leader);const team={id:nextConfigId(state.salesTeamsCfg,'TEAM'),name,leader,members,active:get('cfgTeamActive')?.value!=='0',notes:(get('cfgTeamNotes')?.value||'').trim(),createdAt:new Date().toISOString(),createdBy:currentUserDisplayName()
 };pushAppUndo();state.salesTeamsCfg.push(team);(state.salespeople||[]).forEach(p=>{if(members.includes(p.name))p.salesTeam=name;});save();renderSalesTeamsConfig();}
 async function deleteSalesTeamConfig(id){const team=(state.salesTeamsCfg||[]).find(t=>String(t.id)===String(id));if(!team||!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('حذف فريق المبيعات؟'))??(window.MoshLanguage.uiCaption('حذف فريق المبيعات؟',"Delete the sales team?")))):(window.MoshLanguage?.english('حذف فريق المبيعات؟') ?? 'حذف فريق المبيعات؟')))))return;pushAppUndo();state.salesTeamsCfg=state.salesTeamsCfg.filter(t=>String(t.id)!==String(id));(state.salespeople||[]).forEach(p=>{if(p.salesTeam===team.name)p.salesTeam='';});try{await save();}catch(_){return;}renderSalesTeamsConfig();}
-let workingServiceContract=null;let currentServiceContractId=null;function nextServiceContractNumber(){let max=0;(state.serviceContracts||[]).forEach(c=>{const m=String(c.contractNumber||c.id||'').match(/(\d+)$/);if(m)max=Math.max(max,Number(m[1])||0);});return 'MSC/'+String(max+1).padStart(5,'0');}
-function blankServiceContract(){const n=nextServiceContractNumber();return{id:n,contractNumber:n,contractTitle:'عقد بيع خدمات MOSH GROUP',customer:'',customerRepresentative:'',customerRepresentativeTitle:'',moshRepresentative:currentUserDisplayName(),status:'draft',startDate:'',endDate:'',autoRenew:false,renewalPeriod:'سنة',noticeDays:'30',currency:'USD',billingCycle:'شهري',paymentDueDays:'30',taxRate:0,lines:[],scopeText:'يحدد هذا العقد نطاق الخدمات التي تقدمها MOSH GROUP للعميل وفق الخدمات والمخرجات المعتمدة والمبينة في هذا العقد.',moshObligations:'تلتزم MOSH GROUP بتنفيذ الخدمات المتفق عليها بمهنية وضمن النطاق والمدة المحددين، وإبلاغ العميل بأي مستجدات جوهرية تؤثر على التنفيذ.',clientObligations:'يلتزم العميل بتوفير المعلومات والاعتمادات والموافقات اللازمة للتنفيذ في الوقت المناسب، وسداد المستحقات وفق الآلية المتفق عليها.',confidentiality:'يلتزم الطرفان بالمحافظة على سرية المعلومات والملفات والبيانات غير المتاحة للعامة التي يتم تبادلها بسبب هذا العقد.',intellectualProperty:'تحدد حقوق استخدام وتسليم الأعمال والمخرجات وفق ما هو متفق عليه لكل خدمة، ولا تنتقل حقوق غير منصوص عليها صراحة إلا بموافقة مكتوبة.',termination:'يجوز إنهاء العقد وفق إشعار خطي متفق عليه، مع تسوية قيمة الأعمال والخدمات المنفذة والمستحقات حتى تاريخ الإنهاء.',forceMajeure:'لا يعد أي طرف مسؤولاً عن التأخير الناتج مباشرة عن ظروف قاهرة خارجة عن السيطرة المعقولة، على أن يتم إشعار الطرف الآخر عند وقوعها.',disputes:'يسعى الطرفان أولاً إلى تسوية أي خلاف ودياً، وفي حال تعذر ذلك يتم الرجوع إلى الجهة المختصة وفق ما يتم اعتماده في النسخة النهائية من العقد.',additionalTerms:'',clientSignatory:'',clientSignatoryTitle:'',moshSignatory:currentUserDisplayName(),moshSignatoryTitle:'',createdAt:'',createdBy:'',updatedAt:'',updatedBy:''
+let workingServiceContract=null;let currentServiceContractId=null;
+// Individual Sales accounts see only their own customers' documents, so only
+// the server can allocate a number. Reserve once before mutating any draft.
+function salesDocumentOwner(){
+ const owner=window.MoshApi?.user?.id;
+ if(!owner)alert(document.documentElement?.lang==='en'?'Sign in again before continuing.':'سجّل الدخول من جديد قبل متابعة العمل على المستند.');
+ return owner;
+}
+function startSalesDocument(kind,create){
+ const owner=salesDocumentOwner();
+ if(!owner)return;
+ const view=document.querySelector('.view.active'),screen=document.getElementById('salesDynamic')?.firstElementChild;
+ const current=()=>owner===MoshApi.user?.id&&view===document.querySelector('.view.active')&&
+   screen===document.getElementById('salesDynamic')?.firstElementChild;
+ return window.MoshActionGuard.run('sales-document-start:'+owner,async()=>{
+   let number;
+   try{
+     const result=await MoshApi.request('/sales/document-number',{method:'POST',body:{kind}});
+     if(!current())return;
+     number=result?.number;
+     const quote=kind==='quotation';
+     const valid=quote?/^S\d{5,}$/:/^MSC\/\d{5,}$/;
+     if(typeof number!=='string'||!valid.test(number)||!/[1-9]/.test(number)||
+        (quote?state.quotations.some(q=>q.number===number):state.serviceContracts.some(c=>c.id===number||c.contractNumber===number))){
+       throw new Error(document.documentElement?.lang==='en'?'Unable to confirm the document number. Try again.':'تعذّر تأكيد رقم المستند. أعد المحاولة.');
+     }
+   }catch(error){
+     if(current())MoshApi.showError(error);
+     return;
+   }
+   return create(number,current);
+ });
+}
+// save() reports failures and usually restores the API snapshot. If it
+// rejected before that step, also undo this provisional row, never the draft.
+async function persistSalesDocument(rows,row){
+ const index=rows.findIndex(item=>String(item.id)===String(row.id)),prior=rows[index];
+ if(index<0)rows.push(row);else rows[index]=row;
+ try{await save();return true}
+ catch{
+   const pending=rows.indexOf(row);
+   if(pending>=0){if(prior)rows[pending]=prior;else rows.splice(pending,1)}
+   return false;
+ }
+}
+function salesDocumentCustomer(name,id){
+ if(!name)return null;
+ return id?(state.customers||[]).find(c=>String(c.id)===String(id)&&c.name===name):getCatalogCustomerByName(name);
+}
+function linkSalesCustomer(draft,name,id){
+ const customer=salesDocumentCustomer(name,id);
+ draft.customer=name;
+ draft.customerId=customer?.id||'';
+ return customer;
+}
+function validateSalesCustomer(draft){
+ const customer=salesDocumentCustomer(draft.customer,draft.customerId);
+ if(!customer?.id){
+   alert(document.documentElement?.lang==='en'?'Choose an available customer before saving.':'اختر عميلاً من قائمة العملاء المتاحين قبل الحفظ.');
+   return false;
+ }
+ draft.customerId=customer.id;
+ return true;
+}
+function blankServiceContract(n){return{id:n,contractNumber:n,contractTitle:'عقد بيع خدمات MOSH GROUP',customer:'',customerRepresentative:'',customerRepresentativeTitle:'',moshRepresentative:currentUserDisplayName(),status:'draft',startDate:'',endDate:'',autoRenew:false,renewalPeriod:'سنة',noticeDays:'30',currency:'USD',billingCycle:'شهري',paymentDueDays:'30',taxRate:0,lines:[],scopeText:'يحدد هذا العقد نطاق الخدمات التي تقدمها MOSH GROUP للعميل وفق الخدمات والمخرجات المعتمدة والمبينة في هذا العقد.',moshObligations:'تلتزم MOSH GROUP بتنفيذ الخدمات المتفق عليها بمهنية وضمن النطاق والمدة المحددين، وإبلاغ العميل بأي مستجدات جوهرية تؤثر على التنفيذ.',clientObligations:'يلتزم العميل بتوفير المعلومات والاعتمادات والموافقات اللازمة للتنفيذ في الوقت المناسب، وسداد المستحقات وفق الآلية المتفق عليها.',confidentiality:'يلتزم الطرفان بالمحافظة على سرية المعلومات والملفات والبيانات غير المتاحة للعامة التي يتم تبادلها بسبب هذا العقد.',intellectualProperty:'تحدد حقوق استخدام وتسليم الأعمال والمخرجات وفق ما هو متفق عليه لكل خدمة، ولا تنتقل حقوق غير منصوص عليها صراحة إلا بموافقة مكتوبة.',termination:'يجوز إنهاء العقد وفق إشعار خطي متفق عليه، مع تسوية قيمة الأعمال والخدمات المنفذة والمستحقات حتى تاريخ الإنهاء.',forceMajeure:'لا يعد أي طرف مسؤولاً عن التأخير الناتج مباشرة عن ظروف قاهرة خارجة عن السيطرة المعقولة، على أن يتم إشعار الطرف الآخر عند وقوعها.',disputes:'يسعى الطرفان أولاً إلى تسوية أي خلاف ودياً، وفي حال تعذر ذلك يتم الرجوع إلى الجهة المختصة وفق ما يتم اعتماده في النسخة النهائية من العقد.',additionalTerms:'',clientSignatory:'',clientSignatoryTitle:'',moshSignatory:currentUserDisplayName(),moshSignatoryTitle:'',createdAt:'',createdBy:'',updatedAt:'',updatedBy:''
 };}
 function contractStatusLabel(s){return{draft:'مسودة',active:'ساري',expired:'منتهي',cancelled:'ملغي'}[s]||s||'—'}
 function contractSubtotal(c){return(c.lines||[]).reduce((sum,l)=>sum+(Number(l.qty)||0)*(Number(l.price)||0),0)}
@@ -730,9 +880,15 @@ function renderServiceContracts(){const host=document.getElementById('salesDynam
    <tbody>${rows.map(c=>`<tr class="data" onclick="openServiceContract('${esc(c.id)}')"><td><b>${esc(c.contractNumber)}</b></td><td>${esc(c.customer||'—')}</td><td>${esc(c.contractTitle||'—')}</td><td>${esc(c.startDate||'—')}</td><td>${esc(c.endDate||'—')}</td><td>${money(contractTotal(c))} ${esc(c.currency||'')}</td><td><span class="contract-status ${esc(c.status)}">${esc(contractStatusLabel(c.status))}</span></td></tr>`).join('')}</tbody></table>`:'<div class="empty"><span data-mosh-language-label="No contracts match."><span data-mosh-arabic-source>لا يوجد عقود مطابقة.</span></span></div>'}
    ${appListPagerHtml('servicecontracts',result,{placeholder:'بحث برقم العقد، العميل، الخدمة...'})}
   </div>`;}
-function newServiceContract(){currentServiceContractId=null;workingServiceContract=blankServiceContract();renderServiceContractForm()}
+function newServiceContract(){
+ return startSalesDocument('contract',number=>{
+   currentServiceContractId=null;
+   workingServiceContract=blankServiceContract(number);
+   renderServiceContractForm();
+ });
+}
 function openServiceContract(id){const c=(state.serviceContracts||[]).find(x=>String(x.id)===String(id));if(!c)return;currentServiceContractId=c.id;workingServiceContract=JSON.parse(JSON.stringify(c));renderServiceContractForm();}
-function contractCustomerOptions(selected){return `<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose a customer&quot;]}">اختر العميل</option>`+(state.customers||[]).filter(c=>c.active!==false).map(c=>`<option value="${esc(c.name)}" ${String(selected||'')===String(c.name)?'selected':''}>${esc(MoshCustomerNames36.display(c))}</option>`).join('');}
+function contractCustomerOptions(selected,id){return `<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose a customer&quot;]}">اختر العميل</option>`+customerOptions(selected,(state.customers||[]).filter(c=>c.active!==false),id);}
 function contractServiceOptions(selected){return `<option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Select a service&quot;]}">اختر الخدمة</option>`+(state.services||[]).filter(s=>s.active!==false).map(s=>`<option value="${esc(s.name)}" ${String(selected||'')===String(s.name)?'selected':''}>${esc(s.name)}</option>`).join('');}
 function contractLinesHtml(c){return(c.lines||[]).map((l,i)=>`<tr>
   <td><select onchange="updateContractLine(${i},'service',this.value)">${contractServiceOptions(l.service)}</select></td>
@@ -757,7 +913,7 @@ function renderServiceContractForm(){const host=document.getElementById('salesDy
      <div class="field"><label><span data-mosh-language-label="Contract number"><span data-mosh-arabic-source>رقم العقد</span></span></label><input value="${esc(c.contractNumber)}" readonly></div>
      <div class="field"><label><span data-mosh-language-label="Contract title *"><span data-mosh-arabic-source>عنوان العقد *</span></span></label><input value="${esc(c.contractTitle)}" onchange="updateServiceContractField('contractTitle',this.value)"></div>
      <div class="field"><label><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></label><select onchange="updateServiceContractField('status',this.value)"><option value="draft" ${c.status==='draft'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Draft&quot;]}">مسودة</option><option value="active" ${c.status==='active'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Valid&quot;]}">ساري</option><option value="expired" ${c.status==='expired'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Expired&quot;]}">منتهي</option><option value="cancelled" ${c.status==='cancelled'?'selected':''} data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Cancelled&quot;]}">ملغي</option></select></div>
-     <div class="field"><label><span data-mosh-language-label="Customer *"><span data-mosh-arabic-source>العميل *</span></span></label><select onchange="handleServiceContractCustomer(this.value)">${contractCustomerOptions(c.customer)}</select></div>
+     <div class="field"><label><span data-mosh-language-label="Customer *"><span data-mosh-arabic-source>العميل *</span></span></label><select onchange="handleServiceContractCustomer(this.value,this.selectedOptions[0]?.dataset.customerId)">${contractCustomerOptions(c.customer,c.customerId)}</select></div>
      <div class="field"><label><span data-mosh-language-label="Customer representative"><span data-mosh-arabic-source>ممثل العميل</span></span></label><input value="${esc(c.customerRepresentative)}" onchange="updateServiceContractField('customerRepresentative',this.value)"></div>
      <div class="field"><label><span data-mosh-language-label="Position"><span data-mosh-arabic-source>صفته</span></span></label><input value="${esc(c.customerRepresentativeTitle)}" onchange="updateServiceContractField('customerRepresentativeTitle',this.value)"></div>
      <div class="field"><label><span data-mosh-language-label="MOSH GROUP representative"><span data-mosh-arabic-source>ممثل MOSH GROUP</span></span></label><input list="contractSalespeople" value="${esc(c.moshRepresentative)}" onchange="updateServiceContractField('moshRepresentative',this.value)"><datalist id="contractSalespeople">${salespersonDatalistOptions()}</datalist></div>
@@ -804,8 +960,15 @@ function renderServiceContractForm(){const host=document.getElementById('salesDy
    </div>
   </div>`;}
 function updateServiceContractField(k,v){if(workingServiceContract)workingServiceContract[k]=v}
-function handleServiceContractCustomer(name){if(!workingServiceContract)return;workingServiceContract.customer=name;const c=(state.customers||[]).find(x=>x.name===name);if(c){if(!workingServiceContract.customerRepresentative)workingServiceContract.customerRepresentative=c.contact||'';if(!workingServiceContract.customerRepresentativeTitle)workingServiceContract.customerRepresentativeTitle=c.jobTitle||''}
-renderServiceContractForm();}
+function handleServiceContractCustomer(name,id){
+ const draft=workingServiceContract;
+ if(!draft)return;
+ const previous=salesDocumentCustomer(draft.customer,draft.customerId);
+ const selected=linkSalesCustomer(draft,name,id);
+ if(!draft.customerRepresentative||draft.customerRepresentative===previous?.contact)draft.customerRepresentative=selected?.contact||'';
+ if(!draft.customerRepresentativeTitle||draft.customerRepresentativeTitle===previous?.jobTitle)draft.customerRepresentativeTitle=selected?.jobTitle||'';
+ renderServiceContractForm();
+}
 function addContractLine(){if(!workingServiceContract)return;workingServiceContract.lines.push({service:'',description:'',qty:1,price:0});renderServiceContractForm()}
 function updateContractLine(i,k,v){if(!workingServiceContract?.lines?.[i])return;if(k==='qty'||k==='price')v=Number(v)||0;workingServiceContract.lines[i][k]=v;if(k==='service'){const s=(state.services||[]).find(x=>x.name===v);if(s&&!workingServiceContract.lines[i].description)workingServiceContract.lines[i].description=s.serviceDescription||'';}
 renderServiceContractForm();}
@@ -815,9 +978,23 @@ if(!String(c.customer||'').trim()){alert(((window.MoshLanguage?window.MoshLangua
 if(c.startDate&&c.endDate&&c.endDate<c.startDate){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تاريخ نهاية العقد يجب أن يكون بعد تاريخ البداية.'))??(window.MoshLanguage.uiCaption('تاريخ نهاية العقد يجب أن يكون بعد تاريخ البداية.',"The date of the end of the contract must be after the beginning.")))):(window.MoshLanguage?.english('تاريخ نهاية العقد يجب أن يكون بعد تاريخ البداية.') ?? 'تاريخ نهاية العقد يجب أن يكون بعد تاريخ البداية.'))));return false}
 if(c.status==='active'&&!(c.lines||[]).length){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العقد الساري يجب أن يحتوي على خدمة واحدة على الأقل.'))??(window.MoshLanguage.uiCaption('العقد الساري يجب أن يحتوي على خدمة واحدة على الأقل.',"The contract in force must contain at least one service.")))):(window.MoshLanguage?.english('العقد الساري يجب أن يحتوي على خدمة واحدة على الأقل.') ?? 'العقد الساري يجب أن يحتوي على خدمة واحدة على الأقل.'))));return false}
 return true;}
-function saveServiceContract(){if(!workingServiceContract||!validateServiceContract(workingServiceContract))return;pushAppUndo();const now=new Date().toISOString(),idx=(state.serviceContracts||[]).findIndex(c=>String(c.id)===String(workingServiceContract.id));if(idx>=0){workingServiceContract.updatedAt=now;workingServiceContract.updatedBy=currentUserDisplayName();state.serviceContracts[idx]=JSON.parse(JSON.stringify(workingServiceContract))}
-else{workingServiceContract.createdAt=now;workingServiceContract.createdBy=currentUserDisplayName();state.serviceContracts.push(JSON.parse(JSON.stringify(workingServiceContract)))}
-save();alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تم حفظ العقد.'))??(window.MoshLanguage.uiCaption('تم حفظ العقد.',"The contract was filed.")))):(window.MoshLanguage?.english('تم حفظ العقد.') ?? 'تم حفظ العقد.'))));openServiceContract(workingServiceContract.id);}
+function saveServiceContract(){
+ const draft=workingServiceContract,owner=salesDocumentOwner();
+ if(!owner||!draft||!validateServiceContract(draft)||!validateSalesCustomer(draft))return;
+ return window.MoshActionGuard.run('sales-contract-save:'+draft.id,async()=>{
+   pushAppUndo();
+   const snapshot=JSON.stringify(draft),contract=JSON.parse(snapshot);
+   const prefix=currentServiceContractId===null?'created':'updated';
+   contract[prefix+'At']=new Date().toISOString();
+   contract[prefix+'By']=currentUserDisplayName();
+   if(!await persistSalesDocument(state.serviceContracts,contract))return;
+   if(owner!==MoshApi.user?.id||workingServiceContract!==draft)return;
+   currentServiceContractId=contract.id;
+   if(JSON.stringify(draft)!==snapshot)return;
+   alert(document.documentElement?.lang==='en'?'Contract saved.':'تم حفظ العقد.');
+   openServiceContract(contract.id);
+ });
+}
 function contractDocumentClause(title,text){return String(text||'').trim()?`<div class="clause-title">${esc(title)}</div><div>${esc(text).replace(/\n/g,'<br>')}</div>`:''}
 function buildServiceContractDocument(c){return `<div class="contract-paper">
   <div class="contract-head"><div><h1 style="margin:0">MOSH GROUP</h1><h2 style="margin:6px 0 0"><span data-mosh-language-label="Service sales contract"><span data-mosh-arabic-source>عقد بيع خدمات</span></span></h2></div><div style="text-align:left"><b>${esc(c.contractNumber)}</b><br>${esc(contractStatusLabel(c.status))}</div></div>
@@ -1365,6 +1542,7 @@ const secondary=customer.secondaryContacts||[];host.innerHTML=`
       <h3 style="margin:0">${esc(customer.name||'—')}</h3>
       <div class="muted" style="margin-top:4px">${esc(customer.id||'')}</div>
      </div>
+     ${window.MoshCustomerContacts?.assignmentButton(customer.id)||''}
     </div>
    </div>
 
@@ -1432,7 +1610,6 @@ const secondary=customer.secondaryContacts||[];host.innerHTML=`
    <div class="customer-form-section">
     <h4><span data-mosh-language-label="Internal sales information"><span data-mosh-arabic-source>بيانات المبيعات الداخلية</span></span></h4>
     <div class="customer-form-grid">
-     <div><div class="muted"><span data-mosh-language-label="Sales lead"><span data-mosh-arabic-source>مسؤول المبيعات</span></span></div><b>${esc(customerDetailValue(customer.salesperson))}</b></div>
      <div><div class="muted"><span data-mosh-language-label="Customer source"><span data-mosh-arabic-source>مصدر العميل</span></span></div><b>${esc(customerDetailValue(customer.source))}</b></div>
      <div style="grid-column:1/-1"><div class="muted"><span data-mosh-language-label="Internal notes"><span data-mosh-arabic-source>ملاحظات داخلية</span></span></div><b>${esc(customerDetailValue(customer.notes))}</b></div>
     </div>
@@ -1440,13 +1617,15 @@ const secondary=customer.secondaryContacts||[];host.innerHTML=`
   </div>`;window.MoshCustomerContacts?.setupPrivacyAction(host.firstElementChild,customer);}
 function renderEditCustomerList(){if(!hasPermission('editCustomers'))return;const host=document.getElementById('salesDynamic');if(!host)return;const allCustomers=(state.customers||[]).filter(c=>c.active!==false),result=filterAndPageAppList('editcustomers',allCustomers,c=>MoshCustomerNames36.search(c)),customers=result.items;document.getElementById('crumb').innerHTML='<b><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / '+taskViewMarkup('تعديل معلومات عميل');host.innerHTML=`<div class="panel"><div class="toolbar" style="padding:12px;margin:0"><div class="toolbar-left"><h3 style="margin:0"><span data-mosh-language-label="Edit Customer"><span data-mosh-arabic-source>تعديل معلومات عميل</span></span></h3><span class="muted">${result.total} <span data-mosh-language-label="Customer"><span data-mosh-arabic-source>عميل</span></span></span></div></div>${customers.length?`<table class="list-table"><thead><tr><th><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th><span data-mosh-language-label="Customer name"><span data-mosh-arabic-source>اسم العميل</span></span></th></tr></thead><tbody>${customers.map((c,i)=>`<tr onclick="renderEditCustomerForm('${esc(c.id||'')}')" style="cursor:pointer"><td>${result.start+i+1}</td><td><div class="customer-list-name">${esc(MoshCustomerNames36.display(c)||'—')}</div></td></tr>`).join('')}</tbody></table>`:`<div class="empty"><span data-mosh-language-label="No customers match the search."><span data-mosh-arabic-source>لا يوجد عملاء مطابقين.</span></span></div>`}${appListPagerHtml('editcustomers',result,{placeholder:'بحث باسم العميل...'})}</div>`}
 function setCustomerFormValue(id,value){const el=document.getElementById(id);if(!el)return;el.value=value===undefined||value===null?'':String(value);}
-function renderEditCustomerForm(customerId){if(!hasPermission('editCustomers'))return;const customer=(state.customers||[]).find(c=>String(c.id)===String(customerId));if(!customer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على العميل.'))??(window.MoshLanguage.uiCaption('تعذر العثور على العميل.',"The customer could not be found.")))):(window.MoshLanguage?.english('تعذر العثور على العميل.') ?? 'تعذر العثور على العميل.'))));renderEditCustomerList();return;}
+function renderEditCustomerForm(customerId,hostOverride){if(!hasPermission('editCustomers'))return;const customer=(state.customers||[]).find(c=>String(c.id)===String(customerId));if(!customer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على العميل.'))??(window.MoshLanguage.uiCaption('تعذر العثور على العميل.',"The customer could not be found.")))):(window.MoshLanguage?.english('تعذر العثور على العميل.') ?? 'تعذر العثور على العميل.'))));renderEditCustomerList();return;}
 if(customer.customerPrivate){renderCustomerDetails(customerId);return}
-renderNewCustomerForm(null,true);document.getElementById('crumb').innerHTML=
-`<b><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / ${taskViewMarkup('تعديل معلومات عميل')} / <span data-mosh-record>${esc(customer.name||customer.id||'')}</span>`;const host=document.getElementById('salesDynamic');if(!host)return;const heading=host.querySelector('.toolbar h3');if(heading)window.MoshLanguage ? window.MoshLanguage.setText(heading,'تعديل معلومات عميل') : (heading.textContent='تعديل معلومات عميل');const sub=host.querySelector('.toolbar .muted');if(sub)sub.textContent=`${customer.id||''} — ${customer.name||''}`;const primary=host.querySelector('.customer-form-actions .btn.primary');if(primary){primary.customerEditVersion=customer._version;window.MoshLanguage ? window.MoshLanguage.setText(primary,'حفظ التعديلات') : (primary.textContent='حفظ التعديلات');primary.setAttribute('onclick',`saveEditedCustomer('${String(customer.id||'').replace(/'/g,"\\'")}')`);}
+renderNewCustomerForm(hostOverride,true);
+if(!hostOverride)document.getElementById('crumb').innerHTML=
+`<b><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / ${taskViewMarkup('تعديل معلومات عميل')} / <span data-mosh-record>${esc(customer.name||customer.id||'')}</span>`;
+const host=hostOverride||document.getElementById('salesDynamic');if(!host)return;const heading=host.querySelector('.toolbar h3');if(heading)window.MoshLanguage ? window.MoshLanguage.setText(heading,'تعديل معلومات عميل') : (heading.textContent='تعديل معلومات عميل');const sub=host.querySelector('.toolbar .muted');if(sub)sub.textContent=`${customer.id||''} — ${customer.name||''}`;const primary=host.querySelector('.customer-form-actions .btn.primary');if(primary){primary.customerEditVersion=customer._version;window.MoshLanguage ? window.MoshLanguage.setText(primary,'حفظ التعديلات') : (primary.textContent='حفظ التعديلات');primary.setAttribute('onclick',`saveEditedCustomer('${String(customer.id||'').replace(/'/g,"\\'")}')`);}
 const cancel=host.querySelector('.customer-form-actions .btn:not(.primary)');if(cancel){window.MoshLanguage ? window.MoshLanguage.setText(cancel,'إلغاء الأمر') : (cancel.textContent='إلغاء الأمر');cancel.setAttribute('onclick',"salesList('editcustomer')");}
-const customerActions=host.querySelector('.customer-form-actions');if(customerActions)customerActions.insertAdjacentHTML('beforeend',`<button class="btn danger" onclick="deleteCustomerConfig('${String(customer.id||'').replace(/'/g,"\\'")}')">${taskViewMarkup('حذف العميل')}</button>`);
-setCustomerFormValue('newCustomerType',customer.type||'company');setCustomerFormValue('newCustomerName',customer.nameAr||customer.name||'');setCustomerFormValue('newCustomerNameEn',customer.nameEn||'');setCustomerFormValue('newCustomerLegalName',customer.legalName||customer.name||'');setCustomerFormValue('newCustomerIndustry',customer.industry||'');setCustomerFormValue('newCustomerWebsite',customer.website||'');setCustomerFormValue('newCustomerActive',customer.active===false?'0':'1');setCustomerFormValue('newCustomerContact',customer.contact||'');setCustomerFormValue('newCustomerJobTitle',customer.jobTitle||'');setCustomerFormValue('newCustomerPhone',customer.phone||'');setCustomerFormValue('newCustomerAlternatePhone',customer.alternatePhone||'');setCustomerFormValue('newCustomerWhatsapp',customer.whatsapp||'');setCustomerFormValue('newCustomerEmail',customer.email||'');setCustomerFormValue('newCustomerPreferredContact',customer.preferredContact||'واتساب');setCustomerFormValue('newCustomerCountry',customer.country||'');setCustomerFormValue('newCustomerCity',customer.city||'');setCustomerFormValue('newCustomerAddress',customer.address||'');setCustomerFormValue('newCustomerBillingAddress',customer.billingAddress||'');setCustomerFormValue('newCustomerDeliveryAddress',customer.deliveryAddress||'');setCustomerFormValue('newCustomerTaxNumber',customer.taxNumber||'');setCustomerFormValue('newCustomerCommercialRegister',customer.commercialRegister||'');setCustomerFormValue('newCustomerPaymentTerms',customer.paymentTerms||'');setCustomerFormValue('newCustomerCurrency',customer.currency||'USD');setCustomerFormValue('newCustomerSalesperson',customer.salesperson||'');setCustomerFormValue('newCustomerSource',customer.source||'');setCustomerFormValue('newCustomerNotes',customer.notes||'');newCustomerSecondaryContactCounter=0;const contactsHost=document.getElementById('secondaryCustomerContacts');if(contactsHost)contactsHost.innerHTML='';(customer.secondaryContacts||[]).forEach(contact=>addSecondaryCustomerContact(contact));window.MoshCustomerContacts?.setupPrivacyAction(host.firstElementChild,customer,{editing:true});}
+const customerActions=host.querySelector('.customer-form-actions');if(customerActions&&!hostOverride)customerActions.insertAdjacentHTML('beforeend',`<button class="btn danger" onclick="deleteCustomerConfig('${String(customer.id||'').replace(/'/g,"\\'")}')">${taskViewMarkup('حذف العميل')}</button>`);
+setCustomerFormValue('newCustomerType',customer.type||'company');setCustomerFormValue('newCustomerName',customer.nameAr||customer.name||'');setCustomerFormValue('newCustomerNameEn',customer.nameEn||'');setCustomerFormValue('newCustomerLegalName',customer.legalName||customer.name||'');setCustomerFormValue('newCustomerIndustry',customer.industry||'');setCustomerFormValue('newCustomerWebsite',customer.website||'');setCustomerFormValue('newCustomerActive',customer.active===false?'0':'1');setCustomerFormValue('newCustomerContact',customer.contact||'');setCustomerFormValue('newCustomerJobTitle',customer.jobTitle||'');setCustomerFormValue('newCustomerPhone',customer.phone||'');setCustomerFormValue('newCustomerAlternatePhone',customer.alternatePhone||'');setCustomerFormValue('newCustomerWhatsapp',customer.whatsapp||'');setCustomerFormValue('newCustomerEmail',customer.email||'');setCustomerFormValue('newCustomerPreferredContact',customer.preferredContact||'واتساب');setCustomerFormValue('newCustomerCountry',customer.country||'');setCustomerFormValue('newCustomerCity',customer.city||'');setCustomerFormValue('newCustomerAddress',customer.address||'');setCustomerFormValue('newCustomerBillingAddress',customer.billingAddress||'');setCustomerFormValue('newCustomerDeliveryAddress',customer.deliveryAddress||'');setCustomerFormValue('newCustomerTaxNumber',customer.taxNumber||'');setCustomerFormValue('newCustomerCommercialRegister',customer.commercialRegister||'');setCustomerFormValue('newCustomerPaymentTerms',customer.paymentTerms||'');setCustomerFormValue('newCustomerCurrency',customer.currency||'USD');setCustomerFormValue('newCustomerSource',customer.source||'');setCustomerFormValue('newCustomerNotes',customer.notes||'');newCustomerSecondaryContactCounter=0;const contactsHost=document.getElementById('secondaryCustomerContacts');if(contactsHost)contactsHost.innerHTML='';(customer.secondaryContacts||[]).forEach(contact=>addSecondaryCustomerContact(contact));window.MoshCustomerContacts?.setupPrivacyAction(host.firstElementChild,customer,{editing:true});}
 function updateCustomerNameReferences(){ /* Laravel maintains customer references atomically. */ }
 async function saveEditedCustomer(customerId){if(!hasPermission('editCustomers')){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('لا تملك صلاحية تعديل العميل.'))??(window.MoshLanguage.uiCaption('لا تملك صلاحية تعديل العميل.',"You don't have the power to modify the client.")))):(window.MoshLanguage?.english('لا تملك صلاحية تعديل العميل.') ?? 'لا تملك صلاحية تعديل العميل.'))));return;}const customer=(state.customers||[]).find(c=>String(c.id)===String(customerId));if(!customer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على العميل.'))??(window.MoshLanguage.uiCaption('تعذر العثور على العميل.',"The customer could not be found.")))):(window.MoshLanguage?.english('تعذر العثور على العميل.') ?? 'تعذر العثور على العميل.'))));return;}
 const get=id=>document.getElementById(id);const nameAr=(get('newCustomerName')?.value||'').trim(),nameEn=(get('newCustomerNameEn')?.value||'').trim(),name=nameAr||nameEn;if(!name){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('أدخل اسم العميل بالعربية أو الإنكليزية.'))??(window.MoshLanguage.uiCaption('أدخل اسم العميل بالعربية أو الإنكليزية.',"Enter the customer name in Arabic or English.")))):(window.MoshLanguage?.english('أدخل اسم العميل بالعربية أو الإنكليزية.') ?? 'أدخل اسم العميل بالعربية أو الإنكليزية.'))));get('newCustomerName')?.focus();return;}
@@ -1455,7 +1634,7 @@ String(c.id)!==String(customerId)&&
 normalizeCustomerName(c.name)===normalizeCustomerName(name)
 );if(duplicate){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('يوجد عميل آخر بهذا الاسم.'))??(window.MoshLanguage.uiCaption('يوجد عميل آخر بهذا الاسم.',"There's another agent by that name.")))):(window.MoshLanguage?.english('يوجد عميل آخر بهذا الاسم.') ?? 'يوجد عميل آخر بهذا الاسم.'))));get('newCustomerName')?.focus();get('newCustomerName')?.select();return;}
 const email=(get('newCustomerEmail')?.value||'').trim();if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.'))??(window.MoshLanguage.uiCaption('البريد الإلكتروني غير صحيح.',"The email address is invalid.")))):(window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.') ?? 'البريد الإلكتروني غير صحيح.'))));get('newCustomerEmail')?.focus();return;}
-const secondaryContacts=collectSecondaryCustomerContacts();if(secondaryContacts===null)return;const address=(get('newCustomerAddress')?.value||'').trim();const billingAddress=(get('newCustomerBillingAddress')?.value||'').trim()||address;const deliveryAddress=(get('newCustomerDeliveryAddress')?.value||'').trim()||address;const data={type:get('newCustomerType')?.value||'company',name,nameAr,nameEn,legalName:(get('newCustomerLegalName')?.value||'').trim()||name,industry:(get('newCustomerIndustry')?.value||'').trim(),contact:(get('newCustomerContact')?.value||'').trim(),jobTitle:(get('newCustomerJobTitle')?.value||'').trim(),phone:(get('newCustomerPhone')?.value||'').trim(),alternatePhone:(get('newCustomerAlternatePhone')?.value||'').trim(),whatsapp:(get('newCustomerWhatsapp')?.value||'').trim(),email,website:(get('newCustomerWebsite')?.value||'').trim(),country:(get('newCustomerCountry')?.value||'').trim(),city:(get('newCustomerCity')?.value||'').trim(),address,billingAddress,deliveryAddress,taxNumber:(get('newCustomerTaxNumber')?.value||'').trim(),commercialRegister:(get('newCustomerCommercialRegister')?.value||'').trim(),paymentTerms:get('newCustomerPaymentTerms')?.value||'',currency:get('newCustomerCurrency')?.value||'USD',salesperson:(get('newCustomerSalesperson')?.value||'').trim(),source:get('newCustomerSource')?.value||'',preferredContact:get('newCustomerPreferredContact')?.value||'واتساب',notes:(get('newCustomerNotes')?.value||'').trim(),active:get('newCustomerActive')?.value!=='0',secondaryContacts
+const secondaryContacts=collectSecondaryCustomerContacts();if(secondaryContacts===null)return;const address=(get('newCustomerAddress')?.value||'').trim();const billingAddress=(get('newCustomerBillingAddress')?.value||'').trim()||address;const deliveryAddress=(get('newCustomerDeliveryAddress')?.value||'').trim()||address;const data={type:get('newCustomerType')?.value||'company',name,nameAr,nameEn,legalName:(get('newCustomerLegalName')?.value||'').trim()||name,industry:(get('newCustomerIndustry')?.value||'').trim(),contact:(get('newCustomerContact')?.value||'').trim(),jobTitle:(get('newCustomerJobTitle')?.value||'').trim(),phone:(get('newCustomerPhone')?.value||'').trim(),alternatePhone:(get('newCustomerAlternatePhone')?.value||'').trim(),whatsapp:(get('newCustomerWhatsapp')?.value||'').trim(),email,website:(get('newCustomerWebsite')?.value||'').trim(),country:(get('newCustomerCountry')?.value||'').trim(),city:(get('newCustomerCity')?.value||'').trim(),address,billingAddress,deliveryAddress,taxNumber:(get('newCustomerTaxNumber')?.value||'').trim(),commercialRegister:(get('newCustomerCommercialRegister')?.value||'').trim(),paymentTerms:get('newCustomerPaymentTerms')?.value||'',currency:get('newCustomerCurrency')?.value||'USD',source:get('newCustomerSource')?.value||'',preferredContact:get('newCustomerPreferredContact')?.value||'واتساب',notes:(get('newCustomerNotes')?.value||'').trim(),active:get('newCustomerActive')?.value!=='0',secondaryContacts
 };
 const button = get('newCustomerSaveButton');
 if (!button || button.disabled) return;
@@ -1471,7 +1650,11 @@ button.setAttribute('aria-busy', 'true');
 try {
   await MoshApi.updateCustomer(customerId, attempt.data, attempt.version, attempt.key, ownerId);
   delete button.customerEditAttempt;
-  if (button.isConnected && String(MoshApi.user?.id || '') === ownerId) salesList('editcustomer');
+  if (button.isConnected && String(MoshApi.user?.id || '') === ownerId) {
+    const modal=button.closest?.('#r39MarketingCustomerModal');
+    if(modal?.returnToAssignments)modal.returnToAssignments(customerId);
+    else salesList('editcustomer');
+  }
 } catch (error) {
   if (button.isConnected && String(MoshApi.user?.id || '') === ownerId) MoshApi.showError(error);
 } finally {
@@ -1689,8 +1872,12 @@ const data=readServiceForm();if(!validateServiceForm(data,serviceId))return;push
 });servicesCatalog=state.services;try{await save();}catch(_){return;}salesList('editservice');}
 async function deleteServiceConfig(serviceId){const service=(state.services||[]).find(s=>String(s.id)===String(serviceId));if(!service||!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('حذف الخدمة؟'))??(window.MoshLanguage.uiCaption('حذف الخدمة؟',"Delete the service?")))):(window.MoshLanguage?.english('حذف الخدمة؟') ?? 'حذف الخدمة؟')))))return;pushAppUndo();state.services=state.services.filter(s=>String(s.id)!==String(serviceId));servicesCatalog=state.services;try{await save();}catch(_){return;}salesList('editservice');}
 function nextCustomerId(){return 'CUST/'+crypto.randomUUID();}
-function renderNewCustomerForm(hostOverride,editing=false){const host=hostOverride||document.getElementById('salesDynamic');if(!host)return;newCustomerSecondaryContactCounter=0;host.innerHTML=`
-  <div class="panel">
+function renderNewCustomerForm(hostOverride,editing=false){
+ // The protected profile reuses this detached layout, including for read-only administrators.
+ const privateLayout=editing && hostOverride?.isConnected===false && window.MoshApi?.user?.canViewPrivateCustomerDetails===true;
+ if(!privateLayout&&!hasPermission(editing?'editCustomers':'createCustomers'))return;
+ const host=hostOverride||document.getElementById('salesDynamic');if(!host)return;newCustomerSecondaryContactCounter=0;host.innerHTML=`
+  <div class="panel" data-customer-record>
    <div class="toolbar" style="padding:12px;margin:0">
     <div class="toolbar-left">
      <h3 style="margin:0"><span data-mosh-language-label="Add Customer"><span data-mosh-arabic-source>إضافة عميل جديد</span></span></h3>
@@ -1845,10 +2032,6 @@ function renderNewCustomerForm(hostOverride,editing=false){const host=hostOverri
     <h4><span data-mosh-language-label="Internal sales information"><span data-mosh-arabic-source>بيانات المبيعات الداخلية</span></span></h4>
     <div class="customer-form-grid">
      <div class="field">
-      <label><span data-mosh-language-label="Sales lead"><span data-mosh-arabic-source>مسؤول المبيعات</span></span></label>
-      <input id="newCustomerSalesperson" list="customerSalespeopleList" placeholder="الموظف المسؤول عن العميل" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;الموظف المسؤول عن العميل&quot;,&quot;Employee responsible for the customer&quot;]}"><datalist id="customerSalespeopleList">${salespersonDatalistOptions()}</datalist>
-     </div>
-     <div class="field">
       <label><span data-mosh-language-label="Customer source"><span data-mosh-arabic-source>مصدر العميل</span></span></label>
       <select id="newCustomerSource">
        <option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Unspecified&quot;]}">بدون تحديد</option>
@@ -1914,7 +2097,7 @@ const privacyToggle = get('newCustomerPrivate');
 const privateCreation = !!privacyToggle?.checked;
 if (privateCreation && !MoshApi.user?.canManageCustomerPrivacy) return;
 const email=(get('newCustomerEmail')?.value||'').trim();if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.'))??(window.MoshLanguage.uiCaption('البريد الإلكتروني غير صحيح.',"The email address is invalid.")))):(window.MoshLanguage?.english('البريد الإلكتروني غير صحيح.') ?? 'البريد الإلكتروني غير صحيح.'))));get('newCustomerEmail')?.focus();return;}
-const address=(get('newCustomerAddress')?.value||'').trim();const billingAddress=(get('newCustomerBillingAddress')?.value||'').trim()||address;const deliveryAddress=(get('newCustomerDeliveryAddress')?.value||'').trim()||address;const secondaryContacts=collectSecondaryCustomerContacts();if(secondaryContacts===null)return;customer={id:nextCustomerId(),type:get('newCustomerType')?.value||'company',name,nameAr,nameEn,legalName:(get('newCustomerLegalName')?.value||'').trim()||name,industry:(get('newCustomerIndustry')?.value||'').trim(),contact:(get('newCustomerContact')?.value||'').trim(),jobTitle:(get('newCustomerJobTitle')?.value||'').trim(),phone:(get('newCustomerPhone')?.value||'').trim(),alternatePhone:(get('newCustomerAlternatePhone')?.value||'').trim(),whatsapp:(get('newCustomerWhatsapp')?.value||'').trim(),email,website:(get('newCustomerWebsite')?.value||'').trim(),country:(get('newCustomerCountry')?.value||'').trim(),city:(get('newCustomerCity')?.value||'').trim(),address,billingAddress,deliveryAddress,taxNumber:(get('newCustomerTaxNumber')?.value||'').trim(),commercialRegister:(get('newCustomerCommercialRegister')?.value||'').trim(),paymentTerms:get('newCustomerPaymentTerms')?.value||'',currency:get('newCustomerCurrency')?.value||'USD',salesperson:(get('newCustomerSalesperson')?.value||'').trim(),source:get('newCustomerSource')?.value||'',preferredContact:get('newCustomerPreferredContact')?.value||'واتساب',notes:(get('newCustomerNotes')?.value||'').trim(),secondaryContacts
+const address=(get('newCustomerAddress')?.value||'').trim();const billingAddress=(get('newCustomerBillingAddress')?.value||'').trim()||address;const deliveryAddress=(get('newCustomerDeliveryAddress')?.value||'').trim()||address;const secondaryContacts=collectSecondaryCustomerContacts();if(secondaryContacts===null)return;customer={id:nextCustomerId(),type:get('newCustomerType')?.value||'company',name,nameAr,nameEn,legalName:(get('newCustomerLegalName')?.value||'').trim()||name,industry:(get('newCustomerIndustry')?.value||'').trim(),contact:(get('newCustomerContact')?.value||'').trim(),jobTitle:(get('newCustomerJobTitle')?.value||'').trim(),phone:(get('newCustomerPhone')?.value||'').trim(),alternatePhone:(get('newCustomerAlternatePhone')?.value||'').trim(),whatsapp:(get('newCustomerWhatsapp')?.value||'').trim(),email,website:(get('newCustomerWebsite')?.value||'').trim(),country:(get('newCustomerCountry')?.value||'').trim(),city:(get('newCustomerCity')?.value||'').trim(),address,billingAddress,deliveryAddress,taxNumber:(get('newCustomerTaxNumber')?.value||'').trim(),commercialRegister:(get('newCustomerCommercialRegister')?.value||'').trim(),paymentTerms:get('newCustomerPaymentTerms')?.value||'',currency:get('newCustomerCurrency')?.value||'USD',source:get('newCustomerSource')?.value||'',preferredContact:get('newCustomerPreferredContact')?.value||'واتساب',notes:(get('newCustomerNotes')?.value||'').trim(),secondaryContacts
 };
 const industryInput = get('newCustomerIndustry');
 if (privateCreation) {
@@ -1970,6 +2153,7 @@ try {
   delete button.customerAttempt;
   if (!button.isConnected) return;
   const marketingModal=document.getElementById('r39MarketingCustomerModal');
+  if(marketingModal?.returnToAssignments){marketingModal.returnToAssignments(saved.id);return;}
   if(marketingModal){marketingModal.remove();window.MoshMarketingCustomer25?.restoreSales?.();window.MoshMarketingV33?.openDashboard?.();}
   else salesList('customergroup');
 } catch (error) {
@@ -1986,39 +2170,67 @@ function renderSalesHome(){currentQuoteId=null;document.getElementById('crumb').
       </div>
       <div class="empty"><span data-mosh-language-label="Select an option from the menus above."><span data-mosh-arabic-source>اختر من القوائم العلوية.</span></span></div>
     </div>`;}
-function renderQuotationList(addHistory=true){workingQuote=null;if(addHistory&&currentQuoteId!==null)pushHistory({type:'quote',id:currentQuoteId});currentQuoteId=null;currentSalesMode='quotes';const allQuotes=state.quotations.filter(q=>q.status!=='order'&&q.status!=='cancel'),result=filterAndPageAppList('quotes',allQuotes,q=>[q.number,q.title,q.customer,q.salesperson,q.salesTeam,q.status,quoteTotals(q).total].join(' ')),quotes=result.items;document.getElementById('crumb').innerHTML='<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / '+taskViewMarkup('عروض الأسعار','Quotations');document.getElementById('salesDynamic').innerHTML=`<div class="toolbar"><div class="toolbar-left"><button class="btn primary" onclick="newQuote()"><span data-mosh-language-label="+ New"><span data-mosh-arabic-source>+ جديد</span></span></button><h2 style="margin:0"><span data-mosh-language-label="Quotations"><span data-mosh-arabic-source>عروض الأسعار</span></span></h2></div><div class="toolbar-right"><button class="btn"><span data-mosh-language-label="⚙ Filters"><span data-mosh-arabic-source>⚙ الفلاتر</span></span></button><button class="btn"><span data-mosh-language-label="Group by"><span data-mosh-arabic-source>تجميع حسب</span></span></button><button class="btn"><span data-mosh-language-label="☷ List"><span data-mosh-arabic-source>☷ قائمة</span></span></button><button class="btn"><span data-mosh-language-label="▦ Kanban"><span data-mosh-arabic-source>▦ كانبان</span></span></button></div></div><div class="panel"><table class="list-table"><thead><tr><th><span data-mosh-language-label="No."><span data-mosh-arabic-source>الرقم</span></span></th><th><span data-mosh-language-label="Address"><span data-mosh-arabic-source>العنوان</span></span></th><th><span data-mosh-language-label="Date created"><span data-mosh-arabic-source>تاريخ الإنشاء</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Sales representative"><span data-mosh-arabic-source>مندوب المبيعات</span></span></th><th><span data-mosh-language-label="Sales team"><span data-mosh-arabic-source>فريق المبيعات</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th></tr></thead><tbody>${quotes.map(q=>{let t=quoteTotals(q);return `<tr class="data" onclick="openQuote('${esc(q.id)}')"><td>${q.number}</td><td>${esc(q.title||'-')}</td><td>${esc(reportQuoteDate(q)||'—')}</td><td>${esc(q.customer)}</td><td>${esc(q.salesperson)}</td><td>${esc(q.salesTeam)}</td><td>${money(t.total)}</td><td><span class="status ${q.status}">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((q.status==='draft')?(window.MoshLanguage.uiCaption('عرض سعر',"Quotation")):(((q.status==='sent')?(window.MoshLanguage.uiCaption('عرض سعر مرسل',"Quote sent")):(((q.status==='order')?(window.MoshLanguage.uiCaption('عرض سعر موافق',"Approved Quotation")):(window.MoshLanguage.uiCaption('عرض سعر ملغي',"Canceled Quotation")))))))):(q.status==='draft'?'عرض سعر':q.status==='sent'?'عرض سعر مرسل':q.status==='order'?'عرض سعر موافق':'عرض سعر ملغي'))}</span></td></tr>`}).join('')}</tbody></table>${result.total?'':'<div class="empty"><span data-mosh-language-label="No quotations match."><span data-mosh-arabic-source>لا يوجد عروض أسعار مطابقة.</span></span></div>'}${appListPagerHtml('quotes',result,{placeholder:'بحث بالرقم، العميل، المندوب...'})}</div>`}
-function renderOrdersList(addHistory=true){workingQuote=null;currentSalesMode='orders';if(addHistory&&currentQuoteId!==null)pushHistory({type:'quote',id:currentQuoteId});currentQuoteId=null;const allOrders=state.quotations.filter(q=>q.status==='order'),result=filterAndPageAppList('orders',allOrders,q=>[q.number,q.title,q.customer,q.salesperson,q.salesTeam,q.invoiceCreated?'تمت الفوترة':'بانتظار الفوترة',quoteTotals(q).total].join(' ')),orders=result.items;document.getElementById('crumb').innerHTML='<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / '+taskViewMarkup('عرض سعر موافق','Approved Quotation');document.getElementById('salesDynamic').innerHTML=`<div class="toolbar"><div class="toolbar-left"><h2 style="margin:0"><span data-mosh-language-label="Approved Quotation"><span data-mosh-arabic-source>عرض سعر موافق</span></span></h2></div><div class="toolbar-right"><button class="btn"><span data-mosh-language-label="Filters"><span data-mosh-arabic-source>الفلاتر</span></span></button><button class="btn"><span data-mosh-language-label="Group by"><span data-mosh-arabic-source>تجميع حسب</span></span></button></div></div><div class="panel"><table class="list-table"><thead><tr><th><span data-mosh-language-label="No."><span data-mosh-arabic-source>الرقم</span></span></th><th><span data-mosh-language-label="Address"><span data-mosh-arabic-source>العنوان</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Request date"><span data-mosh-arabic-source>تاريخ الطلب</span></span></th><th><span data-mosh-language-label="Sales representative"><span data-mosh-arabic-source>مندوب المبيعات</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></th><th><span data-mosh-language-label="Invoice status"><span data-mosh-arabic-source>حالة الفاتورة</span></span></th></tr></thead><tbody>${orders.map(q=>{let t=quoteTotals(q);return `<tr class="data" onclick="openQuote('${esc(q.id)}')"><td>${q.number}</td><td>${esc(q.title||'-')}</td><td>${esc(q.customer)}</td><td>${esc(reportQuoteDate(q)||'—')}</td><td>${esc(q.salesperson)}</td><td>${money(t.total)}</td><td><span class="status ${q.invoiceCreated?'order':'draft'}">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((q.invoiceCreated)?(window.MoshLanguage.uiCaption('تمت الفوترة',"Billed")):(window.MoshLanguage.uiCaption('بانتظار الفوترة',"Awaiting Billing")))):(q.invoiceCreated?'تمت الفوترة':'بانتظار الفوترة'))}</span></td></tr>`}).join('')}</tbody></table>${result.total?'':'<div class="empty"><span data-mosh-language-label="No approved quotations match."><span data-mosh-arabic-source>لا يوجد عروض سعر موافقة مطابقة.</span></span></div>'}${appListPagerHtml('orders',result,{placeholder:'بحث بالعميل، الرقم، المندوب...'})}</div>`}
-function renderCancelledQuotesList(addHistory=true){workingQuote=null;currentSalesMode='cancelledquotes';if(addHistory&&currentQuoteId!==null)pushHistory({type:'quote',id:currentQuoteId});currentQuoteId=null;const allCancelled=state.quotations.filter(q=>q.status==='cancel'),result=filterAndPageAppList('cancelledquotes',allCancelled,q=>[q.number,q.title,q.customer,q.salesperson,q.salesTeam,quoteTotals(q).total].join(' ')),cancelled=result.items;document.getElementById('crumb').innerHTML='<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / عرض سعر ملغي';document.getElementById('salesDynamic').innerHTML=`<div class="toolbar"><div class="toolbar-left"><h2 style="margin:0"><span data-mosh-language-label="Canceled Quotation"><span data-mosh-arabic-source>عرض سعر ملغي</span></span></h2></div><div class="toolbar-right"><button class="btn"><span data-mosh-language-label="Filters"><span data-mosh-arabic-source>الفلاتر</span></span></button><button class="btn"><span data-mosh-language-label="Group by"><span data-mosh-arabic-source>تجميع حسب</span></span></button></div></div><div class="panel"><table class="list-table"><thead><tr><th><span data-mosh-language-label="No."><span data-mosh-arabic-source>الرقم</span></span></th><th><span data-mosh-language-label="Address"><span data-mosh-arabic-source>العنوان</span></span></th><th><span data-mosh-language-label="Date created"><span data-mosh-arabic-source>تاريخ الإنشاء</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Sales representative"><span data-mosh-arabic-source>مندوب المبيعات</span></span></th><th><span data-mosh-language-label="Sales team"><span data-mosh-arabic-source>فريق المبيعات</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th></tr></thead><tbody>${cancelled.map(q=>{let t=quoteTotals(q);return `<tr class="data" onclick="openQuote('${esc(q.id)}')"><td>${q.number}</td><td>${esc(q.title||'-')}</td><td>${esc(reportQuoteDate(q)||'—')}</td><td>${esc(q.customer)}</td><td>${esc(q.salesperson)}</td><td>${esc(q.salesTeam)}</td><td>${money(t.total)}</td><td><span class="status cancel"><span data-mosh-language-label="Cancelled"><span data-mosh-arabic-source>ملغي</span></span></span></td></tr>`}).join('')}</tbody></table>${result.total?'':'<div class="empty"><span data-mosh-language-label="No canceled quotations match."><span data-mosh-arabic-source>لا يوجد عروض سعر ملغية مطابقة.</span></span></div>'}${appListPagerHtml('cancelledquotes',result,{placeholder:'بحث بالعميل، الرقم، المندوب...'})}</div>`}
-function newQuote(){pushAppUndo();const id='QUOTE/'+crypto.randomUUID(),nextNumber=(state.quotations||[]).reduce((max,q)=>Math.max(max,Number(String(q.number||'').match(/(\d+)$/)?.[1])||0),0)+1;state.quotations.push({id,number:'S'+String(nextNumber).padStart(5,'0'),title:'',status:'draft',customer:'',invoiceAddress:'',deliveryAddress:'',createdAt:new Date().toISOString(),createdBy:currentUserDisplayName(),template:(defaultQuoteTemplate()?.name||''),expiration:'',pricelist:'القائمة العامة',paymentTerms:'',salesperson:'محمد',salesTeam:'المبيعات',company:'Mosh Group',onlineSignature:false,onlinePayment:false,prepayment:0,deliveryDate:'',fiscalPosition:'',customerReference:'',sourceDocument:'',campaign:'',medium:'',source:'',lines:[],optional:[],notes:'',quoteBuilder:{headers:[],footers:[]},quoteFollowup:'',salesFollowup:'',followupNotes:[],chatter:[]
-});unsavedNewQuoteId=id;openQuote(id);}
+function renderQuotationList(addHistory=true){workingQuote=null;if(addHistory&&currentQuoteId!==null)pushHistory({type:'quote',id:currentQuoteId});currentQuoteId=null;currentSalesMode='quotes';const allQuotes=state.quotations.filter(q=>q.status!=='order'&&q.status!=='cancel'),result=filterAndPageAppList('quotes',MoshQuoteReview.filter(allQuotes),q=>[q.number,q.title,q.customer,q.salesperson,q.salesTeam,q.status,quoteTotals(q).total].join(' ')),quotes=result.items;document.getElementById('crumb').innerHTML='<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / '+taskViewMarkup('عروض الأسعار','Quotations');document.getElementById('salesDynamic').innerHTML=`<div class="toolbar"><div class="toolbar-left"><button class="btn primary" onclick="newQuote()"><span data-mosh-language-label="+ New"><span data-mosh-arabic-source>+ جديد</span></span></button><h2 style="margin:0"><span data-mosh-language-label="Quotations"><span data-mosh-arabic-source>عروض الأسعار</span></span></h2></div></div>${MoshQuoteReview.filters(allQuotes)}<div class="panel"><table class="list-table"><thead><tr><th><span data-mosh-language-label="No."><span data-mosh-arabic-source>الرقم</span></span></th><th><span data-mosh-language-label="Address"><span data-mosh-arabic-source>العنوان</span></span></th><th><span data-mosh-language-label="Date created"><span data-mosh-arabic-source>تاريخ الإنشاء</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Sales representative"><span data-mosh-arabic-source>مندوب المبيعات</span></span></th><th><span data-mosh-language-label="Sales team"><span data-mosh-arabic-source>فريق المبيعات</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th></tr></thead><tbody>${quotes.map(q=>{let t=quoteTotals(q);return `<tr class="data" onclick="openQuote('${esc(q.id)}')"><td>${esc(q.number)}</td><td>${esc(q.title||'-')}</td><td>${esc(reportQuoteDate(q)||'—')}</td><td>${esc(q.customer)}</td><td>${esc(q.salesperson)}</td><td>${esc(q.salesTeam)}</td><td>${quoteMoney(q,t.total)}</td><td>${MoshQuoteReview.badge(q)}</td></tr>`}).join('')}</tbody></table>${result.total?'':'<div class="empty"><span data-mosh-language-label="No quotations match."><span data-mosh-arabic-source>لا يوجد عروض أسعار مطابقة.</span></span></div>'}${appListPagerHtml('quotes',result,{placeholder:'بحث بالرقم، العميل، المندوب...'})}</div>`}
+function renderOrdersList(addHistory=true){
+ workingQuote=null;currentSalesMode='orders';
+ if(addHistory&&currentQuoteId!==null)pushHistory({type:'quote',id:currentQuoteId});
+ currentQuoteId=null;
+ const all=state.quotations.filter(q=>q.status==='order');
+ const result=filterAndPageAppList('orders',all,q=>[q.number,q.title,q.customer,q.salesperson,q.salesTeam,quoteTotals(q).total].join(' '));
+ const caption=taskViewMarkup('أوامر البيع','Sales orders');
+ document.getElementById('crumb').innerHTML='<b style="cursor:pointer" onclick="renderSalesHome()">'+taskViewMarkup('قسم المبيعات','Sales')+'</b> / '+caption;
+ const columns=[['الرقم','Number'],['العنوان','Title'],['العميل','Customer'],['تاريخ الطلب','Order date'],['مندوب المبيعات','Salesperson'],['الإجمالي','Total'],['التنفيذ والفوترة','Work and billing']];
+ document.getElementById('salesDynamic').innerHTML=`<div class="toolbar"><div class="toolbar-left"><h2 style="margin:0">${caption}</h2></div></div>
+ <div class="panel"><table class="list-table">
+ <thead><tr>${columns.map(c=>'<th>'+taskViewMarkup(...c)+'</th>').join('')}</tr></thead>
+ <tbody>${result.items.map(q=>{
+   const t=quoteTotals(q),currency=q.quoteBuilder?.currency||q.currency||'';
+   return `<tr class="data" data-order-id="${esc(q.id)}" onclick="openQuote(this.dataset.orderId)">
+     <td><bdi>${esc(q.number)}</bdi></td><td>${esc(q.title||'—')}</td><td>${esc(q.customer)}</td>
+     <td>${esc(String(q.confirmedAt||'').slice(0,10)||reportQuoteDate(q)||'—')}</td><td>${esc(q.salesperson)}</td>
+     <td><bdi dir="ltr">${t.error?'—':quoteMoney(q,t.total)} ${esc(currency)}</bdi></td>
+     <td><button type="button" class="btn">${taskViewMarkup('متابعة الأمر','View order')}</button></td></tr>`;
+ }).join('')}</tbody></table>
+ ${result.total?'':'<div class="empty">'+taskViewMarkup('لا توجد أوامر بيع مطابقة.','No matching sales orders.')+'</div>'}
+ ${appListPagerHtml('orders',result,{placeholder:'بحث بالعميل، الرقم، المندوب...'})}</div>`;
+}
+function renderCancelledQuotesList(addHistory=true){workingQuote=null;currentSalesMode='cancelledquotes';if(addHistory&&currentQuoteId!==null)pushHistory({type:'quote',id:currentQuoteId});currentQuoteId=null;const allCancelled=state.quotations.filter(q=>q.status==='cancel'),result=filterAndPageAppList('cancelledquotes',allCancelled,q=>[q.number,q.title,q.customer,q.salesperson,q.salesTeam,quoteTotals(q).total].join(' ')),cancelled=result.items;document.getElementById('crumb').innerHTML='<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / عرض سعر ملغي';document.getElementById('salesDynamic').innerHTML=`<div class="toolbar"><div class="toolbar-left"><h2 style="margin:0"><span data-mosh-language-label="Canceled Quotation"><span data-mosh-arabic-source>عرض سعر ملغي</span></span></h2></div><div class="toolbar-right"><button class="btn"><span data-mosh-language-label="Filters"><span data-mosh-arabic-source>الفلاتر</span></span></button><button class="btn"><span data-mosh-language-label="Group by"><span data-mosh-arabic-source>تجميع حسب</span></span></button></div></div><div class="panel"><table class="list-table"><thead><tr><th><span data-mosh-language-label="No."><span data-mosh-arabic-source>الرقم</span></span></th><th><span data-mosh-language-label="Address"><span data-mosh-arabic-source>العنوان</span></span></th><th><span data-mosh-language-label="Date created"><span data-mosh-arabic-source>تاريخ الإنشاء</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Sales representative"><span data-mosh-arabic-source>مندوب المبيعات</span></span></th><th><span data-mosh-language-label="Sales team"><span data-mosh-arabic-source>فريق المبيعات</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th></tr></thead><tbody>${cancelled.map(q=>{let t=quoteTotals(q);return `<tr class="data" onclick="openQuote('${esc(q.id)}')"><td>${q.number}</td><td>${esc(q.title||'-')}</td><td>${esc(reportQuoteDate(q)||'—')}</td><td>${esc(q.customer)}</td><td>${esc(q.salesperson)}</td><td>${esc(q.salesTeam)}</td><td>${quoteMoney(q,t.total)}</td><td><span class="status cancel"><span data-mosh-language-label="Cancelled"><span data-mosh-arabic-source>ملغي</span></span></span></td></tr>`}).join('')}</tbody></table>${result.total?'':'<div class="empty"><span data-mosh-language-label="No canceled quotations match."><span data-mosh-arabic-source>لا يوجد عروض سعر ملغية مطابقة.</span></span></div>'}${appListPagerHtml('cancelledquotes',result,{placeholder:'بحث بالعميل، الرقم، المندوب...'})}</div>`}
+function newQuote(){
+ return startSalesDocument('quotation',number=>{
+   pushAppUndo();
+   const id='QUOTE/'+crypto.randomUUID();
+   // A blank quote has no customer yet. Keep it out of unrelated saves.
+   workingQuote={id,number,title:'',status:'draft',customer:'',invoiceAddress:'',deliveryAddress:'',createdAt:new Date().toISOString(),createdBy:currentUserDisplayName(),template:(defaultQuoteTemplate()?.name||''),expiration:'',pricelist:'القائمة العامة',paymentTerms:'',salesperson:currentUserDisplayName(),salesTeam:'المبيعات',company:'Mosh Group',onlineSignature:false,onlinePayment:false,prepayment:0,deliveryDate:'',fiscalPosition:'',customerReference:'',sourceDocument:'',campaign:'',medium:'',source:'',lines:[],optional:[],notes:'',quoteBuilder:{headers:[],footers:[]},quoteFollowup:'',salesFollowup:'',followupNotes:[],chatter:[]
+   };
+   workingQuote.discountMode='line';
+   unsavedNewQuoteId=id;
+   setDirtyState(false);
+   openQuote(id,true,true);
+ });
+}
 function openQuote(id,addHistory=true,preserveDraft=false){if(addHistory){if(currentSalesMode==='orders')pushHistory({type:'orders'});else pushHistory({type:'quotes'});}
-currentQuoteId=id;const savedQ=state.quotations.find(x=>String(x.id)===String(id));if(!savedQ)return;if(!preserveDraft || !workingQuote || String(workingQuote.id)!==String(id)){workingQuote=JSON.parse(JSON.stringify(savedQ));setDirtyState(false);}
-const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);if(!Array.isArray(q.followupNotes))q.followupNotes=[];document.getElementById('crumb').innerHTML=`<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / ${taskViewMarkup(q.status==='order'?'عرض سعر موافق':q.status==='cancel'?'عرض سعر ملغي':'عروض الأسعار')} / ${esc(q.number)}`;let totals=quoteTotals(q);const statusText=q.status==='draft'?'عرض سعر':q.status==='sent'?'عرض سعر مرسل':q.status==='order'?'عرض سعر موافق':'عرض سعر ملغي';document.getElementById('salesDynamic').innerHTML=`
+currentQuoteId=id;const savedQ=state.quotations.find(x=>String(x.id)===String(id));if(!savedQ&&!(preserveDraft&&workingQuote?.id===id&&unsavedNewQuoteId===id))return;if(!preserveDraft || !workingQuote || String(workingQuote.id)!==String(id)){workingQuote=JSON.parse(JSON.stringify(savedQ));setDirtyState(false);}
+const q=workingQuote;q.lines??=[];q.optional??=[];if(!q.customerInfo)q.customerInfo=salesDocumentCustomer(q.customer,q.customerId)||findCustomer(q.customer);if(!Array.isArray(q.followupNotes))q.followupNotes=[];document.getElementById('crumb').innerHTML=`<b style="cursor:pointer" onclick="renderSalesHome()"><span data-mosh-language-label="Sales"><span data-mosh-arabic-source>قسم المبيعات</span></span></b> / ${taskViewMarkup(q.status==='order'?'أمر بيع':q.status==='cancel'?'عرض سعر ملغي':'عروض الأسعار',q.status==='order'?'Sales order':undefined)} / ${esc(q.number)}`;let totals=quoteTotals(q);const statusText=q.status==='draft'?'عرض سعر':q.status==='sent'?'عرض سعر مرسل':q.status==='order'?'أمر بيع':'عرض سعر ملغي';document.getElementById('salesDynamic').innerHTML=`
  <div class="form-shell">
   <div class="form-main">
    <div class="form-card">
     <div class="actionbar">
       <button class="btn save-btn" onclick="saveQuoteForm()"><span data-mosh-language-label="Save"><span data-mosh-arabic-source>حفظ</span></span></button>
 
-      ${q.status!=='cancel'?`<button class="btn red" onclick="cancelQuote()"><span data-mosh-language-label="Cancel"><span data-mosh-arabic-source>إلغاء الأمر</span></span></button>`:''}
-      <button class="btn red" style="margin-inline-start:auto" onclick="deleteQuote()"><span data-mosh-language-label="Delete"><span data-mosh-arabic-source>حذف</span></span></button>
+      <button class="btn" data-dismiss onclick="cancelQuote()"><span data-mosh-language-label="Back to list"><span data-mosh-arabic-source>رجوع للقائمة</span></span></button>
+      ${!['cancel','order'].includes(q.status)&&q.salesReview?.state!=='pending'?`<button class="btn red" style="margin-inline-start:auto" onclick="deleteQuote()"><span data-mosh-language-label="Delete"><span data-mosh-arabic-source>حذف</span></span></button>`:''}
       
       <button class="btn" onclick="previewQuote()"><span data-mosh-language-label="Preview"><span data-mosh-arabic-source>معاينة</span></span></button>
-      ${q.status==='order'&&currentSalesMode==='orders'&&!getSalesTaskForOrder(q.id)?`<button class="btn primary" onclick="openSalesTaskModal()"><span data-mosh-language-label="Create Sales Task"><span data-mosh-arabic-source>إنشاء مهمة مبيعات</span></span></button>`:''}
       
       
     </div>
     <div class="form-head">
       <div class="doc-title">
-       <div><div class="muted">${(window.MoshLanguage?window.MoshLanguage.uiHtml(window.MoshLanguage.uiCaption(statusText)):(statusText))}</div><h2>${q.number}</h2></div>
-       <div class="statebar">
-        <button class="state ${q.status!=='order'&&q.status!=='cancel'?'active':''}" style="cursor:pointer;font-family:inherit" onclick="setDocumentStage('quote')"><span data-mosh-language-label="Quotation"><span data-mosh-arabic-source>عرض سعر</span></span></button>
-        <button class="state ${q.status==='order'?'active':''}" style="cursor:pointer;font-family:inherit" onclick="setDocumentStage('order')"><span data-mosh-language-label="Approved"><span data-mosh-arabic-source>موافق</span></span></button>
-        ${String(unsavedNewQuoteId)===String(q.id)?'':`<button class="state ${q.status==='cancel'?'active':''}" style="cursor:pointer;font-family:inherit" onclick="setDocumentStage('cancel')">${taskViewMarkup('ملغي','Canceled')}</button>`}
-       </div>
-       ${q.status==='order' && getOrderBillingStatus(q.id)?`<div style="margin-top:8px"><span class="task-badge ${getOrderBillingStatus(q.id)==='تمت الفوترة'?'done':'wait'}">${taskViewMarkup(getOrderBillingStatus(q.id))}</span></div>`:''}
+       <div><div class="muted">${(window.MoshLanguage?window.MoshLanguage.uiHtml(window.MoshLanguage.uiCaption(statusText,q.status==='order'?'Sales order':undefined)):(statusText))}</div><h2>${esc(q.number)}</h2></div>
       </div>
     </div>
+    ${MoshQuoteReview.actions(q)}
+    ${q.status==='order'?'<section data-order-work aria-live="polite"></section>':''}
     <div class="form-body">
       <div class="field-grid">
        <div class="field"><label><span data-mosh-language-label="Quotation title"><span data-mosh-arabic-source>عنوان عرض السعر</span></span></label><input id="fQuoteTitle" value="${esc(q.title||'')}" onfocus="pushQuoteUndo()" oninput="updateWorkingField('title',this.value)"></div>
@@ -2028,9 +2240,9 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
          ${quotationContactOptions(q.quoteBuilder?.quotationContactName)}
         </select></div>
        <div class="field"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label>
-         <select id="fCustomer" onchange="handleCustomerChange(this.value)">
+         <select id="fCustomer" onchange="handleCustomerChange(this.value,this.selectedOptions[0]?.dataset.customerId)">
            <option value="" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Choose a customer&quot;]}">اختر العميل</option>
-           ${customerOptions(q.customer)}
+           ${customerOptions(q.customer,customersCatalog,q.customerId)}
          </select>
        </div>
        <div class="field"><label for="fDocDate">${(window.MoshLanguage?window.MoshLanguage.uiHtml(((q.status==='order')?(window.MoshLanguage.uiCaption('تاريخ التثبيت',"Confirmation date")):(window.MoshLanguage.uiCaption('تاريخ عرض السعر',"Quote date")))):(q.status==='order'?'تاريخ التثبيت':'تاريخ عرض السعر'))}</label><input id="fDocDate" class="mosh-date" type="date" value="${esc(q.deliveryDate||'')}" onchange="updateQuoteDate('deliveryDate',this.value)"></div>
@@ -2038,9 +2250,9 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
        <div class="field"><label for="fExpiration"><span data-mosh-language-label="Handover Date"><span data-mosh-arabic-source>تاريخ التسليم</span></span></label><input id="fExpiration" class="mosh-date" type="date" value="${esc(q.expiration||'')}" onchange="updateQuoteDate('expiration',this.value)"></div>
        <div class="field"><label><span data-mosh-language-label="Payment terms"><span data-mosh-arabic-source>شروط السداد</span></span></label><input id="fPaymentTerms" value="${esc(q.paymentTerms)}" onfocus="pushQuoteUndo()" oninput="updateWorkingField('paymentTerms',this.value)"></div>
        <div class="field"><label for="fQuoteCurrency"><span data-mosh-language-label="Quotation currency"><span data-mosh-arabic-source>عملة العرض</span></span></label>
-        <select id="fQuoteCurrency" onfocus="pushQuoteUndo()" onchange="updateWorkingField('quoteBuilder',{...getQ().quoteBuilder,currency:this.value})">
+        <select id="fQuoteCurrency" onfocus="pushQuoteUndo()" onchange="updateWorkingField('quoteBuilder',{...getQ().quoteBuilder,currency:this.value});refreshQuoteTotals(getQ())">
          <option value="">غير محددة</option>
-         ${['SYP','USD','AED','SAR','EUR'].map(code=>'<option value="'+code+'" '+((q.quoteBuilder?.currency??q.currency)===code?'selected':'')+'>'+code+'</option>').join('')}
+         ${SALES_CATALOG_CURRENCIES.map(code=>'<option value="'+code+'" '+((q.quoteBuilder?.currency??q.currency)===code?'selected':'')+'>'+code+'</option>').join('')}
         </select></div>
       </div>
 
@@ -2052,23 +2264,25 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
       </div>
 
       <div id="orderLines" class="tabpage active">
-       <table class="lines">
-        <thead><tr><th><span data-mosh-language-label="Service"><span data-mosh-arabic-source>الخدمة</span></span></th><th><span data-mosh-language-label="Description"><span data-mosh-arabic-source>الوصف</span></span></th><th><span data-mosh-language-label="Quantity"><span data-mosh-arabic-source>الكمية</span></span></th><th><span data-mosh-language-label="Unit price"><span data-mosh-arabic-source>سعر الوحدة</span></span></th><th><span data-mosh-language-label="Discount %"><span data-mosh-arabic-source>خصم %</span></span></th><th><span data-mosh-language-label="Tax %"><span data-mosh-arabic-source>ضريبة %</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>المجموع</span></span></th><th></th></tr></thead>
-        <tbody id="lineRows">${renderLines(q)}</tbody>
-       </table>
+       ${quoteDiscountControls(q,totals)}
+       <div class="quote-lines-scroll"><table class="lines">
+        <thead><tr><th><span data-mosh-language-label="Service"><span data-mosh-arabic-source>الخدمة</span></span></th><th><span data-mosh-language-label="Description"><span data-mosh-arabic-source>الوصف</span></span></th><th><span data-mosh-language-label="Quantity"><span data-mosh-arabic-source>الكمية</span></span></th><th><span data-mosh-language-label="Unit price"><span data-mosh-arabic-source>سعر الوحدة</span></span></th>${quoteDiscountMode(q)==='total'?'':'<th>'+ (quoteDiscountMode(q)==='legacy'?taskViewMarkup('حسم سابق %','Legacy discount %'):taskViewMarkup('قيمة الحسم','Discount amount')) +'</th>'}<th><span data-mosh-language-label="Tax %"><span data-mosh-arabic-source>ضريبة %</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>المجموع</span></span></th><th></th></tr></thead>
+        <tbody id="lineRows">${renderLines(q,totals)}</tbody>
+       </table></div>
        <div class="line-actions">
-        <button class="link-btn" onclick="addProductLine()"><span data-mosh-language-label="+ Add service"><span data-mosh-arabic-source>+ إضافة خدمة</span></span></button>
-        
+        <button class="link-btn" onclick="addProductLine()"><span data-mosh-language-label="+ Add custom service"><span data-mosh-arabic-source>+ إضافة خدمة يدوياً</span></span></button>
         <button class="link-btn" onclick="addNoteLine()"><span data-mosh-language-label="+ Add note"><span data-mosh-arabic-source>+ إضافة ملاحظة</span></span></button>
         <button type="button" class="link-btn" onclick="toggleQuoteServiceCatalog(this)" aria-controls="quoteServiceCatalog" aria-expanded="false" title="السعر يُحدد داخل عرض السعر ولا يؤخذ من بطاقة الخدمة" data-mosh-language-attributes="{&quot;title&quot;:[&quot;السعر يُحدد داخل عرض السعر ولا يؤخذ من بطاقة الخدمة&quot;,&quot;Set the price on the quotation. The service record does not set the price.&quot;]}"><span data-mosh-language-label="Service catalog"><span data-mosh-arabic-source>كتالوج الخدمات</span></span></button>
        </div>
        <div id="quoteServiceCatalog" class="panel" hidden></div>
        <div class="totals">
         <div class="totalbox">
-         <div class="totalrow"><span><span data-mosh-language-label="Total before tax"><span data-mosh-arabic-source>الإجمالي قبل الضريبة</span></span></span><b id="subtotal">${money(totals.subtotal)}</b></div>
-         <div class="totalrow"><span><span data-mosh-language-label="Taxes"><span data-mosh-arabic-source>الضرائب</span></span></span><b id="taxTotal">${money(totals.tax)}</b></div>
-         <div class="totalrow big"><span><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></span><b id="grandTotal">${money(totals.total)}</b></div>
-         <div class="totalrow"><span><span data-mosh-language-label="Margin"><span data-mosh-arabic-source>الهامش</span></span></span><b id="marginTotal">${money(totals.margin)} (${totals.marginPct.toFixed(1)}%)</b></div>
+         <div class="totalrow"><span>${taskViewMarkup('قيمة الخدمات','Services')}</span><b id="quoteGross">${quoteMoney(q,totals.gross)}</b></div>
+         <div class="totalrow"><span>${taskViewMarkup('الحسم','Discount')}</span><b id="quoteDiscount">${quoteMoney(q,totals.discount)}</b></div>
+         <div class="totalrow"><span><span data-mosh-language-label="Total before tax"><span data-mosh-arabic-source>الإجمالي قبل الضريبة</span></span></span><b id="subtotal">${totals.error?'—':quoteMoney(q,totals.subtotal)}</b></div>
+         <div class="totalrow"><span><span data-mosh-language-label="Taxes"><span data-mosh-arabic-source>الضرائب</span></span></span><b id="taxTotal">${totals.error?'—':quoteMoney(q,totals.tax)}</b></div>
+         <div class="totalrow big"><span><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></span><b id="grandTotal">${totals.error?'—':quoteMoney(q,totals.total)}</b></div>
+         <div class="totalrow"><span><span data-mosh-language-label="Margin"><span data-mosh-arabic-source>الهامش</span></span></span><b id="marginTotal">${totals.error?'—':quoteMoney(q,totals.margin)+' ('+totals.marginPct.toFixed(1)+'%)'}</b></div>
         </div>
        </div>
        <div class="field" style="grid-template-columns:1fr;margin-top:18px"><label><span data-mosh-language-label="Notes and terms"><span data-mosh-arabic-source>ملاحظات وشروط</span></span></label><textarea id="fNotes" rows="4" onfocus="pushQuoteUndo()" oninput="updateWorkingField('notes',this.value)">${esc(q.notes)}</textarea></div>
@@ -2139,16 +2353,85 @@ const q=workingQuote;if(!q.customerInfo)q.customerInfo=findCustomer(q.customer);
     </div>
    </section>
   </div>
- </div>`;refreshSaveButtons();}
-function renderLines(q){return q.lines.map((l,i)=>{if(l.type==='section')return `<tr><td colspan="7"><input style="font-weight:800;color:var(--gold2)" value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td><td><button class="btn" onclick="delLine(${i})">×</button></td></tr>`;if(l.type==='note')return `<tr><td colspan="7"><input style="font-style:italic" value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td><td><button class="btn" onclick="delLine(${i})">×</button></td></tr>`;const sub=Number(l.qty||0)*Number(l.price||0)*(1-Number(l.discount||0)/100)*(1+Number(l.tax||0)/100);return `<tr>
-   <td><input value="${esc(l.product)}" onchange="updateLine(${i},'product',this.value)"></td>
-   <td><input value="${esc(l.description)}" onchange="updateLine(${i},'description',this.value)"></td>
-   <td><input type="number" value="${l.qty===''?'':l.qty}" onchange="updateLine(${i},'qty',this.value)"></td>
-   <td><input type="number" value="${l.price}" onchange="updateLine(${i},'price',this.value)"></td>
-   <td><input type="number" value="${l.discount}" onchange="updateLine(${i},'discount',this.value)"></td>
-   <td><input type="number" value="${l.tax}" onchange="updateLine(${i},'tax',this.value)"></td>
-   <td>${money(sub)}</td><td><button class="btn" onclick="delLine(${i})">×</button></td>
-  </tr>`;}).join('');}
+ </div>`;refreshSaveButtons();MoshQuoteReview.mount(q);
+ if(q.status==='order')void window.MoshSalesOrderWork?.mount(q);
+}
+
+function quoteDiscountControls(q,totals){
+ const mode=quoteDiscountMode(q),en=document.documentElement.lang==='en';
+ return `<div class="quote-discount-controls">
+   <div class="field">
+    <label for="quoteDiscountMode">${taskViewMarkup('طريقة الحسم','Discount')}</label>
+    <select id="quoteDiscountMode" onchange="changeQuoteDiscountMode(this)">
+     ${mode==='legacy'?'<option value="legacy" selected disabled>'+(en?'Previous percentages':'النسب السابقة')+'</option>':''}
+     <option value="line" ${mode==='line'?'selected':''}>${en?'Amount per service':'مبلغ لكل خدمة'}</option>
+     <option value="total" ${mode==='total'?'selected':''}>${en?'Amount off the quotation':'مبلغ على إجمالي العرض'}</option>
+    </select>
+   </div>
+   ${mode==='total'?`<div class="field">
+    <label for="quoteDiscountTotal">${taskViewMarkup('قيمة الحسم','Amount')}</label>
+    <input id="quoteDiscountTotal" type="number" min="0" step="${quoteAmountStep(q)}" value="${esc(q.discountTotal??0)}" onfocus="pushQuoteUndo()" oninput="updateQuoteDiscountTotal(this.value)">
+   </div>`:''}
+   <small class="muted">${mode==='legacy'
+     ?taskViewMarkup('يحتفظ هذا العرض بنسبه القديمة حتى تغيّر طريقة الحسم.','This quotation keeps its original percentages until you change the discount method.')
+     :taskViewMarkup('الحسم بعملة العرض قبل الضريبة.','Discount in the quotation currency before tax.')}</small>
+  </div>
+  <div id="quoteDiscountError" role="alert">${totals.error?taskViewMarkup(...totals.error):''}</div>`;
+}
+function changeQuoteDiscountMode(select){
+ const q=getQ(),next=select.value;
+ if(!q||!['line','total'].includes(next)||quoteDiscountMode(q)===next)return;
+ if((Number(q.discountTotal)||q.lines.some(l=>Number(l.discountAmount)||Number(l.discount)))&&
+     !confirm(document.documentElement.lang==='en'?'Changing the discount method will reset existing discounts. Continue?':'تغيير طريقة الحسم سيمسح الحسومات الحالية. هل تريد المتابعة؟')){
+   select.value=quoteDiscountMode(q);return;
+ }
+ pushQuoteUndo();
+ q.discountMode=next;
+ // Updates merge with the previous record, so explicitly clear a prior total.
+ q.discountTotal=0;
+ q.lines.forEach(l=>{
+   if(l.type&&l.type!=='product')return;
+   l.discount=0;
+   if(next==='line')l.discountAmount=0;else delete l.discountAmount;
+ });
+ setDirtyState(true);openQuote(q.id,false,true);
+}
+function updateQuoteDiscountTotal(value){
+ const q=getQ();
+ if(q?.discountMode!=='total')return;
+ q.discountTotal=Number(value||0);setDirtyState(true);refreshQuoteTotals(q);
+}
+function refreshQuoteTotals(q){
+ const step=quoteAmountStep(q);
+ for(const field of document.querySelectorAll?.('#salesDynamic [data-quote-field="price"],#salesDynamic [data-quote-field="discountAmount"],#quoteDiscountTotal')||[])
+   if(field.step!==step)field.step=step;
+ const t=quoteTotals(q);
+ const write=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+ const visible=n=>t.error?'—':quoteMoney(q,n);
+ const error=document.getElementById('quoteDiscountError');
+ if(error)error.innerHTML=t.error?taskViewMarkup(...t.error):'';
+ write('quoteGross',quoteMoney(q,t.gross));write('quoteDiscount',quoteMoney(q,t.discount));
+ write('subtotal',visible(t.subtotal));write('taxTotal',visible(t.tax));write('grandTotal',visible(t.total));
+ write('marginTotal',t.error?'—':quoteMoney(q,t.margin)+' ('+t.marginPct.toFixed(1)+'%)');
+ t.rows.forEach((row,i)=>{
+   if(!t.error&&q.discountMode)q.lines[i].discount=row.percent;
+   write('quoteLineTotal'+i,visible(row.total));
+ });
+}
+function renderLines(q,totals=quoteTotals(q)){
+ const mode=quoteDiscountMode(q);
+ return q.lines.map((l,i)=>{
+   const remove=`<td><button class="btn" type="button" aria-label="${document.documentElement.lang==='en'?'Remove row':'إزالة البند'}" onclick="delLine(${i})">×</button></td>`;
+   if(l.type==='section'||l.type==='note'){
+     return `<tr><td colspan="${mode==='total'?6:7}"><input style="${l.type==='section'?'font-weight:800;color:var(--gold2)':'font-style:italic'}" value="${esc(l.description)}" onfocus="pushQuoteUndo()" oninput="updateLine(${i},'description',this.value)"></td>${remove}</tr>`;
+   }
+   const field=(key,step)=>`<td><input data-quote-field="${key}" ${step?'type="number" min="0" step="'+step+'"':''} value="${esc(l[key]??(step?0:''))}" onfocus="pushQuoteUndo()" oninput="updateLine(${i},'${key}',this.value)"></td>`;
+   return `<tr>${field('product')}${field('description')}${field('qty','0.0001')}${field('price',quoteAmountStep(q))}
+      ${mode==='legacy'?'<td>'+esc(l.discount||0)+'%</td>':mode==='line'?field('discountAmount',quoteAmountStep(q)):''}
+      ${field('tax','0.0001')}
+      <td id="quoteLineTotal${i}">${totals.error?'—':quoteMoney(q,totals.rows[i]?.total)}</td>${remove}</tr>`;
+ }).join('');
+}
 function switchTab(id,btn){document.querySelectorAll('.tabpage').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));btn.classList.add('active')}
 function toggleQuoteServiceCatalog(button) {
   const quote = getQ();
@@ -2197,14 +2480,25 @@ function addProductLine(service = null) {
   setDirtyState(true);
   quote.lines.push({
     type:'product', product:service?.name || '', description:service?.serviceDescription || '',
-    qty:service ? 1 : '', price:0, discount:0, tax:0, cost:0,
+    qty:1, price:0, discount:0, tax:0, cost:0, ...(quote.discountMode==='line'?{discountAmount:0}:{}),
   });
   openQuote(quote.id, false, true);
 }
 function addSectionLine(){const q=getQ();q.lines.push({type:'section',description:'قسم جديد'});openQuote(q.id,false,true)}
 function addNoteLine(){setDirtyState(true);const q=getQ();pushQuoteUndo();q.lines.push({type:'note',description:''});openQuote(q.id,false,true)}
 function delLine(i){setDirtyState(true);const q=getQ();pushQuoteUndo();q.lines.splice(i,1);openQuote(q.id,false,true)}
-function updateLine(i,k,v){setDirtyState(true);const q=getQ();pushQuoteUndo();q.lines[i][k]=['qty','price','discount','tax','cost'].includes(k)?(v===''?'':Number(v)):v;openQuote(q.id,false,true)
+function updateLine(i,k,v){
+ const q=getQ(),line=q?.lines[i];
+ if(!line)return;
+ setDirtyState(true);
+ if(k==='product'||k==='description'){line[k]=v;return}
+ if(k==='discountAmount'){
+   if(quoteDiscountMode(q)!=='line')return;
+   q.discountMode='line';
+   line.discountAmount=Number(v||0);
+ }else line[k]=v===''?(k==='tax'||k==='cost'?0:''):Number(v);
+ // Updating totals in place keeps focus and lets the very next click reach Save.
+ refreshQuoteTotals(q);
 }
 function addOptional(){setDirtyState(true);const q=getQ();pushQuoteUndo();q.optional.push({product:'',qty:'',price:0});openQuote(q.id,false,true)}
 function updOptional(i,k,v){setDirtyState(true);const q=getQ();pushQuoteUndo();q.optional[i][k]=['qty','price'].includes(k)?(v===''?'':Number(v)):v}
@@ -2229,22 +2523,63 @@ function updateQuoteDate(key,value){
 function getQ(){return workingQuote}
 function getSavedQ(){return state.quotations.find(x=>String(x.id)===String(currentQuoteId))}
 function appendFollowupLog(q,text,target){if(!q)return;const key = target ||(q.status==='order' ? 'salesFollowup':'quoteFollowup');q[key]= q[key]|| '';q[key]+=(q[key]? '\n':'')+ '• ' + text;}
-function syncQuoteFormToWorking(){const q=getQ();if(!q)return null;const map={title:'fQuoteTitle',customer:'fCustomer',expiration:'fExpiration',deliveryDate:'fDocDate',paymentTerms:'fPaymentTerms',notes:'fNotes',salesperson:'fSalesperson',salesTeam:'fSalesTeam',company:'fCompany'
-};Object.entries(map).forEach(([k,id])=>{const el=document.getElementById(id);if(el)q[k]=el.value});q.customerInfo=findCustomer(q.customer);if(!q.paymentTerms && q.customerInfo && q.customerInfo.paymentTerms)q.paymentTerms=q.customerInfo.paymentTerms;const sig=document.getElementById('fSignature'),pay=document.getElementById('fPayment');if(sig)q.onlineSignature=sig.checked;if(pay)q.onlinePayment=pay.checked;return q;}
-async function saveQuoteForm(){const q=syncQuoteFormToWorking();if(!q)return;const savedBefore=getSavedQ();if(!savedBefore)return;pushAppUndo();const oldStatus=savedBefore.status;const newStatus=q.status;q.chatter=q.chatter||[];if(oldStatus!==newStatus){if(newStatus==='cancel'){q.chatter.push({who:currentUserDisplayName(),text:'تم نقل عرض السعر إلى قائمة عرض سعر ملغي.',time:activityTimestamp()});appendFollowupLog(q,'تم إلغاء عرض السعر.','quoteFollowup');}else if(newStatus==='order'){if(!q.deliveryDate)q.deliveryDate=todayStr();q.chatter.push({who:currentUserDisplayName(),text:'تم اعتماد عرض السعر ونقله إلى قائمة عرض سعر موافق.',time:activityTimestamp()});appendFollowupLog(q,'تم اعتماد عرض السعر ونقله إلى قائمة عرض سعر موافق.','quoteFollowup');}else if(newStatus==='draft'){q.chatter.push({who:currentUserDisplayName(),text:'تم إعادة المستند إلى حالة عرض سعر.',time:activityTimestamp()});appendFollowupLog(q,'تم إعادة المستند إلى حالة عرض سعر.','quoteFollowup');}
-}else{q.chatter.push({who:currentUserDisplayName(),text:'تم حفظ التعديلات.',time:activityTimestamp()});appendFollowupLog(q,'تم حفظ تعديلات على المستند.');}
-const idx=state.quotations.findIndex(x=>String(x.id)===String(q.id));if(idx<0)return;state.quotations[idx]=JSON.parse(JSON.stringify(q));try{await save();}catch(_){return;}if(String(unsavedNewQuoteId)===String(q.id))unsavedNewQuoteId=null;setDirtyState(false);workingQuote=null;currentQuoteId=null;if(newStatus==='cancel')renderCancelledQuotesList(false);else if(newStatus==='order')renderOrdersList(false);else renderQuotationList(false);}
-function handleCustomerChange(name){const q=getQ();if(q){pushQuoteUndo();setDirtyState(true);q.customer=name;q.customerInfo=findCustomer(name);if(q.customerInfo && q.customerInfo.paymentTerms)q.paymentTerms=q.customerInfo.paymentTerms;}
-const info = findCustomer(name);const infoBox = document.getElementById('fCustomerInfo');const pay = document.getElementById('fPaymentTerms');if(infoBox)infoBox.innerHTML = customerInfoMarkup(info);if(pay)pay.value = info.paymentTerms || '';}
-function openEmail(){const q=getSavedQ();document.getElementById('emailTo').value='';document.getElementById('emailSubject').value=`عرض سعر ${q.number} من MOSH GROUP`;document.getElementById('emailBody').value=`مرحباً،\nمرفق عرض السعر ${q.number} للاطلاع والموافقة.\nمع التحية`;document.getElementById('emailModal').classList.add('show')
+function syncQuoteFormToWorking(){const q=getQ();if(!q)return null;const map={title:'fQuoteTitle',expiration:'fExpiration',deliveryDate:'fDocDate',paymentTerms:'fPaymentTerms',notes:'fNotes',salesperson:'fSalesperson',salesTeam:'fSalesTeam',company:'fCompany'
+};Object.entries(map).forEach(([k,id])=>{const el=document.getElementById(id);if(el)q[k]=el.value});
+const field=document.getElementById('fCustomer');
+if(field)q.customerInfo=linkSalesCustomer(q,field.value,field.selectedOptions?.[0]?.dataset.customerId)||findCustomer(field.value);
+else q.customerInfo=findCustomer(q.customer);
+if(!q.paymentTerms && q.customerInfo && q.customerInfo.paymentTerms)q.paymentTerms=q.customerInfo.paymentTerms;const sig=document.getElementById('fSignature'),pay=document.getElementById('fPayment');if(sig)q.onlineSignature=sig.checked;if(pay)q.onlinePayment=pay.checked;return q;}
+async function saveQuoteForm(){return persistQuoteEditor(false)}
+async function persistQuoteEditor(stay){
+ const owner=salesDocumentOwner(),draft=syncQuoteFormToWorking();
+ if(!owner||!draft||!validateSalesCustomer(draft))return;
+ if(typeof validateQuoteDiscounts==='function'&&!validateQuoteDiscounts(draft))return;
+ const savedBefore=getSavedQ();
+ if(savedBefore&&draft._version!==savedBefore._version){
+   MoshApi.showError(new Error('تغيّر العرض. حدّث قائمة العروض قبل الحفظ.'));return;
+ }
+ if(!savedBefore&&unsavedNewQuoteId!==draft.id)return;
+ return window.MoshActionGuard.run('sales-quote-save:'+draft.id,async()=>{
+  const snapshot=JSON.stringify(draft),q=JSON.parse(snapshot);
+  pushAppUndo();
+  const oldStatus=savedBefore?.status||'draft';const newStatus=q.status;q.chatter=q.chatter||[];if(oldStatus!==newStatus){if(newStatus==='cancel'){q.chatter.push({who:currentUserDisplayName(),text:'تم نقل عرض السعر إلى قائمة عرض سعر ملغي.',time:activityTimestamp()});appendFollowupLog(q,'تم إلغاء عرض السعر.','quoteFollowup');}else if(newStatus==='order'){if(!q.deliveryDate)q.deliveryDate=todayStr();q.chatter.push({who:currentUserDisplayName(),text:'تم اعتماد عرض السعر ونقله إلى قائمة عرض سعر موافق.',time:activityTimestamp()});appendFollowupLog(q,'تم اعتماد عرض السعر ونقله إلى قائمة عرض سعر موافق.','quoteFollowup');}else if(newStatus==='draft'){q.chatter.push({who:currentUserDisplayName(),text:'تم إعادة المستند إلى حالة عرض سعر.',time:activityTimestamp()});appendFollowupLog(q,'تم إعادة المستند إلى حالة عرض سعر.','quoteFollowup');}
+  }else{q.chatter.push({who:currentUserDisplayName(),text:'تم حفظ التعديلات.',time:activityTimestamp()});appendFollowupLog(q,'تم حفظ تعديلات على المستند.');}
+  if(!await persistSalesDocument(state.quotations,q)||owner!==MoshApi.user?.id||workingQuote!==draft)return;
+  if(unsavedNewQuoteId===q.id)unsavedNewQuoteId=null;
+  if(JSON.stringify(draft)!==snapshot)return;
+  if(stay){
+    const saved=getSavedQ();
+    if(!saved?._version)return;
+    Object.assign(draft,JSON.parse(JSON.stringify(saved)));
+    setDirtyState(false);
+    return saved;
+  }
+  setDirtyState(false);workingQuote=null;currentQuoteId=null;if(newStatus==='cancel')renderCancelledQuotesList(false);else if(newStatus==='order')renderOrdersList(false);else renderQuotationList(false);
+ });
+}
+function handleCustomerChange(name,id){const q=getQ();if(q){pushQuoteUndo();setDirtyState(true);q.customerInfo=linkSalesCustomer(q,name,id)||findCustomer(name);if(q.customerInfo && q.customerInfo.paymentTerms)q.paymentTerms=q.customerInfo.paymentTerms;}
+const info = q?.customerInfo||findCustomer(name);const infoBox = document.getElementById('fCustomerInfo');const pay = document.getElementById('fPaymentTerms');if(infoBox)infoBox.innerHTML = customerInfoMarkup(info);if(pay)pay.value = info.paymentTerms || '';}
+function openEmail(){
+  const quote=quoteForOutput();
+  if(!quote||!window.MoshQuoteReview?.canRelease(quote))return;
+  const dialog=document.getElementById('emailModal');
+  dialog.quoteId=quote.id;
+  dialog.quoteVersion=quote._version;
+  document.getElementById('emailTo').value='';
+  document.getElementById('emailSubject').value=`عرض سعر ${quote.number} من MOSH GROUP`;
+  const currency=quote.quoteBuilder?.currency||quote.currency||'';
+  document.getElementById('emailBody').value=`مرحباً،\nعرض السعر ${quote.number} من MOSH GROUP\nالعميل: ${quote.customer||'-'}\nالإجمالي: ${money(quoteTotals(quote).total,currency)} ${currency}\nننتظر موافقتكم أو ملاحظاتكم.\nمع التحية`;
+  dialog.classList.add('show');
 }
 function markSent() {
-  const quote = getSavedQ();
-  if (!quote) return;
+  const quote = getSavedQ(),dialog=document.getElementById('emailModal'),review=window.MoshQuoteReview;
+  if (!quote || dialog?.quoteId!==quote.id || dialog.quoteVersion!==quote._version ||
+      !review?.canRelease(quoteForOutput())) return;
   const control = document.querySelector('#emailModal .btn.primary');
   const ownerId = MoshApi.user?.id;
   return window.MoshActionGuard.run('quotation-email:' + quote.id, async () => {
     const body = {
+      _version: quote._version,
       to: document.getElementById('emailTo').value,
       subject: document.getElementById('emailSubject').value,
       body: document.getElementById('emailBody').value,
@@ -2252,6 +2587,9 @@ function markSent() {
     try {
       await MoshApi.flush();
       if (MoshApi.user?.id !== ownerId) return;
+      if (!await review.authorizeOutput(quote) || MoshApi.user?.id!==ownerId ||
+          quote.id!==getSavedQ()?.id || quote._version!==body._version ||
+          !review.canRelease(quoteForOutput())) return;
       const result = await MoshApi.request('/quotations/' + encodeURIComponent(quote.id) + '/email', {
         method: 'POST', headers: {'Idempotency-Key': crypto.randomUUID()}, body,
       });
@@ -2267,14 +2605,33 @@ function markSent() {
     }
   }, control);
 }
-function setDocumentStage(stage){const q=getQ();if(!q)return;const nextStatus=
-stage==='cancel' ? 'cancel':stage==='order' ? 'order':'draft';if(q.status===nextStatus)return;pushQuoteUndo();q.status=nextStatus;if(nextStatus==='order' && !q.deliveryDate){q.deliveryDate=todayStr();}
-setDirtyState(true);openQuote(q.id,false,true);}
+function setDocumentStage(stage){
+ const action={order:'order',quote:'restore',cancel:'cancel'}[stage];
+ if(action)document.querySelector('#salesDynamic [data-qr-action="'+action+'"]')?.click();
+}
 function confirmQuote(){setDocumentStage('order');}
 function cancelQuote(){setDirtyState(false);const id=currentQuoteId;if(id!==null && unsavedNewQuoteId!==null && String(id)===String(unsavedNewQuoteId))pushAppUndo();if(id!==null && unsavedNewQuoteId!==null && String(id)===String(unsavedNewQuoteId)){state.quotations=state.quotations.filter(x=>String(x.id)!==String(id));unsavedNewQuoteId=null;}
-workingQuote=null;currentQuoteId=null;renderQuotationList(false);}
-function deleteQuote(){const id=currentQuoteId;pushAppUndo();if(id===null)return;const idx=state.quotations.findIndex(x=>String(x.id)===String(id));if(idx===-1)return;state.quotations.splice(idx,1);if(unsavedNewQuoteId!==null && String(unsavedNewQuoteId)===String(id))unsavedNewQuoteId=null;workingQuote=null;currentQuoteId=null;save();renderQuotationList(false);}
-async function duplicateQuote(){pushAppUndo();const q=getSavedQ(),id='QUOTE/'+crypto.randomUUID(),nextNumber=(state.quotations||[]).reduce((max,x)=>Math.max(max,Number(String(x.number||'').match(/(\d+)$/)?.[1])||0),0)+1;const n=JSON.parse(JSON.stringify(q));n.id=id;n.number='S'+String(nextNumber).padStart(5,'0');n.createdBy=currentUserDisplayName();n.status='draft';n.invoiceCreated=false;n.chatter=[{who:'النظام',text:'تم إنشاء نسخة من '+q.number,time:activityTimestamp()}];state.quotations.push(n);await save();workingQuote=null;openQuote(id,false)
+workingQuote=null;currentQuoteId=null;
+if(currentSalesMode==='orders')renderOrdersList(false);
+else if(currentSalesMode==='cancelledquotes')renderCancelledQuotesList(false);
+else renderQuotationList(false);}
+function deleteQuote(){const id=currentQuoteId;if(id&&id===unsavedNewQuoteId)return cancelQuote();pushAppUndo();if(id===null)return;const idx=state.quotations.findIndex(x=>String(x.id)===String(id));if(idx===-1)return;state.quotations.splice(idx,1);if(unsavedNewQuoteId!==null && String(unsavedNewQuoteId)===String(id))unsavedNewQuoteId=null;workingQuote=null;currentQuoteId=null;save();renderQuotationList(false);}
+function duplicateQuote(){
+ const source=getSavedQ();
+ if(!source)return;
+ const copy=JSON.parse(JSON.stringify(source));
+ if(!validateSalesCustomer(copy))return;
+ return startSalesDocument('quotation',async(number,current)=>{
+   if(getSavedQ()!==source)return;
+   pushAppUndo();
+   for(const key of ['_version','salesReview','confirmedAt','sentAt','cancelledAt','createdAt','createdBy','updatedAt','updatedBy'])delete copy[key];
+   copy.createdBy=copy.salesperson=currentUserDisplayName();
+   Object.assign(copy,{id:'QUOTE/'+crypto.randomUUID(),number,status:'draft',invoiceCreated:false,
+     chatter:[{who:'النظام',text:'تم إنشاء نسخة من '+source.number,time:activityTimestamp()}]});
+   if(!await persistSalesDocument(state.quotations,copy)||!current()||currentQuoteId!==source.id)return;
+   workingQuote=null;
+   openQuote(copy.id,false);
+ });
 }
 const departmentTaskFilters={};const supportRequestFilters={purchase:{status:'open',assignee:'all'},logistics:{status:'open',assignee:'all'}};let supportRequestDraft={taskId:null,type:'purchase',files:[]};const productiveTaskViewModes={admin:'distribution',sales:'distribution',hr:'distribution',design:'distribution',marketing:'distribution',photo:'distribution',editing:'distribution',promotion:'distribution'};const productiveRunningFilters={admin:{employee:'all',status:'all'},sales:{employee:'all',status:'all'},hr:{employee:'all',status:'all'},design:{employee:'all',status:'all'},marketing:{employee:'all',status:'all'},photo:{employee:'all',status:'all'},editing:{employee:'all',status:'all'},promotion:{employee:'all',status:'all'}
 };const hrStaffFilters={department:'all',status:'active',role:'all'};let hrStaffFormOpen=false;let hrStaffEditingId='';function normalizeStaffName(v){return String(v||'').trim()}
@@ -2503,6 +2860,13 @@ if(window.MoshPersonalTask?.isPersonal(t)){
  showManagerFinishMessage(title,'ستظهر المهمة كمعتمدة في سجل مهام الموظف المنجزة.',MoshTaskUI.title(t),true);
  return false;
 }
+if(t.pricingStatus==='sales_order'){
+ const title='إنهاء التنفيذ لأمر البيع';
+ const confirmButton=document.getElementById('managerFinishConfirmAction');
+ if(confirmButton)window.MoshLanguage?window.MoshLanguage.setText(confirmButton,title,'Complete sales order work'):confirmButton.textContent=title;
+ showManagerFinishMessage(title,'تُحتسب المهمة ضمن أمر البيع. تصدر فاتورة واحدة بعد اكتمال جميع مهامه.',MoshTaskUI.title(t),true);
+ return false;
+}
 if(taskNeedsPricing(t)){
  const title='اعتماد وإرسال للتسعير';
  const confirmButton=document.getElementById('managerFinishConfirmAction');
@@ -2522,7 +2886,7 @@ function approvalSubTasks(t){
   &&!st.deletedAt&&!['cancelled','canceled'].includes(st.status)):subs;
 }
 function isLegacyAccountingPackage(t,subs){
- return !t.parentTaskId&&!t.customerPackageId&&(subs??getSubTasks(t.id)).length>=2;
+ return t.pricingStatus!=='sales_order'&&!t.parentTaskId&&!t.customerPackageId&&(subs??getSubTasks(t.id)).length>=2;
 }
 function taskNeedsPricing(t){
  return !!t&&(!t.pricingStatus||t.pricingStatus==='open')&&t.employeeState!=='finished'&&!t.parentTaskId&&!t.customerPackageId&&
@@ -2541,14 +2905,16 @@ async function confirmManagerFinishAndInvoice(){
  if(containerId==='allTasksContainer')renderAllTasks();
  else if(!refreshProductiveDepartmentAfterAction(containerId,department)&&containerId&&document.getElementById(containerId))renderDepartmentTasks(department,containerId);
  const saved=(state.salesTasks||[]).find(row=>String(row.id)===String(pending.id));
- if(saved?.pricingStatus==='pending'||(!saved&&pricing))
+ if(t.pricingStatus==='sales_order')
+   showManagerFinishMessage('تم إنهاء التنفيذ','تحدّثت حالة العمل ضمن أمر البيع.',MoshTaskUI.title(t));
+ else if(saved?.pricingStatus==='pending'||(!saved&&pricing))
    showManagerFinishMessage('تم الاعتماد والإرسال للتسعير','المهمة بانتظار اعتماد السعر من المدير التنفيذي.',MoshTaskUI.title(t));
  else if(followUp)showManagerFinishMessage('تم الاعتماد والإرسال للمتابعة','انتقلت المهمة إلى قسم «المهمات» للمتابعة.',MoshTaskUI.title(t));
 }
 async function saveTaskCompletion(t,withoutPublishingVersion){
  const personal=window.MoshPersonalTask?.isPersonal(t),followUp=taskFinishesToFollowUp(t);
  const closedAt=activityTimestamp(),closedBy=currentUserDisplayName();
- const text=personal?'تم اعتماد المهمة وإنهاؤها.':followUp||window.taskNeedsPricing?.(t)?'تم اعتماد انتهاء التنفيذ في القسم.':'تم إنهاء المهمة وتحويلها إلى المحاسبة بانتظار الفوترة.';
+ const text=t.pricingStatus==='sales_order'?'تم إنهاء تنفيذ المهمة ضمن أمر البيع.':personal?'تم اعتماد المهمة وإنهاؤها.':followUp||window.taskNeedsPricing?.(t)?'تم اعتماد انتهاء التنفيذ في القسم.':'تم إنهاء المهمة وتحويلها إلى المحاسبة بانتظار الفوترة.';
  try{
   const saved=await MoshApi.commitTask(t.id,fresh=>{
    // A stale finish button cannot approve a publication candidate via the old path.
@@ -2563,7 +2929,7 @@ async function saveTaskCompletion(t,withoutPublishingVersion){
    return {status:'awaiting_invoice',employeeState:'finished',closedFromDepartment:fresh.department,
     department:'المحاسبة',closedAt,closedBy,reviewManager:'',returnedForRevision:false,history};
   },{latest:true});
-  window.MoshUI19?.toast?.(personal?text:saved.pricingStatus==='pending'?'تم إنهاء التنفيذ وإرسال المهمة للمدير التنفيذي لاعتماد السعر.':saved.department==='المهمات'?'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.':'تم تحويل المهمة إلى المحاسبة بانتظار الفوترة.');
+  window.MoshUI19?.toast?.(personal||t.pricingStatus==='sales_order'?text:saved.pricingStatus==='pending'?'تم إنهاء التنفيذ وإرسال المهمة للمدير التنفيذي لاعتماد السعر.':saved.department==='المهمات'?'تم إنهاء المهمة وإرسالها إلى المهمات للمتابعة.':'تم تحويل المهمة إلى المحاسبة بانتظار الفوترة.');
   return true;
  }catch(error){window.MoshUI19?.toast?.(error.message||'تعذر حفظ إنهاء المهمة.');return false;}
 }
@@ -3195,6 +3561,7 @@ document.addEventListener('mosh:permissions-applied',()=>{
 });
 
 function openStandaloneTaskModal(sourceOrderId=null,{fromPackage=false}={}){
+if(sourceOrderId!==null&&!window.MoshSalesOrderWork?.canCreate(sourceOrderId))return false;
 if(standaloneSaveBusy)return false;
 if(sourceOrderId===null&&!fromPackage&&!window.MoshAuth37?.can?.('createTasks'))return false;
 window.MoshCustomerPackageTasks?.clear();selectTaskCreatePanel('details');document.getElementById('standaloneOpeningComment').value='';setDirtyState(false);standaloneTaskSourceOrderId=sourceOrderId!==null?sourceOrderId:null;standalonePendingAttachments=[];standaloneVoiceChunks=[];stopVoiceTimer();if(standaloneMediaRecorder && standaloneMediaRecorder.state==='recording'){standaloneMediaRecorder.onstop=null;try{standaloneMediaRecorder.stop();}catch(e){}
@@ -3218,7 +3585,9 @@ const titleEl=document.getElementById('standaloneTaskTitle');const title=titleEl
 const customerInput=document.getElementById('standaloneTaskCustomer');const sourceOrder=standaloneTaskSourceOrderId!==null
 ?(state.quotations||[]).find(q=>String(q.id)===String(standaloneTaskSourceOrderId)&& q.status==='order')
 :null;if(standaloneTaskSourceOrderId!==null && !sourceOrder){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على أمر المبيعات المرتبط بهذه المهمة.'))??(window.MoshLanguage.uiCaption('تعذر العثور على أمر المبيعات المرتبط بهذه المهمة.',"No sales order linked to this task could be found.")))):(window.MoshLanguage?.english('تعذر العثور على أمر المبيعات المرتبط بهذه المهمة.') ?? 'تعذر العثور على أمر المبيعات المرتبط بهذه المهمة.'))));return;}
-if(sourceOrder && getSalesTaskForOrder(sourceOrder.id)){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('يوجد بالفعل مهمة مبيعات مرتبطة بأمر المبيعات هذا.'))??(window.MoshLanguage.uiCaption('يوجد بالفعل مهمة مبيعات مرتبطة بأمر المبيعات هذا.',"There's already a sales assignment linked to this sales order.")))):(window.MoshLanguage?.english('يوجد بالفعل مهمة مبيعات مرتبطة بأمر المبيعات هذا.') ?? 'يوجد بالفعل مهمة مبيعات مرتبطة بأمر المبيعات هذا.'))));return;}
+if(sourceOrder && !window.MoshSalesOrderWork?.canCreate(sourceOrder.id)){
+ MoshApi.showError(new Error('تغيّر أمر البيع. راجع حالة التنفيذ والفوترة قبل إنشاء المهمة.'));return;
+}
 const packageDraft=window.MoshCustomerPackageTasks?.draft;
 if(packageDraft && (sourceOrder || !window.MoshCustomerPackageTasks.isCurrent(packageDraft))){
   MoshApi.showError(new Error('تغيّرت صلاحية إنشاء مهام الباقة. أعد فتح الباقة.'));
@@ -3244,7 +3613,9 @@ const sharedMode=['team','departments'].includes(assignmentMode);const selected=
 const directProfile=assignmentMode==='direct'?r37AssignableProfile(directAssignee,department,assigneeField):null;if(assignmentMode==='direct'&&!directProfile){standaloneSaveBusy=false;return}
 const createOwner = String(MoshApi.user?.id || '');
 function assertCurrentDraft(){
-  if(String(MoshApi.user?.id||'')!==createOwner || (packageDraft && !window.MoshCustomerPackageTasks.isCurrent(packageDraft))){
+  if(String(MoshApi.user?.id||'')!==createOwner ||
+    (sourceOrder && !window.MoshSalesOrderWork?.canCreate(sourceOrder.id)) ||
+    (packageDraft && !window.MoshCustomerPackageTasks.isCurrent(packageDraft))){
     throw new Error('تغير حساب الدخول أو الصلاحيات. أعد فتح نموذج المهمة.');
   }
 }
@@ -3253,7 +3624,7 @@ try {id = await MoshApi.reserveTaskIds();assertCurrentDraft();}
 catch(error) {standaloneSaveBusy=false;MoshApi.showError(error);return;}
 const {taskNo} = taskIdentity(id);
 let attachmentMetadata=[];try{attachmentMetadata=await persistStandaloneAttachments(id);}catch(err){standaloneSaveBusy=false;alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر حفظ المرفقات. جرّب مرة ثانية.'))??(window.MoshLanguage.uiCaption('تعذر حفظ المرفقات. جرّب مرة ثانية.',"Try again.")))):(window.MoshLanguage?.english('تعذر حفظ المرفقات. جرّب مرة ثانية.') ?? 'تعذر حفظ المرفقات. جرّب مرة ثانية.'))));return;}
-const newTask={id,number:taskNo,taskNo,salesOrderId:sourceOrder?sourceOrder.id:null,salesOrderNo:sourceOrder?(sourceOrder.number||''):'',origin:sourceOrder?'عرض سعر موافق':'مهمة مباشرة',createdBy:currentUserDisplayName(),customer:selectedCustomer.name,customerId:selectedCustomer.id,title,description:document.getElementById('standaloneTaskDescription').value,department,assignee:assignmentMode==='direct'?directAssignee:'',assigneeId:assignmentMode==='direct'?String(directProfile.id):'',assignmentMode,employeeState:'new',reviewManager:assignmentMode==='direct'&&department!=='الإدارة'?getDirectManagerName(directAssignee,department):'',returnedForRevision:false,dueDate:document.getElementById('standaloneTaskDueDate').value,dueRule:window.MoshDeadline34?.ruleFor('standaloneTaskDueDate')||null,notes:document.getElementById('standaloneTaskNotes').value,attachments:attachmentMetadata,status:'in_progress',createdAt:activityTimestamp(),history:[{text:isCentralTasksDepartment
+const newTask={id,number:taskNo,taskNo,salesOrderId:sourceOrder?sourceOrder.id:null,salesOrderNo:sourceOrder?(sourceOrder.number||''):'',origin:sourceOrder?'أمر مبيعات':'مهمة مباشرة',createdBy:currentUserDisplayName(),customer:selectedCustomer.name,customerId:selectedCustomer.id,title,description:document.getElementById('standaloneTaskDescription').value,department,assignee:assignmentMode==='direct'?directAssignee:'',assigneeId:assignmentMode==='direct'?String(directProfile.id):'',assignmentMode,employeeState:'new',reviewManager:assignmentMode==='direct'&&department!=='الإدارة'?getDirectManagerName(directAssignee,department):'',returnedForRevision:false,dueDate:document.getElementById('standaloneTaskDueDate').value,dueRule:window.MoshDeadline34?.ruleFor('standaloneTaskDueDate')||null,notes:document.getElementById('standaloneTaskNotes').value,attachments:attachmentMetadata,status:'in_progress',createdAt:activityTimestamp(),history:[{text:isCentralTasksDepartment
 ?(sourceOrder?'تم إنشاء مهمة المبيعات وربطها بأمر المبيعات '+(sourceOrder.number||''):'تم إنشاء مهمة جديدة')+' وإضافتها إلى قسم المهمات.'
 :(sourceOrder?'تم إنشاء مهمة المبيعات وربطها بأمر المبيعات '+(sourceOrder.number||''):'تم إنشاء مهمة جديدة')+' وتحويلها إلى قسم '+department+(assignmentMode==='direct'?` وتعيينها مباشرة إلى ${directAssignee}`:' لتوزيعها من مدير القسم'),time:activityTimestamp(),by:currentUserDisplayName()
 }]
@@ -3283,6 +3654,7 @@ try{
     } else savedTask = MoshApi.acceptCreatedTask(savedTask,createOwner);
   }
 }catch(error){
+  if(sourceOrder && Number(error?.status)===409)void window.MoshSalesOrderWork?.mount(getQ());
   standaloneSaveBusy=false;
   if(typeof MoshApi?.showError==='function')MoshApi.showError(error);else alert((window.MoshLanguage?window.MoshLanguage.uiPlain(((error?.message)||(((window.MoshLanguage?.english('تعذر إنشاء المهمة.'))??(window.MoshLanguage.uiCaption('تعذر إنشاء المهمة.',"The mission could not be set up.")))))):(error?.message||(window.MoshLanguage?.english('تعذر إنشاء المهمة.') ?? 'تعذر إنشاء المهمة.'))));
   return;
@@ -3569,15 +3941,18 @@ changed=true;}
 });if(changed)save();return changed;}
 function getSubTaskProgress(parentId,subs=getSubTasks(parentId)){return{total:subs.length,done:subs.filter(isPackageSubTaskDone).length
 };}
-function getSalesTaskForOrder(orderId){return(state.salesTasks||[]).find(t=>!t.parentTaskId && String(t.salesOrderId)===String(orderId));}
-function openSalesTaskModal(){const q=getSavedQ();if(!q || q.status!=='order' || currentSalesMode!=='orders')return;if(getSalesTaskForOrder(q.id))return;openStandaloneTaskModal(q.id);}
+function openSalesTaskModal(){
+ const q=getSavedQ();
+ if(q?.status!=='order'||!window.MoshSalesOrderWork?.canCreate(q.id))return;
+ openStandaloneTaskModal(q.id);
+}
 function cancelSalesTaskModal(){setDirtyState(false);closeModal('salesTaskModal');}
 let salesTaskSaving = false;
 async function saveSalesTask() {
   if (salesTaskSaving || (window.MoshDeadline34 && !MoshDeadline34.ready('taskDueDate'))) return;
   const q = getSavedQ();
   const title = document.getElementById('taskTitle').value.trim();
-  if (!q || q.status !== 'order' || !title || getSalesTaskForOrder(q.id)) return;
+  if (!q || q.status !== 'order' || !title || !window.MoshSalesOrderWork?.canCreate(q.id)) return;
   const customer = orderTaskCustomer(q);
   if (!customer) {
     MoshApi.showError(new Error('حدّد العميل في أمر المبيعات أولاً.'));
@@ -3601,7 +3976,7 @@ async function saveSalesTask() {
   salesTaskSaving = true;
   try {
     const identity = taskIdentity(await MoshApi.reserveTaskIds());
-    if (getSavedQ()?.id !== q.id || getSalesTaskForOrder(q.id)) return;
+    if (getSavedQ()?.id !== q.id || !window.MoshSalesOrderWork?.canCreate(q.id)) return;
     pushAppUndo();
     state.salesTasks.push({...draft, ...identity});
     await save();
@@ -4606,7 +4981,7 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
 ?`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishPackageSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(t.parentTaskId)},'${containerId}','${department}')"><span data-mosh-language-label="Approve and Complete Subservice"><span data-mosh-arabic-source>اعتماد وإنهاء الخدمة الفرعية</span></span></button>`
 :isPackageParent
 ?`<span class="workflow-status review"><span data-mosh-language-label="Close packages and send them for billing from Accounting."><span data-mosh-arabic-source>إغلاق الباقة وإرسالها للفوترة يتم من المحاسبة</span></span></span>`
-:`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${t.canApproveForPublishing===true?(window.MoshManagerApprovals28?.approvalCaption?.(t)??taskViewMarkup('تحديد قرار النشر','Choose publishing decision')):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):window.MoshPersonalTask?.isPersonal(t)?(window.MoshLanguage?.markup('اعتماد وإنهاء المهمة','Approve and Complete Task')??'اعتماد وإنهاء المهمة'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
+:`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${t.canApproveForPublishing===true?(window.MoshManagerApprovals28?.approvalCaption?.(t)??taskViewMarkup('تحديد قرار النشر','Choose publishing decision')):t.pricingStatus==='sales_order'?taskViewMarkup('إنهاء التنفيذ لأمر البيع','Complete sales order work'):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):window.MoshPersonalTask?.isPersonal(t)?(window.MoshLanguage?.markup('اعتماد وإنهاء المهمة','Approve and Complete Task')??'اعتماد وإنهاء المهمة'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
   </div>
  </div>`;const activity=taskActivityStats(t);const employeeRows=taskEmployeeWorkTotals(t);return `<div class="task-manager-controls time-dashboard">
   <div class="time-head"><div><div class="time-head-title"><span data-mosh-language-label="Manage and execute task"><span data-mosh-arabic-source>إدارة وتنفيذ المهمة</span></span></div><div class="time-head-sub"><span data-mosh-language-label="Track time, assignments, and status in one place."><span data-mosh-arabic-source>متابعة الوقت، توزيع العمل، وحالة التنفيذ بشكل واضح</span></span></div></div>${taskManagerStatusBannerHtml(t)}</div>
@@ -4639,7 +5014,7 @@ function getNextSupportRequestNumber(type){const p=type==='logistics'?'LOG':'PUR
 function taskSupportRequests(taskId){return(state.supportRequests||[]).filter(r=>String(r.taskId)===String(taskId)).slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')))}
 function supportRequestSummary(r){return r?.type==='purchase'?(r.item||'طلب شراء'):(r.logisticsType||'طلب لوجستي')}
 function refreshSupportRequestBadges(){const c={purchase:0,logistics:0};(state.supportRequests||[]).forEach(r=>{if(['new','in_progress'].includes(r.status))c[r.type]=(c[r.type]||0)+1});const p=document.getElementById('purchaseRequestsBadge'),l=document.getElementById('logisticsRequestsBadge');if(p)p.textContent=c.purchase?String(c.purchase):'';if(l)l.textContent=c.logistics?String(c.logistics):''}
-function taskSupportRequestsHtml(t){const rs=taskSupportRequests(t.id);return `<div class="task-support-panel"><div class="task-support-head"><b><span data-mosh-language-label="Requests needed to complete the task"><span data-mosh-arabic-source>طلبات لإتمام المهمة</span></span></b><div class="task-support-actions"><button type="button" class="btn purchase" onclick="openSupportRequestModal(${MoshTaskUI.arg(t.id)},'purchase')"><span data-mosh-language-label="+ Purchase Request"><span data-mosh-arabic-source>+ طلب شراء</span></span></button><button type="button" class="btn logistics" onclick="openSupportRequestModal(${MoshTaskUI.arg(t.id)},'logistics')"><span data-mosh-language-label="+ Logistics Request"><span data-mosh-arabic-source>+ طلب لوجستي</span></span></button></div></div>${rs.length?`<div class="task-support-list">${rs.map(r=>`<div class="task-support-card"><div><div class="task-support-card-title"><span class="support-type-badge ${r.type}">${supportRequestTypeLabel(r.type)}</span><span>${esc(r.requestNo||'')}</span><span>${esc(supportRequestSummary(r))}</span></div><div class="muted"><span data-mosh-language-label="To"><span data-mosh-arabic-source>إلى</span></span> ${esc(r.destinationDepartment)} · ${esc(supportRequestPriorityLabel(r.priority))} · ${esc(r.neededDate||'بدون تاريخ')}${r.assignedTo?` · المسؤول: ${esc(r.assignedTo)}`:''}</div></div><div style="display:flex;align-items:center;gap:6px"><span class="support-status ${r.status}">${esc(supportRequestStatusLabel(r))}</span><button type="button" class="btn" onclick="openSupportRequestDetails('${r.id}',false)"><span data-mosh-language-label="Open"><span data-mosh-arabic-source>فتح</span></span></button></div></div>`).join('')}</div>`:'<div class="muted" style="font-size:8px"><span data-mosh-language-label="There are no purchase or logistics requests linked to this task right now."><span data-mosh-arabic-source>لا توجد طلبات شراء أو خدمات لوجستية مرتبطة بهذه المهمة حالياً.</span></span></div>'}</div>`}
+function taskSupportRequestsHtml(t){const rs=taskSupportRequests(t.id);if(window.MoshApi?.operationsRequests?.enabled&&!rs.length)return '';return `<div class="task-support-panel"><div class="task-support-head"><b><span data-mosh-language-label="Requests needed to complete the task"><span data-mosh-arabic-source>طلبات لإتمام المهمة</span></span></b><div class="task-support-actions"><button type="button" class="btn purchase" onclick="openSupportRequestModal(${MoshTaskUI.arg(t.id)},'purchase')"><span data-mosh-language-label="+ Purchase Request"><span data-mosh-arabic-source>+ طلب شراء</span></span></button><button type="button" class="btn logistics" onclick="openSupportRequestModal(${MoshTaskUI.arg(t.id)},'logistics')"><span data-mosh-language-label="+ Logistics Request"><span data-mosh-arabic-source>+ طلب لوجستي</span></span></button></div></div>${rs.length?`<div class="task-support-list">${rs.map(r=>`<div class="task-support-card"><div><div class="task-support-card-title"><span class="support-type-badge ${r.type}">${supportRequestTypeLabel(r.type)}</span><span>${esc(r.requestNo||'')}</span><span>${esc(supportRequestSummary(r))}</span></div><div class="muted"><span data-mosh-language-label="To"><span data-mosh-arabic-source>إلى</span></span> ${esc(r.destinationDepartment)} · ${esc(supportRequestPriorityLabel(r.priority))} · ${esc(r.neededDate||'بدون تاريخ')}${r.assignedTo?` · المسؤول: ${esc(r.assignedTo)}`:''}</div></div><div style="display:flex;align-items:center;gap:6px"><span class="support-status ${r.status}">${esc(supportRequestStatusLabel(r))}</span><button type="button" class="btn" onclick="openSupportRequestDetails('${r.id}',false)"><span data-mosh-language-label="Open"><span data-mosh-arabic-source>فتح</span></span></button></div></div>`).join('')}</div>`:'<div class="muted" style="font-size:8px"><span data-mosh-language-label="There are no purchase or logistics requests linked to this task right now."><span data-mosh-arabic-source>لا توجد طلبات شراء أو خدمات لوجستية مرتبطة بهذه المهمة حالياً.</span></span></div>'}</div>`}
 function openSupportRequestModal(taskId,type){const task=(state.salesTasks||[]).find(t=>String(t.id)===String(taskId));if(!task)return;supportRequestDraft={taskId:String(taskId),type:type==='logistics'?'logistics':'purchase',files:[]};const isPurchase=supportRequestDraft.type==='purchase',modal=document.getElementById('supportRequestModal'),body=document.getElementById('supportRequestFormBody');(window.MoshLanguage?window.MoshLanguage.writeUiText(document.getElementById('supportRequestModalTitle'),((isPurchase)?(window.MoshLanguage.uiCaption('طلب شراء لإتمام المهمة',"Purchase request to complete the task")):(window.MoshLanguage.uiCaption('طلب لوجستي لإتمام المهمة',"Logistics request to complete the task"))),"textContent"):(document.getElementById('supportRequestModalTitle').textContent=isPurchase?'طلب شراء لإتمام المهمة':'طلب لوجستي لإتمام المهمة'));(window.MoshLanguage?window.MoshLanguage.writeUiText(document.getElementById('supportRequestTaskMeta'),window.MoshLanguage.uiTemplate([""," · من قسم ",""],"[MOSH0] · [MOSH1] Department",[(MoshTaskUI.title(task)),(departmentDisplayName(task.department)||task.department)]),"textContent"):(document.getElementById('supportRequestTaskMeta').textContent=`${MoshTaskUI.title(task)} · من قسم ${departmentDisplayName(task.department)||task.department}`));body.innerHTML=`<div class="support-request-source"><b><span data-mosh-language-label="The task stays in its current department."><span data-mosh-arabic-source>المهمة يبقى في قسمه الحالي.</span></span></b> <span data-mosh-language-label="Only this request is sent to the department"><span data-mosh-arabic-source>هذا الطلب فقط يُرسل إلى قسم</span></span> ${(window.MoshLanguage?window.MoshLanguage.uiHtml(((isPurchase)?(window.MoshLanguage.uiCaption('المشتريات',"Purchasing")):(window.MoshLanguage.uiCaption('اللوجستيات',"Logistics")))):(isPurchase?'المشتريات':'اللوجستيات'))} <span data-mosh-language-label="and remains linked to the task."><span data-mosh-arabic-source>ويبقى مرتبطاً بالمهمة.</span></span></div><div class="support-form-grid">${isPurchase?`<div class="field"><label><span data-mosh-language-label="Requested material or service *"><span data-mosh-arabic-source>المادة / الخدمة المطلوبة *</span></span></label><input id="supportReqItem" placeholder="مثال: طباعة بروشورات، هارد ديسك..." data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;مثال: طباعة بروشورات، هارد ديسك...&quot;,&quot;Example: Brochure printing, hard drive…&quot;]}"></div><div class="field"><label><span data-mosh-language-label="Quantity *"><span data-mosh-arabic-source>الكمية *</span></span></label><input id="supportReqQty" value="1"></div><div class="field full"><label><span data-mosh-language-label="Specifications and details *"><span data-mosh-arabic-source>المواصفات والتفاصيل *</span></span></label><textarea id="supportReqDetails" rows="4"></textarea></div><div class="field"><label><span data-mosh-language-label="Estimated budget"><span data-mosh-arabic-source>ميزانية تقديرية</span></span></label><input id="supportReqBudget" placeholder="اختياري" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;اختياري&quot;,&quot;Optional&quot;]}"></div>`:`<div class="field"><label><span data-mosh-language-label="Logistics request type *"><span data-mosh-arabic-source>نوع الطلب اللوجستي *</span></span></label><select id="supportReqLogisticsType"><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Driver only&quot;]}">سائق فقط</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Driver and vehicle&quot;]}">سائق + سيارة</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Loading or unloading worker&quot;]}">عامل تحميل / تنزيل</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Multiple loading or unloading workers&quot;]}">عدة عمال تحميل / تنزيل</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Car, van, or truck&quot;]}">سيارة / فان / شاحنة</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Courier or document or parcel delivery&quot;]}">مندوب / توصيل مستندات أو طرد</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Receipt or delivery&quot;]}">استلام / تسليم</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Transfer equipment or assets&quot;]}">نقل معدات أو عهدة</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Set up a venue or hall&quot;]}">تجهيز موقع / قاعة</option><option data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Special logistics task&quot;]}">مهمة لوجستية خاصة</option></select></div><div class="field"><label><span data-mosh-language-label="Location or site"><span data-mosh-arabic-source>الموقع / المكان</span></span></label><input id="supportReqLocation"></div><div class="field full"><label><span data-mosh-language-label="Request details *"><span data-mosh-arabic-source>تفاصيل الطلب *</span></span></label><textarea id="supportReqDetails" rows="4"></textarea></div>`}<div class="field"><label><span data-mosh-language-label="Due on"><span data-mosh-arabic-source>مطلوب بتاريخ</span></span></label><input id="supportReqNeededDate" type="date"></div>${!isPurchase?`<div class="field"><label><span data-mosh-language-label="Time required"><span data-mosh-arabic-source>الوقت المطلوب</span></span></label><input id="supportReqNeededTime" type="time"></div>`:''}<div class="field"><label><span data-mosh-language-label="Priority"><span data-mosh-arabic-source>الأولوية</span></span></label><select id="supportReqPriority"><option value="normal" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Normal&quot;]}">عادي</option><option value="high" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Important&quot;]}">مهم</option><option value="urgent" data-mosh-language-attributes="{&quot;label&quot;:[null,&quot;Urgent&quot;]}">عاجل</option></select></div><div class="field full"><label><span data-mosh-language-label="Additional note"><span data-mosh-arabic-source>ملاحظة إضافية</span></span></label><input id="supportReqNote"></div><div class="field full"><label><span data-mosh-language-label="Attachments"><span data-mosh-arabic-source>مرفقات</span></span></label><button type="button" class="btn" onclick="document.getElementById('supportReqFiles').click()"><span data-mosh-language-label="Select an attachment"><span data-mosh-arabic-source>اختيار مرفق</span></span></button><input id="supportReqFiles" type="file" multiple hidden onchange="captureSupportRequestFiles(this.files)"><div id="supportReqFilesPreview" class="support-file-preview"></div></div></div>`;modal?.classList.add('show')}
 function captureSupportRequestFiles(files){supportRequestDraft.files=Array.from(files||[]);const box=document.getElementById('supportReqFilesPreview');if(box)box.innerHTML=supportRequestDraft.files.map(f=>`<span class="support-file-chip">${esc(f.name)} · ${formatAttachmentSize(f.size||0)}</span>`).join('')}
 function closeSupportRequestModal(){document.getElementById('supportRequestModal')?.classList.remove('show');supportRequestDraft={taskId:null,type:'purchase',files:[]}}
@@ -5191,7 +5566,7 @@ function renderSalesTasks(){const box=document.getElementById('salesTasksContain
    ${t.status==='in_progress'&&t.pricingStatus!=='pending'&&!window.MoshTaskFollowUp?.blocksCompletion?.(t)&&!window.MoshSocialSubtask?.pending?.(t)?`<div class="sales-task-actions">
      <select id="taskDept_${t.id}">${salesTaskDepartments.map(d=>`<option value="${d}" ${d===t.department?'selected':''}${window.MoshLanguage?.translatedAttributes("label",departmentDisplayName(d),null)??""}>${departmentDisplayName(d)}</option>`).join('')}</select>
      <button class="btn" onclick="transferSalesTask(${MoshTaskUI.arg(t.id)})"><span data-mosh-language-label="Transfer to department"><span data-mosh-arabic-source>تحويل للقسم</span></span></button>
-     <button class="btn primary" onclick="finishSalesTask(${MoshTaskUI.arg(t.id)})">${t.canApproveForPublishing===true?(window.MoshManagerApprovals28?.approvalCaption?.(t)??taskViewMarkup('تحديد قرار النشر','Choose publishing decision')):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('إنهاء وإرسال للمتابعة',"Finish and send for follow-up")):(window.MoshLanguage.uiCaption('إنهاء وإرسال للفوترة',"Finish and send for billing")))):(taskFinishesToFollowUp(t)?'إنهاء وإرسال للمتابعة':'إنهاء وإرسال للفوترة'))}</button>
+     <button class="btn primary" onclick="finishSalesTask(${MoshTaskUI.arg(t.id)})">${t.canApproveForPublishing===true?(window.MoshManagerApprovals28?.approvalCaption?.(t)??taskViewMarkup('تحديد قرار النشر','Choose publishing decision')):t.pricingStatus==='sales_order'?taskViewMarkup('إنهاء التنفيذ لأمر البيع','Complete sales order work'):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('إنهاء وإرسال للمتابعة',"Finish and send for follow-up")):(window.MoshLanguage.uiCaption('إنهاء وإرسال للفوترة',"Finish and send for billing")))):(taskFinishesToFollowUp(t)?'إنهاء وإرسال للمتابعة':'إنهاء وإرسال للفوترة'))}</button>
    </div>`:''}
    <div style="margin-top:10px">${(t.history||[]).slice().reverse().map(h=>`<div class="message"><div class="meta">${esc(h.time)}</div>${MoshTaskUI.historyMarkup(h.text)}</div>`).join('')}</div>
   </div>`).join(''):'<div class="empty"><span data-mosh-language-label="There are no tasks yet."><span data-mosh-arabic-source>لا يوجد مهام حتى الآن.</span></span></div>';}
@@ -5210,7 +5585,7 @@ changed=true;}
 function billingDecisionAllowed(t,mode){
  if(!t||t.status!=='awaiting_invoice'||['open','pending'].includes(t.pricingStatus))return false;
  if(t.pricingStatus==='free')return mode==='no_invoice';
- if(t.pricingStatus==='approved')return mode==='invoiced'&&!!t.approvedInvoiceId;
+ if(t.pricingStatus==='approved'||t.pricingStatus==='sales_order')return mode==='invoiced'&&!!t.approvedInvoiceId;
  return true;
 }
 function billingDecisionButtons(t){
@@ -5218,6 +5593,8 @@ function billingDecisionButtons(t){
  let actions='';
  if(billingDecisionAllowed(t,'invoiced'))actions+=button('invoiced','تمت الفوترة','Billed','primary');
  if(billingDecisionAllowed(t,'no_invoice'))actions+=button('no_invoice','غير بحاجة للفوترة','Billing not required','billing-no-invoice');
+ if(t.pricingStatus==='sales_order'&&!t.approvedInvoiceId&&window.MoshSalesOutlook?.available())
+  actions+='<button type="button" class="btn primary r35-ui-navigation" onclick="event.stopPropagation();MoshSalesOutlook.open()">'+taskViewMarkup('المبيعات المتوقعة','Sales outlook')+'</button>';
  if(t.pricingStatus==='approved'&&!t.approvedInvoiceId&&window.MoshSalesTaskBilling?.available(true))
   actions+='<button type="button" class="btn primary r35-ui-navigation" onclick="event.stopPropagation();MoshSalesTaskBilling.open(true)">'+taskViewMarkup('فوترة المهام','Task billing')+'</button>';
  return actions;
@@ -5275,7 +5652,6 @@ function renderBillingTasks(){const rows=document.getElementById('billingTaskRow
   <td><div class="billing-row-actions">${billingDecisionButtons(t)}</div></td>
  </tr>`).join('');empty.style.display=result.total?'none':'block';let host=document.getElementById('billingTasksPagerHost');if(!host){host=document.createElement('div');host.id='billingTasksPagerHost';rows.closest('.panel')?.appendChild(host)}
 if(host)host.innerHTML=appListPagerHtml('billingtasks',result,{placeholder:'بحث في مهام بانتظار الفوترة...'});}
-function getOrderBillingStatus(orderId){const tasks=(state.salesTasks||[]).filter(t=>!t.parentTaskId&&String(t.salesOrderId)===String(orderId));if(!tasks.length)return '';if(tasks.some(t=>t.status==='awaiting_invoice'))return 'بانتظار الفوترة';if(tasks.every(t=>['archived_invoiced','invoiced'].includes(t.status)))return 'تمت الفوترة';if(tasks.every(t=>t.status==='archived_no_invoice'))return 'غير بحاجة للفوترة';if(tasks.every(t=>['archived_invoiced','archived_no_invoice','invoiced'].includes(t.status)))return 'مغلقة محاسبيًا';return 'مهمة مبيعات قيد التنفيذ';}
 function createInvoice(){pushAppUndo();const q=getSavedQ();if(!q||q.invoiceCreated)return;const t=quoteTotals(q);const id=state.invoices.length+1;state.invoices.push({id,number:'INV/'+String(id).padStart(5,'0'),customer:q.customer,source:q.number,total:t.total,status:'مسودة'});q.invoiceCreated=true;q.chatter.push({who:'النظام',text:'تم إنشاء فاتورة عميل مسودة من أمر المبيعات.',time:activityTimestamp()});appendFollowupLog(q,'تم إنشاء فاتورة عميل مسودة من أمر المبيعات.','salesFollowup');save();workingQuote=null;openQuote(q.id,false)
 }
 function renderInvoices(){renderDepartmentTasks('المحاسبة','accountingDepartmentTasks');renderBillingTasks();const rows=document.getElementById('invoiceRows'),empty=document.getElementById('invoiceEmpty'),allInvoices=state.invoices||[],result=filterAndPageAppList('invoices',allInvoices,i=>[i.number,i.customer,i.source,i.status,i.total].join(' ')),invoices=result.items;rows.innerHTML=invoices.map(i=>`<tr><td>${i.number}</td><td>${esc(i.customer)}</td><td>${i.source}</td><td>${money(i.total)}</td><td><span class="status draft">${i.status}</span></td></tr>`).join('');empty.style.display=result.total?'none':'block';let host=document.getElementById('invoicePagerHost');if(!host){host=document.createElement('div');host.id='invoicePagerHost';rows.closest('.panel')?.appendChild(host)}if(host)host.innerHTML=appListPagerHtml('invoices',result,{placeholder:'بحث بالفاتورة أو العميل...'});document.getElementById('invCount').innerText=allInvoices.length;document.getElementById('arTotal').innerText=money(allInvoices.reduce((a,b)=>a+b.total,0))}
@@ -5400,96 +5776,52 @@ const filtered=accountingPackageStatusFilter==='all'
      </div>`}
  </div>`;}
 const _v175RenderInvoices=renderInvoices;renderInvoices=function(){_v175RenderInvoices();if(document.getElementById('accountingPackagesContent')?.style.display==='block'){renderAccountingPackages();}
-};async function saveQuotePdf(){
- const q=getSavedQ(),t=quoteTotals(q),account=window.MoshApi?.user?.id;
- // Only the legacy export path uses these libraries.
- const finish=window.MoshPages.beginLoading();
+};
+// Every quote entry point uses the same preview. There is no separate export
+// path that can bypass the stationery controller's approval and version check.
+function previewQuote(){
+ const quote=quoteForOutput();
+ if(!quote)return;
+ const snapshot=JSON.parse(JSON.stringify(quote));
+ if(validateQuoteDiscounts(snapshot))return window.MoshSalesStationery?.previewQuote(snapshot);
+}
+function quoteForOutput(){
+ // Confirmed orders are immutable. Re-reading their disabled inputs would
+ // introduce today's defaults on older orders that never stored those fields.
+ const draft=getQ(),saved=getSavedQ();
+ return draft?.status==='order'&&saved?.status==='order'&&draft.id===saved.id
+   ?saved:syncQuoteFormToWorking();
+}
+function saveQuotePdf(){
+ return getQ()?previewQuote():window.MoshSalesStationery?.previewQuote(getSavedQ());
+}
+function savePreviewPdf(){return previewQuote()}
+async function sendPreviewWhatsApp(){
+ const quote=quoteForOutput();
+ const review=window.MoshQuoteReview;
+ if(!quote||!review?.canRelease(quote))return false;
+ const snapshot=JSON.parse(JSON.stringify(quote));
+ if(!validateQuoteDiscounts(snapshot))return false;
+ // Keep the user gesture for browsers that block opening a tab after an await.
+ const tab=window.open('about:blank','_blank');
+ if(!tab)return false;
+ tab.opener=null;
  try{
-  await Promise.all(['vendor/html2canvas.min.js','vendor/jspdf.umd.min.js'].map(window.MoshPages.loadScript));
-  if(!window.html2canvas||!window.jspdf)throw new Error('PDF tools unavailable');
- }catch(error){
-  alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.'))??(window.MoshLanguage.uiCaption('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.',"Make sure the Internet's connected and then try again.")))):(window.MoshLanguage?.english('تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.') ?? 'تعذر تحميل أداة إنشاء PDF. تأكد أن الإنترنت متصل ثم جرّب مرة ثانية.'))));return;}
- finally{finish();}
- if(account!==window.MoshApi?.user?.id)return;
- const holder=document.createElement('div');holder.style.position='fixed';holder.style.left='-99999px';holder.style.top='0';holder.style.width='794px';holder.style.background='#fff';holder.style.color='#222';holder.style.padding='42px';holder.style.fontFamily='Arial, sans-serif';holder.style.direction='rtl';holder.innerHTML=`
-    <div style="display:flex;justify-content:space-between;gap:20px;align-items:flex-start">
-      <div>
-        <div style="font-size:30px;font-weight:900">MOSH GROUP</div>
-        <div style="color:#666;margin-top:4px"><span data-mosh-language-label="Quotation"><span data-mosh-arabic-source>عرض سعر</span></span> ${q.number}</div>
-      </div>
-      <div style="text-align:right">
-        <div style="font-weight:700">${esc(q.customer)}</div>
-        <div style="color:#666">${esc(q.invoiceAddress||'')}</div>
-      </div>
-    </div>
+   if(!await review.authorizeOutput(snapshot)||!review.canRelease(quote)||quoteForOutput()!==quote){
+     tab.close();return false;
+   }
+   const total=quoteTotals(snapshot).total;
+   const msg=`مرحباً،
+عرض السعر ${snapshot.number} من MOSH GROUP
 
-    <div style="margin:28px 0 18px;border-top:1px solid #ddd;padding-top:18px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
-      <div><b><span data-mosh-language-label="Expiration Date"><span data-mosh-arabic-source>تاريخ الانتهاء</span></span></b><br>${q.expiration||'-'}</div>
-      <div><b><span data-mosh-language-label="Payment terms"><span data-mosh-arabic-source>شروط السداد</span></span></b><br>${esc(q.paymentTerms||'-')}</div>
-      <div><b><span data-mosh-language-label="Handover Date"><span data-mosh-arabic-source>تاريخ التسليم</span></span></b><br>${q.deliveryDate||'-'}</div>
-    </div>
+العميل: ${snapshot.customer || '-'}
+الإجمالي: ${money(total,snapshot.quoteBuilder?.currency??snapshot.currency)} ${snapshot.quoteBuilder?.currency||snapshot.currency||''}
 
-    <table style="width:100%;border-collapse:collapse">
-      <thead>
-        <tr>
-          <th style="border-bottom:1px solid #ccc;padding:10px;text-align:right"><span data-mosh-language-label="Service"><span data-mosh-arabic-source>الخدمة</span></span></th>
-          <th style="border-bottom:1px solid #ccc;padding:10px;text-align:right"><span data-mosh-language-label="Description"><span data-mosh-arabic-source>الوصف</span></span></th>
-          <th style="border-bottom:1px solid #ccc;padding:10px;text-align:right"><span data-mosh-language-label="Quantity"><span data-mosh-arabic-source>الكمية</span></span></th>
-          <th style="border-bottom:1px solid #ccc;padding:10px;text-align:right"><span data-mosh-language-label="Unit price"><span data-mosh-arabic-source>سعر الوحدة</span></span></th>
-          <th style="border-bottom:1px solid #ccc;padding:10px;text-align:right"><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></th>
-        </tr>
-      </thead>
-      <tbody>
-        ${q.lines.filter(l=>l.type==='product').map(l=>`
-          <tr>
-            <td style="border-bottom:1px solid #eee;padding:10px">${esc(l.product)}</td>
-            <td style="border-bottom:1px solid #eee;padding:10px">${esc(l.description)}</td>
-            <td style="border-bottom:1px solid #eee;padding:10px">${l.qty}</td>
-            <td style="border-bottom:1px solid #eee;padding:10px">${money(l.price)}</td>
-            <td style="border-bottom:1px solid #eee;padding:10px">${money(l.qty*l.price*(1-l.discount/100)*(1+l.tax/100))}</td>
-          </tr>`).join('')}
-      </tbody>
-    </table>
-
-    <div style="margin-top:28px;text-align:left;font-size:22px;font-weight:800"><span data-mosh-language-label="Total:"><span data-mosh-arabic-source>الإجمالي:</span></span> ${money(t.total)}</div>
-    <div style="margin-top:38px;line-height:1.8">${esc(q.notes||'').replace(/\n/g,'<br>')}</div>
-  `;document.body.appendChild(holder);
-html2canvas(holder,{scale:2,backgroundColor:'#ffffff'}).then(canvas=>{const imgData=canvas.toDataURL('image/jpeg',0.95);const{jsPDF}=window.jspdf;const pdf=new jsPDF('p','mm','a4');const pageW=210;const pageH=297;const margin=10;const imgW=pageW-margin*2;const imgH=canvas.height*imgW/canvas.width;let y=margin;let remaining=imgH;pdf.addImage(imgData,'JPEG',margin,y,imgW,imgH);remaining-=pageH-margin*2;while(remaining>0){pdf.addPage();y=margin-(imgH-remaining);pdf.addImage(imgData,'JPEG',margin,y,imgW,imgH);remaining-=pageH-margin*2;}
-pdf.save(`${q.number}-${(q.customer||'quotation').replace(/[\\/:*?"<>|]/g,'-')}.pdf`);holder.remove();}).catch(err=>{holder.remove();alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('صار خطأ أثناء إنشاء PDF.'))??(window.MoshLanguage.uiCaption('صار خطأ أثناء إنشاء PDF.',"It became a mistake during the establishment of PDF.")))):(window.MoshLanguage?.english('صار خطأ أثناء إنشاء PDF.') ?? 'صار خطأ أثناء إنشاء PDF.'))));console.error(err);});}
-function previewQuote(){const q=syncQuoteFormToWorking();if(!q)return;const t=quoteTotals(q),template=getQuoteTemplateOption(q.template),style=template?.style||'official',compact=style==='compact',detailed=style==='detailed';document.getElementById('previewContent').innerHTML=`<div class="preview-paper">
- <div style="display:flex;justify-content:space-between"><div><h1>MOSH GROUP</h1><div>${(window.MoshLanguage?window.MoshLanguage.uiHtml(((q.status==='order')?(window.MoshLanguage.uiCaption('عرض سعر موافق',"Approved Quotation")):(((q.status==='cancel')?(window.MoshLanguage.uiCaption('عرض سعر ملغي',"Canceled Quotation")):(window.MoshLanguage.uiCaption('عرض سعر',"Quotation")))))):(q.status==='order'?'عرض سعر موافق':q.status==='cancel'?'عرض سعر ملغي':'عرض سعر'))} ${q.number}</div><div style="color:#777;font-size:12px">${esc(template?.name||'')}</div></div><div><b>${esc(q.customer)}</b><br>${detailed?customerInfoMarkup(q.customerInfo||findCustomer(q.customer)):esc((q.customerInfo&&q.customerInfo.billingAddress)||'')}</div></div>
- <hr style="margin:25px 0;border:0;border-top:1px solid #ddd">
- ${compact?'':`<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px"><div><b><span data-mosh-language-label="Quotation date"><span data-mosh-arabic-source>تاريخ العرض</span></span></b><br>${esc(q.deliveryDate||'—')}</div><div><b><span data-mosh-language-label="Handover Date"><span data-mosh-arabic-source>تاريخ التسليم</span></span></b><br>${esc(q.expiration||'—')}</div><div><b><span data-mosh-language-label="Sales representative"><span data-mosh-arabic-source>المندوب</span></span></b><br>${esc(q.salesperson||'—')}</div></div>`}
- <table><thead><tr><th><span data-mosh-language-label="Service"><span data-mosh-arabic-source>الخدمة</span></span></th>${compact?'':'<th><span data-mosh-language-label="Description"><span data-mosh-arabic-source>الوصف</span></span></th>'}<th><span data-mosh-language-label="Quantity"><span data-mosh-arabic-source>الكمية</span></span></th><th><span data-mosh-language-label="Unit price"><span data-mosh-arabic-source>سعر الوحدة</span></span></th><th><span data-mosh-language-label="Total"><span data-mosh-arabic-source>الإجمالي</span></span></th></tr></thead><tbody>
- ${(()=>{let lastService='';return q.lines.map(l=>{const colspan=compact?4:5;if(l.type==='note')return `<tr><td colspan="${colspan}"><div style="background:#f6f1e4;padding:8px">${esc(l.description)}</div></td></tr>`;if(l.type==='section')return `<tr><td colspan="${colspan}" style="font-weight:700">${esc(l.description)}</td></tr>`;lastService=l.product||lastService;return `<tr><td>${esc(l.product)}</td>${compact?'':`<td>${esc(l.description)}</td>`}<td>${l.qty}</td><td>${money(l.price)}</td><td>${money(l.qty*l.price*(1-l.discount/100)*(1+l.tax/100))}</td></tr>`}).join('')})()}
- </tbody></table>
- <div style="margin-top:25px;text-align:left"><h2><span data-mosh-language-label="Total:"><span data-mosh-arabic-source>الإجمالي:</span></span> ${money(t.total)}</h2></div>
- ${q.notes?`<div style="margin-top:30px">${esc(q.notes).replace(/\n/g,'<br>')}</div>`:''}
- </div>`;document.getElementById('previewModal').classList.add('show')
+يرجى مراجعة عرض السعر والتواصل معنا لأي استفسار.`;
+   tab.location.replace('https://wa.me/?text='+encodeURIComponent(msg));
+   return true;
+ }catch(error){tab.close();window.MoshApi?.showError(error);return false;}
 }
-async function savePreviewPdf(){const q=getQ();const preview=document.querySelector('#previewContent .preview-paper');if(!preview){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('افتح المعاينة أولاً.'))??(window.MoshLanguage.uiCaption('افتح المعاينة أولاً.',"Open the eyes first.")))):(window.MoshLanguage?.english('افتح المعاينة أولاً.') ?? 'افتح المعاينة أولاً.'))));return;}
-try{const width = 900;const clone = preview.cloneNode(true);clone.style.width =(width-80)+ 'px';clone.style.minHeight = '0';clone.style.padding = '40px';clone.style.margin = '0';clone.style.background = '#ffffff';clone.style.color = '#222222';clone.style.fontFamily = 'Arial, sans-serif';clone.style.direction = 'rtl';const wrapper = document.createElement('div');wrapper.setAttribute('xmlns','http://www.w3.org/1999/xhtml');wrapper.style.width = width + 'px';wrapper.style.background = '#ffffff';wrapper.appendChild(clone);wrapper.style.position='fixed';wrapper.style.left='-99999px';wrapper.style.top='0';document.body.appendChild(wrapper);const height = Math.max(wrapper.scrollHeight + 20,700);const serialized = new XMLSerializer().serializeToString(wrapper);wrapper.remove();const svg = `
-      <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-        <foreignObject width="100%" height="100%">
-          ${serialized}
-        </foreignObject>
-      </svg>`;const svgBlob = new Blob([svg],{type:'image/svg+xml;charset=utf-8'});const svgUrl = URL.createObjectURL(svgBlob);const img = new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=svgUrl;});const scale = 1.7;const canvas = document.createElement('canvas');canvas.width = Math.round(width*scale);canvas.height = Math.round(height*scale);const ctx = canvas.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.scale(scale,scale);ctx.drawImage(img,0,0,width,height);URL.revokeObjectURL(svgUrl);const jpegDataUrl = canvas.toDataURL('image/jpeg',0.92);const jpegBytes = dataUrlToUint8Array(jpegDataUrl);const pdfBlob = makePdfFromJpeg(jpegBytes,canvas.width,canvas.height);const url = URL.createObjectURL(pdfBlob);const a=document.createElement('a');a.href=url;const safeClient=(q.customer||'عرض-سعر').replace(/[\\/:*?"<>|]/g,'-');a.download=`${q.number}-${safeClient}.pdf`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),3000);}catch(err){console.error(err);alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذّر إنشاء ملف PDF في هذا المتصفح. جرّب إصداراً حديثاً من Chrome أو Safari.'))??(window.MoshLanguage.uiCaption('تعذّر إنشاء ملف PDF في هذا المتصفح. جرّب إصداراً حديثاً من Chrome أو Safari.',"It is not possible to create a PDF file in this browser.")))):(window.MoshLanguage?.english('تعذّر إنشاء ملف PDF في هذا المتصفح. جرّب إصداراً حديثاً من Chrome أو Safari.') ?? 'تعذّر إنشاء ملف PDF في هذا المتصفح. جرّب إصداراً حديثاً من Chrome أو Safari.'))));}
-}
-function dataUrlToUint8Array(dataUrl){const base64=dataUrl.split(',')[1];const binary=atob(base64);const bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return bytes;}
-function makePdfFromJpeg(jpegBytes,imgW,imgH){const encoder=new TextEncoder();const parts=[];const offsets=[0];let length=0;function pushText(txt){const b=encoder.encode(txt);parts.push(b);length+=b.length;}
-function pushBytes(b){parts.push(b);length+=b.length;}
-function obj(n,bodyStart,streamBytes=null,bodyEnd=''){offsets[n]=length;pushText(`${n} 0 obj\n${bodyStart}`);if(streamBytes){pushText(`\nstream\n`);pushBytes(streamBytes);pushText(`\nendstream`);}
-pushText(`${bodyEnd}\nendobj\n`);}
-const pageW=595.28,pageH=841.89;const margin=28;const maxW=pageW-margin*2,maxH=pageH-margin*2;const ratio=Math.min(maxW/imgW,maxH/imgH);const drawW=imgW*ratio,drawH=imgH*ratio;const x=(pageW-drawW)/2,y=(pageH-drawH)/2;pushText('%PDF-1.3\n%\xE2\xE3\xCF\xD3\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');obj(3,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>`);const content=`q\n${drawW.toFixed(2)} 0 0 ${drawH.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm\n/Im0 Do\nQ`;const contentBytes=encoder.encode(content);obj(4,`<< /Length ${contentBytes.length} >>`,contentBytes);offsets[5]=length;pushText(`5 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);pushBytes(jpegBytes);pushText('\nendstream\nendobj\n');const xrefStart=length;pushText('xref\n0 6\n');pushText('0000000000 65535 f \n');for(let i=1;i<=5;i++){pushText(String(offsets[i]).padStart(10,'0')+' 00000 n \n');}
-pushText(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);return new Blob(parts,{type:'application/pdf'});}
-function sendPreviewWhatsApp(){saveQuoteForm();const q=getQ();const t=quoteTotals(q);const msg =
-`مرحباً،
-مرفق لكم عرض السعر ${q.number} من MOSH GROUP.
-
-العميل: ${q.customer || '-'}
-الإجمالي: ${money(t.total)}
-
-يرجى مراجعة عرض السعر والتواصل معنا لأي استفسار.`;const url='https://wa.me/?text='+encodeURIComponent(msg);window.open(url,'_blank');}
 function closeModal(id){document.getElementById(id).classList.remove('show')}
 function toggleActivities(){const panel=document.getElementById('activitiesPanel');if(!panel)return;panel.classList.toggle('open');const btn=panel.querySelector('.activity-toggle');if(btn)(window.MoshLanguage?window.MoshLanguage.writeUiText(btn,((panel.classList.contains('open'))?(window.MoshLanguage.uiCaption('طي ▲',"Collapse ▲")):(window.MoshLanguage.uiCaption('فتح ▼',"Open ▼"))),"textContent"):(btn.textContent=panel.classList.contains('open')?'طي ▲':'فتح ▼'));}
 function addFollowupNote(){setDirtyState(true);const q=getQ();if(!q)return;pushQuoteUndo();q.followupNotes=q.followupNotes||[];document.querySelectorAll('.followup-note textarea').forEach((el,i)=>{if(q.followupNotes[i])q.followupNotes[i].text=el.value;});q.followupNotes.push({text:'',time:activityTimestamp(),by:currentUserDisplayName()});openQuote(q.id,false,true);setTimeout(()=>{const notes=document.querySelectorAll('.followup-note textarea');if(notes.length)notes[notes.length-1].focus();},0);}

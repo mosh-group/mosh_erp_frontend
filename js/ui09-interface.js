@@ -378,7 +378,12 @@ function departmentHeaderActions(){
  }
  if(app==='sales')action('billing','فوترة مهام المبيعات','Sales Task Billing',()=>window.MoshSalesTaskBilling?.available(),()=>window.MoshSalesTaskBilling.open());
  if(app==='admin')action('taskPricing','اعتماد أسعار المهام','Approve task prices',()=>window.MoshTaskPricing?.available(),()=>window.MoshTaskPricing.open());
+ if(app==='admin')action('customerAssignments','توزيع العملاء','Assign customers',()=>{
+  const u=window.MoshApi?.user;
+  return !!u?.id&&u.active!==false&&!u.mustChange&&u.canManageCustomerAssignments===true&&!!window.MoshCustomerContacts?.open;
+ },()=>window.MoshCustomerContacts.open('',null,true));
  if(app==='accounting'){
+  action('salesOutlook','المبيعات المتوقعة','Sales outlook',()=>window.MoshSalesOutlook?.available(),()=>window.MoshSalesOutlook.open());
   action('approvedBilling','فوترة المهام','Task billing',()=>window.MoshSalesTaskBilling?.available(true),()=>window.MoshSalesTaskBilling.open(true));
   action('packageBilling','فوترة الباقات','Package billing',()=>window.MoshApi?.user?.customerPackagePermissions?.bill===true&&!!window.MoshCustomerPackages?.openBilling,()=>window.MoshCustomerPackages.openBilling());
   action('publishingCardReport','تقرير بطاقات الدفع','Payment card report',()=>window.MoshPublishingCards?.available(true),()=>window.MoshPublishingCards.open(true));

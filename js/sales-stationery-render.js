@@ -10,7 +10,6 @@
     if (!Number.isFinite(n)) throw Error('تحقّق من الكميات والأسعار قبل الطباعة.');
     return n;
   };
-  const money = n => number(n).toLocaleString('en-US', {maximumFractionDigits:2});
   const date = s => {
     const v = text(s), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
     return m ? [m[3],m[2],m[1]].join('/') : v;
@@ -113,13 +112,18 @@
     details(meta);y+=20;
 
     const lines=Array.isArray(d.lines)?d.lines:[];
+    // Both the sheet and the PDF use the same per-line allocations as the
+    // editor. The rounded percentage retained for older invoices is lossy.
+    const amounts=!contract&&d.discountMode?quoteTotals(d):null;
+    if(amounts?.error)throw Error(amounts.error[0]);
+    const value=n=>number(n).toLocaleString('en-US',{maximumFractionDigits:currency(d)==='JOD'?3:2});
     let subtotal=0,tax=0;
-    const showDiscount=!contract&&lines.some(l=>number(l.discount)!==0);
+    const showDiscount=amounts?amounts.discount>0:!contract&&lines.some(l=>number(l.discount)!==0);
     const showTax=!contract&&lines.some(l=>number(l.tax)!==0);
     // Split oversized cells by visual line. Reprint column names after every break.
     function services(rows,optional=false){
       const extras=[];
-      if(!optional&&showDiscount)extras.push(['حسم %',67]);
+      if(!optional&&showDiscount)extras.push(amounts?['الحسم',92]:['حسم %',67]);
       if(!optional&&showTax)extras.push(['ضريبة %',72]);
       const columns=[['م',41],['الخدمة',158],['التفاصيل',315-extras.reduce((n,c)=>n+c[1],0)],['الكمية',74],
         ['سعر الوحدة',125],...extras,['الإجمالي',131]];
@@ -131,20 +135,21 @@
         y+=39;
       }
       space(130);head();
-      for(const l of rows){
+      for(const [index,l] of rows.entries()){
         const note=!contract&&!optional&&['note','section'].includes(l.type),strong=l.type==='section';
         const widths=note?[span]:columns.map(c=>c[1]);
         let cells;
         if(note)cells=[l.description];
         else{
           const qty=number(l.qty),price=number(l.price);
+          const part=!optional&&amounts?.rows[index];
           const discount=contract||optional?0:number(l.discount);
-          const net=qty*price*(1-discount/100),vat=optional||contract?0:net*number(l.tax)/100;
+          const net=part?part.net:qty*price*(1-discount/100),vat=optional||contract?0:net*number(l.tax)/100;
           if(!optional){subtotal+=net;tax+=vat;}
-          cells=[++serial,contract?l.service:l.product,l.description,text(l.qty),money(price)];
-          if(!optional&&showDiscount)cells.push(number(l.discount));
+          cells=[++serial,contract?l.service:l.product,l.description,text(l.qty),value(price)];
+          if(!optional&&showDiscount)cells.push(part?value(part.discount):number(l.discount));
           if(!optional&&showTax)cells.push(number(l.tax));
-          cells.push(money(net+vat));
+          cells.push(value(part?part.total:net+vat));
         }
         const wrapped=cells.map((v,i)=>breakLines(ctx,v,widths[i]-15,18.5,strong));
         const max=Math.max(...wrapped.map(a=>a.length));
@@ -167,12 +172,17 @@
       if(!rows.length){box(L,y,span,45);write('لا توجد بنود',W/2,y+22);y+=45;}
     }
     services(lines);
+    if(amounts){subtotal=amounts.subtotal;tax=amounts.tax;}
     if(contract)tax=subtotal*number(d.taxRate)/100;
     const unit=currency(d);
-    space(tax?171:94);
-    if(tax)details([['قبل الضريبة',money(subtotal)],['الضريبة'+(contract?' ('+number(d.taxRate)+'%)':''),money(tax)]]);
+    space(tax||amounts?.discount?171:94);
+    if(amounts?.discount){
+      details([['قيمة الخدمات',value(amounts.gross)],
+        [d.discountMode==='total'?'حسم العرض':'إجمالي الحسم',value(amounts.discount)],
+        ['قبل الضريبة',value(subtotal)],['الضريبة',value(tax)]]);
+    }else if(tax)details([['قبل الضريبة',value(subtotal)],['الضريبة'+(contract?' ('+number(d.taxRate)+'%)':''),value(tax)]]);
     band((contract?'قيمة العقد':'المبلغ الإجمالي')+(unit==='SYP'?' بالليرة السورية الجديدة':unit?' · '+unit:''));
-    box(L,y,span,51);write(money(subtotal+tax),W/2,y+26,29,true);y+=69;
+    box(L,y,span,51);write(value(amounts?amounts.total:subtotal+tax),W/2,y+26,29,true);y+=69;
     if(!contract){
       if(Array.isArray(d.optional)&&d.optional.length){services(d.optional,true);y+=18;}
       if(text(d.paymentTerms)||text(d.notes)){

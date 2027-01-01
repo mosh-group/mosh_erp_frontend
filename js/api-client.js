@@ -43,6 +43,19 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   }
   let sessionBlocked = false;
   document.addEventListener?.('mosh:session-expired', () => { sessionBlocked = true; });
+  // Compare with the scope that populated this workspace. Profile edits can
+  // replace api.user independently of the records and editors already open.
+  let salesCustomerRevision, staleSalesCustomers = null;
+  api.checkSalesCustomerRevision = function (revision) {
+    if (!ready || !api.user?.id || sessionBlocked || revision === undefined ||
+        salesCustomerRevision === undefined || revision === salesCustomerRevision) return;
+    if (!staleSalesCustomers) {
+      staleSalesCustomers = Object.assign(new Error('تغيّر العملاء الموكّلون إليك.'), {reason:'sales_customers_changed'});
+      discardPreparedDepartments();
+      document.dispatchEvent(new CustomEvent('mosh:sales-customers-changed'));
+    }
+    throw staleSalesCustomers;
+  };
   function accountChanged(blockSession = true) {
     if (blockSession && !sessionBlocked) {
       sessionBlocked = true;
@@ -53,6 +66,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   function assertRequestAccount(expected) {
     if (expected && expected !== accountId()) throw accountChanged(false);
     if (sessionBlocked) throw accountChanged();
+    if (staleSalesCustomers) throw staleSalesCustomers;
   }
   const retryDeadline = response => {
     const value = response.headers.get('Retry-After');
@@ -154,6 +168,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   api.serverNow = () => Date.now() + (Number(api.serverOffset)||0);
   api.showError = error => {
+    if (error === staleSalesCustomers) return;
     console.error('MOSH API:', error);
     const source = error?.message || String(error);
     const message = (window.MoshLanguage?.englishError?.(source) ?? window.MoshLanguage?.english(source)) ?? source;
@@ -199,6 +214,9 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
       {timeoutMs:60000, ...options, cache:'no-store'});
     assertRequestAccount(expected);
     if (expected && String(data?.user?.id ?? '') !== expected) throw accountChanged();
+    // A section refresh can arrive before the next session check. Never merge
+    // a partial response from another scope into the existing workspace.
+    api.checkSalesCustomerRevision(data.user?.salesCustomerRevision);
     data.state.departmentManagers = Object.assign({}, data.state.departmentManagers || {});
     if (data.settings?.['department-managers']) data.settings['department-managers'].value = Object.assign({}, data.settings['department-managers'].value || {});
     return data;
@@ -214,11 +232,15 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   };
   function applyBootstrapAccount(data) {
     if (api.user?.id !== data.user?.id) api.reportingHierarchy = null;
+    if (api.user?.id !== data.user?.id || data.user?.salesCustomerRevision !== undefined) {
+      salesCustomerRevision = data.user?.salesCustomerRevision;
+    }
     api.setReportingHierarchy(data.reportingHierarchy);
     api.departmentManagerCoverage=data.departmentManagerCoverage||null;
     api.resources = data.resources; api.settingPaths = data.settingPaths; api.settings = data.settings;
     api.auth = {version: 2, users: data.users, roles: data.roles, security: data.security, audit: api.auth.audit || []};
     api.user = data.user;
+    api.operationsRequests = data.operationsRequests || null;
     api.setDirectWorkEnabled(data.directWorkEnabled);
   }
   api.bootstrap = async function ({section = 'dashboard', ...options} = {}) {
@@ -248,7 +270,10 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   const directAssignmentFields = ['directWorkAssignedBy','directWorkBillable'];
   function transportRow(resource, row) {
     const value = copy(row);
-    if (resource === 'quotations') delete value.customerInfo;
+    if (resource === 'quotations') {
+      delete value.customerInfo;
+      delete value.salesReview;
+    }
     if (resource === 'tasks') {
       for (const field of taskProjections) delete value[field];
     }
@@ -462,6 +487,7 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
     }
   }
   api.save = function () {
+    if (staleSalesCustomers) return Promise.reject(staleSalesCustomers);
     // A status action commits first; don't send an older task version concurrently.
     if (taskPending) return taskPending.catch(() => {}).then(() => api.save());
     if (!ready || !api.user) return Promise.resolve();
@@ -539,6 +565,18 @@ if(globalThis.crypto && typeof globalThis.crypto.randomUUID!=='function' && type
   // state makes a newly created task invisible to the guarded receipt/save path.
   // Accept only a confirmed server document; never flush unrelated editor drafts.
   // Server-first customer creation: update both projections without refreshing away unsaved editors.
+  // Only install the accepted version of this document. Keep unrelated drafts intact.
+  api.acceptQuotationReview = function(saved, ownerId, version) {
+    assertRequestAccount(ownerId);
+    const previous = baseline?.quotations?.find(q => q.id === saved?.id);
+    if (!previous || previous._version !== version || saved._version !== version+1)
+      throw new Error('تغيّر العرض. حدّث قائمة عروض الأسعار.');
+    const change = {resource:'quotations', id:saved.id, data:saved};
+    mergeChange(state, change, baseline);
+    if (wanted) mergeChange(wanted, change, baseline);
+    mergeChange(baseline, change);
+    discardPreparedDepartments();
+  };
   api.acceptCreatedCustomer = function(saved, ownerId) {
     if (!ready || !api.user || String(api.user.id) !== String(ownerId))
       throw new Error('تغيّر حساب الدخول أثناء حفظ العميل.');

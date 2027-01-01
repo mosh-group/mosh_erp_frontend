@@ -110,9 +110,37 @@ function openTask(id,app){
  if(marketingOnly(app))return mineRows(app).some(t=>String(t.id)===String(id))&&window.MoshEmployeeTaskOverlay47?.open?.(id);
  const t=allTasks().find(x=>String(x.id)===String(id));if(!canTask(t)){try{toast('هذه المهمة ليست ضمن صلاحية هذا الحساب.',true)}catch(e){}return false}try{if(scope()==='mine'&&window.MoshEmployeeTasks41?.openTask)return window.MoshEmployeeTasks41.openTask(id);if(typeof window.openProductiveTaskDetails==='function')return window.openProductiveTaskDetails(app,id,'running');if(typeof window.openTaskDetails==='function')return window.openTaskDetails(id)}catch(e){console.error(e)}return false}
 function hostFor(app){const sec=document.getElementById(app+'App');if(!sec)return null;let h=sec.querySelector(':scope > [data-auth38-host="'+app+'"]');if(!h){h=document.createElement('div');h.id='auth38EmployeeTasksHost_'+app;h.dataset.auth38Host=app;sec.appendChild(h)}return h}
+// Sales documents and department tasks share #salesDynamic. Keep the personal
+// task restrictions active and switch only the displayed content.
+let salesPage=null;
+function salesCustomerPageOpen(){
+ return !!salesPage&&salesPage.owner===window.MoshApi?.user?.id&&
+   document.getElementById('salesApp')?.dataset.salesCustomerPage===salesPage.type&&
+   shouldMine('sales')&&window.MoshAuth37?.salesCustomerRoute?.(salesPage.type)===true;
+}
+function selectSalesPage(type){
+ const allowed=window.MoshAuth37?.salesCustomerRoute?.(type);
+ if(allowed===false)return false;
+ const section=document.getElementById('salesApp');
+ if(!section)return false;
+ salesPage=null;
+ delete section.dataset.salesCustomerPage;
+ if(allowed&&shouldMine('sales')){
+  if(!section.classList.contains('active'))return false;
+  salesPage={type,owner:window.MoshApi.user.id};
+  delete section.dataset.r36EmployeeTask;
+  section.dataset.salesCustomerPage=type;
+ }
+ return true;
+}
 function setTaskOnlyLayout(app,on){
  const sec=document.getElementById(app+'App');
  if(!sec)return;
+ if(app==='sales'){
+  salesPage=null;
+  sec.classList.toggle('auth38-sales-scoped',!!on&&!!window.MoshApi?.user?.salesCustomerRevision);
+  delete sec.dataset.salesCustomerPage;
+ }
  sec.classList.toggle('auth38-task-only',!!on);
  const host=hostFor(app);
  if(on&&app!=='tasks'){
@@ -180,9 +208,12 @@ function renderMine(app){
  const sig=[filterKey,heading,customerActions,q,subtasksOnly,customer,customerOptions,customerCard,rowButtons.join('|'),
   rows.map(x=>[x.id,x._version,x.title,x.parentTaskTitle,x.status,x.employeeState,x.followUp?.stage,x.followUp?.at,x.socialFlow?.stage,x.managerApprovalStatus,x.dueDate,x.assignee].join(':')).join('|')].join('~');
  if(h.dataset.auth38Sig===sig&&h.innerHTML)return true;
+ const operations=h.querySelector(':scope > [data-operations-board]');
  h.dataset.auth38Sig=sig;
  const countLabel=taskViewMarkup(rows.length>=3&&rows.length<=10?'مهام مفتوحة':'مهمة مفتوحة',rows.length===1?'Open task':'Open tasks');
  h.innerHTML='<div class="auth38-my-tasks"><div class="auth38-my-head">'+heading+'<div class="auth38-my-count"><b>'+rows.length+'</b><span>'+countLabel+'</span></div></div>'+'<div class="auth38-my-toolbar"><input id="auth38MySearch" type="search" placeholder="بحث ضمن مهماتي..."'+(window.MoshLanguage?.translatedAttributes('placeholder','بحث ضمن مهماتي...')??'')+' value="'+esc(q)+'"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل </span></span><select id="auth38CustomerFilter">'+customerOptions+'</select></label>'+productiveSubtaskToggle(subtasksOnly)+'<span class="auth38-my-tag">'+taskViewDepartmentMarkup(appDept[app]||u.department||'')+'</span></div>'+(customerCard|| (rows.length?'<div class="auth38-my-scroll"><table class="auth38-my-table" data-task-sequence><thead><tr><th scope="col"><span data-mosh-language-label="Order"><span data-mosh-arabic-source>تسلسل</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Department"><span data-mosh-arabic-source>القسم</span></span></th><th><span data-mosh-language-label="Status"><span data-mosh-arabic-source>الحالة</span></span></th><th><span data-mosh-language-label="Due Date"><span data-mosh-arabic-source>الموعد</span></span></th><th></th></tr></thead><tbody>'+rows.map((t,index)=>'<tr><td>'+(index+1)+'</td><td>'+MoshTaskUI.nameHtml(t)+productiveParentLine(t)+'</td><td>'+MoshTaskUI.clientHtml(t)+'</td><td>'+taskViewDepartmentMarkup(t.department||'—')+'</td><td><span class="auth38-my-tag">'+rowStatus(t,app)+'</span></td><td>'+esc(t.dueDate||'—')+'</td><td>'+rowButtons[index]+'</td></tr>').join('')+'</tbody></table></div>':taskCustomerHeading(customer)+'<div class="auth38-my-empty">'+taskViewMarkup(available.length?'لا توجد مهام مفتوحة ضمن الفلتر الحالي.':'لا يوجد مهام')+'</div>'))+'</div>';
+ if(operations)h.prepend(operations);
+ window.MoshOperationsShell?.staffBoard(app,h);
  h.querySelector('[data-subtasks-only]')?.addEventListener('click',()=>{
   if(subtasksOnly)subtaskFilters.delete(filterKey);else subtaskFilters.add(filterKey);
   renderMine(app);
@@ -215,6 +246,7 @@ function enforce(app){
  const section=document.getElementById(app+'App');
  if(!user()||!section?.classList.contains('active')||window.MoshOps18?.isOperationPageOpen?.(app))return;
  if(app==='marketing'&&window.MoshMarketingClientUI?.employeeOpen())return true;
+ if(app==='sales'&&salesCustomerPageOpen())return true;
  if(shouldMine(app))return renderMine(app);
  if(section.classList.contains('auth38-task-only'))restore(app);
  return false;
@@ -264,9 +296,17 @@ document.addEventListener('mosh:work-manager-changed',event=>{
   if(window.MoshAuth37?.canModule(section,'running','work'))window.openProductiveRunningTasksPage?.(section);
  }
 });
-document.addEventListener('mosh:section-enter',e=>{const section=document.getElementById(e.detail?.app+'App');if(section)delete section.dataset.r36EmployeeTask;});
+document.addEventListener('mosh:section-enter',e=>{
+ const section=document.getElementById(e.detail?.app+'App');
+ if(section)delete section.dataset.r36EmployeeTask;
+ if(salesPage){
+  salesPage=null;
+  const sales=document.getElementById('salesApp');
+  if(sales)delete sales.dataset.salesCustomerPage;
+ }
+});
 for(const ev of ['mosh:tasks-refreshed','mosh:task-committed'])document.addEventListener(ev,()=>lockMineNavigation());
 function start(){install();lockMineNavigation();let timer=0;new MutationObserver(()=>{clearTimeout(timer);timer=setTimeout(()=>{install();lockMineNavigation()},80)}).observe(document.body,{childList:true,subtree:true});setInterval(()=>{install();lockMineNavigation()},1500)}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(start,30),{once:true});else setTimeout(start,30);
-window.MoshPermissions38={version:'38.0',renderMine,restore,canTask,isMine,personalTabName,ownTasksOnly:shouldMine,visibleTasks:()=>allTasks().filter(t=>canTask(t))};
+window.MoshPermissions38={version:'38.0',renderMine,restore,canTask,isMine,personalTabName,selectSalesPage,salesCustomerPageOpen,ownTasksOnly:shouldMine,visibleTasks:()=>allTasks().filter(t=>canTask(t))};
 })();

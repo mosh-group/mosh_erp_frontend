@@ -56,6 +56,7 @@
     dialog.id = 'salesStationeryDialog';
     dialog.dir = en ? 'ltr' : 'rtl';
     dialog.dataset.mode = editor ? 'editor' : 'preview';
+    if(!editor&&opts.doc==='quote')dialog.dataset.salesQuote=opts.internalOnly?'internal':'approved';
     dialog.setAttribute('aria-labelledby','salesStationeryTitle');
     const ui = {};
     const profiles = copy(opts.styles);
@@ -147,6 +148,23 @@
         for (const k of slots) ui[k].disabled = unavailable || (k === 'last' && pages.length<2) || (k === 'middle' && pages.length<3);
       } else ui.back.disabled = busy;
     }
+    // Apply the mark directly to each displayed page, including lazily rendered
+    // pages. Revisiting a page must not darken it or retain large canvases.
+    const marked=new WeakSet();
+    function markDraft(canvas){
+      if(marked.has(canvas))return;
+      const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+      ctx.save();
+      ctx.setTransform(1,0,0,1,w/2,h/2);
+      ctx.rotate(-Math.PI/7);
+      ctx.fillStyle='rgba(134,81,19,0.18)';
+      ctx.font='bold '+Math.round(w*.069)+'px Tahoma,Arial,sans-serif';
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      for(const y of [-.26,0,.26])ctx.fillText(t('معاينة داخلية فقط','Internal preview only'),0,h*y,w*.78);
+      ctx.restore();
+      marked.add(canvas);
+    }
     function showPage(index,resetScroll=true) {
       if (!pages.length || closed) return;
       page = Math.min(pages.length-1,Math.max(0,index));
@@ -154,6 +172,7 @@
       const number = t('الصفحة '+(page+1)+' من '+pages.length,'Page '+(page+1)+' of '+pages.length);
       ui.count.textContent = number;
       const canvas = pages[page];
+      if(opts.internalOnly)markDraft(canvas);
       canvas.setAttribute('aria-label',number);
       ui.paper.replaceChildren(canvas);
       if (writable) {
@@ -339,7 +358,7 @@
     const heading=add(top,'div','heading');
     add(heading,'small',null,editor
       ? writable?t('إعدادات المبيعات · بيانات تجريبية','Sales settings · Sample data'):t('معاينة فقط · بيانات تجريبية','View only · Sample data')
-      : t('معاينة قبل التنزيل','Print preview'));
+      : opts.internalOnly?t('معاينة داخلية فقط','Internal preview only'):t('معاينة قبل التنزيل','Print preview'));
     const title=add(heading,'h2','title',opts.title || t('هوية المطبوعات','Print design'));
     title.id = 'salesStationeryTitle'; title.setAttribute('data-mosh-record','');
     const actions=add(top,'div','bar');
@@ -360,6 +379,10 @@
     if (opts.canPrint===false) {
       ui.download.hidden=true;
       if (ui.print) ui.print.hidden=true;
+    } else if(!editor&&doc==='quote'){
+      // The exact approved quote has its own version and permission checks.
+      ui.download.classList.add('r35-ui-navigation');
+      ui.print?.classList.add('r35-ui-navigation');
     }
     button(top,'close','×',()=>close(),t('إغلاق','Close'));
     if (opts.notice) add(dialog,'p','notice',String(opts.notice)).setAttribute('data-mosh-record','');

@@ -31,7 +31,7 @@
   const taskTitle = t => presentation().title?.(t) || str(t?.title || 'مهمة بدون عنوان');
   const taskClient = t => presentation().client?.(t) || str(t?.customer || 'بدون عميل محدد');
   const icon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M9 21h6M12 1v1"/></svg>';
-  const typeLabels = {task:'المهام', hr:'إشعار إداري', announcement:'تعميم', 'administrative-circular':'تعميم إداري', 'r24-alert':'تنبيه إداري', 'r24-admin-reply':'رد على تنبيه', 'r24-decision':'قرار إداري', 'r24-purchase-approval':'اعتماد مشتريات'};
+  const typeLabels = {operation:'طلبات العمل', task:'المهام', hr:'إشعار إداري', announcement:'تعميم', 'administrative-circular':'تعميم إداري', 'r24-alert':'تنبيه إداري', 'r24-admin-reply':'رد على تنبيه', 'r24-decision':'قرار إداري', 'r24-purchase-approval':'اعتماد مشتريات'};
   const deptMap = {'الإدارة':'admin','الموارد البشرية':'hr','المبيعات':'sales','التسويق':'marketing','النشر':'social','قسم النشر':'social','السوشال ميديا':'social','السوشل ميديا':'social','قسم السوشال ميديا':'social','التصميم':'design','التصوير':'photo','المونتاج':'editing','الترويج':'promotion','اللوجستيات':'logistics','المشتريات':'purchases','المحاسبة':'accounting','المستودعات':'warehouses','المستودعات العامة':'warehouses','MOSH MEDIA':'platform'};
   let lastIdentity = '', currentId = '', tab = 'unread', type = 'all', query = '', page = 1;
   let frame = 0, painting = false, scanning = false, acknowledging = false, dialogSignature = '';
@@ -56,7 +56,10 @@
   function receiveInbox(response) {
     const who = identity(), epoch = inboxEpoch;
     const prior = new Set(inbox.items.map(n => n.id)), wasLoaded = loaded;
+    const signature = items=>items.filter(n=>n.type==='operation').map(n=>[n.id,n.readAt]).join('|');
+    const operationsChanged=signature(inbox.items)!==signature(response.items);
     inbox = {items:response.items, _version:Number(response._version)||0};
+    if(operationsChanged)window.MoshOperationsShell?.changed();
     loaded = true; loadError = ''; lastLoaded = Date.now();
     const arriving = inbox.items.filter(n => n.id && !prior.has(n.id) && belongsToCurrent(n) && !isRead(n)
       && (n.type !== 'administrative-circular' || currentCircular(n)));
@@ -128,6 +131,7 @@
     return str(u?.employeeId || u?.id || key);
   }
   function belongsToCurrent(n) {
+    if (n?.type === 'sales-quotation-review' || n?.type === 'operation') return !!user() && list(n.recipientIds).includes(str(user().id));
     return !!user() && list(n.recipientIds).map(recipientKey).includes(owner());
   }
   // Presentation receipts are scoped to the account; they never acknowledge
@@ -161,6 +165,9 @@
       && typeof window.MoshCustomerPackages?.show === 'function')
   );
   const packageLabel = () => viewLabel('فتح الباقة ←','Open package →');
+  const canOpenQuote = n => n?.type === 'sales-quotation-review' && !!n.sourceId && belongsToCurrent(n)
+    && typeof window.MoshQuoteReview?.openNotice === 'function';
+  const quoteLabel = () => viewLabel('فتح عرض السعر ←','Open quotation →');
   // Reading an alert does not complete the underlying assignment.
   function pendingAssignments() {
     if (!user() || identity() !== lastIdentity) return [];
@@ -236,6 +243,12 @@
     if (notice.type === 'key-account-client-approval') {
       const english = 'Tasks awaiting client approval';
       return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title, english)) ?? title : viewLabel(title, english);
+    }
+    if (notice.type === 'sales-quotation-review') {
+      const {state, number} = notice.details || {};
+      const action = {pending:'Quotation awaiting your approval', approved:'Quotation approved', returned:'Quotation returned for changes'}[state];
+      const english = (action || 'Quotation') + (number ? ' · ' + number : '');
+      return plain ? window.MoshLanguage?.uiPlain(window.MoshLanguage.uiCaption(title,english)) ?? title : viewLabel(title,english);
     }
     const [label, english] = isDistribution(notice) || notice.taskEvent === 'assignment'
       ? assignmentHeadings.find(([prefix]) => title.startsWith(prefix)) ?? []
@@ -336,6 +349,7 @@
   function popupItem(n, grouped) {
     const info = noticeTaskInfo(n);
     const action = distributionApp(n) ? distributionLabel() : canOpenPackage(n) ? packageLabel()
+      : canOpenQuote(n) ? quoteLabel()
       : grouped ? viewLabel('فتح ←','Open →') : viewLabel('عرض الإشعار ←','View notification ←');
     const customer = info?.customer ? '<bdi data-mosh-record>' + E(info.customer) + '</bdi>' : viewLabel('بدون عميل محدد','No client assigned');
     const number = info?.number ? ' · <bdi dir="ltr">' + E(info.number) + '</bdi>' : '';
@@ -642,6 +656,7 @@
     catch (_) { return d.toLocaleString(window.MoshLanguage?.locale('ar')??'ar'); }
   }
   function sourceAnnouncement(n) {
+    if (n.type === 'sales-quotation-review') return null;
     return n.sourceId ? list(stateNow().hrAnnouncements).find(x => str(x.id) === str(n.sourceId)) : null;
   }
   function hasSourceReceipt(n) {
@@ -932,6 +947,7 @@
   }
   function badge(n) {
     const label = n.type === 'work-delegation-ending' ? viewLabel('تفويض إدارة العمل','Work delegation')
+      : n.type === 'sales-quotation-review' ? viewLabel('عروض الأسعار','Quotations')
       : isLongPrimary(n) ? viewLabel('وقت المهمة','Task timer')
       : isPackageReduction(n) ? viewLabel('طلب تخفيض باقة','Package reduction request')
       : isPendingPackage(n) ? viewLabel('باقة سوشال ميديا','Social media package') : viewLabel(typeLabels[n.type]);
@@ -977,6 +993,7 @@
   }
   function openIncoming(id) {
     const notice = rows().find(n => n.id === str(id));
+    if (canOpenQuote(notice)) return openReviewQuote(notice);
     if (canOpenPackage(notice)) return openPackage(notice);
     return distributionApp(notice) ? openDistribution(notice) : open(id, {groupTask:true});
   }
@@ -1085,6 +1102,8 @@
             distributionLabel() + '</button></div>'
         : canOpenPackage(n) ? '<div class="r19-alert-linked-task"><button type="button" class="r35-ui-navigation" data-r19-alert-action="customer-package">' +
             packageLabel() + '</button></div>'
+        : canOpenQuote(n) ? '<div class="r19-alert-linked-task"><button type="button" class="r35-ui-navigation" data-r19-alert-action="quotation">' +
+            quoteLabel() + '</button></div>'
         : n.type === 'key-account-client-approval' && window.MoshKeyAccountFlow?.available()
           ? '<div class="r19-alert-linked-task"><button type="button" class="r35-ui-navigation" data-r19-alert-action="client-approvals">' +
             viewLabel('فتح المهام المنتظرة', 'Open Pending Tasks') + '</button></div>' : '';
@@ -1097,7 +1116,10 @@
          '<textarea rows="3" maxlength="3000" id="r24AlertReplyText" placeholder="يمكنك كتابة مبررك هنا…" data-mosh-language-attributes="{&quot;placeholder&quot;:[&quot;يمكنك كتابة مبررك هنا…&quot;,&quot;Enter your explanation here…&quot;]}" style="width:100%;padding:10px;margin:10px 0;border-radius:8px"></textarea><button type="button" data-r19-alert-reply="' + E(n.sourceId) + '"><span data-mosh-language-label="Send Reply"><span data-mosh-arabic-source>إرسال الرد</span></span></button>') + '</div>' : '';
       const adminReplyAction = n.type === 'r24-admin-reply' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-admin-record="' + E(n.sourceId) + '">' + viewLabel('فتح سجل التنبيه والرد ←','Open Alert and Reply History →') + '</button></div>' : '';
       const decisionAction = n.type === 'r24-decision' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-decision="' + E(n.sourceId) + '"><span data-mosh-language-label="Read Decision and Details ←"><span data-mosh-arabic-source>قراءة القرار وتفاصيله ←</span></span></button><div id="r24DecisionNoticeDetails"></div></div>' : '';
-      const purchaseAction = n.type === 'r24-purchase-approval' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-purchase="' + E(n.sourceId) + '">' + viewLabel('مراجعة طلب الشراء ←','Review Purchase Request →') + '</button></div>' : '';
+      const purchaseAction = n.type === 'operation' && !n.details?.released
+        ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-operation="'+E(n.sourceId)+'" data-approval="'+(n.details?.approval?'1':'0')+'">'+
+          (n.details?.approval?viewLabel('مراجعة العروض','Review offers'):viewLabel('فتح الطلب','Open request'))+'</button></div>'
+        : n.type === 'r24-purchase-approval' ? '<div class="r19-alert-linked-task"><button type="button" data-r19-alert-purchase="' + E(n.sourceId) + '">' + viewLabel('مراجعة طلب الشراء ←','Review Purchase Request →') + '</button></div>' : '';
 
       body.innerHTML = '<article class="r19-alert-detail" dir="rtl"><button type="button" class="r19-alert-back" data-r19-alert-action="back"><span data-mosh-language-label="→ All Notifications"><span data-mosh-arabic-source>→ كل الإشعارات</span></span></button><div class="r19-alert-detail-meta">' + badge(n) + '<time>' + E(formatDate(n.createdAt)) + '</time></div><h3 data-mosh-record>' + noticeTitle(n) + '</h3><p class="r19-alert-source"><span data-mosh-language-label="From"><span data-mosh-arabic-source>من</span></span> '  + sourceLabel(n.source) + '</p><div class="r19-alert-message">' + noticeBody(n,'لا يوجد نص إضافي.') + '</div>' + (details ? '<p class="r19-alert-detail-note">' + E(details) + '</p>' : '') + taskAction + reviewAction + procedureAction + alertReplyAction + adminReplyAction + decisionAction + purchaseAction + '<div class="r19-alert-receipt ' + (read ? 'is-read' : '') + '">' + (read ? viewLabel('✓ تم تسجيل الاطلاع','✓ Acknowledged') + (readAt ? ' · ' + E(formatDate(readAt)) : '') : viewLabel('يبقى الإشعار غير مقروء حتى تضغط «تم الاطلاع».','Select Acknowledge to mark the notification as read.')) + taskReceiptHint(n, canOpenLinkedTask) + '</div><footer>' + (read ? '<span class="r19-alert-read"><span data-mosh-language-label="✓ Saved to Archive"><span data-mosh-arabic-source>✓ محفوظ في الأرشيف</span></span></span>' : '<button type="button" class="r19-alert-primary" data-r19-alert-ack="' + E(n.id) + '" ' + (acknowledging ? 'disabled' : '') + '>' + viewLabel(acknowledging ? 'جارٍ تسجيل الاطلاع…' : '✓ تم الاطلاع') + '</button>') + '<button type="button" data-r19-alert-action="back"><span data-mosh-language-label="Back to List"><span data-mosh-arabic-source>العودة إلى القائمة</span></span></button></footer></article>';
       return;
@@ -1202,7 +1224,7 @@
       if (bulk) P.toast('تم تسجيل الاطلاع. الإشعارات محفوظة في الأرشيف.', 'Marked as read. You can find these notifications in the archive.');
       else P.toast('تم تسجيل الاطلاع ونقل الإشعار إلى الأرشيف.');
       const updateSources = selected.some(n => n.sourceId && (bulk ? n.type === 'announcement'
-        : !['administrative-circular','work-delegation-ending'].includes(n.type)));
+        : !['administrative-circular','work-delegation-ending','sales-quotation-review'].includes(n.type)));
       if (updateSources && MoshApi.refreshAnnouncements) void MoshApi.refreshAnnouncements().catch(() => {});
       P.emit?.(); return true;
     } catch (error) {
@@ -1269,6 +1291,24 @@
     }
     if (role() === 'admin' && window.openTaskDetailsFromAll) { return openAppWith('tasks',()=>{window.openTaskDetailsFromAll(t.id);schedule();return true;}); }
     P.toast('افتح المهمة من قائمة مهام قسمك.'); return false;
+  }
+  async function openReviewQuote(notice) {
+    if (!canOpenQuote(notice)) return false;
+    const who = identity(), epoch = inboxEpoch;
+    if (typeof appIsDirty !== 'undefined' && appIsDirty && window.MoshR14Polish) {
+      return window.MoshR14Polish.requestUnsavedExit(() => {
+        if (who !== identity() || epoch !== inboxEpoch) return false;
+        return openReviewQuote(rows().find(n => n.id === notice.id));
+      });
+    }
+    removePopup();
+    P.close('r19Alerts');
+    try {
+      return await window.MoshQuoteReview.openNotice(notice.sourceId);
+    } catch (error) {
+      if (who === identity() && epoch === inboxEpoch) P.toast('تعذّر فتح عرض السعر. حدّث القائمة وأعد المحاولة.', 'Could not open the quotation. Refresh and retry.');
+      return false;
+    }
   }
   function openPackage(notice) {
     if (!canOpenPackage(notice)) return false;
@@ -1533,7 +1573,7 @@
   document.addEventListener('click',unlockAudio,true);
   document.addEventListener('keydown',unlockAudio,true);
   document.addEventListener('click',e => {
-    const b = e.target.closest?.('[data-r19-alert-action],[data-r19-alert-open],[data-r19-alert-ack],[data-r19-alert-tab],[data-r19-alert-task],[data-r19-alert-review],[data-r19-alert-procedure],[data-r19-task-urgency],[data-r19-alert-reply],[data-r19-alert-decision],[data-r19-alert-admin-record],[data-r19-alert-purchase]');
+    const b = e.target.closest?.('[data-r19-alert-action],[data-r19-alert-open],[data-r19-alert-ack],[data-r19-alert-tab],[data-r19-alert-task],[data-r19-alert-review],[data-r19-alert-procedure],[data-r19-task-urgency],[data-r19-alert-reply],[data-r19-alert-decision],[data-r19-alert-admin-record],[data-r19-alert-purchase],[data-r19-alert-operation]');
     if (!b || b.disabled) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (b.hasAttribute('data-r19-alert-open')) {
@@ -1555,6 +1595,12 @@
     else if (b.hasAttribute('data-r19-alert-reply')) void sendAdminReply(b.dataset.r19AlertReply);
     else if (b.hasAttribute('data-r19-alert-decision')) void openAdminDecisionDetails(b.dataset.r19AlertDecision);
     else if (b.hasAttribute('data-r19-alert-admin-record')) void openAdminReplyRecord(b.dataset.r19AlertAdminRecord);
+    else if (b.hasAttribute('data-r19-alert-operation')) {
+      P.close('r19Alerts');
+      const id=b.dataset.r19AlertOperation;
+      if(b.dataset.approval==='1')window.OperationsFinance?.open(id);
+      else window.OperationsRequests?.open(id);
+    }
     else if (b.hasAttribute('data-r19-alert-purchase')) { P.close('r19Alerts'); window.MoshPurchasing24?.openQueue?.(); }
     else if (b.hasAttribute('data-r19-alert-tab')) { tab = b.dataset.r19AlertTab; currentId = ''; page = 1; renderDialog(true); }
     else if (b.hasAttribute('data-r19-task-urgency')) { const t = task(b.dataset.r19TaskUrgency); setUrgent(t?.id,!isUrgent(t)); }
@@ -1563,6 +1609,7 @@
       if (action === 'ack-all') void acknowledgeAll(b);
       if (action === 'distribution') void openDistribution(rows().find(n => n.id === currentId));
       if (action === 'customer-package') void openPackage(rows().find(n => n.id === currentId));
+      if (action === 'quotation') void openReviewQuote(rows().find(n => n.id === currentId));
       if (action === 'client-approvals') { P.close('r19Alerts'); window.MoshKeyAccountFlow?.open('', true); }
       if (action === 'all') open('all');
       if (action === 'back') { currentId = ''; dialogSignature = ''; renderDialog(true); }

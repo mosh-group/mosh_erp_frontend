@@ -176,6 +176,7 @@
   if(event.persisted&&modulesStarted)document.documentElement.style.visibility='hidden';
  });
  let running=false,modulesStarted=false,sessionReady=false,accountChosen=false;
+ let reloadingSalesCustomers=false;
  let chosenAccountId='';
  // A tab hint is never a credential. Only the server can confirm a live session.
  const reloadKey='mosh_workspace_account';
@@ -316,6 +317,7 @@
    script.onload=()=>finish();script.onerror=()=>finish(Object.assign(new Error('تعذر تحميل '+source),{interfaceEnglish:'Could not load '+source}));document.body.append(script);
   }))); 
   window.MoshPages.installNavigation();
+  document.addEventListener('mosh:sales-customers-changed',reloadSalesCustomers,{once:true});
   api.initialize();document.dispatchEvent(new CustomEvent('mosh:r19-ready'));
   if(document.readyState==='loading')await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
   await new Promise(resolve=>setTimeout(resolve,0));if(!window.MoshAuth37||!window.MoshWorkdesk50)throw new Error('لم يكتمل تحميل واجهة التطبيق.');
@@ -331,10 +333,10 @@
   if(api.user){if(typeof renderDashboard==='function')renderDashboard();window.MoshEmployeeView11?.refresh?.();window.MoshTaskInbox49?.renderHome?.();window.MoshWorkdesk50.render(true);window.MoshHomeNotices52?.render?.();}
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   if(prepare)await prepare;
-  if(owner&&api.user?.id!==owner)return;
+  if(reloadingSalesCustomers||(owner&&api.user?.id!==owner))return;
   if(api.user&&!api.user.mustChange&&linkedSection&&linkedSection!=='dashboard'){
    try{await window.MoshSidebar09.openLinkedSection(linkedSection);}catch(error){api.showError(error);}
-   if(api.user?.id!==owner)return;
+   if(reloadingSalesCustomers||api.user?.id!==owner)return;
   }
   if(entry)entry.remove();window.MoshBoot9?.finish();performance.mark('mosh36-app-ready');window.MoshUiUpdates?.ready();
   const refreshButton=document.getElementById('moshRefreshPage');
@@ -437,11 +439,8 @@
   if(api.user)watchSession();
   else document.addEventListener('mosh:login-complete',watchSession,{once:true});
  }
- function endSession(event){
+ function lockWorkspace(){
   window.MoshBoot9?.waitForLogin?.();
-  const frozen=event.detail?.reason==='frozen';
-  const changed=event.detail?.reason==='account_changed';
-  api.user=null;
   document.documentElement.classList.add('mosh-booting');
   const shell=document.getElementById('appShell');
   shell?.setAttribute('inert','');
@@ -450,10 +449,28 @@
   if(entry&&form&&retry){
    showEntryPhase('failed');
    retry.hidden=false;
+   document.body.append(entry);
+  }
+ }
+ function reloadSalesCustomers(){
+  // Keep the authenticated tab, but drop the entire old projection (including
+  // open quotes, dialogs and undo history). Never flush an editor on revocation.
+  reloadingSalesCustomers=true;
+  try{sessionStorage.setItem(reloadKey,String(api.user.id));}catch(_){}
+  lockWorkspace();
+  // Leave the retry button available if the browser interrupts navigation.
+  say('تغيّر العملاء الموكّلون إليك. جارٍ تحديث مساحة العمل…',false,'Your assigned customers changed. Refreshing your workspace…');
+  location.reload();
+ }
+ function endSession(event){
+  const frozen=event.detail?.reason==='frozen';
+  const changed=event.detail?.reason==='account_changed';
+  api.user=null;
+  lockWorkspace();
+  if(entry&&form&&retry){
    const label='العودة لتسجيل الدخول';
    if(window.MoshLanguage)window.MoshLanguage.setText(retry,label,'Back to sign in');
    else retry.textContent=label;
-   document.body.append(entry);
    if(changed)say('تغيّر الحساب المسجّل دخوله في هذا المتصفح.',true,'The signed-in account changed in this browser.');
    else say(frozen?'تم تجميد حسابك. تواصل مع الموارد البشرية.':'انتهت جلسة الدخول. أعد تسجيل الدخول.',true);
    retry.focus();
@@ -531,7 +548,9 @@
      document.dispatchEvent(new CustomEvent('mosh:session-expired',{detail:{reason:changed?'account_changed':status.frozen?'frozen':'expired'}}));
     }else if(status?.authenticated===true){
      updateDeadline(status,at);
-     lockIfExpired();
+     if(!lockIfExpired()&&String(status.accountId)===String(account.id)){
+      api.checkSalesCustomerRevision(status.salesCustomerRevision);
+     }
     }
    }catch(_){
     lockIfExpired();
@@ -542,6 +561,7 @@
   }
   document.addEventListener('mosh:session-expired',stop,options);
   document.addEventListener('mosh:logout-complete',stop,options);
+  document.addEventListener('mosh:sales-customers-changed',stop,options);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void check();},options);
   window.addEventListener('focus',check,options);
   window.addEventListener('online',check,options);

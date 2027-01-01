@@ -8,6 +8,7 @@
    if(!u||window.MoshAuth37?.taskScope?.()!=='mine')return;
    const app=window.MoshAuth37?.departmentApp?.();
    if(app==='marketing'&&window.MoshMarketingClientUI?.employeeOpen())return;
+   if(app==='sales'&&window.MoshPermissions38?.salesCustomerPageOpen?.())return;
    if(app&&document.getElementById(app+'App')?.classList.contains('active')&&!window.MoshOps18?.isOperationPageOpen?.(app))window.openProductiveRunningTasksPage?.(app);
   }catch(e){}
  }

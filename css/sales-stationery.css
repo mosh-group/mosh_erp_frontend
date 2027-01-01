@@ -1,4 +1,10 @@
 /* The stationery editor is a native modal outside the application shell. */
+@media print {
+  /* The official print action uses an isolated frame after checking the version. */
+  #salesStationeryDialog[data-sales-quote] [data-ss=viewer],
+  body:has(#salesStationeryDialog[data-sales-quote][open]) #appShell,
+  #salesDynamic:has(#fQuoteTitle){display:none!important}
+}
 #salesStationeryDialog:not([open]),#salesStationeryDialog [hidden]{display:none!important}
 #salesStationeryDialog::backdrop{background:#000b}
 #salesStationeryDialog[open]{

@@ -186,7 +186,9 @@ async function uploadFiles(existing=[],files=[]){const result=C(existing),keys=[
 async function openFile(key,download=false){return download?MoshPreview.download(key):MoshPreview.open(key);}
 function requestRows(type,filter=U.filter){const a=A(state.supportRequests).filter(r=>r.type===type&&mayView(r)&&!meta(r).deletedAt);return a.filter(r=>filter==='pricing_group'?['new','pricing','returned'].includes(phase(r)):filter==='execution'?['approved','ordered','partial'].includes(phase(r)):filter==='all'||filter==='orders'? (filter!=='orders'||!!meta(r).approval):filter==='open'?!['completed','cancelled','draft'].includes(phase(r)):phase(r)===filter).filter(r=>!U.search||[r.requestNo,r.title,r.item,r.customer,r.createdBy,r.assignedTo,r.taskNo,r.sourceDepartment,beneficiary(r)].join(' ').toLowerCase().includes(U.search.toLowerCase())).sort((a,b)=>T(b.createdAt).localeCompare(T(a.createdAt)));}
 function requestsTable(rows,key){return paged(key,rows,['الطلب','المصدر / المهمة','المرحلة','الموعد / المسؤول',''],r=>'<tr><td>'+btn(E(r.requestNo),'detail',r.id,'link')+'<b>'+E(r.title||r.item||r.logisticsType)+'</b><small>'+(r.customer?E(r.customer):localLabel('طلب داخلي'))+'</small></td><td>'+localLabel(r.sourceDepartment)+(beneficiary(r)!==r.sourceDepartment?'<small>'+localLabel('القسم المستفيد','Beneficiary department')+' · '+localLabel(beneficiary(r))+'</small>':'')+'<small>'+E(MoshTaskUI.relatedTitle(r))+' · '+E(r.createdBy)+'</small></td><td>'+phaseTag(r)+'</td><td><bdi>'+E(stamp(r.neededDate))+'</bdi><small>'+(r.assignedTo?E(r.assignedTo):localLabel('لم يعيّن مسؤول'))+'</small></td><td>'+btn('فتح الملف','detail',r.id)+'</td></tr>');}
-function listPage(area,view){const type=area==='purchases'?'purchase':'logistics',labels=type==='purchase'?P:L;let filter=U.filter;if(view==='orders'&&filter==='open')filter='orders';if(view==='schedule')filter='all';let rows=requestRows(type,filter);if(view==='schedule')rows=rows.filter(r=>['scheduled','in_progress'].includes(phase(r))).sort((a,b)=>T(meta(a).start).localeCompare(T(meta(b).start)));return head(type==='purchase'?'إدارة الشراء':'تنفيذ الخدمات',view==='orders'?'أوامر الشراء':view==='schedule'?'جدول التنفيذ':'الطلبات الواردة',type==='purchase'?'طلب واحد يجمع البنود والعروض وقرار الإدارة والاستلام.':'مرتبط بمهمة أو طلب داخلي مستقل؛ العهد تبقى متتبعة بعد إنجاز التوصيل.',btn('+ '+(type==='purchase'?'طلب شراء':'طلب لوجستي'),'new',type,'primary')+btn('طباعة القائمة','print-list'))+'<div class="o18-filterbar">'+input('البحث','o18Search',U.search,'search','placeholder="رقم الطلب أو العنوان أو العميل"')+select('الحالة','o18Filter',[['open','كل المفتوحة',true],['all','كل الحالات',true],...(type==='purchase'?[['pricing_group','بحاجة تسعير / استكمال',true],['execution','أوامر بانتظار اكتمال التنفيذ',true]]:[]),...(view==='orders'?[['orders','كل الأوامر المعتمدة',true]]:[]),...Object.entries(labels)],filter)+btn('تطبيق','filter')+'</div>'+requestsTable(rows,area+view);}
+function listPage(area,view,previous=false){const type=area==='purchases'?'purchase':'logistics',labels=type==='purchase'?P:L;let filter=U.filter;if(view==='orders'&&filter==='open')filter='orders';if(view==='schedule')filter='all';let rows=requestRows(type,filter);if(view==='schedule')rows=rows.filter(r=>['scheduled','in_progress'].includes(phase(r))).sort((a,b)=>T(meta(a).start).localeCompare(T(meta(b).start)));
+ const heading=previous?btn('طباعة القائمة','print-list'):head(type==='purchase'?'إدارة الشراء':'تنفيذ الخدمات',view==='orders'?'أوامر الشراء':view==='schedule'?'جدول التنفيذ':'الطلبات الواردة',type==='purchase'?'طلب واحد يجمع البنود والعروض وقرار الإدارة والاستلام.':'مرتبط بمهمة أو طلب داخلي مستقل؛ العهد تبقى متتبعة بعد إنجاز التوصيل.',btn('+ '+(type==='purchase'?'طلب شراء':'طلب لوجستي'),'new',type,'primary')+btn('طباعة القائمة','print-list'));
+ return heading+'<div class="o18-filterbar">'+input('البحث','o18Search',U.search,'search','placeholder="رقم الطلب أو العنوان أو العميل"')+select('الحالة','o18Filter',[['open','كل المفتوحة',true],['all','كل الحالات',true],...(type==='purchase'?[['pricing_group','بحاجة تسعير / استكمال',true],['execution','أوامر بانتظار اكتمال التنفيذ',true]]:[]),...(view==='orders'?[['orders','كل الأوامر المعتمدة',true]]:[]),...Object.entries(labels)],filter)+btn('تطبيق','filter')+'</div>'+requestsTable(rows,area+view);}
 function opDashboard(area,oldHtml=''){if(area==='warehouses')return warehouseDashboard(oldHtml);const type=area==='purchases'?'purchase':'logistics',rows=requestRows(type,'all'),count=s=>rows.filter(r=>s.includes(phase(r))).length;let ks=type==='purchase'?[['بحاجة تسعير',count(['new','pricing','returned']),'nav','purchases|requests|pricing_group'],['بانتظار الإدارة',count(['review']),'nav','purchases|requests|review'],['أوامر للتنفيذ',count(['approved','ordered','partial']),'nav','purchases|orders|execution'],['المؤجلة',count(['deferred']),'nav','purchases|requests|deferred']]:[['طلبات جديدة',count(['new']),'nav','logistics|requests|new'],['مجدولة / قيد التنفيذ',count(['scheduled','in_progress']),'nav','logistics|schedule|all'],['بانتظار التأمين',count(['waiting_purchase']),'nav','logistics|requests|waiting_purchase'],['طلبات مؤجلة',count(['deferred']),'nav','logistics|requests|deferred']];const a=rows.filter(r=>!['completed','cancelled','draft'].includes(phase(r))).sort((x,y)=>(T(x.neededDate)||'9999').localeCompare(T(y.neededDate)||'9999')).slice(0,8);return head('متابعة التشغيل',area==='purchases'?'لوحة المشتريات':'لوحة اللوجستيات',area==='logistics'?'نظّم الطلب، عيّن المنفّذ، ثم حدّد الموعد والمعدات. الاستلام والتسليم الفعلي في المستودعات.':'الطلبات التشغيلية منفصلة عن المهام، ومعاملات القسم محفوظة في سجل واحد.',btn('+ '+(type==='purchase'?'طلب شراء':'طلب لوجستي'),'new',type,'primary')+btn(area==='purchases'?'الموردون':'جدول التنفيذ','nav',area==='purchases'?'purchases|suppliers':'logistics|schedule|all'))+kpis(ks)+'<section class="o18-card"><h3><span data-mosh-language-label="Requests needing follow-up"><span data-mosh-arabic-source>طلبات تحتاج متابعة</span></span></h3>'+requestsTable(a,area+'home')+'</section>'+(oldHtml?fold('متابعة مهام القسم وأحمال الفريق','التوزيع ومؤشرات المهام السابقة — دون خلطها بأوامر الشراء أو حركات المخزون',oldHtml):'');}
 function sourceHeader(r,extra=[]){return '<div class="o18-meta">'+[ ['المرحلة',phaseTag(r)],['مقدم الطلب',E(r.createdBy)],['القسم المستفيد',localLabel(beneficiary(r)||'—')],['المهمة',r.taskId?btn(E(MoshTaskUI.relatedTitle(r)),'task',r.taskId,'link mt54-task-name'):localLabel('غير مرتبط بمهمة')],['الموعد المطلوب','<bdi>'+E(stamp(r.neededDate))+'</bdi>'],['العميل',r.customer?E(r.customer):localLabel('طلب داخلي')],...extra].map(([a,b])=>'<div><small>'+localLabel(a)+'</small><b>'+b+'</b></div>').join('')+'</div><p class="o18-description">'+E(r.details)+'</p>';}
 function quoteTable(r){const m=meta(r);return table(['المورد / المرجع','الإجمالي / العملة','التوريد / الدفع','الصلاحية / المطابقة',''],m.quotes.map(q=>'<tr><td><b>'+E(q.supplierName)+'</b><small>'+(q.reference?E(q.reference):localLabel('بدون مرجع'))+'</small>'+(m.recommendedId===q.id?tag('مرشّح المشتريات','gold',true):'')+'</td><td><bdi>'+cash(quoteTotal(q).total,q.currency)+'</bdi></td><td>'+E(q.deliveryDays)+' <span data-mosh-language-label="Day"><span data-mosh-arabic-source>يوم</span></span><small>'+E(q.paymentTerms)+'</small></td><td>'+E(q.validUntil?stamp(q.validUntil):'غير محددة')+'<small>'+E(q.needsReview?'يحتاج تحديثاً بعد تعديل البنود':q.conformity==='match'?'مطابق':'اختلاف موضح بالملاحظة')+'</small></td><td><div class="o18-actions">'+btn('تفاصيل','quote-view',r.id+'|'+q.id)+(isBuyer()&&['new','pricing','returned','draft'].includes(m.phase)?btn('تعديل','quote-edit',r.id+'|'+q.id)+btn('حذف','quote-delete',r.id+'|'+q.id,'danger'):'')+'</div></td></tr>').join(''));}
@@ -238,6 +240,9 @@ function reportsPage(area){if(area==='warehouses')return warehouseReport();const
 function lineEditor(l={}){return '<div class="o18-line" data-line-id="'+E(l.id||uid('LINE'))+'"><div class="o18-grid o18-four">'+input('المادة / الخدمة *','',l.name||'','text','data-line="name"')+input('الكمية *','',l.qty||1,'number','min="0.000001" step="any" data-line="qty"')+input('الوحدة','',l.unit||'قطعة','text','data-line="unit"')+select('نوع البند','',[['goods','مادة / أصل',true],['service','خدمة',true]],l.kind||'goods','data-line="kind"')+'</div><div class="o18-line-bottom"><label class="o18-field"><span><span data-mosh-language-label="Specifications"><span data-mosh-arabic-source>المواصفات</span></span></span><input value="'+E(l.spec||'')+'" data-line="spec"></label>'+btn('حذف البند','line-delete','','danger')+'</div></div>';}
 function collectLines(){return [...Q('o18Lines').querySelectorAll('.o18-line')].map(n=>{const d={id:n.dataset.lineId};n.querySelectorAll('[data-line]').forEach(x=>d[x.dataset.line]=x.value);return d;});}
 function requestEditor(type='purchase',taskId='',id='',parentLogId='',skipR24=false){
+ if(!id&&!parentLogId&&!skipR24&&window.MoshApi?.operationsRequests?.enabled&&window.OperationsRequests){
+  return window.OperationsRequests.create(type,taskId);
+ }
  if(type==='purchase'&&!id&&!skipR24&&window.MoshPurchasing24){
    void window.MoshPurchasing24.open({taskId,parentLogId});return;
  }
@@ -340,10 +345,12 @@ function openArea(area,view='requests',filter){
  if(view==='home')return openProductiveDistributionPage(area);
  if(filter){U.filter=filter;U.search='';U.pages={};}else if(current.area&&current.area!==area){U.filter='open';U.search='';U.pages={};}
  const page=showOperationPage(area);
+ const requests=view==='requests'&&window.MoshApi?.operationsRequests?.enabled&&window.OperationsRequests;
+ const returning=current.area===area&&current.view==='detail';
  MoshUI15.tabState(area,'');mark(area,view);current={area,view,id:''};
  if(view==='exec'){openDeptExecReportStep3(area,areaNames[area]);return;}
  let html='';
- if(['requests','orders','schedule'].includes(view))html=listPage(area,view);
+ if(['requests','orders','schedule'].includes(view))html=listPage(area,view,!!requests);
  else if(view==='suppliers'){guard(isBuyer());html=suppliersPage();}
  else if(view==='warehouses'){guard(canStock());html=warehouseHome();}
  else if(view==='inbound'){guard(canStock());html=inboundPage();}
@@ -353,7 +360,16 @@ function openArea(area,view='requests',filter){
  else if(view==='custody'||view==='overdue'){guard(canStock());html=custodyPage(view==='overdue');}
  else if(view==='reservations'){guard(canStock());html=reservationsPage(area);}
  else if(view==='reports')html=reportsPage(area);
- page.innerHTML=html;
+ if(requests){
+  const type=area==='purchases'?'purchase':'logistics';
+  const previous=page.querySelector('details.ops-previous');
+  const showPrevious=previous?.open||returning||U.search||U.filter!=='open';
+  page.innerHTML='<div class="ops-board-slot" data-operations-board="'+type+'"></div>'+
+   '<details class="ops-previous"'+(showPrevious?' open':'')+'><summary>'+
+   localLabel('الطلبات السابقة','Previous requests')+' · '+requestRows(type,'all').length+'</summary>'+
+   html+'</details>';
+  window.OperationsRequests.board(type,page.firstElementChild);
+ }else page.innerHTML=html;
  const label=view==='overdue'?'عهد تجاوزت موعد الإرجاع':rails[area].flatMap(x=>x[1]).find(x=>x[0]===view)?.[1]||'متابعة القسم';
  Q('crumb').innerHTML='<b>'+ localLabel(area==='warehouses'?'المستودعات العامة':'قسم '+areaNames[area])+'</b> / '+localLabel(label);
 }
@@ -392,10 +408,14 @@ function enhanceHome(area){
  if(!board||board.querySelector(':scope > .o18-home'))return;
  const tools=document.createElement('div');
  tools.className='o18 o18-home';
- tools.innerHTML=opDashboard(area);
+ if(area!=='warehouses'&&window.MoshApi?.operationsRequests?.enabled&&window.OperationsRequests){
+  tools.className='o18-home ops-board-slot';
+  tools.dataset.operationsBoard=area==='purchases'?'purchase':'logistics';
+ }else tools.innerHTML=opDashboard(area);
  // Keep operational requests below urgent decisions and before the report filters.
  const anchor=board.querySelector(':scope > [data-department-work]')||board.querySelector(':scope > .db9-heading');
  anchor.after(tools);
+ if(tools.dataset.operationsBoard)window.OperationsRequests.board(tools.dataset.operationsBoard,tools);
 }
 function showTaskMode(area,mode){setup();if(!['purchases','logistics','warehouses'].includes(area))return;const p=Q('o18Page_'+area);if(p)p.hidden=true;mark(area,'');current={area:'',view:'',id:''};if(mode==='distribution')enhanceHome(area);if(area==='warehouses')Q('crumb').innerHTML='<b><span data-mosh-language-label="General Warehouses"><span data-mosh-arabic-source>المستودعات العامة</span></span></b> / '+localLabel(mode==='running'?'مهام جارية':'لوحة التحكم');}
 document.addEventListener('mosh:page-mounted',event=>{

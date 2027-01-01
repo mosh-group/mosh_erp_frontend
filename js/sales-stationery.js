@@ -5,12 +5,19 @@
   const endpoint='/ui/sales-stationery';
   const t=(ar,en)=>document.documentElement.lang==='en'?en:ar;
   const account=()=>String(window.MoshApi?.user?.id||'');
-  const allowed=()=>{
+  const portfolioQuote=()=>{
+    const u=window.MoshApi?.user;
+    return !!u?.salesCustomerRevision && u.salesCustomerActions?.includes('details')===true &&
+      u.moduleOverrides?.sales?.details!==false;
+  };
+  const allowed=quote=>{
     const u=window.MoshApi?.user,auth=window.MoshAuth37;
     return !!u?.id && u.active!==false && !u.mustChange &&
-      (auth?.can?.('systemCustomization') || (auth?.canModule?.('sales','view') && !window.MoshPermissions38?.ownTasksOnly?.('sales')));
+      (auth?.can?.('systemCustomization') || (auth?.canModule?.('sales','view') &&
+        (!window.MoshPermissions38?.ownTasksOnly?.('sales') || (quote && portfolioQuote()))));
   };
-  const canPrint=()=>window.MoshAuth37?.canModule?.('sales','print')===true;
+  const canPrint=quote=>window.MoshAuth37?.canModule?.('sales','print')===true ||
+    (quote && portfolioQuote() && window.MoshApi.user.moduleOverrides?.sales?.print!==false);
   const fail=e=>window.MoshApi?.showError?window.MoshApi.showError(e):window.alert(e.message);
   const clone=value=>JSON.parse(JSON.stringify(value));
   let turn=0,current=null;
@@ -46,7 +53,7 @@
     return blob;
   }
   // Print only the reviewed pages, isolated from the ERP shell and any open drafts.
-  async function printPages(pages,verify){
+  async function printPages(pages,verify,authorize){
     verify();
     const dialog=current.handle.dialog;
     const frame=document.createElement('iframe');
@@ -75,12 +82,14 @@
         doc.body.append(img);await img.decode();
       }
       verify();
+      await authorize();
+      verify();
       frame.contentWindow.addEventListener('afterprint',dispose,{once:true});
       frame.contentWindow.print();
     }catch(e){dispose();throw e;}
   }
 
-  async function download(pages,doc,name,verify){
+  async function download(pages,doc,name,verify,authorize){
     verify();
     if(!window.jspdf?.jsPDF)await window.MoshPages.loadScript('vendor/jspdf.umd.min.js');
     verify();
@@ -94,6 +103,8 @@
       pdf.addImage(bytes,'JPEG',0,0,210,297);
     }
     const filename=String(name||'sample').replace(/[^\w\u0600-\u06ff.-]+/g,'-').slice(0,84);
+    await authorize();
+    verify();
     const url=URL.createObjectURL(pdf.output('blob'));
     const a=document.createElement('a');
     a.download='MOSH-'+(doc==='contract'?'Contract':'Quote')+'-'+filename+'.pdf';
@@ -108,27 +119,40 @@
     turn++;current?.handle.close(true);current=null;
   }
   async function open(doc,record){
-    if(!allowed()){fail(Error('لا تملك صلاحية فتح مطبوعات المبيعات.'));return;}
+    const quote=!!record&&doc==='quote';
+    if(!allowed(quote)){fail(Error('لا تملك صلاحية فتح مطبوعات المبيعات.'));return;}
     if(current&&!current.handle.close())return;
     const editor=!record,data=editor?null:clone(record),actor=account(),ticket=++turn;
+    const released=()=>!quote||window.MoshQuoteReview?.canRelease?.(data)===true;
+    const reviewMessage=t('معاينة داخلية فقط. يلزم اعتماد مدير المبيعات لهذه النسخة قبل الطباعة أو التنزيل.',
+      'Internal preview only. Sales manager approval of this version is required to print or download.');
     const verify=()=>{
-      if(ticket!==turn||actor!==account()||!allowed())throw Error('أعد فتح المطبوعات من حسابك الحالي.');
+      if(ticket!==turn||actor!==account()||!allowed(quote))throw Error('أعد فتح المطبوعات من حسابك الحالي.');
     };
+    // Never upgrade an open draft preview after a later approval. The displayed
+    // pages belong to the exact snapshot taken on entry.
+    let internalOnly=!released();
     const verifyPrint=()=>{
       verify();
-      if(!canPrint())throw Error(t('لا تملك صلاحية طباعة مستندات المبيعات.','Sales print permission is required.'));
+      if(internalOnly || !released())throw Error(reviewMessage);
+      if(!canPrint(quote))throw Error(t('لا تملك صلاحية طباعة مستندات المبيعات.','Sales print permission is required.'));
+    };
+    const authorize=async()=>{
+      verifyPrint();
+      if(quote && !await window.MoshQuoteReview?.authorizeOutput?.(data))throw Error(reviewMessage);
     };
     try{
       const settings=await window.MoshApi.request(endpoint,{cache:'no-store',showLoading:true});
       verify();
+      internalOnly ||= !released();
       let version=settings._version;
       const title=doc==='contract'?t('عقد بيع خدمات','Service contract'):t('عرض سعر','Quotation');
       const ref=data?.number||data?.contractNumber;
       const opts={
-        editor,doc,canPrint:canPrint(),canEdit:editor&&settings.canEdit===true,
+        editor,doc,internalOnly,canPrint:!internalOnly&&canPrint(quote),canEdit:editor&&settings.canEdit===true,
         title:editor?t('هوية المطبوعات','Print design'):[title,ref].filter(Boolean).join(' · '),
         styles:settings.styles||renderer.defaults(),defaults:renderer.defaults(),
-        notice:(!editor&&doc==='quote'&&!renderer.currency(data))?
+        notice:internalOnly?reviewMessage:(quote&&!renderer.currency(data))?
           t('لم تُحدّد عملة العرض. يمكنك تحديدها في بيانات العرض قبل التنزيل.','The quote has no currency. Choose it on the quotation before downloading.'):'',
         render:async(kind,styles)=>{
           verify();
@@ -141,17 +165,17 @@
           const updated=await window.MoshApi.request(endpoint,{method:'PUT',body:{styles,_version:version}});
           verify();version=updated._version;
         },
-        print:pages=>printPages(pages,verifyPrint),
-        download:(pages,kind)=>download(pages,kind,editor?'sample':ref||'draft',verifyPrint),
+        print:pages=>printPages(pages,verifyPrint,authorize),
+        download:(pages,kind)=>download(pages,kind,editor?'sample':ref||'draft',verifyPrint,authorize),
         onClose:()=>{if(ticket===turn){current=null;turn++;}}
       };
       const handle=window.MoshSalesStationeryUI.open(opts);
-      current={actor,handle};return handle;
+      current={actor,handle,valid:()=>allowed(quote)&&(internalOnly||released())};return handle;
     }catch(e){if(ticket===turn&&actor===account())fail(e);}
   }
-  for(const name of ['mosh:session-expired','mosh:logout-complete'])document.addEventListener(name,revoke);
+  for(const name of ['mosh:session-expired','mosh:logout-complete','mosh:sales-customers-changed'])document.addEventListener(name,revoke);
   for(const name of ['mosh:permissions-applied','mosh:refreshed'])document.addEventListener(name,()=>{
-    if(current&&(account()!==current.actor||!allowed()))revoke();
+    if(current&&(account()!==current.actor||!current.valid()))revoke();
   });
   window.MoshSalesStationery=Object.freeze({
     openSettings:(doc='contract')=>open(doc==='quote'?'quote':'contract',null),

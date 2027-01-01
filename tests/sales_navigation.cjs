@@ -4,6 +4,59 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const read = name => fs.readFileSync(path.join(__dirname, '../js', name), 'utf8');
+
+// Use the real personal-task guards. Both delayed startup checks and the
+// storage listener used to reopen My Tasks on top of a Sales document.
+{
+  const user={id:'rep',employeeId:'E',roleId:'role_employee',active:true};
+  const section={id:'salesApp',dataset:{},classList:{contains:key=>key==='active'}};
+  const timers=[];
+  let allowed=true, redirects=0;
+  const document=Object.assign(new EventTarget(),{readyState:'loading',
+    getElementById:id=>id==='salesApp'?section:null,querySelector:()=>section});
+  const context={document,MoshApi:{user},setTimeout:fn=>timers.push(fn),
+    MoshAuth37:{current:()=>user,taskScope:()=>'mine',departmentApp:()=>'sales',
+      salesCustomerRoute:type=>allowed&&type==='quotes'},
+    openProductiveRunningTasksPage:()=>redirects++,
+    addEventListener:(...args)=>document.addEventListener(...args)};
+  context.window=context;
+  for(const name of ['44-mosh-v38-my-tasks-enforcement-js.js','47-mosh-v44-task-assignment-account-fix.js',
+    '48-mosh-v45-employee-tasks-unified-marker.js'])vm.runInNewContext(read(name),context);
+  const guards=context.MoshPermissions38;
+  assert.equal(guards.selectSalesPage('quotes'),true);
+  assert.equal(guards.ownTasksOnly('sales'),true);
+  assert.equal(guards.canTask({assigneeId:'other'}),false);
+  document.dispatchEvent(new Event('mosh:tasks-refreshed'));
+  document.dispatchEvent(new Event('storage'));
+  assert.equal(timers.length,7);
+  for(const run of timers)run();
+  assert.equal(guards.salesCustomerPageOpen(),true);
+  assert.equal(redirects,0);
+  allowed=false;
+  assert.equal(guards.salesCustomerPageOpen(),false);
+  assert.equal(guards.selectSalesPage('quotes'),false);
+  timers.at(-1)();
+  assert.equal(redirects,1);
+  allowed=true;
+  document.dispatchEvent(new Event('mosh:section-enter'));
+  assert.equal(guards.salesCustomerPageOpen(),false);
+}
+
+{
+  const admin=require('./department_sidebar_header.cjs')('admin');
+  const opened=[];
+  admin.window.MoshApi={user:{id:'manager',active:true,canManageCustomerAssignments:true}};
+  admin.window.MoshCustomerContacts={open:(...args)=>opened.push(args)};
+  admin.refresh();
+  const button=admin.find('customerAssignments');
+  button.onclick();
+  assert.deepEqual(opened,[['',null,true]]);
+  admin.window.MoshApi.user.canManageCustomerAssignments=false;
+  button.onclick();
+  admin.refresh();
+  assert.equal(opened.length,1);
+  assert.equal(admin.find('customerAssignments'),undefined);
+}
 function between(source, start, end) {
   const first = source.indexOf(start), last = source.indexOf(end, first + start.length);
   assert.ok(first >= 0 && last > first, start);

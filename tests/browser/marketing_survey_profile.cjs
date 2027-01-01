@@ -10,7 +10,7 @@ async function check(page){
   page.setDefaultTimeout(6000);
   page.on('pageerror',e=>errors.push(e.message));
   await setup(page,({state,user,roles})=>{
-    Object.assign(user,{department:'التسويق',name:'مدير التسويق',employeeId:'M',canTrackMarketingCustomers:true});
+    Object.assign(user,{department:'التسويق',name:'مدير التسويق',employeeId:'M',canTrackMarketingCustomers:true,canManageCustomerRecords:true});
     user.moduleOverrides.marketing={view:true,list:true,details:true,status:true,edit:true,dashboard:true,running:true};
     roles.push({id:user.roleId,scope:'department',scopeActions:user.moduleOverrides.marketing,taskScope:'department'});
     state.departmentManagers={'التسويق':'M'};
