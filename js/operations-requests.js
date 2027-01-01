@@ -49,7 +49,7 @@
   const byDate = (a,b) => str(b.updatedAt).localeCompare(str(a.updatedAt));
   const live = v => !!v?.owner && v.owner === user() && views.get(v.el)===v && v.el.isConnected;
   const active = r => ['new','active'].includes(r.status);
-  const canFinish = r => !r.workerId && (r.type!=='purchase' || ['approved','purchased'].includes(r.financeStatus));
+  const canFinish = r => !r.workerId && (r.type!=='purchase' || r.financeStatus==='purchased');
   const unread = r => r.unread ? '<strong class="or-new">'+tr('تحديث جديد','New update')+'</strong>' : '';
   function time(value) {
     const d=new Date(value);
@@ -120,7 +120,12 @@
       if (canFinish(r)) output.push(button('done',icon('check')+tr('تم التنفيذ','Complete'),'or-success'));
       if (full && !r.workerId) output.push(button('fail',tr('تعذّر التنفيذ','Unable to complete'),'or-danger'));
     }
-    if (buy && r.canFinance) output.push(button('finance',r.financeStatus?tr('متابعة الموافقة','Review approval'):tr('طلب موافقة مالية','Request financial approval'),'or-accent'));
+    if (buy && r.canFinance) {
+      const label=r.financeStatus==='approved'?tr('تسجيل الشراء','Record purchase'):
+        r.financeStatus==='purchased'?tr('تفاصيل الشراء','Purchase details'):
+        r.financeStatus?tr('متابعة الموافقة','Review approval'):tr('طلب موافقة مالية','Request financial approval');
+      output.push(button('finance',label,'or-accent'));
+    }
     if (log && !r.workerId && active(r) && (r.canTake || r.canAct)) output.push(button('transfer',tr('تحويل للمشتريات','Transfer to purchasing')));
     if (!output.length) return '';
     return '<div class="or-actions">'+output.join('')+'</div><div class="or-editor"></div><div class="or-error" role="alert"></div>';

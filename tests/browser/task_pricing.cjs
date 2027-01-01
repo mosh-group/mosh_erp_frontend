@@ -12,9 +12,14 @@ const {setup,origin}=require('./manager_distribution.cjs');
   page.setDefaultTimeout(6700);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',async d=>{errors.push(d.message());await d.dismiss();});
-  const created=[],approved=[],drafts=[],pricing=[
-    {id:'offer',title:'مهمة بسعر مقترح',customer:'عميل اختبار',version:3,amount:'100.00',currency:'USD'},
-    {id:'blank',title:'مهمة بلا سعر',customer:'عميل اختبار',version:2,amount:null,currency:'USD'},
+  const costs={count:3,totals:[{currency:'SYP',amount:'300000.00'},{currency:'JOD',amount:'15.125'}],
+    references:['PR-1','PR-2','PR-3'],vendor:'private-vendor',quotes:['private-quote']};
+  const offer={id:'offer',title:'مهمة بسعر مقترح',customer:'عميل اختبار',version:3,amount:'100.00',currency:'USD',
+    parentTaskNo:'TASK/00999',parentTaskTitle:'تنظيم المعرض',purchaseRevision:'revision+opaque/1=',purchaseCosts:costs};
+  const created=[],approved=[],drafts=[],stale=[],pricing=[
+    offer,
+    {id:'blank',title:'مهمة بلا سعر',customer:'عميل اختبار',version:2,amount:null,currency:'USD',purchaseRevision:'no-purchases',
+      separateSubtasks:[{taskNo:'TASK/00411',title:'ريل نيكست',state:'invoiced'},{taskNo:'TASK/00412',title:'تصميم',state:'free'}]},
     {id:'gift',title:'مهمة مجانية',customer:'عميل اختبار',version:1,amount:'0.00',currency:'USD'}
   ];
   await setup(page,({state,user})=>{
@@ -42,6 +47,10 @@ const {setup,origin}=require('./manager_distribution.cjs');
   await page.route('**/api/r34/tasks/*/approve-pricing',route=>{
     const id=new URL(route.request().url()).pathname.split('/').at(-2);
     const body=route.request().postDataJSON();
+    if(id==='offer' && body.purchaseRevision!==offer.purchaseRevision){
+      stale.push(body);
+      return route.fulfill({status:409,json:{message:'تغيّرت تكلفة الشراء. راجع السعر من جديد.'}});
+    }
     approved.push({id,body});
     pricing.splice(pricing.findIndex(t=>t.id===id),1);
     return ok(route,{id,pricingStatus:body.amount==='0'?'free':'approved'});
@@ -82,13 +91,41 @@ const {setup,origin}=require('./manager_distribution.cjs');
   await page.locator('#taskPricingEntry').click();
   const dialog=page.locator('#taskPricingDialog[open]');
   const review=dialog.locator('[data-r34=price]').first(),submit=dialog.locator('button[type=submit]');
+  const note=dialog.locator('[data-pricing-purchases]');
+  const parent=dialog.locator('[data-pricing-parent]');
+  await review.waitFor();
+  assert.equal(await note.count(),1);
+  assert.match(await note.innerText(),/مشتريات منفّذة.*3/);
+  assert.match(await parent.innerText(),/TASK\/00999.*تنظيم المعرض/);
+  assert.doesNotMatch(await dialog.innerText(),/private-|revision\+opaque|PR-1|300,000/);
   await review.click();
+  assert.match(await parent.innerText(),/TASK\/00999.*تنظيم المعرض/);
+  assert.match(await note.innerText(),/300,000\.00 SYP/);
+  assert.match(await note.innerText(),/15\.125 JOD/);
+  for(const ref of costs.references)assert.ok((await note.innerText()).includes(ref));
+  assert.doesNotMatch(await dialog.innerText(),/private-|revision\+opaque/);
+  assert.equal(await dialog.locator('[name=amount]').inputValue(),'100.00');
+  offer.purchaseRevision='revision+opaque/2=';
+  costs.totals[0].amount='321000.00';
+  await submit.click();
+  await dialog.getByText('تغيّرت تكلفة الشراء. راجع السعر من جديد.').waitFor();
+  assert.equal(stale[0].purchaseRevision,'revision+opaque/1=');
+  assert.ok(await submit.isDisabled());
+  await dialog.locator('[data-r34=back]').click();
+  await review.click();
+  assert.match(await note.innerText(),/321,000\.00 SYP/);
   await dialog.locator('[name=amount]').fill('150');
   await submit.click();
   assert.equal(approved.length,0);
   await dialog.locator('[name=reason]').fill('تغيّر نطاق العمل');
   await submit.click();
   await review.click();
+  assert.equal(await note.count(),0);
+  assert.equal(await parent.count(),0);
+  const separate=dialog.locator('[data-pricing-separate]');
+  await separate.locator('summary').click();
+  assert.match(await separate.innerText(),/TASK\/00411.*ريل نيكست.*تمت الفوترة/);
+  assert.match(await separate.innerText(),/TASK\/00412.*تصميم.*مجانية/);
   await dialog.locator('[name=currency]').selectOption('JOD');
   await dialog.locator('[name=amount]').fill('8.123');
   await submit.click();
@@ -104,6 +141,10 @@ const {setup,origin}=require('./manager_distribution.cjs');
   assert.deepEqual(approved.map(({id,body:{amount,currency,version,reason}})=>[id,amount,currency,version,reason]),
     [['offer','150.00','USD',3,'تغيّر نطاق العمل'],['blank','8.123','JOD',2,''],['gift','0','USD',1,'هدية']]);
   assert.ok(approved.every(r=>r.body.requestId));
+  assert.equal(approved[0].body.purchaseRevision,'revision+opaque/2=');
+  assert.equal(approved[1].body.purchaseRevision,'no-purchases');
+  assert.equal('purchaseRevision' in approved[2].body,false);
+  assert.doesNotMatch(JSON.stringify(approved),/purchaseCosts|private-|PR-1/);
   await page.keyboard.press('Escape');
   await page.locator('#appSidebar [href="?section=accounting"]').click();
   await page.locator('[data-department-action=approvedBilling]').click();
@@ -152,13 +193,27 @@ const {setup,origin}=require('./manager_distribution.cjs');
     archive('free','no_invoice','','مجانية');
     return [guards,find('posted').status,find('posted').finance21InvoiceId,find('free').status];
   }),[[true,true,true,true],'archived_invoiced','INV:posted','archived_no_invoice']);
+  pricing.push(offer);
+  await page.evaluate(()=>MoshTaskPricing.open());
+  await review.click();
+  await note.waitFor();
   assert.deepEqual(await page.evaluate(()=>{
     Object.assign(MoshApi.user,{canSetTaskPrice:false,canBillApprovedTasks:false,canApproveTaskPricing:false});
     document.dispatchEvent(new Event('mosh:permissions-applied'));
     openStandaloneTaskModal();
     return [document.querySelector('#standaloneTaskPricing').hidden,!!document.getElementById('taskPricingEntry'),MoshSalesTaskBilling.available(true)];
   }),[true,false,false]);
+  assert.equal(await page.locator('#taskPricingDialog [data-pricing-purchases]').count(),0);
+  await page.evaluate(()=>{
+    MoshApi.user.canApproveTaskPricing=true;
+    MoshTaskPricing.open();
+  });
+  await review.click();
+  await note.waitFor();
+  await page.evaluate(()=>document.dispatchEvent(new CustomEvent('mosh:session-expired',{detail:{reason:'expired'}})));
+  assert.equal(await page.locator('#taskPricingDialog [data-pricing-purchases]').count(),0);
+  assert.equal(await dialog.count(),0);
   assert.deepEqual(errors,[]);
-  console.log('PASS: creator proposal, executive decisions, approved task billing and archive eligibility');
+  console.log('PASS: creator proposal, executive purchases, stale approvals, session cleanup, billing and archive eligibility');
  } catch(error) {console.error(errors);throw error;} finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

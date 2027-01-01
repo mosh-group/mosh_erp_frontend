@@ -4,7 +4,7 @@
   const U = window.Mosh34;
   const field = id => document.getElementById(id);
   const user = () => window.MoshApi?.user;
-  const available = () => user()?.canApproveTaskPricing === true;
+  const available = () => !!user()?.id && user().active !== false && !user().mustChange && user().canApproveTaskPricing === true;
   const canPropose = () => user()?.canSetTaskPrice === true && !window.MoshCustomerPackageTasks?.draft &&
     standaloneTaskSourceOrderId === null;
   const label = (ar,en) => window.MoshLanguage?.markup(ar,en) ?? U.E(ar);
@@ -52,8 +52,16 @@
     return v === view && v.dialog.open && available() && v.session.owner === U.owner() &&
       v.session.epoch === U.snapshot().epoch;
   }
+  function clearView() {
+    if (!view) return;
+    const v = view;
+    view = null;
+    v.data = v.host.onclick = v.dialog.onclose = null;
+    v.host.replaceChildren();
+    if (v.dialog.open) U.close(dialogId);
+  }
   function syncEntry() {
-    if (view?.dialog.open && !current(view)) U.close(dialogId);
+    if (view && !current(view)) clearView();
     const needsSetup = user()?.taskPricingNeedsExecutive === true;
     const host = document.querySelector('#employeeSpaceV11 .es11-header-tools');
     let button = field('taskPricingEntry');
@@ -95,10 +103,51 @@
     return item.amount == null || item.amount === '' ? label('غير محدد','Not set')
       : '<bdi dir="ltr">'+U.E(item.amount)+' '+U.E(item.currency)+'</bdi>';
   }
+  function parentTask(item) {
+    const parts = [
+      item.parentTaskNo && '<bdi data-mosh-record dir="ltr">'+U.E(item.parentTaskNo)+'</bdi>',
+      item.parentTaskTitle && '<bdi data-mosh-record>'+U.E(item.parentTaskTitle)+'</bdi>'
+    ].filter(Boolean);
+    return parts.length ? '<div data-pricing-parent><small>'+label('المهمة الأم','Parent task')+' · '+
+      parts.join(' · ')+'</small></div>' : '';
+  }
+  // Only the executive summary belongs here. Do not infer a sales price or
+  // combine different currencies, even when the suggested price is missing.
+  function purchases(item,detail=false) {
+    const costs = item.purchaseCosts;
+    if (!(costs?.count > 0)) return '';
+    const heading = '<strong>'+label('مشتريات منفّذة','Completed purchases')+' · '+U.E(costs.count)+'</strong>';
+    if (!detail) return '<div class="r34-note" data-pricing-purchases>'+heading+'</div>';
+    const totals = (costs.totals || []).map(({amount,currency}) => {
+      const [whole,part] = String(amount).split('.');
+      const value = whole.replace(/\B(?=(\d{3})+(?!\d))/g,',') + (part === undefined ? '' : '.'+part);
+      return '<bdi dir="ltr" data-mosh-record>'+U.E(value)+' '+U.E(currency)+'</bdi>';
+    });
+    const refs = (costs.references || []).map(ref => '<bdi dir="ltr" data-mosh-record>'+U.E(ref)+'</bdi>');
+    return '<aside class="r34-note" data-pricing-purchases role="note" id="taskPricingPurchases">'+heading+
+      '<div class="r34-actions">'+label('تكلفة الشراء حسب العملة','Purchase costs by currency')+' · '+totals.join(' · ')+'</div>'+
+      (refs.length ? '<div class="r34-actions">'+label('أرقام طلبات الشراء','Purchase references')+' · '+refs.join(' · ')+'</div>' : '')+
+      '</aside>';
+  }
+  function separateSubtasks(item) {
+    const tasks = item.separateSubtasks;
+    if (!tasks?.length) return '';
+    const states = {
+      pending:label('بانتظار التسعير','Awaiting pricing'),approved:label('سعر معتمد','Priced'),
+      invoiced:label('تمت الفوترة','Invoiced'),free:label('مجانية','Free')
+    };
+    const lines = tasks.map(task=>'<li><bdi dir="ltr" data-mosh-record>'+U.E(task.taskNo)+'</bdi> · '+
+      '<bdi data-mosh-record>'+U.E(task.title)+'</bdi> · '+(states[task.state] || '')+'</li>');
+    return '<aside class="r34-note" data-pricing-separate role="note"><strong>'+
+      label('أدخل سعر العمل الإضافي فقط. المهام الفرعية التالية تُسعّر بشكل مستقل.',
+        'Enter only the additional work price. These subtasks are priced separately.')+
+      '</strong><details><summary>'+label('عرض المهام الفرعية','View subtasks')+' ('+U.E(tasks.length)+
+      ')</summary><ul>'+lines.join('')+'</ul></details></aside>';
+  }
   function renderList(v) {
     const {items,page,lastPage,total} = v.data;
     const rows = items.map((item,index) => '<tr><td><strong data-mosh-record>'+U.E(item.title)+
-      '</strong><div><bdi>'+U.E(item.taskNo || item.id)+'</bdi></div></td><td data-mosh-record>'+U.E(item.customer)+
+      '</strong><div><bdi>'+U.E(item.taskNo || item.id)+'</bdi></div>'+parentTask(item)+purchases(item)+'</td><td data-mosh-record>'+U.E(item.customer)+
       '</td><td>'+suggested(item)+'</td><td>'+U.B(caption('مراجعة السعر','Review price'),'price',index,true)+'</td></tr>').join('');
     v.host.innerHTML = '<div class="r34-actions">'+U.B(caption('تحديث','Refresh'),'reload')+
       '<span>'+label('بانتظار الاعتماد','Pending approval')+' · '+U.E(total)+'</span></div>'+
@@ -120,7 +169,8 @@
     const request = {};
     v.host.onclick = null;
     v.host.innerHTML = '<form><h3 data-mosh-record>'+U.E(item.title)+'</h3><p><bdi>'+U.E(item.taskNo || item.id)+
-      '</bdi> · <span data-mosh-record>'+U.E(item.customer)+'</span></p><p>'+label('السعر المقترح','Proposed price')+
+      '</bdi> · <span data-mosh-record>'+U.E(item.customer)+'</span></p>'+parentTask(item)+purchases(item,true)+separateSubtasks(item)+
+      '<p>'+label('السعر المقترح','Proposed price')+
       ' · '+suggested(item)+'</p><div class="r34-grid">'+
       U.field(caption('السعر النهائي','Final price'),'amount',item.amount ?? '','text','inputmode="decimal" dir="ltr" maxlength="18" required')+
       U.select(caption('العملة','Currency'),'currency',SALES_CATALOG_CURRENCIES.map(c=>[c,c]),currency,'dir="ltr" data-mosh-select-search="off" required')+
@@ -131,6 +181,7 @@
       '<button class="r34-btn primary" type="submit">'+label('اعتماد وإرسال للمحاسبة','Approve and send to Accounting')+'</button>'+
       U.B(caption('رجوع','Back'),'back')+'</footer></form>';
     const form = v.host.querySelector('form'), f = form.elements;
+    if (form.querySelector('#taskPricingPurchases')) f.amount.setAttribute('aria-describedby','taskPricingPurchases');
     const submit = form.querySelector('[type="submit"]');
     const difference = () => offered && (currency !== f.currency.value ||
       decimal(item.amount,currency) !== decimal(f.amount.value,f.currency.value));
@@ -163,8 +214,10 @@
       U.busy(v.dialog,true);
       let saved = false;
       try {
+        const payload = {version:item.version,amount,currency,reason};
+        if (typeof item.purchaseRevision === 'string') payload.purchaseRevision = item.purchaseRevision;
         const result = await U.commit(request,'/r34/tasks/'+encodeURIComponent(item.id)+'/approve-pricing',
-          {version:item.version,amount,currency,reason},'POST',v.session);
+          payload,'POST',v.session);
         if (!current(v)) return;
         if (String(result?.id)!==String(item.id) || result?.pricingStatus!==(free?'free':'approved'))
           throw new Error('لم يتأكد الاعتماد. ارجع إلى القائمة وحدّثها.');
@@ -188,9 +241,7 @@
     const dialog = U.dialog(dialogId,caption('اعتماد أسعار المهام','Approve task prices'),'');
     view = {dialog,host:dialog.querySelector('.r34'),session:U.snapshot()};
     dialog.onclose = () => {
-      if (dialog.open) return;
-      dialog.querySelector('.r34')?.replaceChildren();
-      view = dialog.onclose = null;
+      if (!dialog.open && view?.dialog===dialog) clearView();
     };
     void load(view);
   }
@@ -198,9 +249,9 @@
   for (const name of ['mosh:ui-ready','mosh:page-mounted','mosh:refreshed','mosh:permissions-applied']) {
     document.addEventListener(name,() => {syncEntry(); syncCreation();});
   }
-  for (const name of ['mosh:logout-complete','mosh:session-expired']) document.addEventListener(name,() => {
+  for (const name of ['mosh:logout-complete','mosh:session-expired','mosh:account-changed']) document.addEventListener(name,() => {
     field('taskPricingEntry')?.remove();
     syncCreation(true);
-    view = null;
+    clearView();
   });
 })();

@@ -497,9 +497,10 @@ function taskReviewActions(key,t){
  if(window.MoshSocialSubtask?.pending(t)){
   if(taskReviewContext(key,t.id,'details'))html=window.MoshSocialSubtask.button(t,'btn primary')+html;
  }else if(taskReviewContext(key,t.id,'approve')){
-  const packageParent=!t.parentTaskId&&!t.customerPackageId&&typeof getSubTasks==='function'&&getSubTasks(t.id).length>=2;
+  const packageParent=window.isLegacyAccountingPackage?.(t) ??
+    (!t.parentTaskId&&!t.customerPackageId&&typeof getSubTasks==='function'&&getSubTasks(t.id).length>=2);
   const approvalLabel=t.canApproveForPublishing===true?approvalCaption(t):window.MoshPersonalTask?.isPersonal(t)?'اعتماد وإنهاء المهمة':
-    t.parentTaskId?(t.sharedDistributionChild?'اعتماد وإنهاء الدور':'اعتماد وإنهاء الخدمة الفرعية'):
+    t.parentTaskId&&!window.taskNeedsPricing?.(t)?(t.sharedDistributionChild?'اعتماد وإنهاء الدور':'اعتماد وإنهاء الخدمة الفرعية'):
     window.taskNeedsPricing?.(t)?'اعتماد وإرسال للتسعير':taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة';
   if(!packageParent)html='<button type="button" class="btn primary r35-ui-navigation" onclick="'+call('approve')+'">'+approvalLabel+'</button>'+html;
   if(taskReviewContext(key,t.id,'return'))html+='<button type="button" class="btn r35-ui-navigation" onclick="'+call('return')+'">'+caption('إعادة للتعديل','Return for revision')+'</button>';
