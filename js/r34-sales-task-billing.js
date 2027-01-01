@@ -48,7 +48,8 @@
     const invoice = item.invoice?.number ? `<br><bdi>${ui.E(item.invoice.number)}</bdi>` : '';
     const note = item.billingMessage ? `<div class="r34-muted">${ui.E(item.billingMessage)}</div>` : '';
     return `<tr data-sales-task-billing-item="${ui.E(item.id)}">
-      <td><strong>${ui.E(item.title)}</strong><div class="r34-muted"><bdi>${ui.E(item.taskNo || item.id)}</bdi></div></td>
+      <td><strong>${ui.E(item.title)}</strong><div class="r34-muted"><bdi>${ui.E(item.taskNo || item.id)}</bdi></div>
+        ${approved ? window.taskBillingParentMarkup(item) : ''}</td>
       <td>${ui.E(item.customer || '—')}${item.sourceNo ? `<div class="r34-muted"><bdi>${ui.E(item.sourceNo)}</bdi></div>` : ''}</td>
       <td>${amount(item.total ?? decision?.final?.amount, item.currency || decision?.final?.currency)}${info}</td>
       <td>${label(...status)}${invoice}${note}</td>
@@ -82,6 +83,7 @@
     const lines = Array.isArray(item.lines) ? item.lines : [];
     view.host.innerHTML = `<section class="r34-card">
       <h3>${ui.E(item.title)}</h3>
+      ${view.approved ? window.taskBillingParentMarkup(item) : ''}
       <p>${ui.E(item.customer)} · <bdi>${ui.E(item.sourceNo || item.taskNo || item.id)}</bdi></p>
       ${lines.length ? `<div class="r34-table-wrap"><table class="list-table"><thead><tr>
         <th>${label('الخدمة', 'Service')}</th><th>${label('الكمية', 'Quantity')}</th>

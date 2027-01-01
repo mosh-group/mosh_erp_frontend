@@ -318,7 +318,7 @@ async function renderArchive(){if(!hasPermission('viewArchive')){alert(((window.
 const rows=document.getElementById('archiveRows'),empty=document.getElementById('archiveEmpty');if(!rows||!empty)return;const key='archive',st=getAppListState(key);rows.innerHTML='<tr><td colspan="6" class="muted"><span data-mosh-language-label="Loading page…"><span data-mosh-arabic-source>جارٍ تحميل الصفحة...</span></span></td></tr>';empty.style.display='none';const total=await getArchiveEntryCount(),totalPages=Math.max(1,Math.ceil(total/st.pageSize));if(st.page>totalPages)st.page=totalPages;const offset=(st.page-1)*st.pageSize;const[entries,latestEntries]=await Promise.all([getArchiveEntriesPage(offset,st.pageSize),getArchiveEntriesPage(0,1)]);const result={items:entries,total,rawTotal:total,page:st.page,pageSize:st.pageSize,totalPages,start:offset,end:Math.min(offset+entries.length,total)};const count=document.getElementById('archiveTotalCount'),latest=document.getElementById('archiveLatestTime'),user=document.getElementById('archiveCurrentUser');if(count)count.textContent=total.toLocaleString('en-US');if(latest)latest.textContent=latestEntries.length?formatArchiveDate(latestEntries[0].timestamp):'—';if(user)user.textContent=currentUserDisplayName();if(!total){rows.innerHTML='';empty.style.display='block';const oldPager=document.getElementById('archivePagerHost');if(oldPager)oldPager.remove();return}
 empty.style.display='none';rows.innerHTML=entries.map(entry=>`<tr><td>${esc(formatArchiveDate(entry.timestamp))}</td><td><b>${esc(entry.userName||entry.username||'—')}</b><div class="muted" style="font-size:11px">${esc(entry.roleName||'')}</div></td><td>${esc(entry.app||'النظام')}</td><td>${esc((buildArchiveHumanChanges(entry)[0]||{}).action||entry.changeType||'تعديل')}</td><td>${esc(archiveEntryHeadline(entry))}</td><td><button class="btn" onclick="openArchiveDetails('${esc(entry.id)}')"><span data-mosh-language-label="View"><span data-mosh-arabic-source>عرض</span></span></button></td></tr>`).join('');let pager=document.getElementById('archivePagerHost');if(!pager){pager=document.createElement('div');pager.id='archivePagerHost';rows.closest('.panel')?.appendChild(pager)}if(pager)pager.innerHTML=appListPagerHtml(key,result,{search:false});}
 let archiveBillingFilter='all';function archivedTaskList(filter=archiveBillingFilter){const all=(state.salesTasks||[]).filter(t=>
-!t.parentTaskId&&['archived_invoiced','archived_no_invoice'].includes(t.status)
+taskBillingEntry(t)&&['archived_invoiced','archived_no_invoice'].includes(t.status)
 ).slice().sort((a,b)=>String(b.archivedAt||'').localeCompare(String(a.archivedAt||'')));if(filter==='invoiced')return all.filter(t=>t.status==='archived_invoiced');if(filter==='no_invoice')return all.filter(t=>t.status==='archived_no_invoice');return all;}
 function archiveBillingStatusLabel(task){return task?.status==='archived_no_invoice'?'غير بحاجة للفوترة':'مفوترة';}
 function setArchiveBillingFilter(value){archiveBillingFilter=['all','invoiced','no_invoice'].includes(value)?value:'all';resetAppListPage('archive_tasks');renderArchivedTasks();}
@@ -379,7 +379,7 @@ pushAppUndo();const previousArchiveStatus=task.status;const previousArchiveLabel
 ?'تمت استعادة المهمة من الأرشيف وإعادتها إلى قسم «المهمات».'
 :`تمت استعادة المهمة من الأرشيف وإرسالها إلى ${departmentDisplayName(department)||department} لإعادة العمل عليها.`,time:task.restoredAt,by:currentUserDisplayName()
 });save();renderArchivedTasks();}
-function renderArchivedTasks(){const box=document.getElementById('archiveTaskListsWorkspace');if(!box)return;const full=(state.salesTasks||[]).filter(t=>!t.parentTaskId&&['archived_invoiced','archived_no_invoice'].includes(t.status));const list=archivedTaskList();const result=filterAndPageAppList('archive_tasks',list,t=>[t.taskNo,t.number,t.title,t.customer,t.salesOrderNo,t.closedFromDepartment,t.archivedBy,t.archivedAt,archiveBillingStatusLabel(t)].join(' ')
+function renderArchivedTasks(){const box=document.getElementById('archiveTaskListsWorkspace');if(!box)return;const full=archivedTaskList('all');const list=archivedTaskList();const result=filterAndPageAppList('archive_tasks',list,t=>[t.taskNo,t.number,t.title,t.parentTaskNo,t.parentTaskTitle,t.customer,t.salesOrderNo,t.closedFromDepartment,t.archivedBy,t.archivedAt,archiveBillingStatusLabel(t)].join(' ')
 );const invoicedCount=full.filter(t=>t.status==='archived_invoiced').length;const noInvoiceCount=full.filter(t=>t.status==='archived_no_invoice').length;box.innerHTML=`<div class="archive-finished-hero">
   <div><h2><span data-mosh-language-label="Task Archive"><span data-mosh-arabic-source>أرشيف المهمات</span></span></h2><p><span data-mosh-language-label="All closed tasks in one list, with billing status filters."><span data-mosh-arabic-source>كل المهام المغلقة في قائمة واحدة، مع فلترة حسب حالة الفوترة.</span></span></p></div>
   <div class="archive-finished-count"><b>${full.length}</b><span><span data-mosh-language-label="Task"><span data-mosh-arabic-source>مهمة</span></span></span></div>
@@ -401,7 +401,7 @@ function renderArchivedTasks(){const box=document.getElementById('archiveTaskLis
    <thead><tr><th class="mt54-reference" hidden aria-hidden="true"><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></th><th><span data-mosh-language-label="Task"><span data-mosh-arabic-source>المهمة</span></span></th><th><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></th><th><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></th><th><span data-mosh-language-label="Last Department"><span data-mosh-arabic-source>القسم الأخير</span></span></th><th><span data-mosh-language-label="Billing status"><span data-mosh-arabic-source>حالة الفوترة</span></span></th><th><span data-mosh-language-label="Closing date"><span data-mosh-arabic-source>تاريخ الإغلاق</span></span></th><th><span data-mosh-language-label="Closed by"><span data-mosh-arabic-source>أغلقها</span></span></th><th><span data-mosh-language-label="Restore task"><span data-mosh-arabic-source>استعادة المهمة</span></span></th></tr></thead>
    <tbody>${result.items.map(t=>`<tr class="data" onclick="openBillingTaskPreview(${MoshTaskUI.arg(t.id)})" title="اضغط لعرض المهمة">
     <td class="mt54-reference" hidden aria-hidden="true"><b>${esc(t.taskNo||t.number||'')}</b></td>
-    <td class="mt54-task-name">${esc(t.title||'')}</td>
+    <td class="mt54-task-name">${esc(t.title||'')}${taskBillingParentMarkup(t)}</td>
     <td class="mt54-client-name">${esc(t.customer||'—')}</td>
     <td>${esc(t.salesOrderNo||'—')}</td>
     <td>${esc(t.closedFromDepartment||t.department||'—')}</td>
@@ -409,12 +409,12 @@ function renderArchivedTasks(){const box=document.getElementById('archiveTaskLis
     <td>${esc(t.archivedAt||'—')}</td>
     <td>${esc(t.archivedBy||'—')}</td>
     <td class="archive-restore-cell" onclick="event.stopPropagation()">
-     <div class="archive-restore-control">
+     ${t.parentTaskId?taskViewMarkup('مهمة فرعية','Subtask'):`<div class="archive-restore-control">
       <select id="archiveRestoreDept_${t.id}" title="القسم الذي ستعود إليه المهمة" data-mosh-language-attributes="{&quot;title&quot;:[&quot;القسم الذي ستعود إليه المهمة&quot;,&quot;Department to Return the Task To&quot;]}">
        ${archiveRestoreDepartmentOptions(t)}
       </select>
       <button type="button" class="btn archive-restore-btn" onclick="restoreArchivedTask(${MoshTaskUI.arg(t.id)},'archiveRestoreDept_${MoshTaskUI.arg(t.id)}')"><span data-mosh-language-label="Restore task"><span data-mosh-arabic-source>استعادة المهمة</span></span></button>
-     </div>
+     </div>`}
     </td>
    </tr>`).join('')}</tbody>
   </table>`:`<div class="archive-finished-empty"><div class="icon">✓</div><h3><span data-mosh-language-label="No tasks match"><span data-mosh-arabic-source>لا يوجد مهام مطابقة</span></span></h3><p><span data-mosh-language-label="Change the billing status filter or return to All."><span data-mosh-arabic-source>غيّر فلتر حالة الفوترة أو ارجع إلى «الكل».</span></span></p></div>`}
@@ -2885,11 +2885,31 @@ function approvalSubTasks(t){
  return t.customerPackageId?subs.filter(st=>!st.sharedDistributionChild&&!st.sharedTeamContainer
   &&!st.deletedAt&&!['cancelled','canceled'].includes(st.status)):subs;
 }
+// A subtask only has its own billing lifecycle when the server marks it.
+// The parent may not be in scope for a department or accounting user.
+function isIndependentPricingChild(t){
+ return !!t?.parentTaskId&&['open','pending','approved','free'].includes(t.pricingStatus)
+  &&!t.customerPackageId&&!t.packageItemType&&!t.salesOrderId&&!t.salesOrderNo
+  &&!t.sharedDistributionChild&&!t.sharedDistributionRoot
+  &&!t.sharedRootTaskId&&!t.sharedTeamContainer;
+}
+function taskBillingEntry(t){
+ return !!t&&(!t.parentTaskId || (isIndependentPricingChild(t)&&['approved','free'].includes(t.pricingStatus)));
+}
+function taskAwaitingBilling(t){
+ return taskBillingEntry(t)&&t.status==='awaiting_invoice';
+}
+function taskBillingParentMarkup(t){
+ const reference=[t.parentTaskNo,t.parentTaskTitle].filter(Boolean).join(' · ');
+ return reference?`<small class="task-parent-line">${taskViewMarkup('المهمة الأم','Parent task')} <bdi data-mosh-record>${esc(reference)}</bdi></small>`:'';
+}
 function isLegacyAccountingPackage(t,subs){
- return t.pricingStatus!=='sales_order'&&!t.parentTaskId&&!t.customerPackageId&&(subs??getSubTasks(t.id)).length>=2;
+ if(t.pricingStatus==='sales_order'||t.parentTaskId||t.customerPackageId)return false;
+ const children=subs??getSubTasks(t.id);
+ return children.length>=2&&!children.some(isIndependentPricingChild);
 }
 function taskNeedsPricing(t){
- return !!t&&(!t.pricingStatus||t.pricingStatus==='open')&&t.employeeState!=='finished'&&!t.parentTaskId&&!t.customerPackageId&&
+ return !!t&&(!t.pricingStatus||t.pricingStatus==='open')&&t.employeeState!=='finished'&&(!t.parentTaskId||isIndependentPricingChild(t))&&!t.customerPackageId&&
    !t.sharedDistributionChild&&!t.sharedTeamContainer&&!t.sharedRootTaskId&&!window.MoshPersonalTask?.isPersonal(t);
 }
 function taskFinishesToFollowUp(t){return !window.MoshPersonalTask?.isPersonal(t)&&!['المهمات','المحاسبة'].includes(t.department)&&!t.parentTaskId&&!t.sharedDistributionRoot&&!isLegacyAccountingPackage(t);}
@@ -2926,6 +2946,8 @@ async function saveTaskCompletion(t,withoutPublishingVersion){
    if(fresh.status!=='in_progress'||fresh.department!==t.department||fresh.assigneeId!==t.assigneeId||fresh.origin!==t.origin||(!['submitted','finished'].includes(fresh.employeeState)&&!window.MoshSharedDistribution32?.canApproveLinkedRoot(fresh)))throw new Error('تغيّرت حالة المهمة. حدّث القائمة.');
    const history=[...(fresh.history||[]),{text,time:closedAt,by:closedBy}];
    if(personal)return {status:'completed',employeeState:'finished',history};
+   if(window.isIndependentPricingChild?.(fresh))return {status:'completed',employeeState:'finished',
+     completedAt:closedAt,completedBy:closedBy,reviewManager:'',returnedForRevision:false,history};
    return {status:'awaiting_invoice',employeeState:'finished',closedFromDepartment:fresh.department,
     department:'المحاسبة',closedAt,closedBy,reviewManager:'',returnedForRevision:false,history};
   },{latest:true});
@@ -3860,6 +3882,9 @@ async function saveSubTask() {
     salesOrderId:parent.salesOrderId || null, salesOrderNo:parent.salesOrderNo || '',
     origin:parent.origin || (parent.salesOrderId ? 'أمر مبيعات' : 'مهمة مباشرة'),
     createdBy:by, customer:parent.customer || '', title,
+    ...(!social && parent.customerId && !parent.salesOrderId && !parent.salesOrderNo &&
+      !parent.customerPackageId && !parent.packageItemType && !parent.sharedDistributionRoot
+      ? {customerId:parent.customerId} : {}),
     description:document.getElementById('subTaskDescription').value,
     ...(social ? {socialKeyAccountIds:keyAccounts.map(employee => String(employee.id))} : {}),
     department, assignee:direct ? assignee : '', assigneeId:direct ? String(profile.id) : '',
@@ -3931,10 +3956,11 @@ async function saveSubTask() {
 }
 function getSubTasks(parentId){return(state.salesTasks||[]).filter(t=>String(t.parentTaskId)===String(parentId));}
 function isPackageSubTaskDone(task){if(!task||!task.parentTaskId)return false;return task.status==='completed'
+|| task.status==='archived_invoiced'||task.status==='archived_no_invoice'
 || task.status==='awaiting_invoice'
 || task.status==='invoiced'
 || task.employeeState==='finished';}
-function normalizeLegacyPackageSubTasks(){let changed=false;(state.salesTasks||[]).forEach(task=>{if(!task.parentTaskId)return;if(task.status==='awaiting_invoice'){task.status='completed';task.employeeState='finished';if(task.closedFromDepartment){task.department=task.closedFromDepartment;}
+function normalizeLegacyPackageSubTasks(){let changed=false;(state.salesTasks||[]).forEach(task=>{if(!task.parentTaskId||isIndependentPricingChild(task))return;if(task.status==='awaiting_invoice'){task.status='completed';task.employeeState='finished';if(task.closedFromDepartment){task.department=task.closedFromDepartment;}
 task.reviewManager='';task.returnedForRevision=false;task.history=Array.isArray(task.history)?task.history:[];if(!task.history.some(h=>String(h.text||'').includes('تصحيح حالة الخدمة الفرعية ضمن الباقة'))){task.history.push({text:'تم تصحيح حالة الخدمة الفرعية ضمن الباقة إلى «منتهية» بدل إرسالها منفردة إلى الفوترة.',time:activityTimestamp(),by:'النظام'
 });}
 changed=true;}
@@ -4894,23 +4920,24 @@ function closeTaskChatImage(){
  if(box?.open)box.close();
 }
 for(const event of ['mosh:logout-complete','mosh:session-expired'])document.addEventListener(event,closeTaskChatImage);
-async function confirmSubTaskCompletion(id,parentId,message){
+async function confirmSubTaskCompletion(id,parentId,message,successMessage){
  try{
-  await MoshApi.commitTask(id,t=>{
-   if(String(t.parentTaskId)!==String(parentId)||t.status!=='in_progress')throw new Error('تغيّرت حالة المهمة. حدّث القائمة.');
+  const saved=await MoshApi.commitTask(id,t=>{
+   if(String(t.parentTaskId)!==String(parentId)||t.status!=='in_progress'||t.pricingStatus==='pending')throw new Error('تغيّرت حالة المهمة. حدّث القائمة.');
    if(window.MoshTaskFollowUp?.blocksCompletion?.(t)||window.MoshSocialSubtask?.pending?.(t))throw new Error('أكمل مسار المراجعة والاعتماد أولاً.');
    const time=activityTimestamp(),by=currentUserDisplayName();
    closeTaskWorkSession(t,'subtask_completed');
    return {status:'completed',employeeState:'finished',reviewManager:'',returnedForRevision:false,completedAt:time,completedBy:by,workTiming:t.workTiming,history:[...(t.history||[]),{text:message,time,by}]};
   });
+  window.MoshUI19?.toast?.(saved?.pricingStatus==='pending'?'تم إنهاء المهمة الفرعية وإرسالها للمدير التنفيذي لاعتماد السعر.':successMessage);
  }catch(error){window.MoshUI19?.toast?.(error.status===403?'هذا الحساب غير مخوّل بإنهاء المهمة الفرعية.':error.message||'تعذّر تأكيد إنهاء المهمة الفرعية.');return false;}
  try{await MoshApi.hydrateTaskFamily(parentId);}catch{window.MoshUI19?.toast?.('تم حفظ الإنهاء، وتعذّر تحديث قائمة المهام.');}
  return true;
 }
 async function managerFinishPackageSubTask(id,parentId,containerId,department){
  const task=(state.salesTasks||[]).find(x=>String(x.id)===String(id));
- if(!task||!await confirmSubTaskCompletion(id,parentId,task.sharedDistributionChild?'اعتمد مدير القسم انتهاء دوره في المهمة المشتركة.':'اعتمد مدير القسم انتهاء الخدمة الفرعية.'))return false;
-window.MoshUI19?.toast?.('تم اعتماد وإنهاء الخدمة الفرعية.');if(refreshProductiveDepartmentAfterAction(containerId,department)){return true;}
+ if(!task||!await confirmSubTaskCompletion(id,parentId,task.sharedDistributionChild?'اعتمد مدير القسم انتهاء دوره في المهمة المشتركة.':'اعتمد مدير القسم انتهاء الخدمة الفرعية.','تم اعتماد وإنهاء الخدمة الفرعية.'))return false;
+if(refreshProductiveDepartmentAfterAction(containerId,department)){return true;}
 if(containerId&&document.getElementById(containerId)){renderDepartmentTasks(department,containerId);}
 return true;}
 function taskManagerStatusBannerHtml(t){
@@ -4978,7 +5005,7 @@ const isPackageParent=isLegacyAccountingPackage(t);const decision=`<div class="t
    <button type="button" class="btn" onclick="managerTransferTask(${esc(JSON.stringify(String(t.id)))},'${containerId}','${department}')"><span data-mosh-language-label="Transfer to another department"><span data-mosh-arabic-source>ترحيل لقسم آخر</span></span></button>
 `}
    ${t.employeeState==='finished'||t.followUpActions?.includes('manager_finish')?'':t.parentTaskId
-?`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishPackageSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(t.parentTaskId)},'${containerId}','${department}')"><span data-mosh-language-label="Approve and Complete Subservice"><span data-mosh-arabic-source>اعتماد وإنهاء الخدمة الفرعية</span></span></button>`
+?`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishPackageSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(t.parentTaskId)},'${containerId}','${department}')">${t.pricingStatus==='open'?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):'<span data-mosh-language-label="Approve and Complete Subservice"><span data-mosh-arabic-source>اعتماد وإنهاء الخدمة الفرعية</span></span>'}</button>`
 :isPackageParent
 ?`<span class="workflow-status review"><span data-mosh-language-label="Close packages and send them for billing from Accounting."><span data-mosh-arabic-source>إغلاق الباقة وإرسالها للفوترة يتم من المحاسبة</span></span></span>`
 :`<button type="button" id="managerFinishBtn_${t.id}" class="btn primary manager-finish-btn" onclick="return managerFinishAndInvoice(${MoshTaskUI.arg(t.id)},'${containerId}','${department}')">${t.canApproveForPublishing===true?(window.MoshManagerApprovals28?.approvalCaption?.(t)??taskViewMarkup('تحديد قرار النشر','Choose publishing decision')):t.pricingStatus==='sales_order'?taskViewMarkup('إنهاء التنفيذ لأمر البيع','Complete sales order work'):taskNeedsPricing(t)?taskViewMarkup('اعتماد وإرسال للتسعير','Approve and send for pricing'):window.MoshPersonalTask?.isPersonal(t)?(window.MoshLanguage?.markup('اعتماد وإنهاء المهمة','Approve and Complete Task')??'اعتماد وإنهاء المهمة'):(window.MoshLanguage?window.MoshLanguage.uiHtml(((taskFinishesToFollowUp(t))?(window.MoshLanguage.uiCaption('اعتماد وإرسال للمتابعة',"Approve and send for follow-up")):(window.MoshLanguage.uiCaption('اعتماد وإنهاء للفوترة',"Approve and Mark Ready for Billing")))):(taskFinishesToFollowUp(t)?'اعتماد وإرسال للمتابعة':'اعتماد وإنهاء للفوترة'))}</button>`}
@@ -5348,7 +5375,7 @@ box.innerHTML=`
     <div class="field mt54-reference" hidden aria-hidden="true"><label><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></label><input id="taskEditTaskNo_${t.id}" value="${esc(t.taskNo||t.number||'')}" ${basicReadonly}></div>
     <div class="field">
      <label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label>
-     <input id="taskEditCustomer_${t.id}" list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}" ${t.customerPackageId?'readonly':referenceReadonly}>
+     <input id="taskEditCustomer_${t.id}" list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}" ${t.customerPackageId||window.isIndependentPricingChild?.(t)?'readonly':referenceReadonly}>
      <datalist id="taskCustomersList_${t.id}">${customersCatalog.map(c=>`<option value="${esc(MoshCustomerNames36.display(c))}" label="${esc(MoshCustomerNames36.display(c))}"></option>`).join('')}</datalist>
     </div>
     <div class="field"><label><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></label><input id="taskEditSalesOrderNo_${t.id}" value="${esc(t.salesOrderNo||'')}" ${referenceReadonly}></div>
@@ -5452,7 +5479,7 @@ box.innerHTML=`
    <div class="field-grid">
     <div class="field"><label><span data-mosh-language-label="Task Name"><span data-mosh-arabic-source>اسم المهمة</span></span></label><input id="taskEditTitle_${t.id}" value="${esc(t.title||'')}"></div>
     <div class="field mt54-reference" hidden aria-hidden="true"><label><span data-mosh-language-label="Task No."><span data-mosh-arabic-source>رقم المهمة</span></span></label><input id="taskEditTaskNo_${t.id}" value="${esc(t.taskNo||t.number||'')}"></div>
-    <div class="field"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label><input id="taskEditCustomer_${t.id}" ${referenceReadonly} list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}"><datalist id="taskCustomersList_${t.id}">${customersCatalog.map(c=>`<option value="${esc(MoshCustomerNames36.display(c))}" label="${esc(MoshCustomerNames36.display(c))}"></option>`).join('')}</datalist></div>
+    <div class="field"><label><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></label><input id="taskEditCustomer_${t.id}" ${window.isIndependentPricingChild?.(t)?'readonly':referenceReadonly} list="taskCustomersList_${t.id}" autocomplete="off" value="${esc(t.customer||'')}"><datalist id="taskCustomersList_${t.id}">${customersCatalog.map(c=>`<option value="${esc(MoshCustomerNames36.display(c))}" label="${esc(MoshCustomerNames36.display(c))}"></option>`).join('')}</datalist></div>
     <div class="field"><label><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></label><input id="taskEditSalesOrderNo_${t.id}" ${referenceReadonly} value="${esc(t.salesOrderNo||'')}"></div>
     <div class="field"><label><span data-mosh-language-label="Task origin"><span data-mosh-arabic-source>منشأ المهمة</span></span></label><input id="taskEditOrigin_${t.id}" ${referenceReadonly} value="${esc(t.origin||(t.salesOrderId?'أمر مبيعات':'مهمة مباشرة'))}"></div>
     <div class="field"><label><span data-mosh-language-label="Created by"><span data-mosh-arabic-source>أنشأها</span></span></label><input value="${esc(t.createdBy||'محمد')}" readonly></div>
@@ -5468,7 +5495,7 @@ box.innerHTML=`
    <div class="field" style="grid-template-columns:1fr;margin-top:12px"><label><span data-mosh-language-label="Full Task Details"><span data-mosh-arabic-source>تفاصيل المهمة بشكل كامل</span></span></label><textarea id="taskEditDescription_${t.id}" rows="5">${esc(t.description||'')}</textarea></div>
    <div class="field" style="grid-template-columns:1fr;margin-top:12px"><label><span data-mosh-language-label="Notes to read before starting"><span data-mosh-arabic-source>ملاحظات يجب الاطلاع عليها قبل تنفيذ المهمة</span></span></label><textarea id="taskEditNotes_${t.id}" rows="4">${esc(t.notes||'')}</textarea></div>
 
-   ${t.status==='in_progress'&&!window.MoshSocialSubtask?.pending(t)&&!window.MoshTaskFollowUp?.blocksCompletion?.(t)?`<div style="margin-top:14px"><button class="btn primary" onclick="finishSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})"><span data-mosh-language-label="Complete Subtask"><span data-mosh-arabic-source>إنهاء المهمة الفرعية</span></span></button></div>`:''}
+   ${t.status==='in_progress'&&t.pricingStatus!=='pending'&&!window.MoshSocialSubtask?.pending(t)&&!window.MoshTaskFollowUp?.blocksCompletion?.(t)?`<div style="margin-top:14px"><button class="btn primary" onclick="finishSubTask(${MoshTaskUI.arg(t.id)},${MoshTaskUI.arg(parent.id)})">${t.pricingStatus==='open'?taskViewMarkup('إنهاء وإرسال للتسعير','Complete and send for pricing'):'<span data-mosh-language-label="Complete Subtask"><span data-mosh-arabic-source>إنهاء المهمة الفرعية</span></span>'}</button></div>`:''}
 
    ${window.taskBoardChildrenPanel?.(t)??''}
    ${window.MoshTaskServices?.panelMarkup(t)??""}
@@ -5489,7 +5516,7 @@ function saveSubTaskChanges(id,parentId){const t=(state.salesTasks||[]).find(x=>
 const priceScope=adminTaskEditScope(t);
 if(!confirmTaskEdit(priceScope,assignment.department!==t.department))return;
 const {department:newDepartment,assignee:nextAssignee,assigneeId:nextAssigneeId,changed:staffChanged}=assignment;pushAppUndo();if(title)t.title=title.value.trim()|| t.title;if(taskNo&&!priceScope){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo;}
-if(!priceScope&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
+if(!priceScope&&!window.isIndependentPricingChild?.(t)&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
 t.customer=catalogCustomer.name;}
 if(!priceScope){
  if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();
@@ -5499,7 +5526,7 @@ if(staffChanged&&t.assignee)closeTaskWorkSession(t,'reassigned_from_subtask_edit
 });}else{t.history.push({text:'تم حفظ تعديلات المهمة الفرعية.',time:activityTimestamp(),by:currentUserDisplayName()
 });}
 save();setDirtyState(false);openSubTaskDetails(id,parentId);}
-async function finishSubTask(id,parentId){if(!await confirmSubTaskCompletion(id,parentId,'تم إنهاء المهمة الفرعية.'))return false;window.MoshUI19?.toast?.('تم إنهاء المهمة الفرعية.');openTaskDetails(parentId);}
+async function finishSubTask(id,parentId){if(!await confirmSubTaskCompletion(id,parentId,'تم إنهاء المهمة الفرعية.','تم إنهاء المهمة الفرعية.'))return false;openTaskDetails(parentId);}
 let pendingTaskDelete=null;function deleteMainTask(id){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id)&& !x.parentTaskId);if(!t)return;const subs=getSubTasks(id);pendingTaskDelete={type:'main',id:String(id)};const text=document.getElementById('deleteTaskConfirmText');if(text){text.innerHTML=`هل أنت متأكد من حذف المهمة <b class="mt54-task-name">${esc(t.title)}</b>؟
    ${subs.length?`<div style="margin-top:8px"><span data-mosh-language-label="Also deleted:"><span data-mosh-arabic-source>سيتم أيضًا حذف</span></span> <b>${subs.length}</b> <span data-mosh-language-label="Linked subtask."><span data-mosh-arabic-source>مهمة فرعية مرتبطة بها.</span></span></div>`:''}`;}
 const modal=document.getElementById('deleteTaskConfirmModal');if(modal)modal.classList.add('show');}
@@ -5524,7 +5551,7 @@ const {department:newDepartment,assignee:nextAssignee,assigneeId:nextAssigneeId,
 });}
 }
 if(taskNo&&!priceScope){t.taskNo=taskNo.value.trim()|| t.taskNo || t.number;t.number=t.taskNo;}
-if(!priceScope&&!t.customerPackageId&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
+if(!priceScope&&!t.customerPackageId&&!window.isIndependentPricingChild?.(t)&&customer&&(customer.value.trim()||t.customer||t.salesOrderId)){const catalogCustomer=getCatalogCustomerByName(customer.value);if(!catalogCustomer){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))??(window.MoshLanguage.uiCaption('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.',"This customer does not exist. Select an existing customer from the list.")))):(window.MoshLanguage?.english('العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.') ?? 'العميل غير موجود ضمن قائمة العملاء. اختر عميل موجود من القائمة.'))));customer.focus();return;}
 t.customer=catalogCustomer.name;}
 if(!priceScope){
  if(salesOrderNo)t.salesOrderNo=salesOrderNo.value.trim();
@@ -5583,7 +5610,7 @@ let pendingBillingFinalizeAction=null;let archiveTaskSection='tasks';function no
 changed=true;}
 });if(changed)save();return changed;}
 function billingDecisionAllowed(t,mode){
- if(!t||t.status!=='awaiting_invoice'||['open','pending'].includes(t.pricingStatus))return false;
+ if(!taskAwaitingBilling(t)||['open','pending'].includes(t.pricingStatus))return false;
  if(t.pricingStatus==='free')return mode==='no_invoice';
  if(t.pricingStatus==='approved'||t.pricingStatus==='sales_order')return mode==='invoiced'&&!!t.approvedInvoiceId;
  return true;
@@ -5599,12 +5626,12 @@ function billingDecisionButtons(t){
   actions+='<button type="button" class="btn primary r35-ui-navigation" onclick="event.stopPropagation();MoshSalesTaskBilling.open(true)">'+taskViewMarkup('فوترة المهام','Task billing')+'</button>';
  return actions;
 }
-function requestBillingFinalize(id,type){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id)&&!x.parentTaskId);if(!t||t.status!=='awaiting_invoice')return;const mode=type==='no_invoice'?'no_invoice':'invoiced';if(!billingDecisionAllowed(t,mode))return;pendingBillingFinalizeAction={id:String(t.id),type:mode};const modal=document.getElementById('billingFinalizeModal');const title=document.getElementById('billingFinalizeTitle');const text=document.getElementById('billingFinalizeText');const meta=document.getElementById('billingFinalizeMeta');const action=document.getElementById('billingFinalizeAction');if(title)(window.MoshLanguage?window.MoshLanguage.writeUiText(title,((mode==='invoiced')?(window.MoshLanguage.uiCaption('تأكيد اكتمال الفوترة',"Confirm billing is complete")):(window.MoshLanguage.uiCaption('تأكيد عدم الحاجة للفوترة',"Confirm no billing is required"))),"textContent"):(title.textContent=mode==='invoiced'?'تأكيد اكتمال الفوترة':'تأكيد عدم الحاجة للفوترة'));if(text)(window.MoshLanguage?window.MoshLanguage.writeUiText(text,((mode==='invoiced')?(window.MoshLanguage.uiCaption('بعد التأكيد ستخرج المهمة من «مهام بانتظار الفوترة» وتنتقل إلى الأرشيف ضمن «المهام المنتهية المفوترة».',"After confirmation, the task moves from “Awaiting Billing” to “Completed and Billed” in the archive.")):(window.MoshLanguage.uiCaption('بعد التأكيد ستخرج المهمة من «مهام بانتظار الفوترة» وتنتقل إلى الأرشيف ضمن «مهام غير بحاجة للفوترة».',"After confirmation, the task moves from “Awaiting Billing” to “No Billing Required” in the archive."))),"textContent"):(text.textContent=mode==='invoiced'
+function requestBillingFinalize(id,type){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id)&&taskBillingEntry(x));if(!t||t.status!=='awaiting_invoice')return;const mode=type==='no_invoice'?'no_invoice':'invoiced';if(!billingDecisionAllowed(t,mode))return;pendingBillingFinalizeAction={id:String(t.id),type:mode};const modal=document.getElementById('billingFinalizeModal');const title=document.getElementById('billingFinalizeTitle');const text=document.getElementById('billingFinalizeText');const meta=document.getElementById('billingFinalizeMeta');const action=document.getElementById('billingFinalizeAction');if(title)(window.MoshLanguage?window.MoshLanguage.writeUiText(title,((mode==='invoiced')?(window.MoshLanguage.uiCaption('تأكيد اكتمال الفوترة',"Confirm billing is complete")):(window.MoshLanguage.uiCaption('تأكيد عدم الحاجة للفوترة',"Confirm no billing is required"))),"textContent"):(title.textContent=mode==='invoiced'?'تأكيد اكتمال الفوترة':'تأكيد عدم الحاجة للفوترة'));if(text)(window.MoshLanguage?window.MoshLanguage.writeUiText(text,((mode==='invoiced')?(window.MoshLanguage.uiCaption('بعد التأكيد ستخرج المهمة من «مهام بانتظار الفوترة» وتنتقل إلى الأرشيف ضمن «المهام المنتهية المفوترة».',"After confirmation, the task moves from “Awaiting Billing” to “Completed and Billed” in the archive.")):(window.MoshLanguage.uiCaption('بعد التأكيد ستخرج المهمة من «مهام بانتظار الفوترة» وتنتقل إلى الأرشيف ضمن «مهام غير بحاجة للفوترة».',"After confirmation, the task moves from “Awaiting Billing” to “No Billing Required” in the archive."))),"textContent"):(text.textContent=mode==='invoiced'
 ?'بعد التأكيد ستخرج المهمة من «مهام بانتظار الفوترة» وتنتقل إلى الأرشيف ضمن «المهام المنتهية المفوترة».'
 :'بعد التأكيد ستخرج المهمة من «مهام بانتظار الفوترة» وتنتقل إلى الأرشيف ضمن «مهام غير بحاجة للفوترة».'));if(meta)meta.textContent=`${MoshTaskUI.title(t)} · ${t.customer||'بدون عميل'}`;if(action){(window.MoshLanguage?window.MoshLanguage.writeUiText(action,((mode==='invoiced')?(window.MoshLanguage.uiCaption('تأكيد تمت الفوترة',"Confirm as billed")):(window.MoshLanguage.uiCaption('تأكيد غير بحاجة للفوترة',"Confirm no billing required"))),"textContent"):(action.textContent=mode==='invoiced'?'تأكيد تمت الفوترة':'تأكيد غير بحاجة للفوترة'));action.classList.toggle('no-invoice',mode==='no_invoice');}
 modal?.classList.add('show');modal?.setAttribute('aria-hidden','false');}
 function closeBillingFinalizeModal(){document.getElementById('billingFinalizeModal')?.classList.remove('show');document.getElementById('billingFinalizeModal')?.setAttribute('aria-hidden','true');pendingBillingFinalizeAction=null;}
-function confirmBillingFinalize(){const pending=pendingBillingFinalizeAction;if(!pending)return;const t=(state.salesTasks||[]).find(x=>String(x.id)===String(pending.id)&&!x.parentTaskId);if(!billingDecisionAllowed(t,pending.type)){closeBillingFinalizeModal();renderBillingTasks();return;}
+function confirmBillingFinalize(){const pending=pendingBillingFinalizeAction;if(!pending)return;const t=(state.salesTasks||[]).find(x=>String(x.id)===String(pending.id)&&taskBillingEntry(x));if(!billingDecisionAllowed(t,pending.type)){closeBillingFinalizeModal();renderBillingTasks();return;}
 pushAppUndo();const now=activityTimestamp();const invoiced=pending.type==='invoiced';t.status=invoiced?'archived_invoiced':'archived_no_invoice';t.archiveBillingType=invoiced?'invoiced':'no_invoice';t.archivedAt=now;t.archivedBy=currentUserDisplayName();t.finalizedAccountingAt=now;t.finalizedAccountingBy=currentUserDisplayName();if(invoiced&&t.approvedInvoiceId)t.finance21InvoiceId=t.approvedInvoiceId;if(invoiced)t.invoicedAt=now;else t.noInvoiceAt=now;t.history=Array.isArray(t.history)?t.history:[];t.history.push({text:invoiced
 ?'أكدت المحاسبة اكتمال الفوترة، وتم نقل المهمة إلى أرشيف «المهام المنتهية المفوترة».'
 :'أكدت المحاسبة أن المهمة غير بحاجة للفوترة، وتم نقلها إلى أرشيف «مهام غير بحاجة للفوترة».',time:now,by:currentUserDisplayName()
@@ -5617,15 +5644,16 @@ function billingTaskPreviewSubtasksHtml(t){const subs=getSubTasks(t.id);if(!subs
    <span class="billing-preview-subtask-index">${index+1}</span>
    <div>
     <b class="mt54-task-name">${esc(s.title||'خدمة فرعية')}</b>
+    ${isIndependentPricingChild(s)?`<small>${taskViewMarkup('تُسعّر بشكل مستقل','Priced separately')}</small>`:''}
     <span>${esc(departmentDisplayName(s.department)||s.department||'—')} · ${esc(s.assignee||'غير موزعة')}</span>
    </div>
    <span class="billing-preview-chip">${esc(accountingSubTaskStatusLabel(s))}</span>
   </div>`).join('')}
  </div>`;}
-function openBillingTaskPreview(id){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id)&&!x.parentTaskId);if(!t)return;const body=document.getElementById('billingTaskPreviewBody');const title=document.getElementById('billingTaskPreviewTitle');const meta=document.getElementById('billingTaskPreviewMeta');if(title)title.textContent=`${MoshTaskUI.title(t)}`;if(meta)meta.textContent=`${t.customer||'بدون عميل'} · ${taskPreviewStatusLabel(t)}`;if(body){body.innerHTML=`
+function openBillingTaskPreview(id){const t=(state.salesTasks||[]).find(x=>String(x.id)===String(id)&&taskBillingEntry(x));if(!t)return;const body=document.getElementById('billingTaskPreviewBody');const title=document.getElementById('billingTaskPreviewTitle');const meta=document.getElementById('billingTaskPreviewMeta');if(title)title.textContent=`${MoshTaskUI.title(t)}`;if(meta)meta.textContent=`${t.customer||'بدون عميل'} · ${taskPreviewStatusLabel(t)}`;if(body){body.innerHTML=`
    <div class="billing-preview-grid">
     
-    <div class="billing-preview-field"><span><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></span><b>${esc(t.customer||'—')}</b></div>
+    <div class="billing-preview-field"><span><span data-mosh-language-label="Customer"><span data-mosh-arabic-source>العميل</span></span></span><b>${esc(t.customer||'—')}</b>${taskBillingParentMarkup(t)}</div>
     <div class="billing-preview-field"><span><span data-mosh-language-label="Sales Order Reference"><span data-mosh-arabic-source>مرجع أمر المبيعات</span></span></span><b>${esc(t.salesOrderNo||'—')}</b></div>
     <div class="billing-preview-field"><span><span data-mosh-language-label="Last Department"><span data-mosh-arabic-source>القسم الأخير</span></span></span><b>${esc(t.closedFromDepartment||t.department||'—')}</b></div>
     <div class="billing-preview-field"><span><span data-mosh-language-label="Person Responsible"><span data-mosh-arabic-source>المسؤول</span></span></span><b>${esc(t.assignee||'—')}</b></div>
@@ -5641,10 +5669,10 @@ function openBillingTaskPreview(id){const t=(state.salesTasks||[]).find(x=>Strin
   `;}
 document.getElementById('billingTaskPreviewModal')?.classList.add('show');}
 function closeBillingTaskPreview(){document.getElementById('billingTaskPreviewModal')?.classList.remove('show');}
-function renderBillingTasks(){const rows=document.getElementById('billingTaskRows'),empty=document.getElementById('billingTaskEmpty');if(!rows||!empty)return;normalizeLegacyBillingArchiveTasks();const allTasks=(state.salesTasks||[]).filter(t=>!t.parentTaskId&&t.status==='awaiting_invoice');const result=filterAndPageAppList('billingtasks',allTasks,t=>[t.taskNo,t.number,t.title,t.customer,t.salesOrderNo,t.closedFromDepartment,t.department,t.status
+function renderBillingTasks(){const rows=document.getElementById('billingTaskRows'),empty=document.getElementById('billingTaskEmpty');if(!rows||!empty)return;normalizeLegacyBillingArchiveTasks();const allTasks=(state.salesTasks||[]).filter(taskAwaitingBilling);const result=filterAndPageAppList('billingtasks',allTasks,t=>[t.taskNo,t.number,t.title,t.parentTaskNo,t.parentTaskTitle,t.customer,t.salesOrderNo,t.closedFromDepartment,t.department,t.status
 ].join(' '));const tasks=result.items;rows.innerHTML=tasks.map(t=>`<tr class="data billing-task-row" onclick="openBillingTaskPreview(${MoshTaskUI.arg(t.id)})" title="اضغط لعرض تفاصيل المهمة">
   <td class="mt54-reference" hidden aria-hidden="true"><b>${esc(t.taskNo||t.number)}</b></td>
-  <td class="mt54-task-name">${esc(t.title)}</td>
+  <td class="mt54-task-name">${esc(t.title)}${taskBillingParentMarkup(t)}</td>
   <td class="mt54-client-name">${esc(t.customer||'—')}</td>
   <td>${esc(t.salesOrderNo||'-')}</td>
   <td>${esc(t.closedFromDepartment||t.department||'')}</td>
@@ -5667,7 +5695,7 @@ function accountingSubTaskStatusLabel(task){if(isPackageSubTaskDone(task))return
 function accountingTogglePackageServices(id){const el=document.getElementById('accountingPackageServices_'+id);const btn=document.getElementById('accountingPackageToggle_'+id);if(!el)return;const open=el.classList.toggle('open');if(btn)(window.MoshLanguage?window.MoshLanguage.writeUiText(btn,((open)?(window.MoshLanguage.uiCaption('إخفاء الخدمات',"Hide services")):(window.MoshLanguage.uiCaption('عرض الخدمات',"View services"))),"textContent"):(btn.textContent=open?'إخفاء الخدمات':'عرض الخدمات'));}
 function accountingOpenPackageTask(id){const task=(state.salesTasks||[]).find(t=>String(t.id)===String(id)&&!t.parentTaskId);if(!task){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على الباقة.'))??(window.MoshLanguage.uiCaption('تعذر العثور على الباقة.',"The package could not be found.")))):(window.MoshLanguage?.english('تعذر العثور على الباقة.') ?? 'تعذر العثور على الباقة.'))));return;}
 return openAppWith('tasks',()=>openTaskDetailsFromAll(task.id,{source:'accountingPackages'}));}
-function accountingSendPackageToBilling(id){const task=(state.salesTasks||[]).find(t=>String(t.id)===String(id)&&!t.parentTaskId&&!t.customerPackageId);if(!task){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على الباقة.'))??(window.MoshLanguage.uiCaption('تعذر العثور على الباقة.',"The package could not be found.")))):(window.MoshLanguage?.english('تعذر العثور على الباقة.') ?? 'تعذر العثور على الباقة.'))));return;}
+function accountingSendPackageToBilling(id){const task=(state.salesTasks||[]).find(t=>String(t.id)===String(id)&&isLegacyAccountingPackage(t));if(!task){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('تعذر العثور على الباقة.'))??(window.MoshLanguage.uiCaption('تعذر العثور على الباقة.',"The package could not be found.")))):(window.MoshLanguage?.english('تعذر العثور على الباقة.') ?? 'تعذر العثور على الباقة.'))));return;}
 if(task.status==='invoiced'){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('هذه الباقة تمت فوترتها مسبقاً.'))??(window.MoshLanguage.uiCaption('هذه الباقة تمت فوترتها مسبقاً.',"This bouquet has already been duplicated.")))):(window.MoshLanguage?.english('هذه الباقة تمت فوترتها مسبقاً.') ?? 'هذه الباقة تمت فوترتها مسبقاً.'))));return;}
 if(task.status==='awaiting_invoice'){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('هذه الباقة موجودة أصلاً ضمن مهام بانتظار الفوترة.'))??(window.MoshLanguage.uiCaption('هذه الباقة موجودة أصلاً ضمن مهام بانتظار الفوترة.',"This bouquet is already on a computer waiting assignment.")))):(window.MoshLanguage?.english('هذه الباقة موجودة أصلاً ضمن مهام بانتظار الفوترة.') ?? 'هذه الباقة موجودة أصلاً ضمن مهام بانتظار الفوترة.'))));return;}
 const subs=getSubTasks(task.id);if(!subs.length){alert(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('هذه المهمة لا تحتوي خدمات فرعية، لذلك لا تُعامل كباقة.'))??(window.MoshLanguage.uiCaption('هذه المهمة لا تحتوي خدمات فرعية، لذلك لا تُعامل كباقة.',"This job doesn't have sub-services, so don't be treated like crap.")))):(window.MoshLanguage?.english('هذه المهمة لا تحتوي خدمات فرعية، لذلك لا تُعامل كباقة.') ?? 'هذه المهمة لا تحتوي خدمات فرعية، لذلك لا تُعامل كباقة.'))));return;}
@@ -5675,7 +5703,7 @@ const incomplete=subs.filter(st=>!isPackageSubTaskDone(st));if(incomplete.length
 pendingPackageBillingId=String(task.id);showPackageBillingConfirm(task);}
 let pendingPackageBillingId='';function showPackageBillingConfirm(task){const modal=document.getElementById('packageBillingConfirmModal');if(!modal)return;const title=document.getElementById('packageBillingConfirmTitle');const text=document.getElementById('packageBillingConfirmText');const meta=document.getElementById('packageBillingConfirmMeta');if(title)window.MoshLanguage ? window.MoshLanguage.setText(title,'إنهاء الباقة وإرسالها للفوترة') : (title.textContent='إنهاء الباقة وإرسالها للفوترة');if(text)window.MoshLanguage ? window.MoshLanguage.setText(text,'سيتم إنهاء الباقة الرئيسية وإرسالها إلى «مهام بانتظار الفوترة». الخدمات الفرعية تبقى محفوظة داخل الباقة كخدمات منتهية.') : (text.textContent='سيتم إنهاء الباقة الرئيسية وإرسالها إلى «مهام بانتظار الفوترة». الخدمات الفرعية تبقى محفوظة داخل الباقة كخدمات منتهية.');if(meta)(window.MoshLanguage?window.MoshLanguage.writeUiText(meta,window.MoshLanguage.uiTemplate([""," · "," خدمات"],"[MOSH0] · [MOSH1] services",[(MoshTaskUI.title(task)),(getSubTasks(task.id).length)]),"textContent"):(meta.textContent=`${MoshTaskUI.title(task)} · ${getSubTasks(task.id).length} خدمات`));modal.classList.add('show');modal.setAttribute('aria-hidden','false');}
 function closePackageBillingConfirm(){const modal=document.getElementById('packageBillingConfirmModal');modal?.classList.remove('show');modal?.setAttribute('aria-hidden','true');pendingPackageBillingId='';}
-function confirmPackageBillingSend(){const task=(state.salesTasks||[]).find(t=>String(t.id)===String(pendingPackageBillingId)&&!t.parentTaskId&&!t.customerPackageId);if(!task){closePackageBillingConfirm();return;}
+function confirmPackageBillingSend(){const task=(state.salesTasks||[]).find(t=>String(t.id)===String(pendingPackageBillingId)&&isLegacyAccountingPackage(t));if(!task){closePackageBillingConfirm();return;}
 normalizeLegacyPackageSubTasks();const subs=getSubTasks(task.id);const incomplete=subs.filter(st=>!isPackageSubTaskDone(st));if(incomplete.length){closePackageBillingConfirm();alert((window.MoshLanguage?window.MoshLanguage.uiPlain(window.MoshLanguage.uiTemplate(["لا يمكن إرسال الباقة للفوترة. ما زال هناك "," خدمة غير منتهية."],"The package can't be sent for billing. Unfinished services: [MOSH0].",[(incomplete.length)])):(`لا يمكن إرسال الباقة للفوترة. ما زال هناك ${incomplete.length} خدمة غير منتهية.`)));renderAccountingPackages();return;}
 pushAppUndo();task.packageReady=false;task.status='awaiting_invoice';task.employeeState='finished';task.closedFromDepartment=task.closedFromDepartment||task.department||'المحاسبة';task.department='المحاسبة';task.closedAt=activityTimestamp();task.closedBy=currentUserDisplayName();task.reviewManager='';task.returnedForRevision=false;task.history=Array.isArray(task.history)?task.history:[];task.history.push({text:'تم إنهاء الباقة من قائمة الباقات في قسم المحاسبة وإرسال المهمة الرئيسية إلى مهام بانتظار الفوترة.',time:task.closedAt,by:currentUserDisplayName()
 });save();closePackageBillingConfirm();if(typeof renderAccountingPackages==='function')renderAccountingPackages();if(typeof renderBillingTasks==='function')renderBillingTasks();openAccountingSection('billing');}

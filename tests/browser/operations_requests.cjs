@@ -134,6 +134,13 @@ async function run(browser){
   assert.equal(await btn(host,'finance-settings').count(),0);
   assert.equal(await btn(card('6'),'finance').count(),1);
   assert.equal(await btn(card('6'),'done').count(),0);
+  data.items.find(r=>r.id==='6').financeStatus='approved';
+  await page.evaluate(()=>OperationsRequests.refresh());
+  assert.equal(await btn(card('6'),'done').count(),0);
+  assert.equal(await btn(card('6'),'finance').innerText(),'تسجيل الشراء');
+  data.items.find(r=>r.id==='6').financeStatus='purchased';
+  await page.evaluate(()=>OperationsRequests.refresh());
+  assert.equal(await btn(card('6'),'done').count(),1);
   await card('7').locator('[name=ownerId]').selectOption('A');
   await card('7').locator('[name=takeDue]').fill('2027-01-08');
   await card('1').locator('[name=takeDue]').fill('2027-01-09');
