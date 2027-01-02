@@ -48,8 +48,9 @@ const types={'.js':'text/javascript','.css':'text/css','.json':'application/json
 const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Credentials':'true',
  'Access-Control-Allow-Headers':'Content-Type, X-CSRF-TOKEN, Idempotency-Key, X-Mosh-Account',
  'Access-Control-Allow-Methods':'GET, HEAD, POST, PATCH, DELETE, PUT, OPTIONS'};
-async function fixture(page,key){
+async function fixture(page,key,configure=()=>{}){
  const boot=bootstrap(key),errors=[],operations=[],failed=[];
+ configure(boot);
  let boards=inventory(),access=boot.user.canManageSalesBoards;
  if(key==='admin'){
    boards.boards=[];boards.companies[0].name='ميديا أب';boards.publicBase='erp';boards.quotes=[];
@@ -94,6 +95,77 @@ async function fixture(page,key){
  return {boot,errors,operations,failed,revoke(){access=false;},get boards(){return boards;}};
 }
 const byTab=k=>'#m15Tabs_sales [data-department-action="'+k+'"]';
+async function verifyAccountPermission(browser) {
+ const context=await browser.newContext({offline:true,serviceWorkers:'block',locale:'ar-SY'});
+ try {
+  const page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  const employee=bootstrap('staff').user;
+  Object.assign(employee,{roleId:'role_employee',department:'المبيعات',taskScope:'mine',
+   moduleOverrides:{sales:{view:true,running:true,export:false},dashboard:{view:true}},
+   globalOverrides:{createTasks:false}});
+  const f=await fixture(page,'admin',boot=>{boot.users.push(employee);});
+  const writes=[];
+  await page.route('**/api/users/'+employee.id+'/permissions',route=>{
+   if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
+   const payload=route.request().postDataJSON();
+   writes.push(structuredClone(payload));
+   const {globalOverrides,moduleOverrides}=payload;
+   if(moduleOverrides.sales.roadsideBoards===null)delete moduleOverrides.sales.roadsideBoards;
+   Object.assign(employee,{globalOverrides,moduleOverrides,_version:employee._version+1,
+    canManageSalesBoards:moduleOverrides.sales.roadsideBoards===true});
+   return route.fulfill({headers,json:{success:true,data:employee}});
+  });
+  await page.goto(origin);
+  await page.waitForFunction(()=>window.MoshAuth37?.current()?.id&&!document.getElementById('moshEntry36'));
+  await page.evaluate(()=>MoshAuth37.openAdmin());
+  const card=page.locator('#moshAuthEditor [data-auth39-app="sales"]');
+  const select=card.locator('#auth39SalesBoardsGrant');
+  const openEditor=async()=>{
+   await page.locator('[data-user-perm="'+employee.id+'"]').click();
+   if(!await card.evaluate(element=>element.open))await card.locator('summary').click();
+   await select.waitFor();
+  };
+  for(const [previous,choice,override] of [
+   ['inherit','allow',true],['allow','deny',false],['deny','inherit',null]
+  ]) {
+   await openEditor();
+   assert.equal(await select.inputValue(),previous);
+   await select.selectOption(choice);
+   await page.locator('#auth39Save').click();
+   await page.locator('#moshAuthEditor').waitFor({state:'hidden'});
+   assert.deepEqual(writes.at(-1).moduleOverrides,{sales:{view:true,running:true,export:false,roadsideBoards:override},dashboard:{view:true}});
+   assert.deepEqual(writes.at(-1).globalOverrides,{createTasks:false});
+   if(override===null)continue;
+   const staffContext=await browser.newContext({offline:true,serviceWorkers:'block',locale:'ar-SY'});
+   try {
+    const staff=await staffContext.newPage();
+    const staffFixture=await fixture(staff,'staff',boot=>{
+     Object.assign(boot.user,employee);
+     boot.state.staffProfiles[0].department=employee.department;
+    });
+    await staff.goto(origin);
+    await staff.waitForFunction(()=>window.MoshSalesBoards&&window.MoshAuth37?.current()?.id&&!document.getElementById('moshEntry36'));
+    const shortcut=staff.locator('#salesBoardsOnlyNav');
+    assert.equal(await shortcut.isVisible(),override);
+    if(override) {
+     await shortcut.click();
+     await staff.frameLocator('#salesBoardsWorkspace').locator('[data-pick="b1f0"]').waitFor();
+     assert.ok(staffFixture.operations.includes('GET /api/sales/boards/state'));
+    }else{
+     assert.equal(await staff.evaluate(()=>MoshSalesBoards.open()),false);
+     assert.equal(staffFixture.operations.length,0);
+    }
+    assert.deepEqual(staffFixture.errors,[]);
+   }finally{await staffContext.close();}
+  }
+  await openEditor();
+  assert.equal(await select.inputValue(),'inherit');
+  assert.equal(writes.length,3);
+  assert.deepEqual(f.errors,[]);
+  console.log('PASS individual Sales board permission editor, employee access and reset');
+ }finally{await context.close();}
+}
 // The customer has no ERP session. Route the public projection separately and
 // explicitly reject accidental inventory access, remote images and token leaks.
 async function verifyPublic(browser){
@@ -230,6 +302,7 @@ async function verifyZoom(page,frame,key){
 }
 async function verify(browser,key){
  if(key==='public')return verifyPublic(browser);
+ if(key==='permissions')return verifyAccountPermission(browser);
  const context=await browser.newContext({viewport:{width:1550,height:1020},offline:true,serviceWorkers:'block',locale:'ar-SY'});
  const page=await context.newPage();
  page.setDefaultTimeout(10000);
@@ -335,6 +408,6 @@ if(require.main===module)(async()=>{
    args:['--disable-background-networking','--disable-component-update','--disable-domain-reliability','--disable-sync','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
  try{
   const chosen=process.argv.slice(2);
-  for(const key of chosen.length?chosen:[...Object.keys(profiles),'public'])await verify(browser,key);
+  for(const key of chosen.length?chosen:[...Object.keys(profiles),'public','permissions'])await verify(browser,key);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -132,7 +132,7 @@ async function test(){
    assert(!direct.MoshBoardAPI && !body.hidden && body.textContent.includes('غير متاحة'));
    vm.runInNewContext(read('pages/sales-boards/app.js'),{window:direct});
  }
- console.log('PASS sales manager and unauthorized users hidden, executive-only access, manager access revoked, direct URL denied.');
+ console.log('PASS Sales permissions, dedicated board shortcut, revoked access and direct URL denial.');
  assert(read('pages/sales-boards/app.js').includes("page='stock'"));
  console.log('PASS Sales only, next to packages, no task handling, authorized frame, scoped requests, logout and account changes.');
 }
