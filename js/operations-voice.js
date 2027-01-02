@@ -7,8 +7,8 @@
   const timestamp=seconds=>[Math.floor(seconds/60),Math.floor(seconds%60)].map(n=>String(n).padStart(2,'0')).join(':');
   const release=stream=>stream?.getTracks().forEach(track=>track.stop());
 
-  function attach(host,{tr,icon,button,live,report,download}) {
-    const form=host.closest('form'),send=form?.querySelector('[type=submit]');
+  function attach(host,{tr,icon,button,live,report,download,onRecording}) {
+    const form=download?null:host.closest('form'),send=form?.querySelector('[type=submit]');
     const entry=form?.elements.details,placeholder=entry?.placeholder;
     const valid=()=>!destroyed && live();
     let destroyed=false,recording=false,recorder,timer,stream,file,url,audio,loading=false;
@@ -17,7 +17,8 @@
     const label=tr('تشغيل التسجيل','Play recording');
     const busy=value=>{
       recording=value;
-      send.disabled=value;
+      if(onRecording)onRecording(value);
+      else send.disabled=value;
     };
     function releaseMic() {
       clearInterval(timer);

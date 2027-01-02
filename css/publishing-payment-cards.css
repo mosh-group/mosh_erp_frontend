@@ -129,6 +129,11 @@ html[data-mosh-theme=light] .pc-reserve-warning [role=alert] {color:#a94318}
 #publishingCardsDialog summary {cursor:pointer;color:var(--dialog-gold);font-weight:600}
 #publishingCardsDialog .pc-clients {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px 16px;margin-top:12px}
 #publishingCardsDialog .pc-fields {display:grid;gap:14px}
+#publishingCardsDialog .pc-purchase {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:end}
+#publishingCardsDialog .pc-purchase label {min-width:0}
+@media(max-width:480px) {
+  #publishingCardsDialog .pc-purchase {grid-template-columns:minmax(0,1fr)}
+}
 #publishingCardsDialog .pc-account {display:flex;justify-content:space-between;flex-wrap:wrap;gap:5px}
 #publishingCardsDialog .pc-account strong {color:var(--dialog-gold)}
 #publishingCardsDialog .pc-original {display:grid;gap:4px;padding:12px 14px;background:var(--dialog-panel);border-radius:12px;font-size:14px}

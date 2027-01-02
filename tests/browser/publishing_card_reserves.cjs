@@ -95,6 +95,8 @@ async function run(browser) {
   await dialog.locator('summary').click();
   assert.match(await dialog.locator('.pc-clients').innerText(),/100\.000/);
   await button('expense').click();
+  assert.equal(await field('source').inputValue(),'USD');
+  await field('source').selectOption('JOD');
   await field('note').fill('اشتراك');
   await field('amount').fill('200');
   assert.ok(await submit.isDisabled());
@@ -114,9 +116,12 @@ async function run(browser) {
   await submit.click();
   await correct('3').waitFor();
   assert.equal(writes[1].confirmReserved,true);
+  assert.equal(writes[1].sourceCurrency,'JOD');
+  assert.equal(writes[1].usdRateMicros,undefined);
   assert.equal(writes[1].customerId,undefined);
   assert.match(await dialog.locator('.pc-breakdown').innerText(),/57\.800/);
   await correct('3').click();
+  assert.equal(await field('source').inputValue(),'JOD');
   await field('amount').fill('50');
   await field('reason').fill('تم تصحيح القيمة');
   await shot('reserve-correction');

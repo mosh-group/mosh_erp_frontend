@@ -28,13 +28,15 @@
     const hasSource=original?.sourceCents!=null;
     const rate=original?.usdRateMicros||c.usdRateMicros;
     const bps=original?.feeBps??c.feeBps;
+    const purchase=kind==='expense' && code==='JOD' && Number.isSafeInteger(rate) && rate>0;
     const canConvert=funding&&!original&&code==='JOD'&&rate;
+    const originalUnit=original?.sourceCurrency||code;
     const wasReserved=original?.allocationDeltaCents||0;
     const customerTransfer=type==='transfer'||!!original?.customerId;
     const title=original?tr('تصحيح حركة','Correct transaction'):tr(...titles[type]);
     const correction=original?`<div class="pc-original">
         <strong>${[original.taskNo,original.title,original.customer,original.note].filter(Boolean).map(record).join(' · ')||tr(...titles[kind])}</strong>
-        <span>${tr('الحركة الأصلية','Original transaction')} ${money(original.amountCents,code)}
+        <span>${tr('الحركة الأصلية','Original transaction')} ${purchase&&originalUnit==='USD'?money(original.sourceCents,'USD')+' = ':''}${money(original.amountCents,code)}
           ${!deposit?' + '+tr('عمولة','Fee')+' '+money(original.feeCents,code):''}</span></div>
       <label>${tr('الإجراء','Action')}<select name="correction" data-mosh-select-search="off">
         <option value="edit">${tr('تعديل الحركة','Edit transaction')}</option>
@@ -46,14 +48,17 @@
       <option value="company">${tr('رصيد الشركة','Company funds')}</option>
       <option value="customer" ${customerTransfer?'selected':''}>${tr('حوالة عميل','Customer transfer')}</option>
     </select></label>`:'';
-    const currency=canConvert?`<label>${tr('عملة التمويل','Funding currency')}<select name="source" dir="ltr" data-mosh-select-search="off">
+    const currency=purchase?`<label>${tr('عملة الشراء','Purchase currency')}<select name="source" data-mosh-select-search="off">
+      <option value="USD">${tr('دولار أمريكي','US dollar')} (USD)</option>
+      <option value="JOD" ${original&&originalUnit==='JOD'?'selected':''}>${tr('دينار أردني','Jordanian dinar')} (JOD)</option>
+    </select></label>`:canConvert?`<label>${tr('عملة التمويل','Funding currency')}<select name="source" dir="ltr" data-mosh-select-search="off">
       <option>JOD</option><option>USD</option></select></label>`:'';
     const customer=(deposit||funding)&&!task?`<div data-customer-field hidden>
       <label>${tr('العميل','Customer')}<select name="customerId" required disabled>
         <option value="">${tr('اختر العميل','Choose customer')}</option></select></label>
       <small data-client-state role="status"></small>
       <button type="button" class="r35-ui-navigation" data-load-customers hidden>${tr('إعادة المحاولة','Retry')}</button></div>`:'';
-    const amountLabel=deposit?tr('المبلغ المحوّل','Transferred amount'):tr('المبلغ','Amount');
+    const amountLabel=purchase?tr('مبلغ الشراء','Purchase amount'):deposit?tr('المبلغ المحوّل','Transferred amount'):tr('المبلغ','Amount');
     const amount=numberField('amount',amountLabel+' (<bdi data-unit dir="ltr"></bdi>)',
       amountText(hasSource?original.sourceCents:original?.amountCents,hasSource?2:places));
     const reserve=deposit?numberField('allocation',tr('المخصّص لتمويل العميل','Reserved for customer funding')+' ('+E(code)+')',
@@ -68,7 +73,7 @@
       <div class="pc-account"><span>${record(c.bank)} · <bdi dir="ltr">•••• ${E(c.last4)}</bdi></span>
       <strong>${money(c.balanceCents,code)}</strong></div>
       ${correction}
-      <div class="pc-fields">${scope}${customer}${currency}${amount}${reserve}
+      <div class="pc-fields">${scope}${customer}${purchase?`<div class="pc-purchase">${currency}${amount}</div>`:currency+amount}${reserve}
         ${textField('note',note,original?.note,!deposit&&!task,kind==='expense'?tr('مثلاً اشتراك ChatGPT','For example, ChatGPT subscription'):'')}
       </div>
       ${original?textField('reason',tr('سبب التصحيح أو الإلغاء','Reason for the correction'),'',true):''}
@@ -118,12 +123,31 @@
     }
     if (fields.customerId) $('[data-load-customers]').onclick=()=>void loadCustomers();
 
+    let lastUnit=fields.source?.value, suggestedReason='';
+    // Reinterpret the entered number when correcting its denomination. Never
+    // convert the input itself or round a nonzero third decimal into USD.
+    function purchaseUnit(unit,action) {
+      if (unit!==lastUnit) {
+        const raw=fields.amount.value.trim();
+        if(unit==='USD') fields.amount.value=raw.replace(/([.٫][0-9٠-٩۰-۹]{2})[0٠۰]$/,'$1');
+        lastUnit=unit;
+      }
+      if(!original)return;
+      const suggestion=action==='edit' && unit!==originalUnit
+        ? tr('تصحيح عملة الشراء من ','Correct purchase currency from ')+originalUnit+tr(' إلى ',' to ')+unit : '';
+      if(suggestion!==suggestedReason){
+        if(!fields.reason.value.trim()||fields.reason.value===suggestedReason)fields.reason.value=suggestion;
+        suggestedReason=suggestion;
+      }
+    }
     function update() {
       const action=fields.correction?.value, replace=!original||action==='edit';
       const required=needsCustomer();
       const currency=fields.source?.value||original?.sourceCurrency||code;
       const convert=currency!==code;
-      const inputPlaces=convert||hasSource?2:places;
+      const inputPlaces=convert||(hasSource&&!purchase)?2:places;
+      if(purchase)purchaseUnit(currency,action);
+      fields.amount.placeholder=inputPlaces===3?'0.000':'0.00';
       const hold=deposit&&required;
       const feeRetained=action==='refund'&&fields.keepFee.checked;
       save.textContent=original?tr(...titles[action]):tr('حفظ','Save');
@@ -165,11 +189,14 @@
         if (!n) return fail(fields.amount.value?tr('تحقّق من المبلغ وعدد المنازل العشرية.','Check the amount and its decimal places.'):'');
         body.amountCents=n;
         body.note=fields.note.value.trim();
-        const amount=convert?Number((BigInt(n)*BigInt(rate)+50000n)/100000n):hasSource&&code==='JOD'?n*10:n;
-        if (!amount||amount>max) return fail(tr('مبلغ التمويل خارج حدود البطاقة.','Funding amount outside card limits.'));
+        const amount=convert?Number((BigInt(n)*BigInt(rate)+50000n)/100000n):hasSource&&!purchase&&code==='JOD'?n*10:n;
+        if (!amount||amount>max) return fail(tr('المبلغ خارج حدود البطاقة.','Amount outside card limits.'));
+        if (purchase) body.sourceCurrency=currency;
         if (convert) {
-          if (!original) Object.assign(body,{sourceCurrency:currency,usdRateMicros:rate});
-          lines.push(`<span>${exchange(rate)} · ${money(amount,code)}</span>`);
+          if (!original||purchase) Object.assign(body,{sourceCurrency:currency,usdRateMicros:rate});
+          if (purchase) lines.push(`<span>${money(n,'USD')} = ${money(amount,code)}</span>
+            <small>${original&&original.usdRateMicros?tr('سعر صرف الحركة الأصلية','Original exchange rate'):tr('سعر صرف البطاقة','Card exchange rate')} · ${exchange(rate)}</small>`);
+          else lines.push(`<span>${exchange(rate)} · ${money(amount,code)}</span>`);
         }
         const fee=deposit?0:charge(amount,bps);
         next+=deposit?amount:-amount-fee;

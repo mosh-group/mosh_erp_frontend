@@ -1,4 +1,4 @@
-dialog.od-dialog {width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:0;overflow:auto}
+dialog.od-dialog {width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 32px);padding:0;overflow:auto}
 .od-panel {
   --od-edge:var(--dialog-line,#35393f);
   --od-sub:var(--dialog-muted,#bec2ca);
@@ -20,7 +20,10 @@ dialog.od-dialog {width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 3
 .od-panel :is(header,footer,.od-staff,.od-running) {justify-content:space-between}
 .od-panel :is(header,footer,.od-line) {flex-wrap:wrap}
 .od-panel header {position:static;padding:0 0 12px;margin-bottom:12px;border-bottom:1px solid var(--od-edge);background:none}
-.od-panel header strong {font-size:18px}
+.od-panel header strong {font-size:20px}
+.od-panel svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.od-panel .od-source {font-size:15px;color:var(--od-sub);margin-block:0 8px}
+.od-panel .od-source bdi:first-child {color:var(--dialog-gold)}
 .od-panel :is(form,.od-stack) {display:grid;gap:14px;margin:0}
 .od-panel footer {padding-top:12px;border-top:1px solid var(--od-edge);margin-top:12px}
 .od-panel :is(form, .od-stack)>footer {margin:0}
@@ -31,25 +34,44 @@ dialog.od-dialog {width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 3
 .od-panel :is(dt,small) {display:block;color:var(--od-sub);font-size:13px;font-weight:400}
 .od-panel dd {margin:2px 0 0}
 .od-panel .od-state {padding:3px 12px;border-radius:999px;background:var(--od-tint);font-size:14px}
-.od-panel .od-state[data-in=true] {color:#8be3aa;background:#173325}
+.od-panel .od-state[data-phase=presence][data-in=true] {color:#8be3aa;background:#173325}
+.od-panel .od-state[data-phase=paused] {color:#ffc180;background:#462911}
+.od-panel .od-state[data-phase=running] {color:#a1cfff;background:#183149}
 .od-panel .od-running,.od-panel .od-tag {color:var(--dialog-gold,#edc865)}
-.od-panel .od-running {background:var(--od-tint);padding:10px 14px;border-radius:9px}
+.od-panel .od-running {background:var(--od-tint);padding:10px 14px;border-radius:9px;flex-wrap:wrap;margin-block:10px}
 .od-panel .od-clock {font-variant-numeric:tabular-nums;font-weight:700}
 .od-panel .od-running .od-clock {font-size:22px}
 .od-panel label {display:grid;gap:6px;margin:0;font-size:14px;color:inherit}
-.od-panel :is(select,textarea,input:not([type=radio],[type=checkbox])) {
+.od-panel :is(select,textarea,input:not([type=radio],[type=checkbox],[type=range])) {
   width:100%;font-size:16px;min-height:44px;padding:8px 10px;border:1px solid var(--od-edge);border-radius:8px;
-  background:var(--dialog-input,#0e1012);color:inherit;line-height:1.55
+  background:var(--dialog-field,#0e1012);color:inherit;line-height:1.55
 }
 .od-panel textarea {resize:vertical}
-.od-panel .btn {min-height:44px;justify-content:center}
-.od-panel .od-staff {display:grid;grid-template-columns:1fr minmax(110px,47%);padding:8px 0;border-bottom:1px solid var(--od-edge)}
+.od-panel .btn {min-height:44px;justify-content:center;gap:7px;align-items:center}
+.od-panel .od-staff {display:flex;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--od-edge)}
 .od-panel label.od-choice {display:flex;padding:9px 10px;border:1px solid var(--od-edge);min-height:46px;border-radius:9px;cursor:pointer}
-.od-panel .od-choice input {width:18px;height:18px;min-height:0;margin:0;flex:none;accent-color:var(--dialog-gold,#e6c25c)}
+.od-panel label.od-choice input:is([type=checkbox],[type=radio]) {width:18px;height:18px;min-height:0!important;margin:0;flex:none;accent-color:var(--dialog-gold,#e6c25c)}
 .od-panel .od-choice:has(:checked) {background:var(--od-tint);border-color:var(--dialog-gold,#e6c25c)}
 .od-panel .od-choice:has(:disabled) {color:var(--od-sub);cursor:not-allowed}
-.od-panel .od-choice small {margin-inline-start:auto}
-.od-panel [data-od-list] {display:grid;gap:8px}
+.od-panel fieldset {border:0;margin:0;padding:0;min-inline-size:0}
+.od-panel legend {padding:0;font-size:15px;font-weight:700;margin-bottom:6px}
+.od-panel .od-types>div {display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.od-panel .od-types label {position:relative;justify-content:center;background:var(--dialog-field);font-size:16px;font-weight:700}
+.od-panel .od-types input {position:absolute;opacity:0}
+.od-panel .od-types label:has(:checked) {color:var(--dialog-gold)!important}
+.od-panel .od-types label:has(:focus-visible) {outline:2px solid var(--dialog-gold);outline-offset:2px}
+.od-panel [data-od-form=assign] {gap:12px}
+.od-panel [data-od-form=assign] label {font-weight:700;font-size:15px}
+.od-panel [data-od-form=assign] textarea {min-height:58px}
+.od-panel [data-od-form=assign] :is(input,select,textarea){font-weight:400}
+.od-panel [data-od-form=assign] footer {justify-content:flex-start}
+.od-panel .od-when {grid-template-columns:2fr minmax(155px,1fr) minmax(120px,1fr)}
+.od-panel .od-share {background:var(--dialog-panel);border:1px solid var(--od-edge);padding:8px 12px 12px;border-radius:11px}
+.od-panel .od-share legend small {display:inline-block;margin-inline-start:6px}
+.od-panel .od-share label {border-color:transparent;padding-inline:0}
+.od-panel .od-share label:has(:checked){background:none;border-color:transparent;color:var(--dialog-gold)!important}
+.od-panel .od-share label.od-choice {padding-block:5px;min-height:41px}
+.od-panel [data-od-media]:not([hidden]) {margin-block:6px 12px}
 .od-panel [role=alert]:not(:empty) {background:#341c1e;color:#ffc6c6;margin:10px 0;padding:10px;border-radius:8px}
 .od-panel details {border-bottom:1px solid var(--od-edge);padding:10px 0}
 .od-panel summary {cursor:pointer;font-weight:bold}
@@ -58,4 +80,11 @@ dialog.od-dialog {width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 3
   .od-panel {padding:12px}
   .od-panel footer .btn {flex:1 1 145px}
   .od-panel header .btn {padding-inline:10px}
+  .od-panel .od-when {grid-template-columns:minmax(136px,1.3fr) 1fr}
+  .od-panel .od-when label:first-child {grid-column:1/-1}
+  .od-panel .od-types>div {gap:5px}
+  .od-panel .od-types label.od-choice {flex-direction:column;gap:4px;text-align:center;padding-inline:2px;font-size:14px}
+}
+@media(max-width:350px){
+  .od-panel .od-when {grid-template-columns:1fr}
 }

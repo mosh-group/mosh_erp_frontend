@@ -48,7 +48,10 @@
   const select = (name,body,attrs='') => '<select name="'+name+'" data-mosh-select-search="off" '+attrs+'>'+body+'</select>';
   const safeError = e => e?.message || tr('تعذّر إتمام الطلب. حاول مجدداً.','Could not complete the request. Try again.');
   const date = value => value ? code(str(value).slice(0,10).split('-').reverse().join('/')) : '';
-  const dueLabel = r => r.due ? date(r.due) + (r.neededDate === r.due && r.neededTime ? ' · '+code(r.neededTime) : '') : '';
+  const dueLabel = r => {
+    const at=r.executionTime ?? (r.neededDate===r.due ? r.neededTime : '');
+    return r.due ? date(r.due)+(at?' · '+code(at):'') : '';
+  };
   const byDate = (a,b) => str(b.updatedAt).localeCompare(str(a.updatedAt));
   const live = v => !!v?.owner && v.owner === user() && views.get(v.el)===v && v.el.isConnected;
   const active = r => ['new','active'].includes(r.status);
@@ -76,9 +79,15 @@
   function bucket(r,today) {
     if (!active(r)) return -1;
     if (r.status==='new') return 0;
-    return r.due===today ? 2 : 1;
+    return r.type!=='logistics' && r.due===today ? 2 : 1;
   }
   function severity(r,today) {
+    if (r.pendingConfirmation) return 3;
+    if (r.type==='logistics'){
+      const due=dispatchDate(r),at=dispatchTime(r);
+      if(due && (due<today || (due===today && at && !r.dispatch?.startedAt && at<localClock.format(nowMs()))))return 2;
+      if(r.dispatch?.pausedAt)return 1;
+    }
     if (r.status!=='active') return 0;
     if (r.due) return r.due<today ? 2 : 0;
     return !r.updatedToday ? 1 : 0;
@@ -105,21 +114,121 @@
     return data.manager?.[type] && data.owners?.[type]?.length ?
       field(tr('المسؤول عن التنفيذ','Assigned to'),select('ownerId',opt('',caption)+options(data.owners[type]))) : '';
   }
+  const dispatchDate = r => r.due || (r.status==='new' ? r.neededDate : '');
+  const dispatchTime = r => r.executionTime ?? r.dispatch?.time ?? (r.neededDate===dispatchDate(r) ? r.neededTime : '');
+  const nowMs = () => Date.now()+(Number(api.serverOffset)||0);
+  const localClock = new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Damascus',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  function elapsed(seconds){
+    const n=Math.max(0,Math.floor(seconds||0));
+    return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
+  }
+  function timer(start,subtract=0){
+    if(!start)return '';
+    const origin=Date.parse(start)+1000*subtract;
+    return '<bdi dir="ltr" data-or-timer="'+E(origin)+'">'+elapsed((nowMs()-origin)/1000)+'</bdi>';
+  }
+  function tickTimers(){
+    if(document.hidden)return;
+    for(const node of document.querySelectorAll('.or-root [data-or-timer]')){
+      const value=elapsed((nowMs()-Number(node.dataset.orTimer))/1000);
+      if(node.textContent!==value)node.textContent=value;
+    }
+  }
+
+  function availability(overview){
+    if(!overview)return '';
+    const {workers=[],vehicles=[]}=overview;
+    const group=(key,title,items,states,state,renderItem)=>{
+      const counts=states.map(([label,tone],index)=>{
+        const n=items.filter(item=>state(item)===index).length;
+        return n||!index?'<span class="or-count '+tone+'"><b>'+n+'</b> '+label+'</span>':'';
+      }).join('');
+      const rows=items.map(item=>{
+        const [label,tone]=states[state(item)];
+        return '<div class="or-unit">'+text(item.name)+'<span class="or-count '+tone+'">'+label+'</span>'+renderItem(item)+'</div>';
+      });
+      return '<details data-or-group="'+key+'"><summary><strong>'+title+'</strong>'+counts+'</summary>'+
+        (rows.join('')||empty(tr('لا توجد بيانات بعد','No records yet')))+'</details>';
+    };
+    const team=group('team',tr('الفريق','Team'),workers,[
+      [tr('متاح','Available'),'good'],[tr('مكلّف','Assigned'),'work'],[tr('خارج الدوام','Off duty'),'off']
+    ],w=>w.busy?1:w.inside?0:2,()=> '');
+    const cars=group('fleet',tr('السيارات','Vehicles'),vehicles,[
+      [tr('متاحة','Available'),'good'],[tr('محجوزة','Reserved'),'wait'],[tr('في مشوار','On a trip'),'work'],[tr('متوقفة','Out of service'),'late']
+    ],car=>car.disabled?3:car.reserved?1:car.away?2:0,car=>
+      (car.disabled?text(car.reason):car.driver?text(car.driver):'')+vehicleAction(car));
+    return '<div class="or-overview">'+team+cars+'</div>';
+  }
+  function vehicleAction(car){
+    if(!car || car.away || car.reserved)return '';
+    return button('vehicle',car.disabled?tr('إعادة للخدمة','Return to service'):tr('إيقاف السيارة عن الخدمة','Mark out of service'),
+      car.disabled?'or-success':'or-danger',car.name);
+  }
+  const reportLabels={
+    fuel:['بحاجة بنزين','Fuel needed'],maintenance:['بحاجة صيانة','Maintenance needed'],
+    accident:['حصل حادث','Accident'],extra:['مشاوير إضافية','Extra trips'],notes:['ملاحظات المنفّذ','Worker notes']
+  };
+  function returnNotes(r,d){
+    const job=r.dispatch;
+    if(!job?.endedAt)return '';
+    const flags=[...(job.flags||[])];
+    if(job.notes)flags.push('notes');
+    const lines=flags.filter(flag=>Object.hasOwn(reportLabels,flag)).map(flag=>{
+      const existing=r.followups?.[flag];
+      const content=flag==='notes'?job.notes:flag==='extra'?[job.extraRoute,job.extraBy].filter(Boolean).join(' · '):'';
+      const choice=type=>button('followup',typeName(type),'',flag,'data-target="'+type+'"');
+      const next=existing?button('detail',tr('تم إنشاء الطلب','Created')+' '+code(existing.requestNo),'or-success',existing.id):
+        '<details class="or-route"><summary>'+icon('plus')+tr('إنشاء طلب','Create request')+'</summary><div class="or-line">'+choice('logistics')+choice('purchase')+'</div></details>';
+      return '<div class="or-flag"><div><strong>'+tr(...reportLabels[flag])+'</strong>'+
+        (content?'<p class="or-multiline">'+text(content)+'</p>':'')+'</div>'+next+'</div>';
+    });
+    const car=d.logisticsOverview?.vehicles?.find(c=>c.name===job.vehicle);
+    if(r.pendingConfirmation && car && !car.disabled && !car.reserved && !car.away) lines.push(vehicleAction(car));
+    return lines.length?'<div class="or-report">'+lines.join('')+'</div>':'';
+  }
+  function dispatchSummary(r,d,full=false){
+    const job=r.dispatch;
+    if(!job)return '';
+    const info=[],driver=job.specialty==='driver';
+    if(job.vehicle)info.push(text(job.vehicle));
+    if(job.destination)info.push(text(job.destination));
+    if(job.endedAt){
+      info.push(tr('مدة العمل','Working time')+' '+code(elapsed(job.seconds)));
+      if(full || job.pausedSeconds)info.push(tr('تعليق','Paused')+' '+code(elapsed(job.pausedSeconds)));
+      if(full){
+        info.push(tr('انتظار البدء','Waiting to start')+' '+code(elapsed(job.waitSeconds)));
+        info.push(tr('إجمالي التكليف','Total assignment')+' '+code(elapsed(job.totalSeconds)));
+        if(job.confirmedAt)info.push(tr('انتظار التأكيد','Waiting for confirmation')+' '+code(elapsed(job.confirmationWaitSeconds)));
+      }
+    }else if(job.pausedAt){
+      info.push(tr('معلّق منذ','Paused for')+' '+timer(job.pausedAt));
+      info.push(text(job.pauseReason));
+    }else if(job.startedAt){
+      info.push((driver?tr('في مشوار منذ','On trip for'):tr('وقت العمل','Working time'))+' '+timer(job.startedAt,job.pausedSeconds));
+    }else info.push(driver?tr('بانتظار الانطلاق','Waiting for departure'):tr('بانتظار البدء','Waiting to start'));
+    if(full && job.details && job.details!==r.details)info.push(text(job.details));
+    return '<div class="or-line or-progress">'+info.join(' · ')+'</div>'+returnNotes(r,d);
+  }
   function actions(r,data,full=false) {
     if (r.linkedOnly) return '';
     const log=r.type==='logistics', buy=r.type==='purchase';
     const output=[];
     if (r.status==='new' && r.canTake) {
-      const label=buy?tr('إنشاء طلب شراء','Create purchase request'):tr('استلام الطلب','Accept request');
+      if(log)output.push(button('assign',tr('تجهيز الطلب وتكليف موظف','Prepare and assign'),'or-primary'));
       if (buy) {
         output.push(owners(data,r.type,tr('إسناد إليّ','Assign to me')));
         output.push(field(tr('التسليم المتوقع (اختياري)','Due (optional)'),'<input type="date" name="takeDue" data-or-version="'+E(r._version)+'" min="'+E(data.today)+'">'));
       }
-      output.push(button('take',label,'or-primary'));
+      if(buy)output.push(button('take',tr('إنشاء طلب شراء','Create purchase request'),'or-primary'));
     }
     if (r.status==='active' && r.canAct) {
-      if (log) output.push(button('assign',r.workerId?tr('متابعة التعيين','View assignment'):tr('تعيين موظف','Assign worker'),'or-accent'));
-      output.push(button('edit',tr('تحديث الحالة','Update status'),'','','aria-expanded="false"'));
+      if(log && r.pendingConfirmation){
+        output.push(button('confirm',icon('check')+tr('تم التنفيذ','Confirm completion'),'or-success'));
+      }else{
+        if(log && (!r.workerId || (!r.dispatch?.startedAt && full)))output.push(button('assign',
+          r.workerId?tr('متابعة التعيين','View assignment'):tr('تعيين موظف','Assign worker'),'or-accent'));
+        output.push(button('edit',tr('تحديث الحالة','Update status'),'','','aria-expanded="false"'));
+      }
       if (canFinish(r)) output.push(button('done',icon('check')+tr('تم التنفيذ','Complete'),'or-success'));
       if (full && !r.workerId) output.push(button('fail',tr('تعذّر التنفيذ','Unable to complete'),'or-danger'));
     }
@@ -135,17 +244,19 @@
   }
   function card(r,data) {
     const rank=severity(r,data.today);
+    const log=r.type==='logistics',due=log&&dispatchDate(r),at=log&&dispatchTime(r);
     const warning=rank===2?tr('متأخر عن الموعد','Overdue'):tr('لم يتم تحديث الحالة اليوم ولم يُحدّد موعد التسليم','No update today and no due date');
-    const deadline = r.due ? dueLabel(r) : r.neededDate?tr('المطلوب ','Requested ')+date(r.neededDate)+' '+code(r.neededTime):'';
-    const assigned=[r.ownerName,r.workerName].filter(Boolean).map(text).join(' · ');
-    return '<article class="or-card" data-rank="'+rank+'" data-or-row="'+E(r.id)+'">'+
+    const deadline = log && due ? (due===data.today?tr('اليوم','Today'):date(due))+(at?' · '+code(at):'') : r.due ? dueLabel(r) : r.neededDate?tr('المطلوب ','Requested ')+date(r.neededDate)+' '+code(r.neededTime):'';
+    const assigned=log&&r.workerName ? tr('المنفّذ','Worker')+' '+text(r.workerName) :
+      [r.ownerName,r.workerName].filter(Boolean).map(text).join(' · ');
+    return '<article class="or-card'+(due===data.today?' or-today':'')+'" data-rank="'+rank+'" data-or-row="'+E(r.id)+'">'+
       button('detail','<span class="or-line">'+reference(r)+'<small>'+text(r.stage)+'</small>'+unread(r)+'</span><strong>'+text(r.title)+'</strong>','or-card-title',r.id)+
       '<small>'+source(r)+'</small>'+
       (deadline?'<div class="or-date">'+icon('calendar')+deadline+'</div>':'')+
-      (rank?'<p class="or-warning">'+icon('alert')+warning+'</p>':'')+
-      (message(r)?'<p class="or-snippet">'+text(message(r))+'</p>':'')+
+      ((rank===2 || (rank===1&&!r.dispatch?.pausedAt))?'<p class="or-warning">'+icon('alert')+warning+'</p>':'')+
+      (message(r)&&!r.pendingConfirmation&&!r.dispatch?.pausedAt?'<p class="or-snippet">'+text(message(r))+'</p>':'')+
       (assigned?'<div class="or-line or-assignee">'+icon('employee')+assigned+'</div>':'')+
-      actions(r,data)+'</article>';
+      dispatchSummary(r,data)+actions(r,data)+'</article>';
   }
   function queueItem(r,v) {
     const d=v.data;
@@ -165,21 +276,23 @@
     const filter=manager?field(tr('الموظف','Employee'),select('filter',opt('',tr('جميع الموظفين','All employees'))+
       opt('unassigned',tr('بدون مسؤول','Unassigned'))+[...people].map(([id,name])=>opt(id,name)).join(''))):'';
     const tools=[
-      log && manager ? button('dispatch-settings',tr('الاختصاصات والسيارات','Specialties and vehicles')) : '',
+      log && manager ? button('dispatch-settings',tr('إدارة السيارات','Manage vehicles')) : '',
       log && d.worker ? button('desk',tr('عملي الميداني','My assignments')) : '',
       log && (member || manager || d.worker) ? button('dispatch-history',tr('سجل الحركة','Activity log')) : '',
       !log && (d.approvals?.length||d.accounting) ? inboxButton(d) : '',
       !log && d.canConfigure ? button('finance-settings',tr('مستويات الموافقات المالية','Financial approval limits')) : '',
       button('history',icon('history')+tr('سجل الطلبات','Request history')),
       tool('refresh','refresh',tr('تحديث','Refresh')),
-      member || manager ? button('direct',icon('plus')+typeName(type),'or-primary') : ''
+      member || manager ? button('direct',icon('plus')+(log?tr('طلب لوجستي جديد','New logistics request'):typeName(type)),'or-primary') : ''
     ].join('');
     const visible=list.filter(r=>!v.filter || (v.filter==='unassigned'?!r.ownerId:r.ownerId===v.filter||r.workerId===v.filter));
-    const columns=[tr('طلبات جديدة','New requests'),tr('قيد التنفيذ','In progress'),log?tr('تنفيذ اليوم','Scheduled today'):tr('تسليم اليوم','Due today')];
+    const columns=[tr('طلبات جديدة','New requests'),tr('قيد التنفيذ','In progress')];
+    if(!log)columns.push(tr('تسليم اليوم','Due today'));
     const clear=v.filter?button('clear-filter',tr('إلغاء التصفية','Clear filter')):'';
     return '<div class="or-head"><div class="or-line"><h2>'+title+'</h2>'+date(d.today)+'</div><div class="or-line">'+tools+'</div></div>'+
+      (log ? availability(d.logisticsOverview) : '')+
       (filter?'<div class="or-filter">'+filter+clear+'</div>':'')+
-      '<div class="or-columns">'+columns.map((label,i)=>{
+      '<div class="or-columns'+(log?' or-logistics':'')+'">'+columns.map((label,i)=>{
         const rows=visible.filter(r=>bucket(r,d.today)===i).sort((a,b)=>severity(b,d.today)-severity(a,d.today) || (i===2?str(a.neededTime||'99').localeCompare(str(b.neededTime||'99')):str(a.due||a.createdAt).localeCompare(str(b.due||b.createdAt))));
         return '<section class="or-column"><h3>'+icon(['inbox','active','calendar'][i])+label+'<span>'+rows.length+'</span></h3>'+
           (rows.map(r=>card(r,d)).join('')||empty(tr('لا توجد طلبات','No requests')))+'</section>';
@@ -271,7 +384,7 @@
       (recording?'<div data-or-voice data-key="'+E(recording.key)+'"></div>':'')+
       (files?'<div class="or-line">'+files+'</div>':'')+
       (update?'<p class="or-update or-multiline"><strong>'+tr('آخر تحديث','Latest update')+'</strong><br>'+text(update)+'</p>':'')+
-      actions(r,d,true)+(r.workerId===d.userId&&active(r)?button('desk',tr('فتح العمل الميداني','View field work'),'or-accent'):'')+
+      dispatchSummary(r,d,true)+actions(r,d,true)+(r.workerId===d.userId&&active(r)&&!r.pendingConfirmation?button('desk',tr('فتح العمل الميداني','View field work'),'or-accent'):'')+
       (log.length?'<details><summary>'+tr('سجل الطلب','Request history')+' ('+log.length+')</summary><ol>'+log.map(h=>
         '<li><small>'+text(h.by)+' · '+time(h.at)+'</small><p class="or-multiline">'+text(h.text)+'</p></li>').join('')+'</ol></details>':'')+
       '</section>';
@@ -482,6 +595,7 @@
     if (!live(v)) return;
     const modal=v.el===dialog;
     const drafts=takeDrafts(v);
+    const expanded=new Set(Array.from(v.el.querySelectorAll('[data-or-group][open]'),node=>node.dataset.orGroup));
     const search=v.el.querySelector('[name=search]')?.value??v.search;
     const body=placeholder??renderers[v.mode](v);
     const header=modal?'<header class="or-modal-top">'+(v.previous?button('back',tr('رجوع','Back')):'')+
@@ -499,6 +613,7 @@
       });
     }
     restoreTakeDrafts(v,drafts);
+    for(const el of v.el.querySelectorAll('[data-or-group]'))el.open=expanded.has(el.dataset.orGroup);
     const filter=v.el.querySelector('[name=filter]');
     if(filter) filter.value=v.filter||'';
     const query=v.el.querySelector('[name=search]');
@@ -519,8 +634,10 @@
       if(!ready()||v.taskDialog)return;
       v.checkedAt=Date.now();
       if(v.taskId && str(data.task?.id)!==v.taskId) throw new Error(tr('هذه المهمة غير متاحة.','Task unavailable.'));
-      if(!v.taskId && typeof data.worker==='boolean' && api.operationsRequests?.enabled && api.operationsRequests.worker!==data.worker){
+      if(!v.taskId && typeof data.worker==='boolean' && api.operationsRequests?.enabled &&
+        (api.operationsRequests.worker!==data.worker || !!api.operationsRequests.logisticsMember!==!!data.member?.logistics)){
         api.operationsRequests.worker=data.worker;
+        api.operationsRequests.logisticsMember=!!data.member?.logistics;
         document.dispatchEvent(new Event('mosh:operations-worker-changed'));
       }
       if(v.mode==='create'){
@@ -534,7 +651,11 @@
         return;
       }
       if(v.data && v.el.querySelector('.or-editor form'))return; // preserve the open update and its original version
-      if(v.data && JSON.stringify(v.data)===JSON.stringify(data) && !v.failed)return;
+      // A scheduled departure can become overdue without a change to the request.
+      const ranks=v.mode==='board' && v.type==='logistics'
+        ? data.items.filter(r=>r.type==='logistics' && active(r)).map(r=>severity(r,data.today)).join('') : '';
+      if(v.data && v.ranks===ranks && JSON.stringify(v.data)===JSON.stringify(data) && !v.failed)return;
+      v.ranks=ranks;
       v.data=data;v.failed=false;
       render(v);
       if(v.mode==='detail') {
@@ -572,7 +693,7 @@
       if(!live(v)){remove(v);continue;}
       if(v.mode!=='board' && (boardsOnly || v.mode!=='home'))continue;
       if(!v.checkedAt || Date.now()-v.checkedAt<15000 || v.busy || !v.el.getClientRects().length)continue;
-      if(v.el.querySelector('.or-editor form, [name=takeDue]:focus, [name=ownerId]:focus'))continue;
+      if(v.el.querySelector('.or-editor form, .or-route[open], [name=filter]:focus, [name=takeDue]:focus, [name=ownerId]:focus'))continue;
       void load(v);
     }
   }
@@ -645,6 +766,41 @@
   function requestFile(id,key) {
     return api.request(path+'/'+encodeURIComponent(id)+'/files/'+encodeURIComponent(key),{binary:true,cache:'no-store'});
   }
+  // Assignment and worker dialogs opt into rendering an individual media group.
+  // Fetch audio and files only on demand and tear down playback on deselection.
+  function media(id,files) {
+    if(!id || !files?.length)return '';
+    return '<div class="or-root" data-or-media="'+E(id)+'">'+files.map(f=>f.voice?
+      '<div data-or-voice data-key="'+E(f.key)+'"></div>':
+      button('file',icon('file')+text(f.name),'',f.key)).join('')+'<small role="alert"></small></div>';
+  }
+  function bindMedia(container) {
+    const owner=user(), cleanups=[];
+    for(const el of container.querySelectorAll('[data-or-media]')){
+      const live=()=>el.isConnected && !!owner && user()===owner;
+      const report=message=>{if(live())el.querySelector('[role=alert]').textContent=message;};
+      const id=el.dataset.orMedia, voice=el.querySelector('[data-or-voice]');
+      const player=voice && window.MoshRequestVoice.attach(voice,{
+        tr,icon,button,live,report,download:()=>requestFile(id,voice.dataset.key)
+      });
+      const click=async e=>{
+        const b=e.target.closest('[data-or]');
+        if(!b || !live())return;
+        e.stopPropagation();
+        if(b.dataset.or==='voice-play')return player?.handle('voice-play');
+        if(b.dataset.or!=='file')return;
+        b.disabled=true;
+        try{
+          const blob=await requestFile(id,b.dataset.orId);
+          if(live()) window.MoshPreview.open({blob,name:b.textContent,size:blob.size});
+        }catch(err){report(safeError(err));}
+        finally{b.disabled=false;}
+      };
+      el.addEventListener('click',click);
+      cleanups.push(()=>{el.removeEventListener('click',click);player?.destroy();});
+    }
+    return ()=>cleanups.forEach(fn=>fn());
+  }
   async function preview(v,r,key) {
     const file=r.files.find(f=>f.key===key);
     if (!file) return;
@@ -665,7 +821,14 @@
         case 'back':return modal(v.previous);
         case 'refresh': pending.clear();return load(v);
         case 'choose':return modal({mode:'create',type:id,taskId:v.taskId,previous});
-        case 'direct':return modal({mode:'create',direct:true,type:v.type});
+        case 'direct':return v.type==='logistics'?window.OperationsDispatch.open():modal({mode:'create',direct:true,type:v.type});
+        case 'confirm':return write(v,row,r,{action:'done'});
+        case 'followup':return write(v,row,r,{action:'followup',flag:id,target:b.dataset.target});
+        case 'vehicle':{
+          const car=v.data?.logisticsOverview?.vehicles?.find(c=>c.name===id);
+          if(car)return window.OperationsDispatch.vehicle(car,r?.id);
+          break;
+        }
         case 'detail':return modal({mode:'detail',id,taskId:v.data.items.find(x=>x.id===id)?.linkedOnly?v.taskId:'',previous});
         case 'task':return openLinkedTask(v,id);
         case 'mine':return modal({mode:'mine'});
@@ -763,6 +926,22 @@
       reader.readAsDataURL(file);
     });
   }
+  function recorder(host,options){
+    const voice=window.MoshRequestVoice.attach(host,{tr,icon,button,...options});
+    host.addEventListener('click',event=>{
+      const action=event.target.closest('button[data-or]')?.dataset.or;
+      if(action?.startsWith('voice-'))voice.handle(action);
+    });
+    return voice;
+  }
+  async function addMedia(payload,voice,files=[]){
+    if(voice)payload.voice=await readFile(voice);
+    if(files.length){
+      if(files.length>3||files.some(f=>!f.size||f.size>2*1024*1024||!/\.(pdf|jpe?g|png)$/i.test(f.name)))
+        throw new Error(tr('أرفق حتى 3 ملفات PDF أو JPG أو PNG بحجم أقصى 2 ميغابايت لكل ملف.','Attach up to three PDF, JPG or PNG files of 2 MB each or less.'));
+      payload.files=await Promise.all(files.map(readFile));
+    }
+  }
   async function write(v,row,r,payload,files=[]) {
     if (!live(v) || v.busy)return;
     const target=row||v.el;
@@ -774,12 +953,7 @@
     let saved=false;
     try {
       if(r)payload.version=r._version;
-      else if(v.voice?.file)payload.voice=await readFile(v.voice.file);
-      if(files.length){
-        if(files.length>3||files.some(f=>!f.size||f.size>2*1024*1024||!/\.(pdf|jpe?g|png)$/i.test(f.name)))
-          throw new Error(tr('أرفق حتى 3 ملفات PDF أو JPG أو PNG بحجم أقصى 2 ميغابايت لكل ملف.','Attach up to three PDF, JPG or PNG files of 2 MB each or less.'));
-        payload.files=await Promise.all(files.map(readFile));
-      }
+      else await addMedia(payload,v.voice?.file,files);
       if(!live(v))return;
       // Retrying an ambiguous network response should not create a duplicate.
       const fingerprint=JSON.stringify(payload);
@@ -800,7 +974,7 @@
       for(const field of controls)field.disabled=false;
     }
     if(!saved||!live(v))return;
-    if(v.el===dialog && payload.action!=='read'){
+    if(v.el===dialog && !['read','followup'].includes(payload.action)){
       const back=v.previous;
       remove(v);
       if(back && ['history','mine'].includes(back.mode))modal(back);
@@ -811,7 +985,8 @@
       if (controls) controls.hidden=false;
     }
     if(payload.action!=='read') {
-      const msg=payload.action?tr('تم حفظ الطلب.','Request saved.'):tr('تم إنشاء الطلب.','Request created.');
+      const msg=payload.action==='done'?tr('تم التنفيذ ونُقل الطلب إلى السجل.','Completed and moved to history.'):
+        payload.action&&payload.action!=='followup'?tr('تم حفظ الطلب.','Request saved.'):tr('تم إنشاء الطلب.','Request created.');
       if(window.MoshUI19?.toast)window.MoshUI19.toast(msg);
       else window.toast?.(msg);
     }
@@ -819,7 +994,7 @@
     await refresh();
   }
   window.OperationsRequests={
-    create,refresh,clear,
+    create,refresh,clear,media,bindMedia,recorder,addMedia,
     board:(type,container)=>mount(container,{mode:'board',type}),
     mine:()=>modal({mode:'mine'}),
     open:id=>modal({mode:'detail',id:str(id)}),
@@ -830,4 +1005,5 @@
   for (const event of ['mosh:logout-complete','mosh:session-expired','mosh:account-changed'])document.addEventListener(event,clear);
   for (const event of ['mosh:section-enter','visibilitychange'])document.addEventListener(event,()=>requestAnimationFrame(()=>recheckVisible()));
   setInterval(()=>recheckVisible(true),60000);
+  setInterval(tickTimers,1000);
 })();

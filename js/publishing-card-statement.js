@@ -90,19 +90,21 @@
     const list=filtered?period.filter(e=>kindOf(e)===filter&&(!customerKey||e.customerKey===customerKey)):period;
     const prior=from?rows.find(e=>e.day<from):null;
     const before=prior?.balanceCents??0;
-    const sum={opening:BigInt(before),deposit:0n,funding:0n,expense:0n,fee:0n,usd:0n};
+    const sum={opening:BigInt(before),deposit:0n,funding:0n,expense:0n,fee:0n};
+    const sourceUSD={funding:0n,expense:0n};
     const clients=new Map();
     for (const e of list) {
       const kind=kindOf(e),sign=net(e);
       sum[kind]+=sign*BigInt(e.amountCents);
       sum.fee+=sign*BigInt(e.feeCents);
-      if (code==='JOD'&&kind==='funding'&&e.sourceCurrency==='USD') sum.usd+=sign*BigInt(e.sourceCents);
+      if (code==='JOD'&&(kind==='funding'||kind==='expense')&&e.sourceCurrency==='USD')
+        sourceUSD[kind]+=sign*BigInt(e.sourceCents);
     }
-    const usd=sum.usd?`<span class="pc-equiv">${tr('بالدولار','USD spend')} ${money(sum.usd,'USD')}</span>`:'';
+    const usd=kind=>sourceUSD[kind]?`<span class="pc-equiv">${tr('بالدولار','USD spend')} ${money(sourceUSD[kind],'USD')}</span>`:'';
     if (filtered) {
       const funding=filter==='funding';
       const totals=totalsMarkup([
-        [funding?tr('صافي التمويل','Net funding'):tr('صافي المشتريات','Net purchases'),sum[filter],usd],
+        [funding?tr('صافي التمويل','Net funding'):tr('صافي المشتريات','Net purchases'),sum[filter],usd(filter)],
         [tr('صافي العمولات','Net fees'),sum.fee],
         [tr('صافي الخصم مع العمولة','Net debit including fees'),sum[filter]+sum.fee]
       ],code);
@@ -134,8 +136,8 @@
     const totals=totalsMarkup([
       [tr('رصيد أول الفترة','Opening balance'),c.openingPending?null:sum.opening],
       [tr('صافي الإيداعات','Net deposits'),sum.deposit],
-      [tr('صافي التمويل','Net funding'),sum.funding,usd],
-      [tr('صافي المصاريف الأخرى','Net other expenses'),sum.expense],
+      [tr('صافي التمويل','Net funding'),sum.funding,usd('funding')],
+      [tr('صافي المصاريف الأخرى','Net other expenses'),sum.expense,usd('expense')],
       [tr('صافي العمولات','Net fees'),sum.fee],
       [tr('رصيد آخر الفترة','Closing balance'),c.openingPending?null:end,c.openingPending?'':equivalent(end,lastRate)]
     ],code);

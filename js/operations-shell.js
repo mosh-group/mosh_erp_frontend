@@ -46,7 +46,7 @@
   function staffBoard(area,host){
     if(!active() || !host || !['logistics','purchases'].includes(area))return;
     if(host.querySelector(':scope > [data-operations-board]'))return;
-    if(area==='logistics' && api.operationsRequests.worker)return;
+    if(area==='logistics' && api.operationsRequests.worker && !api.operationsRequests.logisticsMember)return;
     const slot=document.createElement('div');
     slot.className='ops-board-slot';
     slot.dataset.operationsBoard=area==='purchases'?'purchase':'logistics';
@@ -114,7 +114,7 @@
   }
   for(const event of ['mosh:logout-complete','mosh:session-expired','mosh:account-changed'])document.addEventListener(event,cleanup);
   document.addEventListener('mosh:operations-worker-changed',()=>{
-    if(api.operationsRequests?.worker)by('auth38EmployeeTasksHost_logistics')?.querySelector('[data-operations-board]')?.remove();
+    if(api.operationsRequests?.worker && !api.operationsRequests.logisticsMember)by('auth38EmployeeTasksHost_logistics')?.querySelector('[data-operations-board]')?.remove();
     schedule();
   });
   for(const event of ['mosh:ui-ready','mosh:page-mounted','mosh:permissions-applied','mosh:refreshed','mosh:section-enter','mosh:r30-inbox-ready']){
