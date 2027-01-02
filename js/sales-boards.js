@@ -3,8 +3,7 @@
 (() => {
   'use strict';
   const account = () => window.MoshApi?.user;
-  // Only the server resolves the primary administrator and the two designated executives.
-  // The Sales grant controls placement only; it can never grant board access.
+  // The server resolves the account's board permission. Sales access controls its placement.
   let denied = null;
   const permitted = () => {
     const user = account();
@@ -34,7 +33,7 @@
     frame.referrerPolicy = 'no-referrer';
     return frame;
   }
-  // An executive without a regular Sales workspace can open only this tool.
+  // Accounts without the regular Sales workspace open boards from their own shortcut.
   function openAlone() {
     if (!shortcut || !panel || shortcut.hidden || !permitted() || available()) return false;
     close();

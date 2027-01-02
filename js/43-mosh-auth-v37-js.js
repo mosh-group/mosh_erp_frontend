@@ -578,7 +578,22 @@ function auth39GeneralTaskPermission(user){
  return '<div class="auth39-permrow auth39-task-grant" data-auth39-search="إنشاء مهمة جديدة New task">'+
   '<div class="auth39-permtext"><label for="auth39GeneralTaskGrant"><b>'+authCaption('زر «مهمة جديدة»','New task button')+'</b></label>'+
   '<small>'+authCaption('إنشاء مهمة من الشريط العلوي. التفعيل التلقائي للإدارة والمبيعات ومدير التسويق ومدير النظام.','Create a task from the top bar. Enabled by default for Administration, Sales, the Marketing manager and system administrators.')+'</small></div>'+
-  '<select id="auth39GeneralTaskGrant" data-mosh-select-search="off" data-default="'+(inherited?'1':'0')+'">'+options+'</select></div>';
+  '<select id="auth39GeneralTaskGrant" data-auth39-grant data-mosh-select-search="off" data-default="'+(inherited?'1':'0')+'">'+options+'</select></div>';
+}
+function auth39SalesBoardsPermission(user){
+ const override=user.moduleOverrides?.sales?.roadsideBoards;
+ const selected=override===true?'allow':override===false?'deny':'inherit';
+ const inherited=selected==='inherit'?(user.canManageSalesBoards===true?'1':'0'):'';
+ const editable=MoshApi.user?.canManageSalesBoards===true;
+ const options=[
+  ['inherit','تلقائي حسب المنصب','Default for this position'],
+  ['allow','مسموح','Allowed'],
+  ['deny','مرفوض','Denied']
+ ].map(([value,ar,en])=>'<option value="'+value+'" '+(selected===value?'selected':'')+authOptionAttr(ar,en)+'>'+ar+'</option>').join('');
+ return '<div class="auth39-permrow auth39-task-grant" data-auth39-search="الإعلانات الطرقية الاعلانات الطرقية اللوحات الطرقية Roadside billboards">'+
+  '<div class="auth39-permtext"><label for="auth39SalesBoardsGrant"><b>'+authCaption('الإعلانات الطرقية','Roadside advertising')+'</b></label>'+
+  '<small>'+authCaption('فتح اللوحات الطرقية وإدارة التوفّر والعروض والأسعار والحجوزات.','Open roadside billboards and manage availability, offers, prices and bookings.')+'</small></div>'+
+  '<select id="auth39SalesBoardsGrant" data-mod="sales" data-auth39-grant data-default="'+inherited+'" data-mosh-select-search="off" '+(editable?'':'disabled')+'>'+options+'</select></div>';
 }
 function auth39AppCard(u,app,name,open=false){
  if(app==='dashboard')return '<details class="auth39-app auth40-fixed-home" data-auth39-app="dashboard"><summary><div><b>'+authCaption(name)+'</b><small class="auth39-apphint"><span data-mosh-language-label="The main page of the user — always appear after entry logs"><span data-mosh-arabic-source>الصفحة الرئيسية للمستخدم — تظهر دائماً بعد تسجيل الدخول</span></span></small></div><div class="auth39-summary-right"><span class="auth40-fixedaccess"><span data-mosh-language-label="POPRC-5"><span data-mosh-arabic-source>✓ ثابتة للكل</span></span></span></div></summary><div class="auth39-appbody"><div class="auth40-home-note"><b><span data-mosh-language-label="This page is not denied by authority."><span data-mosh-arabic-source>هذه الصفحة لا تُمنع بالصلاحيات.</span></span></b><span><span data-mosh-language-label="Every user starts from it, then only shows him the departments and abbreviations he let him in."><span data-mosh-arabic-source>كل مستخدم يبدأ منها، ثم تظهر له فقط الأقسام والاختصارات التي سمحت له بالدخول إليها.</span></span></span></div></div></details>';
@@ -587,13 +602,26 @@ function auth39AppCard(u,app,name,open=false){
  if(app==='tasks')places[0]=['view','فتح المهام المرتبطة','السماح بفتح المهام المتاحة للحساب من داخل الأقسام.'];
  const allowed=places.concat(actions).filter(x=>auth39ModuleEffective(u,app,x[0])).length;
  const access=app==='tasks'?u.canOpenTasksSection===true:auth39ModuleEffective(u,app,'view');
- return '<details class="auth39-app" data-auth39-app="'+esc(app)+'" '+(open?'open':'')+'><summary><div><b>'+authCaption(name)+'</b><small class="auth39-apphint">'+authCaption(access?'✓ ظاهر للموظف':'✕ مخفي عن الموظف')+' · '+authCaption(APP_HELP[app]||'صلاحيات هذا القسم')+'</small></div><div class="auth39-summary-right"><span class="auth39-count">'+allowed+'/'+(places.length+actions.length)+'</span><span class="auth39-access '+(access?'on':'off')+'">'+authCaption(access?'✓ ظاهر':'✕ مخفي')+'</span></div></summary><div class="auth39-appbody"><div class="auth39-reality"><b><span data-mosh-language-label="This section of the application:"><span data-mosh-arabic-source>هذا القسم في التطبيق:</span></span></b><span>'+authCaption(APP_HELP[app]||'')+'</span></div><div class="auth39-appquick"><button type="button" class="auth37-btn auth37-mini" data-auth39-appall="1" data-app="'+esc(app)+'"><span data-mosh-language-label="Basic section procedures"><span data-mosh-arabic-source>✓ إجراءات القسم الأساسية</span></span></button><button type="button" class="auth37-btn auth37-mini" data-auth39-viewonly="1" data-app="'+esc(app)+'"><span data-mosh-language-label="♪ Just watch ♪"><span data-mosh-arabic-source>👁 مشاهدة فقط</span></span></button><button type="button" class="auth37-btn auth37-mini" data-auth39-appall="0" data-app="'+esc(app)+'"><span data-mosh-language-label="⁇  Stop all the department"><span data-mosh-arabic-source>✕ منع كل القسم</span></span></button></div><div class="auth39-group"><h4><span data-mosh-language-label="What pages does he see?"><span data-mosh-arabic-source>ما الصفحات التي يراها؟</span></span></h4>'+places.map(x=>auth39Toggle(x[1],app,x[0],auth39ModuleEffective(u,app,x[0]),x[2])).join('')+'</div><div class="auth39-group"><h4><span data-mosh-language-label="What procedures can it do?"><span data-mosh-arabic-source>ما الإجراءات التي يستطيع تنفيذها؟</span></span></h4>'+actions.map(x=>auth39Toggle(x[1],app,x[0],auth39ModuleEffective(u,app,x[0]),x[2])).join('')+'</div></div></details>';
+ return '<details class="auth39-app" data-auth39-app="'+esc(app)+'" '+(open?'open':'')+'><summary><div><b>'+authCaption(name)+'</b><small class="auth39-apphint">'+authCaption(access?'✓ ظاهر للموظف':'✕ مخفي عن الموظف')+' · '+authCaption(APP_HELP[app]||'صلاحيات هذا القسم')+'</small></div><div class="auth39-summary-right"><span class="auth39-count">'+allowed+'/'+(places.length+actions.length)+'</span><span class="auth39-access '+(access?'on':'off')+'">'+authCaption(access?'✓ ظاهر':'✕ مخفي')+'</span></div></summary><div class="auth39-appbody"><div class="auth39-reality"><b><span data-mosh-language-label="This section of the application:"><span data-mosh-arabic-source>هذا القسم في التطبيق:</span></span></b><span>'+authCaption(APP_HELP[app]||'')+'</span></div><div class="auth39-appquick"><button type="button" class="auth37-btn auth37-mini" data-auth39-appall="1" data-app="'+esc(app)+'"><span data-mosh-language-label="Basic section procedures"><span data-mosh-arabic-source>✓ إجراءات القسم الأساسية</span></span></button><button type="button" class="auth37-btn auth37-mini" data-auth39-viewonly="1" data-app="'+esc(app)+'"><span data-mosh-language-label="♪ Just watch ♪"><span data-mosh-arabic-source>👁 مشاهدة فقط</span></span></button><button type="button" class="auth37-btn auth37-mini" data-auth39-appall="0" data-app="'+esc(app)+'"><span data-mosh-language-label="⁇  Stop all the department"><span data-mosh-arabic-source>✕ منع كل القسم</span></span></button></div><div class="auth39-group"><h4><span data-mosh-language-label="What pages does he see?"><span data-mosh-arabic-source>ما الصفحات التي يراها؟</span></span></h4>'+places.map(x=>auth39Toggle(x[1],app,x[0],auth39ModuleEffective(u,app,x[0]),x[2])).join('')+(app==='sales'?auth39SalesBoardsPermission(u):'')+'</div><div class="auth39-group"><h4><span data-mosh-language-label="What procedures can it do?"><span data-mosh-arabic-source>ما الإجراءات التي يستطيع تنفيذها؟</span></span></h4>'+actions.map(x=>auth39Toggle(x[1],app,x[0],auth39ModuleEffective(u,app,x[0]),x[2])).join('')+'</div></div></details>';
 }
-function auth39RefreshSummary(){const host=$('#moshAuthEditor');if(!host)return;const all=$$('#moshAuthEditor [data-auth39-toggle]');
- const grant=$('#auth39GeneralTaskGrant');
- const allowed=grant?.value==='allow'||(grant?.value==='inherit'&&grant.dataset.default==='1');
- const yes=all.filter(auth39State).length+Number(allowed),no=all.length+Number(!!grant)-yes;
- const a=$('#auth39YesCount'),n=$('#auth39NoCount');if(a)a.textContent=yes;if(n)n.textContent=no;$$('#moshAuthEditor .auth39-app').forEach(card=>{const bs=[...card.querySelectorAll('[data-mod][data-act]')],cnt=bs.filter(auth39State).length,acc=card.querySelector('[data-act="view"]'),badge=card.querySelector('.auth39-access'),count=card.querySelector('.auth39-count'),hint=card.querySelector('.auth39-apphint');if(count)count.textContent=cnt+'/'+bs.length;if(badge&&card.dataset.auth39App!=='tasks'){const on=auth39State(acc);badge.classList.toggle('on',on);badge.classList.toggle('off',!on);(window.MoshLanguage?window.MoshLanguage.writeUiText(badge,((on)?(window.MoshLanguage.uiCaption('✓ ظاهر',"✓ Visible")):(window.MoshLanguage.uiCaption('✕ مخفي',"✕ Hidden"))),"textContent"):(badge.textContent=on?'✓ ظاهر':'✕ مخفي'));if(hint){const app=card.dataset.auth39App||'';const markup=authCaption(on?'✓ ظاهر للموظف':'✕ مخفي عن الموظف')+' · '+authCaption(APP_HELP[app]||'صلاحيات هذا القسم');if(hint.innerHTML!==markup)hint.innerHTML=markup}}})}
+function auth39PermissionCounts(host){
+ const toggles=Array.from(host.querySelectorAll('[data-auth39-toggle]'));
+ let total=toggles.length,allowed=toggles.filter(auth39State).length;
+ for(const grant of host.querySelectorAll('[data-auth39-grant]')){
+  // The server resolves the inherited position when an explicit board override is cleared.
+  if(grant.value==='inherit'&&!grant.dataset.default)continue;
+  if(grant.value==='allow'||(grant.value==='inherit'&&grant.dataset.default==='1'))allowed++;
+  total++;
+ }
+ return {allowed,total};
+}
+function auth39RefreshSummary(){const host=$('#moshAuthEditor');if(!host)return;
+ const counts=auth39PermissionCounts(host);
+ const a=$('#auth39YesCount'),n=$('#auth39NoCount');if(a)a.textContent=counts.allowed;if(n)n.textContent=counts.total-counts.allowed;
+ $$('#moshAuthEditor .auth39-app').forEach(card=>{
+  const counts=auth39PermissionCounts(card),acc=card.querySelector('[data-act="view"]'),badge=card.querySelector('.auth39-access'),count=card.querySelector('.auth39-count'),hint=card.querySelector('.auth39-apphint');
+  if(count)count.textContent=counts.allowed+'/'+counts.total;
+  if(badge&&card.dataset.auth39App!=='tasks'){const on=auth39State(acc);badge.classList.toggle('on',on);badge.classList.toggle('off',!on);(window.MoshLanguage?window.MoshLanguage.writeUiText(badge,((on)?(window.MoshLanguage.uiCaption('✓ ظاهر',"✓ Visible")):(window.MoshLanguage.uiCaption('✕ مخفي',"✕ Hidden"))),"textContent"):(badge.textContent=on?'✓ ظاهر':'✕ مخفي'));if(hint){const app=card.dataset.auth39App||'';const markup=authCaption(on?'✓ ظاهر للموظف':'✕ مخفي عن الموظف')+' · '+authCaption(APP_HELP[app]||'صلاحيات هذا القسم');if(hint.innerHTML!==markup)hint.innerHTML=markup}}})}
 function auth39SetApp(app,on){$$('#moshAuthEditor [data-mod="'+app+'"][data-act]').forEach(b=>auth39SetToggle(b,on&&!['delete','export','approve','print'].includes(b.dataset.act)));auth39RefreshSummary()}
 function auth39SetAppViewOnly(app){const readable=new Set(['view','dashboard','running','list','details','reports']);$$('#moshAuthEditor [data-mod="'+app+'"][data-act]').forEach(b=>auth39SetToggle(b,readable.has(b.dataset.act)));auth39RefreshSummary()}
 function auth39SetAll(on){$$('#moshAuthEditor [data-auth39-toggle]').forEach(b=>auth39SetToggle(b,on));auth39RefreshSummary()}
@@ -612,6 +640,9 @@ function openPermissionEditor(id){
  const taskGrant=$('#auth39GeneralTaskGrant');
  taskGrant.onchange=auth39RefreshSummary;
  const initialGrant=taskGrant.value;
+ const boardGrant=$('#auth39SalesBoardsGrant');
+ boardGrant.onchange=auth39RefreshSummary;
+ const initialBoards=boardGrant.value;
  const initialToggles=new Map($$('#moshAuthEditor [data-auth39-toggle]').map(b=>[b,auth39State(b)]));
  $('#auth39Search').oninput=e=>{const q=norm(e.target.value);$$('#moshAuthEditor .auth39-app').forEach(card=>{if(!q){card.hidden=false;return}const ownText=norm(authSearchText(card)),match=ownText.includes(q);card.hidden=!match;if(match)card.open=true});$$('#moshAuthEditor .auth39-permrow').forEach(row=>{if(!q){row.hidden=false;return}row.hidden=!norm((row.dataset.auth39Search||'')+' '+authSearchText(row)).includes(q) && !norm(authSearchText(row.closest('.auth39-app')?.querySelector('summary'))).includes(q)});};
  $('#auth39Save').onclick=async()=>{try{
@@ -634,10 +665,14 @@ function openPermissionEditor(id){
    const value=taskGrant.value==='inherit'?null:taskGrant.value==='allow';
    x.globalOverrides={...x.globalOverrides,createGeneralTasks:value};
   }
+  if(!boardGrant.disabled&&boardGrant.value!==initialBoards){
+   const value=boardGrant.value==='inherit'?null:boardGrant.value==='allow';
+   x.moduleOverrides={...x.moduleOverrides,sales:{...x.moduleOverrides?.sales,roadsideBoards:value}};
+  }
   await saveDb(db);audit('تعديل صلاحيات مستخدم — واجهة ✓/✕',x.name||x.username);closeEditor();renderUsers();
   if(activeUser?.id===x.id){activeUser=x;applyPermissions()}safeToast('تم حفظ الصلاحيات.');
  }catch(error){safeToast(error.message,true);}};
- $('#auth39ResetRole').onclick=async()=>{if(!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟'))??(window.MoshLanguage.uiCaption('ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟',"This user relies on the basic terms of reference and cancels all its / ⁇ ?")))):(window.MoshLanguage?.english('ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟') ?? 'ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟')))))return;try{const db=loadDb(),x=db.users.find(y=>y.id===id);x.globalOverrides=typeof x.globalOverrides?.createGeneralTasks==='boolean'?{createGeneralTasks:null}:{};x.moduleOverrides={};x.taskScope='inherit';x.landing='inherit';await saveDb(db);audit('إعادة صلاحيات مستخدم للدور',x.name||x.username);closeEditor();renderUsers();safeToast('تمت إعادة الصلاحيات للدور الأساسي.');}catch(error){safeToast(error.message,true);}};
+ $('#auth39ResetRole').onclick=async()=>{if(!confirm(((window.MoshLanguage?window.MoshLanguage.uiPlain(((window.MoshLanguage?.english('ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟'))??(window.MoshLanguage.uiCaption('ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟',"This user relies on the basic terms of reference and cancels all its / ⁇ ?")))):(window.MoshLanguage?.english('ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟') ?? 'ترجع هذا المستخدم لصلاحيات دوره الأساسية وتلغي كل ✓/✕ الخاصة به؟')))))return;try{const db=loadDb(),x=db.users.find(y=>y.id===id);x.globalOverrides=typeof x.globalOverrides?.createGeneralTasks==='boolean'?{createGeneralTasks:null}:{};x.moduleOverrides=MoshApi.user?.canManageSalesBoards===true&&typeof x.moduleOverrides?.sales?.roadsideBoards==='boolean'?{sales:{roadsideBoards:null}}:{};x.taskScope='inherit';x.landing='inherit';await saveDb(db);audit('إعادة صلاحيات مستخدم للدور',x.name||x.username);closeEditor();renderUsers();safeToast('تمت إعادة الصلاحيات للدور الأساسي.');}catch(error){safeToast(error.message,true);}};
  auth39RefreshSummary();
 }
 function triSelect(prefix,key,label,val){return '<label class="auth37-check"><span style="flex:1">'+esc(label)+'</span><select data-tri="'+prefix+'" data-key="'+esc(key)+'"><option value="inherit" '+(val!==true&&val!==false?'selected':'')+'>توريث</option><option value="allow" '+(val===true?'selected':'')+'>سماح</option><option value="deny" '+(val===false?'selected':'')+'>منع</option></select></label>'}
