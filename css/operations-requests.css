@@ -73,6 +73,37 @@ html[data-mosh-theme=light] .or-root{
   width:100%;gap:4px;text-align:start;font:var(--dialog-input);font-size:14px
 }
 .or-root .or-mini strong{font-size:15px}
+.ops-task-slot .or-body{padding:16px}
+.ops-task-slot .or-body>h3{
+  display:flex;align-items:center;min-height:61px;margin:-16px -16px 0;padding:10px 16px;
+  background:var(--mt3-panel-bar,var(--dialog-panel));border-bottom:1px solid var(--mt3-panel-line,var(--or-edge))
+}
+.or-root[data-or-mode=task] .or-list{gap:12px}
+.or-root button.or-task-card{gap:6px;padding:14px;line-height:1.55;border-radius:11px}
+.or-root .or-task-card>strong{font-size:17px}
+.or-root .or-task-card>.or-head{color:var(--dialog-muted)}
+.or-root .or-task-stage{
+  display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:6px;
+  font-size:13px;font-weight:700;color:var(--stage,var(--or-work));
+  background:color-mix(in srgb,currentColor 14%,var(--dialog-panel))
+}
+.or-root .or-task-done{--stage:var(--or-ready)}
+.or-root .or-task-open{color:var(--dialog-gold);font-weight:700;margin-top:4px}
+.or-root button.or-task-unread{
+  border-color:color-mix(in srgb,var(--dialog-gold) 65%,var(--or-edge));border-inline-start:4px solid var(--dialog-gold);
+  background:color-mix(in srgb,var(--dialog-gold) 5%,var(--dialog-panel))
+}
+.or-root .or-task-update{
+  display:grid;gap:6px;border-radius:8px;padding:10px 12px;margin-top:4px;
+  background:color-mix(in srgb,var(--dialog-gold) 16%,var(--dialog-panel));font-size:15px
+}
+.or-root .or-task-update .or-new{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:16px}
+.or-root .or-task-update .or-head{color:var(--dialog-muted)}
+@container (max-width:390px){
+  .ops-task-slot .or-body{padding:10px}
+  .ops-task-slot .or-body>h3{margin:-10px -10px 0;min-height:44px}
+  .or-root button.or-task-card{padding:10px}
+}
 .or-root .or-feed{align-items:stretch}
 .or-root .or-feed .or-mini{flex:1 1 205px}
 .or-root .or-home{max-height:22rem;overflow:auto;overscroll-behavior:contain;padding:3px}
@@ -128,19 +159,30 @@ html[data-mosh-theme=light] .or-root{
 .or-root .or-pick svg{color:var(--dialog-gold);width:23px;height:23px}
 .or-root .or-pick small{display:block;font-weight:400;margin-top:4px}
 .or-root .or-pick strong{font-size:16px}
-#operationsRequestDialog{
+.or-root .or-linked-row{border:1px solid var(--or-edge);border-radius:10px;background:var(--dialog-panel)}
+.or-root .or-linked-row>.or-mini{border:0;border-radius:9px 9px 0 0}
+.or-root .or-linked-task{display:flex;align-items:center;gap:10px;padding:8px 11px;background:var(--dialog-field);border-radius:9px}
+.or-root .or-linked-row .or-linked-task{border-top:1px solid var(--or-edge);border-radius:0 0 9px 9px}
+.or-root .or-linked-task>span{flex:1;font-size:14px}
+.or-root .or-linked-task button{flex:none}
+.or-root .or-linked-task bdi[dir=ltr]{color:var(--dialog-gold)}
+#operationsLinkedTaskDialog .r34-attachment,#operationsLinkedTaskDialog .r34-attachment>span{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px
+}
+#operationsLinkedTaskDialog .or-detail details>.or-line{padding-block:8px}
+:is(#operationsRequestDialog,#operationsLinkedTaskDialog){
   padding:0;margin:auto;border:1px solid var(--or-edge);border-radius:var(--dialog-radius);
   width:min(655px,calc(100% - 2 * var(--dialog-inset)));max-width:none;
   max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;
   background:var(--dialog-bg);box-shadow:var(--dialog-shadow)
 }
-#operationsRequestDialog::backdrop{background:var(--dialog-backdrop)}
-#operationsRequestDialog .or-modal-top{
+:is(#operationsRequestDialog,#operationsLinkedTaskDialog)::backdrop{background:var(--dialog-backdrop)}
+:is(#operationsRequestDialog,#operationsLinkedTaskDialog) .or-modal-top{
   position:sticky;top:0;z-index:1;flex-wrap:nowrap;gap:10px;
   background:var(--dialog-bg);border-bottom:1px solid var(--or-edge);padding:14px var(--dialog-padding)
 }
-#operationsRequestDialog .or-modal-top h2{flex:1;font:var(--dialog-title);outline:none}
-#operationsRequestDialog .or-body{padding:var(--dialog-padding)}
+:is(#operationsRequestDialog,#operationsLinkedTaskDialog) .or-modal-top h2{flex:1;font:var(--dialog-title);outline:none}
+:is(#operationsRequestDialog,#operationsLinkedTaskDialog) .or-body{padding:var(--dialog-padding)}
 @container (max-width:920px){
   .or-root .or-columns{gap:8px}
   .or-root .or-column{padding:6px}
@@ -158,4 +200,56 @@ html[data-mosh-theme=light] .or-root{
 }
 @media(pointer:coarse){
   .or-root :is(button,input,textarea,select),.or-root .or-card button:not(.or-card-title){min-height:44px}
+}
+
+/* Request entry: one description, an optional voice note and one date menu. */
+.or-root[data-or-mode=create] .or-modal-top h2{display:flex;align-items:center;gap:8px}
+.or-root[data-or-mode=create] .or-modal-top h2 svg{width:22px;height:22px;color:var(--dialog-gold)}
+.or-root .or-recipient svg{color:var(--dialog-gold)}
+.or-root .or-need>label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;margin-bottom:6px}
+.or-root .or-need small{font-weight:400}
+.or-root .or-compose{padding:10px 12px;border:1px solid var(--or-edge);border-radius:11px;background:var(--dialog-field)}
+#operationsRequestDialog .or-compose:has(textarea:focus-visible){outline:2px solid var(--dialog-gold);outline-offset:2px}
+#operationsRequestDialog .or-compose textarea{
+  display:block;border:0!important;border-radius:0;padding:0!important;min-height:62px;line-height:1.6;background:transparent;outline:none!important
+}
+.or-root [data-or-voice]{display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-size:14px}
+.or-root .or-compose [data-or-voice]{border-top:1px solid var(--or-edge);padding-top:9px}
+.or-root .or-recording{color:var(--or-late);font-weight:600;margin-inline-end:auto}
+.or-root .or-recording::before{content:"";display:inline-block;background:currentColor;border-radius:50%;width:8px;height:8px;margin-inline-end:7px}
+.or-root .or-play{padding:0;width:39px;border-radius:50%;background:var(--dialog-primary);color:#21180c!important}
+.or-root .or-play:enabled:hover{background:var(--dialog-primary);filter:brightness(1.08)}
+.or-root .or-play svg,.or-root [data-or=voice-stop] svg{fill:currentColor}
+.or-root .or-track{position:relative;flex:1;display:grid;align-items:center;height:38px;direction:ltr}
+.or-root .or-track canvas{width:100%;height:30px;color:var(--dialog-gold);position:absolute;pointer-events:none}
+#operationsRequestDialog .or-track input[type=range]{
+  min-height:36px!important;height:36px!important;margin:0;position:relative;cursor:pointer;accent-color:var(--dialog-gold);
+  background:transparent!important;padding:0!important;border:0!important
+}
+.or-root .or-track canvas:not([hidden])+input{appearance:none;-webkit-appearance:none;opacity:1}
+.or-root .or-track input::-webkit-slider-thumb{
+  appearance:none;-webkit-appearance:none;width:4px;height:27px;border-radius:3px;background:var(--dialog-text)
+}
+.or-root .or-track input::-moz-range-thumb{width:4px;height:27px;border:0;border-radius:3px;background:var(--dialog-text)}
+.or-root .or-track input::-moz-range-track{background:transparent}
+.or-root .or-track canvas[hidden]+input{appearance:auto}
+
+.or-root .or-schedule{display:flex;flex-wrap:wrap;align-items:end;gap:10px}
+.or-root .or-schedule>label{flex:1 1 130px}
+.or-root .or-chosen{flex:1 1 160px}
+.or-root .or-chosen output{min-height:40px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:14px}
+.or-root .or-chosen svg{color:var(--dialog-gold)}
+.or-root .or-send{padding-top:12px;border-top:1px solid var(--or-edge)}
+.or-root .or-attach{margin-inline-start:auto}
+.or-root .or-files{font-size:14px}
+@container (max-width:510px){
+  .or-root .or-chosen{order:1;flex-basis:100%}
+  .or-root .or-chosen output{justify-content:flex-start;min-height:24px}
+  .or-root .or-send button{padding-inline:8px}
+}
+@container (min-width:352px){
+  .or-root .or-grid.or-recipient{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@container (max-width:355px){
+  .or-root .or-send .or-attach{flex-basis:100%}
 }

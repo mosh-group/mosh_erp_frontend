@@ -21,9 +21,12 @@
   const typeName = k => tr(...types[k]);
   const reference = r => [r.requestNo,r.orderNo].filter(Boolean).map(code).join(' · ');
   const paths = {
-    logistics:'M3 17H1V5h13v12H8m6-9h4l4 5v4h-2m-4 0h-2m1-4h6M8 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0M20.5 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+    logistics:'M5.5 2.5A3.5 3.5 0 0 0 2 6c0 2.5 3.5 6 3.5 6S9 8.5 9 6a3.5 3.5 0 0 0-3.5-3.5Zm0 3.5v.1M18.5 11a3.5 3.5 0 0 0-3.5 3.5c0 2.5 3.5 6.5 3.5 6.5S22 17 22 14.5a3.5 3.5 0 0 0-3.5-3.5Zm0 3.5v.1M13 21H6a3 3 0 0 1 0-6h4M13 5h3a3 3 0 0 1 3 2',
     purchase:'M2 4h3l3 12h11l3-9H6M9 11h10M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0M19 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
     employee:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2c0-7 16-7 16 0v2',
+    mic:'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6',
+    play:'M6 4l13 8-13 8Z',pause:'M8 5v14M16 5v14',stop:'M6 6h12v12H6Z',
+    trash:'M3 6h18M9 6V3h6M5 6l1 15h12l1-15M10 10v7m4-7v7',
     refresh:'M20 9a8 8 0 0 0-14-3L3 9m0-6v6h6M4 15a8 8 0 0 0 14 3l3-3m0 6v-6h-6',
     calendar:'M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18m-13 5 3 3 5-5',
     inbox:'M3 14 6 5h12l3 9v6H3ZM3 14h5l2 3h4l2-3h5',
@@ -80,18 +83,18 @@
     if (r.due) return r.due<today ? 2 : 0;
     return !r.updatedToday ? 1 : 0;
   }
-  function source(r) {
-    return [text(r.creatorName),r.department&&text(r.department),r.taskNo&&code(r.taskNo)].filter(Boolean).join(' · ');
+  function source(r,withTask=true) {
+    return [text(r.creatorName),r.department&&text(r.department),withTask&&r.taskNo&&code(r.taskNo)].filter(Boolean).join(' · ');
   }
   function message(r) {
-    return r.result || r.lastUpdate || r.details || '';
+    return r.result || r.lastUpdate || (r.details!==r.title && r.details) || '';
   }
-  function mini(r) {
+  function mini(r,withTask=true) {
     const update=r.result || r.lastUpdate;
     const statusOnly=r.linkedOnly ? tr('حالة الطلب فقط','Status only') : '';
     return button('detail',
       '<span class="or-line"><strong>'+text(r.title)+'</strong>'+reference(r)+unread(r)+'</span>'+
-      '<small>'+[typeName(r.type),r.stage&&text(r.stage),source(r),r.ownerName&&text(r.ownerName),statusOnly].filter(Boolean).join(' · ')+'</small>'+
+      '<small>'+[typeName(r.type),r.stage&&text(r.stage),source(r,withTask),r.ownerName&&text(r.ownerName),statusOnly].filter(Boolean).join(' · ')+'</small>'+
       (message(r)?'<span class="'+(update?'or-multiline':'or-snippet')+'">'+text(message(r))+'</span>':''),
       'or-mini',r.id);
   }
@@ -204,11 +207,32 @@
         '<div class="or-feed" data-or-row="'+E(r.id)+'">'+mini(r)+
         (r.unread?button('read',icon('check')+tr('تم الاطلاع','Mark read')):'')+'</div>').join('')+'</div>':'');
   }
+  function taskCard(r) {
+    const update=r.result || r.lastUpdate;
+    const summary=[typeName(r.type),text(r.creatorName),r.department&&text(r.department),r.ownerName&&text(r.ownerName),
+      r.linkedOnly&&tr('حالة الطلب فقط','Status only')].filter(Boolean).join(' · ');
+    const stage=r.stage?'<span class="or-task-stage'+(r.status==='done'?' or-task-done':'')+'">'+
+      (r.status==='done'?icon('check'):'')+text(r.stage)+'</span>':'';
+    const body=message(r)?'<span class="'+(update?'or-multiline':'or-snippet')+'">'+text(message(r))+'</span>':'';
+    const latest=r.unread?'<span class="or-task-update"><span class="or-head">'+unread(r)+time(r.updatedAt)+'</span>'+body+'</span>':body;
+    return button('detail','<span class="or-head">'+stage+'<span>'+reference(r)+'</span></span>'+
+      '<strong>'+text(r.title)+'</strong><small>'+summary+'</small>'+latest+
+      '<span class="or-task-open">'+tr('عرض الطلب ←','View request →')+'</span>',
+      'or-mini or-task-card'+(r.unread?' or-task-unread':''),r.id);
+  }
   function task(v) {
-    const rows=v.data.items.filter(r=>r.taskId===v.taskId);
-    return '<div class="or-head">'+button('picker',icon('plus')+tr('طلب خاص بالمهمة','Task request'),'or-accent')+
-      (rows.length?'<strong>'+tr('طلبات المهمة','Requests for this task')+' ('+rows.length+')</strong>':'')+'</div>'+
-      (rows.length?'<div class="or-list">'+rows.map(r=>mini(r)).join('')+'</div>':'');
+    const rows=v.data.items.filter(r=>r.taskId===v.taskId)
+      .sort((a,b)=>Number(!!b.unread)-Number(!!a.unread)||byDate(a,b));
+    // Only opening the individual request acknowledges its notification.
+    v.onSummary?.(rows.length,rows.some(r=>r.unread));
+    return '<h3>'+tr('طلبات المهمة','Task requests')+'</h3>'+
+      (rows.length?'<div class="or-list">'+rows.map(taskCard).join('')+'</div>':
+        empty(tr('لا توجد طلبات لهذه المهمة بعد.','No requests for this task yet.')));
+  }
+  function taskLink(r) {
+    if(!r.taskId)return '';
+    return '<div class="or-linked-task"><span>'+[r.taskNo&&code(r.taskNo),r.taskTitle&&text(r.taskTitle)].filter(Boolean).join(' · ')+
+      '</span>'+button('task',tr('فتح المهمة','Open task'),'or-accent',r.id)+'</div>';
   }
   function list(v) {
     const d=v.data, mine=v.mode==='mine', sent=d.items.filter(r=>r.creatorId===d.userId&&r.status!=='transferred');
@@ -220,7 +244,8 @@
     const tabs=mine?'<div class="or-line">'+tab('sent',tr('أرسلتها','Sent'),sent.length)+tab('in',tr('واردة إليّ','Received'),incomingRows.length)+'</div>':'';
     const search=rows.length?'<input type="search" name="search" aria-label="'+tr('بحث في الطلبات','Search requests')+
       '" placeholder="'+tr('ابحث برقم الطلب أو المهمة أو الاسم','Search by request, task or name')+'">':'';
-    return tabs+search+'<div class="or-list">'+rows.map(r=>mini(r)).join('')+
+    return tabs+search+'<div class="or-list">'+rows.map(r=>mine&&r.taskId
+      ?'<div class="or-linked-row">'+mini(r,false)+taskLink(r)+'</div>':mini(r)).join('')+
       '<p class="or-empty" '+(rows.length?'hidden':'')+'>'+tr('لا توجد طلبات','No requests')+'</p></div>';
   }
 
@@ -228,19 +253,22 @@
     const d=v.data,r=d.items.find(row=>row.id===v.id);
     if(!r) return empty(tr('هذا الطلب غير متاح.','This request is unavailable.'));
     const item=(label,val)=>val?'<div><dt>'+label+'</dt><dd>'+val+'</dd></div>':'';
-    const info=item(tr('مقدّم الطلب','Requester'),source(r))+item(tr('الحالة','Status'),text(r.stage))+
-      item(tr('المهمة','Task'),r.taskTitle&&text(r.taskTitle))+
+    const fromMine=v.previous?.mode==='mine'&&!!r.taskId;
+    const info=item(tr('مقدّم الطلب','Requester'),source(r,!fromMine))+item(tr('الحالة','Status'),text(r.stage))+
+      (fromMine?'':item(tr('المهمة','Task'),r.taskTitle&&text(r.taskTitle)))+
       item(tr('تاريخ الطلب','Created'),time(r.createdAt))+item(tr('الوجهة','Destination'),r.destination&&text(r.destination))+
       item(tr('الموعد المطلوب','Requested date'),r.neededDate&&date(r.neededDate)+' '+code(r.neededTime))+
       item(tr('موعد التنفيذ','Due'),dueLabel(r))+item(tr('المسؤول','Coordinator'),r.ownerName&&text(r.ownerName))+
       item(tr('المنفّذ','Worker'),r.workerName&&text(r.workerName));
-    const files=(r.files||[]).map(f=>button('file',icon('file')+text(f.name),'',f.key)).join('');
+    const recording=!r.linkedOnly && r.files?.find(f=>f.voice===true);
+    const files=(r.files||[]).filter(f=>!f.voice).map(f=>button('file',icon('file')+text(f.name),'',f.key)).join('');
     const update=r.result || r.lastUpdate;
     const log=[...(r.history||[])].reverse();
     return '<section class="or-detail" data-or-row="'+E(r.id)+'"><div class="or-line">'+reference(r)+typeName(r.type)+unread(r)+'</div>'+
-      '<h3>'+text(r.title)+'</h3><dl>'+info+'</dl>'+
+      '<h3>'+text(r.title)+'</h3>'+(fromMine?taskLink(r):'')+'<dl>'+info+'</dl>'+
       (r.linkedOnly?'<small>'+tr('متابعة الحالة فقط. التفاصيل متاحة لأطراف الطلب.','Status only. Details are restricted to the people involved.')+'</small>':'')+
-      (r.details?'<p class="or-multiline">'+text(r.details)+'</p>':'')+
+      (r.details&&r.details!==r.title?'<p class="or-multiline">'+text(r.details)+'</p>':'')+
+      (recording?'<div data-or-voice data-key="'+E(recording.key)+'"></div>':'')+
       (files?'<div class="or-line">'+files+'</div>':'')+
       (update?'<p class="or-update or-multiline"><strong>'+tr('آخر تحديث','Latest update')+'</strong><br>'+text(update)+'</p>':'')+
       actions(r,d,true)+(r.workerId===d.userId&&active(r)?button('desk',tr('فتح العمل الميداني','View field work'),'or-accent'):'')+
@@ -251,34 +279,134 @@
   function taskRef(task) {
     return task?'<div class="or-line or-task">'+code(task.taskNo||task.id)+text(task.title)+(task.customer?' · '+text(task.customer):'')+'</div>':'';
   }
+  function linkedDetails(t) {
+    const files=(t.attachments||[]).filter(f=>!f.deletedAt),messages=t.workChat||[];
+    const status=window.taskPreviewStatusLabel?.(t)||t.status;
+    const fields=[[tr('العميل','Customer'),t.customer],[tr('الحالة','Status'),tr(status,window.MoshLanguage?.translation(status)||status)],
+      [tr('القسم','Department'),t.sharedDepartment||t.department],[tr('المسؤول','Assignee'),t.assignee||t.assigneeName],
+      [tr('التسليم','Due date'),t.dueDate],[tr('المهمة الرئيسية','Parent task'),t.parentTaskTitle]];
+    const section=(title,content)=>content?'<section><h3>'+title+'</h3><div class="or-multiline">'+text(content)+'</div></section>':'';
+    return '<article class="or-detail"><div class="or-head"><h3>'+text(t.title||t.name)+'</h3>'+code(t.taskNo||t.number||t.id)+'</div>'+
+      section(tr('المطلوب','Task brief'),t.description||t.caption)+
+      '<dl>'+fields.filter(([,value])=>value).map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+text(value)+'</dd></div>').join('')+'</dl>'+
+      section(tr('ملاحظات المهمة','Task notes'),t.notes)+
+      (files.length?'<details><summary>'+tr('المرفقات','Attachments')+' ('+files.length+')</summary>'+
+        files.map(f=>'<div class="or-line">'+window.MoshChat34.attachmentHtml(f)+'</div>').join('')+'</details>':'')+
+      (messages.length?'<details><summary>'+tr('المحادثة','Conversation')+' ('+messages.length+')</summary>'+
+        window.MoshChat34.readOnlyHtml(messages)+'</details>':'')+'</article>';
+  }
+  // Leave the request, search results and any unfinished response mounted underneath.
+  async function openLinkedTask(v,id) {
+    const r=v.data?.items.find(row=>row.id===id);
+    if(!r?.taskId || v.taskDialog || (v.mode!=='mine' && v.previous?.mode!=='mine'))return;
+    const d=document.createElement('dialog'),key=str(r.taskId);
+    d.className='or-root';
+    d.id='operationsLinkedTaskDialog';
+    d.dir=v.el.dir;
+    d.setAttribute('aria-labelledby','or-linked-heading');
+    d.innerHTML='<header class="or-modal-top">'+button('task-back',tr('رجوع','Back'))+
+      '<h2 id="or-linked-heading">'+tr('تفاصيل المهمة','Task details')+'</h2><small>'+tr('للاطلاع فقط','Read only')+
+      '</small></header><div class="or-body" aria-live="polite">'+empty(tr('جارٍ تحميل المهمة…','Loading task…'))+'</div>';
+    const controller=new AbortController();
+    d.querySelector('[data-or=task-back]').addEventListener('click',()=>d.close());
+    d.addEventListener('keydown',event=>{if(event.key==='Escape')event.stopPropagation();});
+    d.addEventListener('close',()=>{
+      controller.abort();
+      d.remove();
+      v.taskDialog=null;
+      if(live(v))void load(v);
+    },{once:true});
+    v.taskDialog=d;
+    document.body.append(d);
+    d.showModal();
+    const body=d.querySelector('.or-body');
+    try {
+      // Fetch just the selected task under current permissions, even in a large project.
+      const t=await api.request('/tasks/'+encodeURIComponent(key),{cache:'no-store',signal:controller.signal});
+      if(!live(v)||!d.open)return;
+      if(!t||str(t.id)!==key||t.deletedAt)throw new Error();
+      body.innerHTML=linkedDetails(t);
+    } catch(e) {
+      if(live(v)&&d.open)body.innerHTML=empty([403,404].includes(e.status)
+        ?tr('المهمة غير متاحة لهذا الحساب.','This task is unavailable for this account.')
+        :tr('تعذّر فتح المهمة. ارجع وحاول مجدداً.','Could not open the task. Go back and try again.'));
+    }
+  }
   function picker(v) {
     return taskRef(v.data.task)+'<div class="or-picks">'+Object.entries(types).map(([key,labels])=>
       button('choose',icon(key)+'<span><strong>'+typeName(key)+'</strong><small>'+tr(...labels.slice(2))+'</small></span>','or-pick',key)
     ).join('')+'</div>';
   }
+  const periods=[
+    ['','بدون موعد','No date'],['0','اليوم','Today'],['1','غداً','Tomorrow'],['2','بعد غد','Day after tomorrow'],
+    ['3','بعد 3 أيام','In 3 days'],['7','بعد أسبوع','In a week'],['14','بعد أسبوعين','In 2 weeks'],
+    ['month','بعد شهر','In a month'],['custom','تحديد تاريخ','Choose a date']
+  ];
+  // The API supplies the business day in Damascus. Use calendar math, independent of device timezone.
+  function relativeDay(today,period) {
+    const day=new Date(today+'T00:00:00Z');
+    if(period==='month'){
+      const target=day.getUTCDate();
+      day.setUTCMonth(day.getUTCMonth()+2,0);
+      day.setUTCDate(Math.min(target,day.getUTCDate()));
+    } else day.setUTCDate(day.getUTCDate()+Number(period));
+    return day.toISOString().slice(0,10);
+  }
+  function schedule(direct,today) {
+    const label=direct?tr('موعد التنفيذ المتوقع','Expected date'):tr('متى تحتاجه؟','When do you need it?');
+    return '<div class="or-schedule">'+field(label,select('period',periods.map(([id,ar,en])=>opt(id,tr(ar,en))).join('')))+
+      '<div class="or-chosen" data-m14-skip-dates hidden><output aria-live="polite"></output>'+
+      '<input name="'+(direct?'due':'neededDate')+'" type="date" aria-label="'+tr('تحديد تاريخ','Choose a date')+'" min="'+E(today)+'" hidden disabled></div>'+
+      '<label hidden><span>'+tr('الساعة (اختياري)','Time (optional)')+'</span><input type="time" name="neededTime" disabled></label></div>';
+  }
+  function choosePeriod(v,el) {
+    const period=el.value,custom=period==='custom',box=el.closest('.or-schedule');
+    const when=box.querySelector('.or-chosen'),day=when.querySelector('input'),clock=box.querySelector('[name=neededTime]');
+    when.hidden=clock.closest('label').hidden=clock.disabled=day.disabled=!period;
+    day.hidden=!custom;
+    day.required=custom;
+    day.value=period&&!custom?relativeDay(v.data.today,period):'';
+    if(!period) clock.value='';
+    const out=when.querySelector('output');
+    out.hidden=custom;
+    out.innerHTML=day.value?icon('calendar')+text(new Date(day.value+'T00:00:00Z').toLocaleDateString(tr('ar-SY','en-GB'),{weekday:'long',timeZone:'UTC'}))+' '+date(day.value):'';
+    if(custom){
+      day.focus();
+      try {day.showPicker?.();} catch { /* Manual entry remains available. */ }
+    }
+  }
   function form(v) {
     const {type,people,direct,data}=v;
     const employee=type==='employee',log=type==='logistics';
     const depts=employee?[...new Set(people.map(p=>p.department).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar')):[];
-    const recipient=employee ? '<div class="or-grid">'+field(tr('القسم','Department'),
+    const recipient=employee ? '<div class="or-grid or-recipient">'+field(tr('القسم','Department'),
       select('department',opt('',tr('اختر القسم','Select department'))+depts.map(dep=>opt(dep,dep)).join(''),'required'))+
-      field(tr('الموظف','Employee'),select('recipientId',opt('',tr('اختر الموظف','Select employee')),'required disabled'))+'</div>' : '';
-    const needed=direct ? owners(data,type,tr('إسناد إليّ','Assign to me'))+
-      field(tr('موعد التنفيذ المتوقع (اختياري)','Expected date (optional)'),'<input type="date" name="due" min="'+E(data.today)+'">') :
-      field(tr('الموعد المطلوب (اختياري)','Requested date (optional)'),'<input type="date" name="neededDate" min="'+E(data.today)+'">');
-    const timing=employee?'':'<div class="or-grid">'+needed+
-      (log?field(tr('الساعة (اختياري)','Time (optional)'),'<input type="time" name="neededTime">'):'')+'</div>';
-    return taskRef(data.task)+'<form class="or-form" data-or-form="create">'+
-      '<small>'+tr('مقدّم الطلب','Requester')+' · '+text(api.user.name)+'</small>'+
-      recipient+field(tr('عنوان الطلب','Request title'),'<input name="title" required maxlength="200" placeholder="'+tr(...types[type].slice(2))+'">')+
-      field(tr('المطلوب','Details'),'<textarea name="details" rows="3" maxlength="4000"></textarea>')+
-      (log?field(tr('الوجهة أو الموقع (اختياري)','Destination or location (optional)'),'<input name="destination" maxlength="180">'):'')+
-      timing+field(tr('مرفقات الطلب (اختياري)','Request files (optional)'),'<input type="file" name="attachments" accept=".jpg,.jpeg,.png,.pdf" multiple>')+
-      '<small>'+tr('حتى 3 ملفات، 2 ميغابايت لكل ملف.','Up to 3 files, 2 MB each.')+' PDF · JPG · PNG</small>'+
-      (type==='purchase'?financeNotice():'')+
-      '<div class="or-actions"><button type="submit" class="or-primary r35-ui-navigation">'+
+      field(tr('الموظف','Employee'),select('recipientId',opt('',tr('اختر الموظف','Select employee')),'required disabled'))+'</div>' :
+      direct ? owners(data,type,tr('إسناد إليّ','Assign to me')) : '<div class="or-line or-recipient">'+icon(type)+
+        tr('يُرسل إلى','Send to')+' <strong>'+(log?tr('قسم اللوجستيات','Logistics'):tr('قسم المشتريات','Purchasing'))+'</strong></div>';
+    const task=data.task;
+    const limits=tr('حتى 3 ملفات، 2 ميغابايت لكل ملف.','Up to 3 files, 2 MB each.')+' PDF · JPG · PNG';
+    return '<form class="or-form" data-or-form="create"><div class="or-task">'+
+      (task?'<div class="or-line">'+code(task.taskNo||task.id)+text(task.title)+(task.customer?' · '+text(task.customer):'')+'</div>':'')+
+      '<small>'+tr('مقدّم الطلب','Requester')+' · '+text(api.user.name)+(api.user.department?' · '+text(api.user.department):'')+'</small></div>'+
+      recipient+'<div class="or-need"><label for="or-need-text">'+tr('المطلوب','Request')+
+      '<small>'+tr('كتابة أو تسجيل صوتي أو الاثنين معاً','Text, voice or both')+'</small></label>'+
+      '<div class="or-compose"><textarea id="or-need-text" name="details" rows="2" maxlength="4000" placeholder="'+E(tr(...types[type].slice(2)))+'"></textarea>'+
+      '<div data-or-voice></div></div></div>'+
+      (direct&&log?field(tr('الوجهة أو الموقع (اختياري)','Destination or location (optional)'),'<input name="destination" maxlength="180">'):'')+
+      schedule(direct,data.today)+
+      (type==='purchase'?(direct?financeNotice():'<small class="or-disclosure">'+tr('اترك الأسعار وعروض الموردين لقسم المشتريات.','Leave prices and supplier quotes to Purchasing.')+'</small>'):'')+
+      '<input type="file" name="attachments" accept=".jpg,.jpeg,.png,.pdf" multiple hidden>'+
+      '<div class="or-line or-files" aria-live="polite" hidden></div>'+
+      '<div class="or-actions or-send"><button type="submit" class="or-primary r35-ui-navigation">'+
       (direct?tr('إنشاء الطلب','Create request'):tr('إرسال الطلب','Send request'))+'</button>'+
-      button('close',tr('إلغاء','Cancel'))+'</div></form>';
+      button('close',tr('إلغاء','Cancel'))+button('attach',icon('file')+tr('إرفاق ملف','Attach file'),'or-attach','','title="'+limits+'"')+'</div></form>';
+  }
+  function showFiles(v,files) {
+    const out=v.el.querySelector('.or-files');
+    out.hidden=!files.length;
+    out.innerHTML=Array.from(files,f=>text(f.name)).join(' · ')+
+      (files.length?button('clear-files',tr('إزالة المرفقات','Remove attachments')):'');
   }
   function editor(r,action) {
     const transfer=action==='transfer',edit=action==='edit',complete=action==='done';
@@ -297,6 +425,8 @@
   let dialog;
   function remove(v) {
     if (!v) return;
+    v.voice?.destroy();
+    v.taskDialog?.close();
     views.delete(v.el);
     v.el.remove();
     if (dialog===v.el) { dialog.close(); dialog=null; }
@@ -312,7 +442,7 @@
   }
   function heading(v) {
     switch(v.mode){
-      case 'picker': return tr('طلب خاص بالمهمة','Task request');
+      case 'picker': return tr('طلب احتياج لهذه المهمة','New request for this task');
       case 'create': return (v.direct ? tr('إنشاء مباشر · ','Direct · ') : '')+typeName(v.type);
       case 'history': return tr('سجل الطلبات','Request history')+' · '+typeName(v.type);
       case 'mine': return tr('طلباتي','My requests');
@@ -352,13 +482,22 @@
     if (!live(v)) return;
     const modal=v.el===dialog;
     const drafts=takeDrafts(v);
-    const search=v.el.querySelector('[name=search]')?.value;
+    const search=v.el.querySelector('[name=search]')?.value??v.search;
     const body=placeholder??renderers[v.mode](v);
     const header=modal?'<header class="or-modal-top">'+(v.previous?button('back',tr('رجوع','Back')):'')+
-      '<h2 id="or-dialog-title" tabindex="-1">'+heading(v)+'</h2>'+
+      '<h2 id="or-dialog-title" tabindex="-1">'+(v.mode==='create'?icon(v.type):'')+heading(v)+'</h2>'+
       (!['picker','create'].includes(v.mode)?tool('refresh','refresh',tr('تحديث','Refresh')):'')+
       tool('close','close',tr('إغلاق','Close'))+'</header>':'';
+    v.voice?.destroy();
     v.el.innerHTML=header+'<div class="or-body">'+body+'<div class="or-error-main" role="alert"></div></div>';
+    const voice=v.el.querySelector('[data-or-voice]');
+    if(voice){
+      const key=voice.dataset.key;
+      v.voice=window.MoshRequestVoice.attach(voice,{
+        tr,icon,button,live:()=>live(v)&&v.el.contains(voice),report:msg=>error(v,msg),
+        download:key?()=>requestFile(v.id,key):null
+      });
+    }
     restoreTakeDrafts(v,drafts);
     const filter=v.el.querySelector('[name=filter]');
     if(filter) filter.value=v.filter||'';
@@ -377,7 +516,7 @@
     try {
       const [data,people]=await Promise.all([get(v.taskId),
         v.mode==='create' && v.type==='employee'?api.request('/operations/people',{cache:'no-store'}):null]);
-      if(!ready())return;
+      if(!ready()||v.taskDialog)return;
       v.checkedAt=Date.now();
       if(v.taskId && str(data.task?.id)!==v.taskId) throw new Error(tr('هذه المهمة غير متاحة.','Task unavailable.'));
       if(!v.taskId && typeof data.worker==='boolean' && api.operationsRequests?.enabled && api.operationsRequests.worker!==data.worker){
@@ -410,6 +549,7 @@
       v.failed=true;
       if (!v.data || [401,403,404].includes(e.status)) {
         v.data=null;
+        v.onSummary?.(null,false);
         render(v,button('refresh',icon('refresh')+tr('إعادة المحاولة','Retry')));
       }
       error(v,safeError(e));
@@ -420,7 +560,7 @@
     const jobs=[];
     for (const v of views.values()) {
       if (!live(v)) remove(v);
-      else if (!v.busy && v.mode!=='create' && !v.el.querySelector('.or-editor form')) jobs.push(load(v));
+      else if (!v.busy && !v.taskDialog && v.mode!=='create' && !v.el.querySelector('.or-editor form')) jobs.push(load(v));
     }
     return Promise.all(jobs);
   }
@@ -473,7 +613,7 @@
       if (!e.target.hasAttribute('data-or-form'))return;
       e.preventDefault();submit(v,e.target);
     });
-    if(el===dialog || v.mode==='board') render(v,empty(tr('جارٍ التحميل…','Loading…')));
+    if(el===dialog || v.mode==='board' || v.mode==='task') render(v,empty(tr('جارٍ التحميل…','Loading…')));
     return v.loading=load(v);
   }
   function create(type,taskId='') {
@@ -502,10 +642,13 @@
     toggleFilter(v);
     outlet.querySelector('textarea')?.focus();
   }
+  function requestFile(id,key) {
+    return api.request(path+'/'+encodeURIComponent(id)+'/files/'+encodeURIComponent(key),{binary:true,cache:'no-store'});
+  }
   async function preview(v,r,key) {
     const file=r.files.find(f=>f.key===key);
     if (!file) return;
-    const blob=await api.request(path+'/'+encodeURIComponent(r.id)+'/files/'+encodeURIComponent(key),{binary:true,cache:'no-store'});
+    const blob=await requestFile(r.id,key);
     if (live(v))window.MoshPreview.open({blob,name:file.name,size:blob.size});
   }
   async function click(v,e) {
@@ -514,16 +657,17 @@
     const row=b.closest('[data-or-row]');
     const id=b.dataset.orId,act=b.dataset.or;
     const r=v.data?.items.find(item=>item.id===row?.dataset.orRow);
-    const previous=v.el===dialog?{mode:v.mode,type:v.type,tab:v.tab,taskId:v.taskId}:null;
+    const previous=v.el===dialog?{mode:v.mode,type:v.type,tab:v.tab,taskId:v.taskId,search:v.el.querySelector('[name=search]')?.value}:null;
     try {
+      if(act.startsWith('voice-'))return await v.voice?.handle(act);
       switch(act){
         case 'close':return remove(v);
         case 'back':return modal(v.previous);
         case 'refresh': pending.clear();return load(v);
-        case 'picker':return create('picker',v.taskId);
         case 'choose':return modal({mode:'create',type:id,taskId:v.taskId,previous});
         case 'direct':return modal({mode:'create',direct:true,type:v.type});
         case 'detail':return modal({mode:'detail',id,taskId:v.data.items.find(x=>x.id===id)?.linkedOnly?v.taskId:'',previous});
+        case 'task':return openLinkedTask(v,id);
         case 'mine':return modal({mode:'mine'});
         case 'history':return modal({mode:'history',type:v.type});
         case 'tab':v.tab=id;return render(v);
@@ -532,6 +676,8 @@
         case 'read':return write(v,row,r,{action:'read'});
         case 'done':case 'edit':case 'transfer':case 'fail':case 'cancel':return edit(v,r,row,act);
         case 'file':return await preview(v,r,id);
+        case 'attach':return b.form.elements.attachments.click();
+        case 'clear-files':b.form.elements.attachments.value='';return showFiles(v,[]);
         case 'finance':return await window.OperationsFinance.open(id||r.id);
         case 'finance-inbox':return await window.OperationsFinance.inbox();
         case 'finance-settings':if(v.data.canConfigure)return await window.OperationsFinance.settings();break;
@@ -544,6 +690,8 @@
   }
   function change(v,el) {
     if(!live(v)||v.busy)return;
+    if(el.name==='period')choosePeriod(v,el);
+    if(el.name==='attachments')showFiles(v,el.files);
     if(el.name==='filter'){v.filter=el.value;render(v);}
     if(el.name==='department'){
       const recipient=el.form.elements.recipientId;
@@ -564,8 +712,9 @@
       const q=el.value.trim().toLocaleLowerCase();
       let count=0;
       for(const row of v.el.querySelectorAll('.or-mini')){
-        row.hidden=!!q&&!row.textContent.toLocaleLowerCase().includes(q);
-        if(!row.hidden)count++;
+        const entry=row.closest('.or-linked-row')||row;
+        entry.hidden=!!q&&!entry.textContent.toLocaleLowerCase().includes(q);
+        if(!entry.hidden)count++;
       }
       v.el.querySelector('.or-empty').hidden=count>0;
     }
@@ -578,9 +727,14 @@
     const action=form.dataset.orForm;
     let payload;
     if(action==='create'){
-      payload={type:v.type,title:value('title'),details:value('details')};
+      if(v.voice?.recording)return;
+      payload={type:v.type,details:value('details')};
       if(v.taskId)payload.taskId=v.taskId;
-      if(!payload.title)return error(v,tr('اكتب عنوان الطلب.','Enter a title.'));
+      if(!payload.details && !v.voice?.file){
+        error(v,tr('اكتب المطلوب أو سجّل رسالة صوتية.','Describe your request or record a voice message.'));
+        form.elements.details.focus();
+        return;
+      }
       if(v.direct){
         payload.direct=true;
         if(value('due'))payload.due=value('due');
@@ -620,6 +774,7 @@
     let saved=false;
     try {
       if(r)payload.version=r._version;
+      else if(v.voice?.file)payload.voice=await readFile(v.voice.file);
       if(files.length){
         if(files.length>3||files.some(f=>!f.size||f.size>2*1024*1024||!/\.(pdf|jpe?g|png)$/i.test(f.name)))
           throw new Error(tr('أرفق حتى 3 ملفات PDF أو JPG أو PNG بحجم أقصى 2 ميغابايت لكل ملف.','Attach up to three PDF, JPG or PNG files of 2 MB each or less.'));
@@ -668,7 +823,7 @@
     board:(type,container)=>mount(container,{mode:'board',type}),
     mine:()=>modal({mode:'mine'}),
     open:id=>modal({mode:'detail',id:str(id)}),
-    task:(taskId,container)=>taskId&&mount(container,{mode:'task',taskId:str(taskId)}),
+    task:(taskId,container,onSummary)=>taskId&&mount(container,{mode:'task',taskId:str(taskId),onSummary}),
     home:container=>mount(container,{mode:'home'}),
     approvals:container=>mount(container,{mode:'approvals'})
   };

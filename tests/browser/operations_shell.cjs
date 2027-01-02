@@ -39,7 +39,13 @@ const {setup,origin}=require('./manager_distribution.cjs');
     await page.keyboard.press('Escape');
     for(const type of ['logistics','purchase']){
       await page.locator('#o18QuickNew [data-value="'+type+'"]').click();
-      await dialog.locator('form [name=title]').waitFor();
+      await dialog.locator('form [name=details]').waitFor();
+      if(type==='logistics'){
+        const route=await page.locator('a[href="?section=logistics"] .nav-icon path').first().getAttribute('d');
+        assert.ok(route);
+        assert.equal(await page.locator('#o18QuickNew [data-value=logistics] path').first().getAttribute('d'),route);
+        assert.equal(await dialog.locator('#or-dialog-title path').getAttribute('d'),route);
+      }
       assert.ok((await dialog.innerText()).includes(type==='purchase'?'طلب شراء':'طلب لوجستي'));
       await page.keyboard.press('Escape');
     }
@@ -60,7 +66,7 @@ const {setup,origin}=require('./manager_distribution.cjs');
     await page.evaluate(()=>goApp('tasks'));
     await page.waitForFunction(()=>document.querySelector('#tasksApp.active')&&!window.MoshPages?.pending('tasks'));
     await page.evaluate(()=>window.openTaskDetailsFromAll('forwarded'));
-    await page.locator('.ops-task-slot [data-or=picker]').click();
+    await page.locator('.mw08-header [data-task-needs-create]').click();
     await dialog.locator('[data-or=choose]').first().waitFor();
     assert.equal(await dialog.locator('[data-or=choose]').count(),3);
     assert.ok((await dialog.innerText()).includes(task.taskNo));
