@@ -874,6 +874,12 @@
    tabs.nav.addEventListener('click',()=>{v.more.open=false;});
   }
   if(tabs&&tabs.nav.hidden===hasChat)tabs.nav.hidden=!hasChat;
+  // Keep a single live view. Some read-only workspaces have no conversation tabs.
+  if(r.needs){
+   const {slot}=r.needs;
+   if(hasChat&&slot.parentNode!==r.card)r.card.append(slot);
+   if(!hasChat&&slot.parentNode!==r.info)r.info.insertBefore(slot,r.editor);
+  }
   if(r.follow&&r.follow.parentNode!==v.content)v.content.insertBefore(r.follow,r.top);
   if(!r.workflowFeedback.hidden&&r.workflowFeedback.textContent&&v.content.firstElementChild!==r.workflowFeedback)v.content.prepend(r.workflowFeedback);
   v.read.hidden=!r.readOnly;
@@ -912,12 +918,37 @@
   if(hasChat&&chat!==v.lastFeed&&chat.getClientRects().length)positionChat(r);
  }
 
+ function setupTaskNeeds(r){
+  if(!window.MoshApi?.operationsRequests?.enabled||!window.OperationsRequests)return;
+  const slot=make('section','ops-task-slot'),label=make('span'),badge=make('span','mt3-requests-badge');
+  const create=button('',()=>window.OperationsRequests.create('picker',r.id));
+  create.dataset.taskNeedsCreate='';
+  create.disabled=true;
+  setUi(create,'طلب احتياج لهذه المهمة','New request for this task');
+  attrUi(slot,'aria-label','طلبات المهمة','Task requests');
+  setUi(label,'الطلبات','Requests');
+  setUi(badge,'تحديث جديد','New update');
+  badge.hidden=true;
+  r.header.append(create);
+  r.info.insertBefore(slot,r.editor);
+  r.needs={slot,label,badge};
+  queueMicrotask(()=>{
+   if(!slot.isConnected)return;
+   window.OperationsRequests.task(r.id,slot,(count,unread)=>{
+    create.disabled=count==null;
+    const suffix=count==null?'':' ('+count+')';
+    setUi(label,'الطلبات'+suffix,'Requests'+suffix);
+    badge.hidden=!unread;
+   });
+  });
+ }
  function updateTaskTabs(r,t,chat){
   if(!chat||!t)return;
   if(!r.taskTabs){
    const nav=make('nav','mw08-task-tabs'),files=make('section','mw08-task-files');
    attrUi(nav,'aria-label','أقسام المهمة');attrUi(files,'aria-label','مرفقات المهمة');
    const panels=[['details','التفاصيل'],['messages','المحادثة'],['files','المرفقات']];
+   if(r.needs)panels.push(['requests','']);
    const overlay=r.overlay&&window.MoshEmployeeTaskOverlay47?.current()?.id===r.id?r.overlay:null;
    const initial=panels.some(([key])=>key===overlay?.dataset.taskPanel)?overlay.dataset.taskPanel:'details';
    for(const [key,label] of panels){
@@ -927,6 +958,7 @@
      if(key==='messages')positionChat(r);
      for(const tab of nav.children)tab.setAttribute('aria-pressed',String(tab===b));
     });
+    if(key==='requests')b.replaceChildren(r.needs.label,r.needs.badge);
     b.dataset.panel=key;b.setAttribute('aria-pressed',String(key===initial));nav.append(b);
    }
    r.header.after(nav);r.card.append(files);r.root.dataset.taskTab=initial;
@@ -971,11 +1003,6 @@
   const top=make('div','mw08-top'),info=make('section','mw08-info'),readHead=make('div','mw08-section-head'),brief=make('p','mw08-brief'),facts=make('dl','mw08-facts');
   const editor=disclosure('تعديل التفاصيل','mw08-editor'),editorBody=make('div','mw08-editor-body'),saveActions=make('div','mw08-save-actions');editor.append(editorBody,saveActions);
   readHead.append(nodeUi('h3','','تفاصيل المهمة'));info.append(readHead,brief,facts,editor);top.append(info);
-  if(window.MoshApi?.operationsRequests?.enabled&&window.OperationsRequests){
-   const requests=make('div','ops-task-slot');
-   info.insertBefore(requests,editor);
-   queueMicrotask(()=>{if(requests.isConnected)window.OperationsRequests.task(id,requests);});
-  }
   const management=disclosure('إجراءات المهمة','mw08-management'),nativeActions=make('div','mw08-native-actions');management.append(nativeActions);
   const execution=make('div','mw08-execution');
   toolbar.before(root);root.append(chrome,header,workflowFeedback,execution,card);card.prepend(top);card.append(management);
@@ -1001,6 +1028,7 @@
   });
   transfer.hidden=true;actions.append(transfer,button('إجراءات المهمة',()=>{management.open=!management.open;if(management.open)management.scrollIntoView({block:'nearest',behavior:'auto'});}));
   r={id,card,stage,root,chrome,header,title,parentTitle,subtaskTitle,taskNumber,meta,status,actions,workflowActions,workflowFeedback,transfer,top,info,readHead,brief,facts,editor,editorBody,saveActions,management,nativeActions,execution,overlay,signature:''};records.set(card,r);
+  setupTaskNeeds(r);
   if(overlay)window.MoshEmployeeTaskOverlay47?.enforce?.(id);
   root.addEventListener('input',e=>{if(e.target.closest('.mw08-editor'))schedule();});
   return r;
