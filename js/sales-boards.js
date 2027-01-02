@@ -29,7 +29,7 @@
     const frame = document.createElement('iframe');
     frame.title = 'اللوحات الطرقية';
     frame.id = 'salesBoardsWorkspace';
-    frame.src = 'pages/sales-boards/index.html?v=19d1ee96efac';
+    frame.src = 'pages/sales-boards/index.html?v=e4af371401dc';
     frame.referrerPolicy = 'no-referrer';
     return frame;
   }

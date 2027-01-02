@@ -17,8 +17,10 @@ const opt=(k,v,t)=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected'
 const sel=(key,v,list,extra='')=>`<select id="${key}" ${extra}>${list.map(x=>Array.isArray(x)?opt(x[0],v,x[1]):opt(x,v)).join('')}</select>`
 const val=k=>$('#'+k).value.trim(), kdate=a=>new Date(a+'T00:00:00Z').getTime(), shift=(a,n)=>new Date(kdate(a)+n*86400000).toISOString().slice(0,10)
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Damascus',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
-const fmt=t=>t.split('-').reverse().join('/'), dates=t=>`${fmt(t.start)} – ${fmt(t.end)}`
-const period=t=>`<bdi class="date">${dates(t)}</bdi>`
+const undated=t=>t.start===''&&t.end===''
+const pendingLabel='مؤقت · المدة عند التأكيد'
+const fmt=t=>t.split('-').reverse().join('/'), dates=t=>undated(t)?pendingLabel:`${fmt(t.start)} – ${fmt(t.end)}`
+const period=t=>undated(t)?pendingLabel:`<bdi class="date">${dates(t)}</bdi>`
 const states={all:['الكل',''],free:['متاح',''],hold:['مبدئي',''],confirmed:['مؤكد',''],out:['صيانة',''],pending:['بانتظار المالك','']}
 const flags=(k,label)=>`<span class="status ${k}"><span class="dot"></span>${esc(label||states[k][0])}</span>`
 const labels={code:'رقم اللوحة',gov:'المحافظة',area:'المنطقة',address:'اسم اللوحة',label:'الوجه والاتجاه',size:'قياس اللوحة',light:'الإنارة',period:'فترة الحجز',image:'صورة الموقع',video:'رابط الفيديو',note:'ملاحظة للزبون',date:'تاريخ التركيب',photo:'صورة التركيب',ref:'رقم المالك'}
@@ -73,7 +75,11 @@ function reindex(){
  indexOpenOffers()
  byCo=new Map(S.companies.map(c=>[c.id,c]));byFace=new Map();inventory=[];holds=new Map()
  for(let b of S.boards)for(let f of b.faces){let rec={b,f,c:byCo.get(b.company)};inventory.push(rec);byFace.set(f.id,rec)}
- for(let bk of S.bookings)for(let it of bk.items){if(!holds.has(it.face))holds.set(it.face,[]);holds.get(it.face).push({bk,it})}
+ for(let bk of S.bookings)for(let it of bk.items){
+  if(bk.durationMode==='days')dayItems.add(it)
+  if(!holds.has(it.face))holds.set(it.face,[])
+  holds.get(it.face).push({bk,it})
+ }
  index=new Map(Object.entries(S.manual).map(([k,arr])=>[k,new Set(arr)]))
  if(!byCo.has(owner))owner=S.companies[0]?.id||''
  for(let c of S.companies)if(perCompany[c.id]===undefined)perCompany[c.id]=Math.max(0,Math.floor((kdate(today())-kdate(c.start))/86400000/c.days))
@@ -92,7 +98,7 @@ function readMode(value){
 }
 const modeData=mode=>mode&&mode!=='default'?{pairMode:readMode(mode)}:{}
 const modeName=mode=>saleModes.find(([k])=>k===readMode(mode))[1]
-const itemModes=new WeakMap()
+const itemModes=new WeakMap(),dayItems=new WeakSet()
 function tagFace(item,mode){
  itemModes.set(item,mode||'default')
  return item
@@ -149,14 +155,14 @@ changes.draftMode=el=>{
  refreshGrid()
  if(count)notify('تم تحديد الوجهين معاً. '+faceTotal(next)+'.')
 }
-function newSaleForm(items,booking){
+function newSaleForm(items){
  let mode=draftMode,rows=items
  const menu=canPair(items)&&$('#formMode')
  if(menu){
   menu.onchange=()=>{
    try{
     const value=readMode(menu.value),next=reseat(items,value)
-    allowed(next,booking?'booking':'offer')
+    allowed(next,'offer')
     mode=value;rows=arrangePlan(next).ordered
     $('#saleNotice').textContent=(rows.length>items.length?'انضاف الوجه المقابل للتحديد. ':'')+modeNotice(mode)
     $('#saleTotal').textContent=draftSummary(rows)
@@ -204,19 +210,38 @@ function saleStatus(it){
  if(!inPair(it))return here
  const other=byFace.get(it.face).b.faces.find(f=>f.id!==it.face)
  const there=status({...it,face:other.id})
- const order={free:0,hold:1,pending:2,out:3,confirmed:4}
+ const order={free:0,pending:1,out:2,hold:3,confirmed:4}
  return order[there.key]>order[here.key]?{...there,other:true}:here
 }
 const canReserve=t=>saleStatus(t).key==='free'&&offerState(t).available
 
 
-function samePeriod(a,b){return a.start<=b.end&&a.end>=b.start}
+function samePeriod(a,b){return undated(a)||undated(b)||a.start<=b.end&&a.end>=b.start}
+const maintenanceLabel='صيانة · غير جاهزة للتركيب'
+const maintenanceWarning='<small class="maintenance">'+maintenanceLabel+'</small>'
+function outOfService(t){
+ const {b,f}=byFace.get(t.face)
+ return !!(b.out||f.out)
+}
+// Manual approval is per owner cycle, including partial first and last cycles.
+function ownerAvailable(c,faces,it){
+ if(c.auto)return true
+ if(!it.start||it.start<c.start||!(c.days>0))return false
+ const step=c.days*86400000,base=kdate(c.start)
+ const first=Math.floor((kdate(it.start)-base)/step),last=Math.floor((kdate(it.end)-base)/step)
+ for(let n=first;n<=last;n++){
+  const active=index.get(c.id+'@'+shift(c.start,n*c.days))
+  if(!faces.every(f=>active?.has(f.id)))return false
+ }
+ return true
+}
 function status(it){
- const {b,c}=byFace.get(it.face)
- const booked=holds.get(it.face)?.find(h=>samePeriod(h.it,it))
+ const {b,c,f}=byFace.get(it.face)
+ const reservations=holds.get(it.face)
+ const booked=reservations?.find(h=>h.it.status==='confirmed'&&samePeriod(h.it,it))||reservations?.find(h=>samePeriod(h.it,it))
  if(booked)return {key:booked.it.status,...booked}
- if(b.out||byFace.get(it.face).f.out)return {key:'out'}
- if(!c.auto&&!index.get(c.id+'@'+it.start)?.has(it.face))return {key:'pending'}
+ if(b.out||f.out)return {key:'out'}
+ if(!ownerAvailable(c,[f],it))return {key:'pending'}
  return {key:'free'}
 }
 const clientKey=s=>String(s??'').trim().replace(/\s+/g,' ').toLowerCase().replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)&15))
@@ -231,12 +256,7 @@ function offerState(it,client=''){
  if(ownConfirmed)return {available:false,availabilityNote:'تم تأكيد الحجز'}
  const blocked={available:false,availabilityNote:'لم يعد متاحاً'}
  if(r.b.out||faces.some(f=>f.out))return blocked
- if(!r.c.auto){
-  for(let start=it.start;start<=it.end;start=shift(start,r.c.days)){
-   const active=index.get(r.c.id+'@'+start)
-   if(!faces.every(f=>active?.has(f.id)))return blocked
-  }
- }
+ if(!ownerAvailable(r.c,faces,it))return blocked
  return {available:true}
 }
 const tokenFor=it=>(inPair(it)?byFace.get(it.face).b.id:it.face)+'@'+it.start
@@ -252,7 +272,7 @@ function totalsByCycle(items,calendar=[],onlyAvailable=false){
  for(const p of calendar)bucket(p)
  for(const t of items){
   if(!t.start||!t.end)continue
-  const c=t.status==='confirmed'?byFace.get(t.face)?.c:null
+  const c=t.status==='confirmed'&&!dayItems.has(t)?byFace.get(t.face)?.c:null
   if(c&&c.days>0&&shift(t.start,c.days)<=t.end){
    for(let s=t.start;s<=t.end;s=shift(s,c.days))bucket({start:s,end:shift(s,c.days-1)}).add(t.face)
   }else{
@@ -273,7 +293,7 @@ function staffExposure(items,calendar=[],context=''){
   if(face)byDate.get(key).faces.add(face)
  }
  function process(t,include){
-  const c=t.status==='confirmed'?byFace.get(t.face)?.c:null
+  const c=t.status==='confirmed'&&!dayItems.has(t)?byFace.get(t.face)?.c:null
   if(c&&c.days>0&&shift(t.start,c.days)<=t.end){
    for(let s=t.start;s<=t.end;s=shift(s,c.days))add({start:s,end:shift(s,c.days-1)},include&&t.face)
   }else add(t,include&&t.face)
@@ -305,6 +325,11 @@ function salesCount(items,onlyAvailable=false){
 }
 function summary(items,periods=[],onlyAvailable=false,title='عدد الأوجه'){
  return countText(totalsByCycle(items,periods,onlyAvailable),title)
+}
+function bookingSummary(items){
+ const counts=totalsByCycle(items),physical=faceCountOf(items)
+ const total=counts.reduce((n,c)=>n+c,0)
+ return countText(counts)+(total>physical?' · الأوجه المختلفة '+physical:'')
 }
 function selectedSummary(o){
  return summary(o.selected.map(i=>o.items[i]),[...o.items,...(o.emptyPeriods||[])],!o.closed,'الأوجه المختارة')
@@ -461,11 +486,27 @@ function runsFor(r){
  return runs
 }
 const ownerName=s=>s.bk?`<button type="button" class="plain bookedBy" data-a="booking" data-v="${esc(s.bk.id)}" title="فتح تفاصيل الحجز"><bdi>${esc(s.bk.client)}</bdi></button>`:''
+function stockBooking(r,s,from,to=from){
+ if(!s.bk)return ''
+ const warning=outOfService(s.it)||outOfService({face:r.f.id})?maintenanceWarning:''
+ if(s.bk.durationMode==='pending')return warning+ownerName(s)+'<small class="heldDates">'+pendingLabel+'</small>'
+ if(s.bk.durationMode!=='days')return warning+ownerName(s)
+ const slot={start:cycle(r.c,from).start,end:cycle(r.c,to).end},seen=new Set()
+ const entries=[s,...unit(r).flatMap(f=>holds.get(f.id)||[])]
+ const details=entries.map(({bk,it})=>{
+  if(seen.has(bk.id)||!samePeriod(it,slot))return ''
+  seen.add(bk.id)
+  return ownerName({bk})+'<small class="heldDates">'+states[it.status][0]+' · '+period(it)+'</small>'
+ }).join('')
+ return warning+details+(warning?'':btn('otherDays','أيام أخرى','','plain sm',r.f.id))
+}
 function stateActions(r,x){
  const {b,c,f}=r,{s,from}=x
+ const restoreFace=f.out?f:s.other?b.faces.find(t=>t.id!==f.id):null
+ const restore=b.out?btn('restore','إعادة للخدمة','','plain',b.id):restoreFace?.out?btn('restoreFace','إعادة الوجه للخدمة','','plain',restoreFace.id):''
  return flags(s.key,s.other?(s.key==='confirmed'?'الوجه الآخر محجوز':s.key==='hold'?'الوجه الآخر مبدئي':'الوجه الآخر غير متاح'):s.key==='out'?'صيانة · خارج الخدمة':s.key==='confirmed'?'محجوز مؤكد':'')+
-  ownerName(s)+
-  (s.key==='hold'?btn('release','إلغاء المبدئي','','plain',s.it?.face||f.id,`data-cycle="${from}"`):s.key==='out'?btn('restore','إعادة للخدمة','','plain',b.id):'')+
+  stockBooking(r,s,from,x.to)+
+  (s.key==='hold'?btn('release','إلغاء المبدئي','','plain',s.it?.face||f.id,`data-cycle="${from}"`):'')+restore+
   faceOfferBadge(f.id,c,from)
 }
 function timeline(r){
@@ -731,7 +772,7 @@ function planner(c,plan){
    const x=r.allSlots[i]
    const active=x.pick&&(state==='all'||x.s.key===state),on=chosen.has(slotKey(x.t))
    const mark=on?plan.periods[i].marks.get(f.id):null
-   return `<td class="cell-${x.s.key}${on?' planOn':''}${active?' cellLive':''}"><label class="planItem"><input type="checkbox" data-slot="${esc(f.id)}" data-num="${num}" ${dis(!active)} ${is(on)} aria-label="${esc(b.code+' · '+f.label+' · '+dates(x.t))}">${markBadge(mark)}${mark&&x.s.key==='free'?'':flags(x.s.key,x.s.other?(x.s.key==='confirmed'?'الوجه الآخر محجوز':x.s.key==='hold'?'الوجه الآخر مبدئي':'الوجه الآخر غير متاح'):x.s.key==='confirmed'?'محجوز':null)}</label>${ownerName(x.s)}${x.s.key==='confirmed'?btn('periodSuggest','بديل','','plain alternative',num,`data-anchor="${esc(f.id)}"`):''}${faceOfferBadge(f.id,c,num)}</td>`
+   return `<td class="cell-${x.s.key}${on?' planOn':''}${active?' cellLive':''}"><label class="planItem"><input type="checkbox" data-slot="${esc(f.id)}" data-num="${num}" ${dis(!active)} ${is(on)} aria-label="${esc(b.code+' · '+f.label+' · '+dates(x.t))}">${markBadge(mark)}${mark&&x.s.key==='free'?'':flags(x.s.key,x.s.other?(x.s.key==='confirmed'?'الوجه الآخر محجوز':x.s.key==='hold'?'الوجه الآخر مبدئي':'الوجه الآخر غير متاح'):x.s.key==='confirmed'?'محجوز':null)}</label>${stockBooking(r,x.s,num)}${x.s.key==='confirmed'?btn('periodSuggest','بديل','','plain alternative',num,`data-anchor="${esc(f.id)}"`):''}${faceOfferBadge(f.id,c,num)}</td>`
   }).join('')
   return `<tr><th scope="row"><bdi class="accent">${esc(b.code)}</bdi> · ${esc(locationText(b.area,f.address||b.address))}${completionNote(f.id,layout)}<small>${esc(f.label)}${linkedFaces(b,draftMode)?' · الوجهان معاً':''}</small><label class="allCycles"><input type="checkbox" data-pick="${esc(f.id)}" ${dis(!all.length)} ${is(all.length&&checked===all.length)} ${checked&&checked!==all.length?'data-mixed="1"':''}>كل الفترات</label></th>${cells}</tr>`
  }
@@ -1028,8 +1069,10 @@ function table(){
  let list=[]
  for(const f of b.faces){
   const record=byFace.get(f.id),allSlots=slotsFor(record)
-  stats.all++;for(const key of new Set(allSlots.map(x=>x.s.key)))stats[key]++
-  const slots=state==='all'?allSlots:allSlots.filter(x=>x.s.key===state)
+  const statesHere=new Set(allSlots.map(x=>x.s.key))
+  if(b.out||f.out)statesHere.add('out')
+  stats.all++;for(const key of statesHere)stats[key]++
+  const slots=state==='all'||state==='out'&&(b.out||f.out)?allSlots:allSlots.filter(x=>x.s.key===state)
   if(slots.length)list.push({...record,slots,allSlots,s:slots[0].s,pick:slots.some(x=>x.pick)})
  }
  if(list.length)groups.push(list)
@@ -1232,8 +1275,9 @@ function cardlist(){
  $('#cardlist').innerHTML=lst.map(o=>{
    let held=!isO&&o.items.some(x=>x.status==='hold'),st=isO?cardStatus(o):held?flags('hold'):flags('free','حجز مؤكد')
    let pieces=uniq([...o.items,...(o.emptyPeriods||[])].map(dates)),range=pieces.length>1?'عدة دورات':period(o.items[0])
+   if(!isO&&o.durationMode==='days')range=pieces.length>1?'عدة فترات':range+' · '+spanDays(o.items[0])+' يوم'
    return `<div class="line tabrow"><div class="grow"><h3>${esc(o.client)}</h3>
-   <div class="tools small">${st}<span>${isO?offerSummary(o):summary(o.items)}</span>${range}${isO&&o.submitted?`<b class="free">${selectedSummary(o)}</b>`:''}${!isO&&!held?`<span>صور التركيب ${o.items.filter(t=>t.photo).length} / ${o.items.length}</span>`:''}</div></div>
+   <div class="tools small">${st}${!isO&&o.items.some(outOfService)?maintenanceWarning:''}<span>${isO?offerSummary(o):bookingSummary(o.items)}</span>${range}${isO&&o.submitted?`<b class="free">${selectedSummary(o)}</b>`:''}${!isO&&!held?`<span>صور التركيب ${o.items.filter(t=>t.photo).length} / ${o.items.length}</span>`:''}</div></div>
    <div class="actions">${isO?btn('offer',o.submitted&&!o.closed?'مراجعة الاختيارات':'فتح العرض','FileText',o.submitted&&!o.closed?'gold':'',o.id)+(o.closed?'':btn('quickPrice','تسعير جديد','NotepadText','gold',o.id)):btn('booking','تفاصيل الحجز','CalendarCheck','',o.id)+(held?btn('confirmBk','تأكيد الحجز','Check','gold',o.id):btn('photos','تقرير التركيب','Camera','soft',o.id))}${deleteIcon(isO,o)}</div></div>`
  }).join('')||empty(q?'ما في نتائج مطابقة':isO?'ما في عروض بعد':'ما في حجوزات بعد',q?'جرّب البحث باسم آخر.':'اختَر اللوحات المتاحة من شاشة التوفّر.',isO?'FileText':'CalendarDays',btn('tab','اختيار اللوحات','PanelTop','soft','stock'))
 }
@@ -1261,10 +1305,17 @@ function saveTemplate(offer,prefs){
 }
 const identityFields=()=>field('اسم الزبون','client','','required maxlength="120" placeholder="الزبون أو الشركة"')
 function identity(){const client=val('client');guard(client,'اكتب اسم الزبون.');return {client}}
-function allowed(items,mode='booking'){
+function allowed(items,mode='booking',self){
  checkPairSelection(items)
+ if(mode==='booking')for(const t of items){
+  const {b,f,c}=byFace.get(t.face),face=[b.code,f.label].filter(Boolean).join(' · ')
+  const hit=holds.get(t.face)?.find(h=>h.bk!==self&&samePeriod(h.it,t))
+  if(hit)fail(`${face} · في حجز ${states[hit.it.status][0]} للزبون ${hit.bk.client} · ${dates(hit.it)}.`)
+  guard(!b.out&&!f.out,face+' · '+maintenanceLabel)
+  guard(ownerAvailable(c,[f],t),face+' · راجع توفّر الوجه من المالك لكل الفترات المشمولة.')
+ }
+ if(mode==='booking')return guard(items.length,'حدّد وجهاً واحداً على الأقل.')
  guard(items.length&&items.every(t=>offerState(t).available),'في أوجه ما عادت متاحة. راجع الاختيارات.')
- if(mode==='booking')guard(items.every(t=>status(t).key==='free'),'في حجز مبدئي على نفس الوجه. ألغِ الحجز السابق قبل إنشاء حجز جديد.')
 }
 act.makeoffer=()=>prepareOffer(false)
 function prepareOffer(withPrice){
@@ -1272,7 +1323,7 @@ function prepareOffer(withPrice){
  if(pendingPeriods().length)return showGapReview(withPrice?'quoteStart':'makeoffer')
  const blank=emptyDatesForSelection()
  modal(withPrice?'تجهيز عرض سعر':'تجهيز عرض للزبون',`<strong class="accent" id="saleTotal">${draftSummary(it)}</strong><div id="saleExposure">${staffExposure(it,blank)}</div>${identityFields()}${modeForm(it,draftMode)}${config(S.prefs.fields||def,it,blank,S.prefs.flatList)}`,btn('close','تراجع')+(withPrice?'':btn('saveOffer','حفظ بدون تسعير','Check'))+btn('saveAndPrice','حفظ وتسعير العرض','NotepadText','gold'),true)
- const sale=newSaleForm(it,false)
+ const sale=newSaleForm(it)
  act.saveOffer=()=>saveWithChoice(false)
  act.saveAndPrice=()=>saveWithChoice(true)
  async function saveWithChoice(goPrice){
@@ -2071,6 +2122,8 @@ function priceEditor(o,isEdit){
 function expandForPrint(items){
  const out=[]
  for(const t of items){
+  guard(!undated(t),'حدّد مدة الحجز أولاً.')
+  if(dayItems.has(t)){out.push(t);continue}
   const days=byFace.get(t.face).c.days
   guard(days>=1,'راجع مدة دورة الشركة.')
   for(let start=t.start;start<=t.end;start=shift(start,days)){
@@ -2117,6 +2170,7 @@ function pdfPayload(s){
     const b=byFace.get(items[row.idx].face).b
     row.boardName=locationText(b.area,b.address)
     if(!row.photo)row.date=''
+    if(!row.photo&&outOfService(items[row.idx]))row.awaitingInstall=true
   }
   if(kind==='booking')for(const row of rows){row.available=true;delete row.availabilityNote}
   const plan=kind==='offer'?planFor(items,rows,publicEmpty(s.quoteId?quotation(s.quoteId):ofr(s.offerId),fields)):kind==='booking'?planFor(items,rows):undefined
@@ -2360,22 +2414,108 @@ async function docOffer(k,fmt){
  await exportList(fmt,'offer',o.client,o.items,o.fields,o)
 }
 act.opdf=k=>docOffer(k,'pdf');act.oxlsx=k=>docOffer(k,'xlsx')
-act.makehold=()=>{
- let it=arrangePlan([...chosen.values()]).ordered;allowed(it)
- if(pendingPeriods().length)return showGapReview('makehold')
- modal('حجز مبدئي',`<strong id="saleTotal">${draftSummary(it)}</strong><div id="saleExposure">${staffExposure(it,emptyDatesForSelection())}</div>${identityFields()}${modeForm(it,draftMode)}<p class="msg">بتقدر تعرض الأوجه لزبائن تانيين. الحجز المبدئي بيمنع حجزاً ثانياً لنفس الوجه والدورة.</p>`,btn('close','تراجع')+btn('addHold','حفظ الحجز المبدئي','Check','gold'))
- const sale=newSaleForm(it,true)
- act.addHold=()=>{let {rows,mode}=sale();return saveHold(rows,{...identity(),...modeData(mode)})}
+const spanDays=t=>(kdate(t.end)-kdate(t.start))/86400000+1
+function manualRange(min){
+ const start=val('bookingStart'),days=numeric(val('bookingDays'))
+ guard(/^\d{4}-\d{2}-\d{2}$/.test(start)&&Number.isFinite(kdate(start))&&shift(start,0)===start,'حدّد تاريخ بداية صحيحاً.')
+ guard(start>=min,'أقرب بداية لهالأوجه هي '+fmt(min)+'.')
+ guard(/^\d+$/.test(days)&&Number.isSafeInteger(+days)&&+days>=1,'أدخل عدد الأيام كرقم صحيح من يوم واحد فما فوق.')
+ guard(+days<=spanDays({start,end:'9999-12-31'}),'المدة بتتجاوز آخر تاريخ ممكن. راجع عدد الأيام.')
+ return {start,end:shift(start,+days-1)}
 }
+// A manual range applies once per physical face, even if several cycles were selected.
+function bookingFaces(items,mode){
+ const faces=new Set()
+ for(const t of items)for(const f of unit(byFace.get(t.face),mode))faces.add(f.id)
+ return [...faces]
+}
+function bookingForm(items,existing=null,otherDays=false){
+ const pending=existing?.durationMode==='pending',daily=existing?.durationMode==='days'
+ const onlyDays=pending||daily||otherDays
+ const choices=[['cycles','الفترات المحددة'],['days','بالأيام']]
+ if(!existing&&items.every(t=>byFace.get(t.face).c.auto))choices.push(['pending',pendingLabel])
+ const min=items.map(t=>byFace.get(t.face).c.start).sort().at(-1)
+ const start=pending||otherDays?'':items.map(t=>t.start).sort()[0]
+ const fields=`<div class="box bookingDuration">
+   ${onlyDays?'<h3>مدة الحجز بالأيام</h3>':lbl('مدة الحجز',sel('durationMode','cycles',choices))}
+   <div id="bookingDates" class="two" hidden>
+    ${field('تاريخ البداية','bookingStart',start>=min?start:'',`required min="${esc(min)}" max="9999-12-31" dir="ltr"`,'date')}
+    ${field('عدد الأيام','bookingDays',daily?spanDays(items[0]):'','required inputmode="numeric" dir="ltr" placeholder="مثلاً 15"')}
+   </div>
+   <div id="bookingRange" aria-live="polite"></div>
+   <small id="durationHelp"></small>
+   <div id="bookingIssue" class="warn" role="alert" hidden></div>
+  </div>`
+ const intro=existing?`<strong>${esc(existing.client)}</strong>`:otherDays?`<strong>${esc(display(items[0]).code)} · ${esc(display(items[0]).label)}</strong>`:''
+ const notice=existing?'تأكّد من موافقة المالك قبل التثبيت. بعد التأكيد ما عاد فيك تعرض هالأوجه لنفس المدة.':'بتقدر تعرض الأوجه لزبائن تانيين. الحجز المبدئي بيمنع تداخل حجزين على نفس الوجه.'
+ modal(existing?'تأكيد الحجز':'حجز مبدئي',`<div class="line wrapit">${intro}<strong id="saleTotal"></strong></div>
+  ${existing?'':identityFields()+modeForm(items,draftMode)}${fields}<div id="saleExposure" hidden></div><p class="msg">${notice}</p>`,
+  btn(existing?'subclose':'close','تراجع')+btn(existing?'yes':'addHold',existing?'تأكيد الحجز':'حفظ الحجز المبدئي','Check','gold','','id="saveBooking"'),false,!!existing)
+ const issue=$('#bookingIssue'),save=$('#saveBooking'),range=$('#bookingRange'),exposure=$('#saleExposure')
+ const modeMenu=!existing&&$('#formMode')
+ function read(){
+  const mode=existing?readMode(existing.pairMode):modeMenu?readMode(modeMenu.value):draftMode
+  const durationMode=onlyDays?'days':val('durationMode')
+  const days=durationMode==='days',cycles=durationMode==='cycles'
+  guard(onlyDays||choices.some(([key])=>key===durationMode),'راجع مدة الحجز.')
+  $('#bookingDates').hidden=!days
+  $('#durationHelp').textContent=cycles?'':days?'يوم البداية محسوب. نفس المدة لكل الأوجه المحددة.':'تُحجز الأوجه بكل الفترات لحد تحديد المدة عند التأكيد أو إلغاء الحجز.'
+  $('#durationHelp').hidden=cycles
+  exposure.hidden=true
+  range.textContent=''
+  const faces=bookingFaces(items,mode)
+  if(modeMenu)$('#saleNotice').textContent=(faces.length>faceCountOf(items)?'انضاف الوجه المقابل للتحديد. ':'')+modeNotice(mode)
+  $('#saleTotal').textContent='مجموع الأوجه '+faces.length
+  let rows
+  if(cycles){
+   rows=existing||mode===draftMode?items:arrangePlan(reseat(items,mode)).ordered
+   $('#saleTotal').textContent=bookingSummary(rows)
+   exposure.innerHTML=staffExposure(rows,existing?[]:emptyDatesForSelection())
+   exposure.hidden=!exposure.innerHTML
+   if(!differentPeriods(rows))range.innerHTML=period(rows[0])
+  }else{
+   const p=days?manualRange(min):{start:'',end:''}
+   rows=faces.map(face=>tagFace({face,...p},mode))
+   range.innerHTML=days?'آخر يوم بالحجز <bdi class="date">'+fmt(p.end)+'</bdi>':pendingLabel
+  }
+  range.hidden=!range.textContent
+  allowed(rows,'booking',existing)
+  return {rows,mode,durationMode}
+ }
+ function update(){
+  try{read();issue.textContent='';save.disabled=false}
+  catch(e){issue.textContent=e.message;save.disabled=true}
+  issue.hidden=!issue.textContent
+ }
+ if(modeMenu)modeMenu.onchange=update
+ if(!onlyDays)$('#durationMode').onchange=update
+ $('#bookingStart').oninput=$('#bookingDays').oninput=update
+ update()
+ return read
+}
+function newHold(items,otherDays=false){
+ const read=bookingForm(items,null,otherDays)
+ act.addHold=()=>{
+  const {rows,mode,durationMode}=read()
+  return saveHold(rows,{...identity(),...modeData(mode),durationMode},otherDays)
+ }
+}
+act.makehold=()=>{
+ const items=arrangePlan([...chosen.values()]).ordered;allowed(items)
+ if(pendingPeriods().length)return showGapReview('makehold')
+ newHold(items)
+}
+act.otherDays=fid=>newHold([tagFace({face:fid,start:'',end:''},draftMode)],true)
 act.reviewHold=k=>{
  let o=ofr(k),it=o.items.filter((t,i)=>selectedItems.has(i));allowed(it)
  ask('تثبيت حجز مبدئي',`${summary(it)} للزبون ${esc(o.client)}. رح يتسكّر هالعرض، وبتضل الأوجه قابلة للاختيار بالعروض التانية لحد تأكيد الحجز.`,'حجز مبدئي',()=>saveHold(it,o))
 }
-async function saveHold(it,data){
+async function saveHold(it,data,keepSelection=false){
  allowed(it)
  const bk={...modeData(data.pairMode),id:id(),client:data.client,offer:data.id||'',items:it.map(t=>({...t,status:'hold',date:'',photo:''}))}
+ if(!bk.offer&&['days','pending'].includes(data.durationMode))bk.durationMode=data.durationMode
  await commit(n=>{n.bookings.unshift(bk);if(bk.offer)n.offers.find(x=>x.id===bk.offer).closed=true})
- if(!bk.offer){acceptedGaps.clear();chosen.clear();draftMode='default'}act.close();setPage('book');act.booking(bk.id)
+ if(!bk.offer&&!keepSelection){acceptedGaps.clear();chosen.clear();draftMode='default'}act.close();setPage('book');act.booking(bk.id)
 }
 function release(b,t,all=false,after){
  let bunch=all?b.items:b.items.filter(e=>tokenFor(e)===tokenFor(t))
@@ -2403,15 +2543,28 @@ act.reviewRelease=v=>{
 act.release=(fid,el)=>{let s=status({face:fid,...cycle(byFace.get(fid).c,el?.dataset.cycle===undefined?undefined:+el.dataset.cycle)});if(s.key==='hold')release(s.bk,s.it)}
 act.releaseOne=v=>{let [k,i]=v.split(':');let b=booking(k);release(b,b.items[+i])}
 act.releaseAll=act.deleteBooking
-act.confirmBk=k=>{let b=booking(k);guard(!b.items.some(t=>byFace.get(t.face).b.out),'الحجز يضم لوحة خارج الخدمة. راجعها قبل التأكيد.')
- ask('تأكيد الحجز',`هل أكّد المالك حجز ${summary(b.items)} للزبون ${esc(b.client)}؟<br>بعد التأكيد بتتوقف إمكانية اختيار هالأوجه بالعروض التانية لنفس الفترة.`,'تأكيد الحجز',async()=>{
- await commit(n=>{
-  const target=n.bookings.find(x=>x.id===k)
-  guard(markSale(target.items,target.pairMode).every(t=>offerState(t).available),'راجع توفّر الأوجه من المالك قبل التأكيد.')
-  target.items=installationRuns(target.items)
-  target.items.forEach(t=>t.status='confirmed')
- })
- if(dlg.open)act.booking(k);notify('تم تأكيد الحجز')})}
+act.confirmBk=k=>{
+ const b=booking(k)
+ guard(b?.items.length&&b.items.every(t=>t.status==='hold'),'الحجز المبدئي لم يعد موجوداً.')
+ const read=bookingForm(b.items,b)
+ act.yes=async()=>{
+  guard(b===booking(k),'تغيّر الحجز. أعد فتحه قبل التأكيد.')
+  const {rows,durationMode}=read()
+  await commit(n=>{
+   const target=n.bookings.find(x=>x.id===k)
+   if(durationMode==='days'){
+    target.durationMode='days'
+    target.items=rows.map(t=>({...t,status:'confirmed',date:'',photo:''}))
+   }else{
+    target.items=installationRuns(target.items)
+    target.items.forEach(t=>t.status='confirmed')
+   }
+  })
+  sub.close()
+  if(dlg.open)act.booking(k)
+  notify('تم تأكيد الحجز')
+ }
+}
 act.booking=k=>{
  const b=booking(k)
  guard(b,'الحجز غير موجود.')
@@ -2426,10 +2579,11 @@ act.booking=k=>{
   if(groups.size===1)return ''
   return btn('deleteBookedUnit',paired?'حذف الوجهين':'حذف من الحجز','Trash2','flat neg sm removeUnit',k+':'+i)
  }
- modal('حجز '+b.client,`<div class="line wrapit"><strong>${summary(b.items)}</strong>${flags(held?'hold':'free',held?'مبدئي':'مؤكد')}</div>
+ modal('حجز '+b.client,`<div class="line wrapit"><strong>${bookingSummary(b.items)}</strong>${flags(held?'hold':'free',held?'مبدئي':'مؤكد')}</div>
  ${held?'':'<div class="tools">'+btn('confirmationPdf','معاينة تأكيد الحجز','FileText','soft',k)+'</div>'}
- <div class="box"><h3>طلب الحجز للشركة المالكة</h3>${companies.map(cid=>`<div class="line wrapit"><b>${esc(byCo.get(cid).name)}</b><div class="row">${btn('ownerpdf','معاينة PDF','FileText','sm',k+':'+cid)}${btn('ownerxlsx','Excel','FileSpreadsheet','sm',k+':'+cid)}</div></div>`).join('')}</div>
- ${modeLine(b)}${staffExposure(b.items,[],held?"الحجز المبدئي":"الحجز المؤكد")}<div class="sheet">${b.items.map((t,i)=>{let r=display(t);return `<div class="line entry"><div class="grow"><bdi class="accent">${esc(r.code)}</bdi> · ${esc(locationText(r.area,r.address))}${completionNote(t.face,reviewLayout)}<small>${esc(r.label)} ${r.paired?'· الوجهان معاً':''} · ${period(t)}</small></div>${rowAction(t,i,r.paired)}</div>`}).join('')}</div>`,
+ ${b.durationMode==='pending'?'<p class="msg">'+pendingLabel+'، بعدها فيك تطبع طلب الحجز للشركة المالكة.</p>':`
+ <div class="box"><h3>طلب الحجز للشركة المالكة</h3>${companies.map(cid=>`<div class="line wrapit"><b>${esc(byCo.get(cid).name)}</b><div class="row">${btn('ownerpdf','معاينة PDF','FileText','sm',k+':'+cid)}${btn('ownerxlsx','Excel','FileSpreadsheet','sm',k+':'+cid)}</div></div>`).join('')}</div>`}
+ ${modeLine(b)}${staffExposure(b.items,[],held?"الحجز المبدئي":"الحجز المؤكد")}<div class="sheet">${b.items.map((t,i)=>{let r=display(t);return `<div class="line entry"><div class="grow"><bdi class="accent">${esc(r.code)}</bdi> · ${esc(locationText(r.area,r.address))}${completionNote(t.face,reviewLayout)}<small>${esc(r.label)} ${r.paired?'· الوجهان معاً':''} · ${period(t)}</small>${outOfService(t)?maintenanceWarning:''}</div>${rowAction(t,i,r.paired)}</div>`}).join('')}</div>`,
  deleteControl('deleteBooking','حذف الحجز',k)+btn('close','رجوع')+(held?btn('confirmBk','تأكيد الحجز','Check','gold',k):btn('photos','تقرير التركيب','Camera','gold',k)),true)
 }
 act.confirmationPdf=k=>{
@@ -2439,6 +2593,7 @@ act.confirmationPdf=k=>{
 }
 function ownerDoc(v,fmt){
  let [k,cid]=v.split(':'),b=booking(k),c=byCo.get(cid),it=b.items.filter(t=>byFace.get(t.face).c.id===cid)
+ guard(b.durationMode!=='pending','حدّد مدة الحجز أولاً.')
  return exportList(fmt,'owner',c.name,it,['ref',...(fmt==='pdf'?['code']:[]),'gov','area','address','label','size','period'],undefined,k)
 }
 act.ownerpdf=v=>ownerDoc(v,'pdf');act.ownerxlsx=v=>ownerDoc(v,'xlsx')
@@ -2561,9 +2716,66 @@ changes.starterFile=async el=>{
   act.pickcompany('mu');notify('تم استيراد '+count+' وجه.')
  })
 }
+// Only unlinked inventory can be initialized. A dated copy comes first,
+// then a file preview, then one revision-checked save via the existing API.
+function catalogueAvailable(){
+ return !offline && !chosen.size && !needRefresh && window.MoshBoardCatalogue?.eligible(S,owner)
+}
+act.catalogue=()=>{
+ guard(catalogueAvailable(),'راجع سجل اللوحات أولاً.')
+ const c=byCo.get(owner),rows=S.boards.filter(b=>b.company===owner)
+ const original={format:'MOSH-CATALOGUE-1',owner,name:c.name,start:c.start,days:c.days,
+  revision:S.revision,boards:rows,bookings:[]}
+ modal('تجهيز مخزون الشركة',`<h3>${esc(c.name)}</h3>
+  <p>نسخة السجل ${S.revision} · ${rows.length} لوحة · ${rows.reduce((n,b)=>n+b.faces.length,0)} وجه</p>
+  <p>نزّل نسخة من المخزون الحالي قبل اختيار ملف الاستبدال. راجع عدد الأوجه والحجوزات قبل الحفظ.</p>
+  ${btn('backupCatalogue','تنزيل نسخة المخزون','FileText','soft')}
+  <label class="field"><span>ملف موش للمخزون والحجوزات الافتتاحية (JSON)</span>
+  <input type="file" id="catalogueFile" accept=".json,application/json" ${dis(rows.length)}></label>`,btn('settings','رجوع'))
+ act.backupCatalogue=()=>{
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(original)],{type:'application/json'}))
+  a.href=url;a.download='MOSH-Boards-'+today()+'-r'+original.revision+'.json'
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+  $('#catalogueFile').disabled=false
+ }
+}
+changes.catalogueFile=async el=>{
+ const file=el.files[0],prev=S,company=owner
+ el.value=''
+ if(!file)return
+ guard(file.size<=8*1024*1024,'حجم الملف أكبر من 8 ميغابايت.')
+ const raw=await file.text()
+ if(!dlg.open||el!==$('#catalogueFile')||el.disabled)return
+ let doc
+ try{doc=JSON.parse(raw)}catch{fail('اختر ملف المخزون بصيغة JSON.')}
+ const current=()=>guard(prev===S&&company===owner&&catalogueAvailable(),'تغيّر السجل. افتح إدارة اللوحات من جديد.')
+ current()
+ const batch=window.MoshBoardCatalogue.prepare(S,company,doc,id)
+ const old=S.boards.length-batch.keep.length
+ const maintenance=new Set(batch.boards.filter(b=>b.out).flatMap(b=>b.faces.map(f=>f.id)))
+ const lines=batch.bookings.map(b=>{
+  const t=b.items[0],label=t.status==='confirmed'?'مؤكد':'مبدئي'
+  const count=b.items.filter(t=>maintenance.has(t.face)).length
+  return `<p><strong>${esc(b.client)}</strong> · ${b.items.length} وجه · ${label} · ${period(t)}${count?'<br>منها '+count+' وجه قيد الصيانة وغير جاهز للتركيب':''}</p>`
+ }).join('')
+ ask('مراجعة استبدال مخزون '+byCo.get(owner).name,
+  `<p>سيتم استبدال ${old} لوحة بـ ${batch.boards.length} لوحة (${batch.count} وجه). بقية الشركات لن تتغيّر.</p>
+   <p>عدد الحجوزات الجديدة ${batch.bookings.length}</p>${lines}`,
+  'استبدال المخزون وحفظ الحجوزات',async()=>{
+   current()
+   await commit(n=>{
+    for(const b of n.boards)n.prefs.lastBoardNumber=Math.max(n.prefs.lastBoardNumber||0,boardSerial(b.code))
+    n.boards=[...batch.keep,...batch.boards]
+    n.bookings.unshift(...batch.bookings)
+   })
+   acceptedGaps.clear();draftMode='default';act.pickcompany(company)
+   notify('تم حفظ المخزون والحجوزات.')
+  })
+}
 act.settings=()=>{
  modal('إدارة اللوحات',`<div class="two">${S.companies.length?btn('addboard','إضافة لوحة','Plus','gold'):''}${btn('newcompany','إضافة شركة','Building2')}</div><div class="box"><h3>الشركات المالكة</h3>${S.companies.map(c=>`<div class="line entry"><div><strong>${esc(c.name)}</strong><small>${numeric(inventory.filter(r=>r.c.id===c.id).length)} وجه · دورة ${c.days} يوم · توفر ${yesNo(c.auto)}</small></div><div class="row">${btn('pickcompany','فتح','','sm',c.id)}${iconBtn('editcompany','تعديل الشركة','Pencil',c.id)}</div></div>`).join('')}</div>
  ${canImportStarter(S)?btn('importStarter','استيراد لوحات ميديا أب من ملف V24','FileText','soft')+'<input type="file" id="starterFile" accept=".html,text/html" hidden>':''}
+ ${catalogueAvailable()?btn('catalogue','تجهيز مخزون '+esc(byCo.get(owner).name),'FileText','soft'):''}
  <div class="msg">${memory?'وضع التجربة بلا حفظ دائم. افتح النسخة خارج نافذة المعاينة أو شغّل السيرفر.':offline?'تُحفظ التغييرات في هذا المتصفح على هذا الجهاز فقط. استخدم نسخة السيرفر للعمل المشترك.':'تُحفظ البيانات في قاعدة بيانات السيرفر.'}</div>${offerTransferPanel()}`,btn('close','تم'))
 }
 act.pickcompany=k=>{owner=k;page='stock';act.close();reset();render()}
@@ -2585,9 +2797,14 @@ act.editcompany=k=>{
  }
 }
 act.restore=async k=>{await commit(n=>{n.boards.find(b=>b.id===k).out=false});notify('عادت اللوحة للخدمة')}
+act.restoreFace=async fid=>{
+ const {b}=byFace.get(fid)
+ await commit(n=>{n.boards.find(x=>x.id===b.id).faces.find(f=>f.id===fid).out=false})
+ notify('عاد الوجه للخدمة')
+}
 act.viewimage=k=>{let r=byFace.get(k);modal(locationText(r.b.area,r.f.address||r.b.address),`<img class="imagefull" data-board-photo="${esc(r.f.image)}" alt="صورة الموقع">`)}
 const photoImg=(src,alt='')=>src?`<img loading="lazy" class="thumb" data-board-photo="${esc(src)}" alt="${esc(alt)}">`:''
-function imagePicker(k,multi=false){return `<input type="file" id="file${k}" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" ${multi?'multiple':''}>`}
+function imagePicker(k,multi=false,blocked=false){return `<input type="file" id="file${k}" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" ${multi?'multiple':''} ${dis(blocked)}>`}
 async function imageFile(file){
  guard(file&&file.size<=32*1024*1024,'الصورة كبيرة جداً، اختر صورة أقل من 32 ميغابايت.')
  let im=new Image(),url=URL.createObjectURL(file)
@@ -2742,13 +2959,27 @@ window.moshBoardExitState=()=>saving||uploading?'busy':
  chosen.size||[dlg,sub].some(d=>d.open&&changedDialogs.has(d))?'draft':'clean'
 act.photos=k=>{
  const b=booking(k),n=b.items.filter(x=>x.photo).length
- modal('تقرير التركيب',`<div class="line wrapit"><div><h3>${esc(b.client)}</h3><small>${summary(b.items)}</small></div><strong class="accent">صور التركيب <bdi dir="ltr">${n} / ${b.items.length}</bdi></strong></div>
- <div class="line wrapit">${btn('browse','رفع صور بالترتيب','Images','soft','batch')}${imagePicker('batch',true)}<label class="row">تاريخ التركيب <input type="date" id="when" value="${today()}" max="${today()}"></label></div>
- <small>فيك تنزّل التقرير بأي وقت، حتى لو الصور ناقصة. حالة كل وجه بتتحدّد من صورة التركيب. عند الرفع الجماعي راجع ترتيب الصور قبل الحفظ.</small>
- <div class="sheet" id="proofs">${b.items.map((t,i)=>{let d=display(t);return `<div class="entry line"><bdi class="count">${i+1}</bdi><div class="grow"><bdi>${esc(d.code)}</bdi> · ${esc(locationText(d.area,d.address))}<small>${esc(d.label)} ${differentPeriods(b.items)?period(t):''} ${t.photo?btn('photoDate','<bdi dir="ltr">'+esc(d.date||'تاريخ التركيب')+'</bdi>','Pencil','plain sm',k+':'+i,'title="تعديل تاريخ التركيب" aria-label="تعديل تاريخ تركيب '+esc(d.code+' '+d.label)+'"'):''}</small><small class="${t.photo?'free':'holdInfo'}">${t.photo?'تم التركيب':'سيتم التصوير بعد التركيب قريباً'}</small></div><div class="row little">${t.photo?btn('enlarge',photoImg(t.photo,'تكبير الصورة'),'','plain',k+':'+i):''}${imagePicker('proof'+i)}${btn('browse',t.photo?'استبدال':'رفع صورة','Camera','sm','proof'+i)}${t.photo?iconBtn('delPhoto','حذف الصورة','X',k+':'+i):''}</div></div>`}).join('')}</div>`,
+ const missing=b.items.map((t,i)=>t.photo||outOfService(t)?-1:i).filter(i=>i>=0)
+ const maintenance=b.items.some(outOfService),multi=differentPeriods(b.items)
+ function proofRow(t,i){
+  const d=display(t),blocked=outOfService(t),key=k+':'+i
+  const date=t.photo?btn('photoDate','<bdi dir="ltr">'+esc(d.date||'تاريخ التركيب')+'</bdi>','Pencil','plain sm',key,
+   `title="تعديل تاريخ التركيب" aria-label="تعديل تاريخ تركيب ${esc(d.code+' '+d.label)}" ${dis(blocked)}`):''
+  const state=blocked?maintenanceWarning:t.photo?'<small class="free">تم التركيب</small>':'<small class="holdInfo">سيتم التصوير بعد التركيب قريباً</small>'
+  return `<div class="entry line"><bdi class="count">${i+1}</bdi><div class="grow"><bdi>${esc(d.code)}</bdi> · ${esc(locationText(d.area,d.address))}
+   <small>${esc(d.label)} ${multi?period(t):''} ${date}</small>${state}</div>
+   <div class="row little">${t.photo?btn('enlarge',photoImg(t.photo,'تكبير الصورة'),'','plain',key):''}
+    ${imagePicker('proof'+i,false,blocked)}${btn('browse',t.photo?'استبدال':'رفع صورة','Camera','sm','proof'+i,dis(blocked))}
+    ${t.photo?iconBtn('delPhoto','حذف الصورة','X',key):''}</div></div>`
+ }
+ modal('تقرير التركيب',`<div class="line wrapit"><div><h3>${esc(b.client)}</h3><small>${bookingSummary(b.items)}</small></div><strong class="accent">صور التركيب <bdi dir="ltr">${n} / ${b.items.length}</bdi></strong></div>
+ <div class="line wrapit">${btn('browse','رفع صور بالترتيب','Images','soft','batch',dis(!missing.length))}${imagePicker('batch',true,!missing.length)}<label class="row">تاريخ التركيب <input type="date" id="when" value="${today()}" max="${today()}" ${dis(b.items.every(outOfService))}></label></div>
+ <small>فيك تنزّل التقرير بأي وقت، حتى لو الصور ناقصة. عند الرفع الجماعي راجع ترتيب الصور قبل الحفظ.</small>
+ ${maintenance?'<div class="warn">الرفع الجماعي بيتجاوز الأوجه اللي بالصيانة. فيك ترفع صورها بعد إعادتها للخدمة.</div>':''}
+ <div class="sheet" id="proofs">${b.items.map(proofRow).join('')}</div>`,
  btn('close','تم')+btn('reportPdf','معاينة PDF','FileText','gold',k),true)
  $('#filebatch').onchange=e=>{
- let files=Array.from(e.target.files),missing=b.items.map((t,i)=>t.photo?-1:i).filter(i=>i>=0)
+ let files=Array.from(e.target.files)
  if(!files.length)return
  if(files.length>missing.length){notify('الصور أكثر من عدد الأوجه الناقصة. اختر '+missing.length+' صورة كحد أقصى.',true);e.target.value='';return}
  let pack=files.map((file,j)=>({file,i:missing[j]}))
@@ -2759,10 +2990,12 @@ act.photos=k=>{
  b.items.forEach((t,i)=>$('#fileproof'+i).onchange=e=>{let file=e.target.files[0];if(file)upload([{file,i}]).catch(showErr)})
  async function upload(pack){
   guard(!uploading,'انتظر ريثما ينتهي الرفع.')
+  guard(b===booking(k)&&pack.every(({i})=>!outOfService(b.items[i])),'راجع حالة الأوجه قبل رفع صور التركيب.')
   let date=val('when');guard(date&&date<=today(),'أدخل تاريخ تركيب صالحاً ليس في المستقبل.')
   let offset=$('#proofs').scrollTop;uploading=true
   try{let result=[]
    for(let p of pack){notify(`تجهيز الصورة ${result.length+1} من ${pack.length}`);result.push({i:p.i,photo:await imageFile(p.file)})}
+   guard(b===booking(k),'تغيّر الحجز. أعد فتح تقرير التركيب.')
    await commit(n=>{let bk=n.bookings.find(x=>x.id===k);for(let v of result)Object.assign(bk.items[v.i],{photo:v.photo,date})})
    if(dlg.open&&$('#proofs')){act.photos(k);$('#proofs').scrollTop=offset;$('#when').value=date}
    notify('تم حفظ صور التركيب')
@@ -2772,6 +3005,7 @@ act.photos=k=>{
 act.photoDate=v=>{
  guard(!uploading,'انتظر ريثما ينتهي الرفع.')
  const [k,i]=v.split(':'),t=booking(k).items[+i],d=display(t)
+ guard(!outOfService(t),maintenanceLabel)
  guard(t.photo,'ارفع صورة التركيب أولاً.')
  modal('تعديل تاريخ التركيب',`<div><strong><bdi>${esc(d.code)}</bdi> · ${esc(d.label)}</strong><small>${esc(locationText(d.area,d.address))}</small></div>${field('تاريخ تركيب هذا الوجه','proofDate',t.date||today(),'required max="'+today()+'"','date')}`,
  btn('subclose','تراجع')+btn('savePhotoDate','حفظ التاريخ','Check','gold',v),false,true)
@@ -2782,6 +3016,7 @@ act.savePhotoDate=async v=>{
  const scroll=$('#proofs').scrollTop,outer=dlg.scrollTop,uploadDate=val('when')
  await commit(n=>{
   const item=n.bookings.find(b=>b.id===k).items[+i]
+  guard(!outOfService(item),maintenanceLabel)
   guard(item.photo,'ارفع صورة التركيب أولاً.')
   item.date=date
  })
