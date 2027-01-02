@@ -38,6 +38,9 @@ async function run(browser){
       downloads.push(req.headers()['x-mosh-account']);
       return route.fulfill({contentType:'audio/webm',body:Buffer.from(sent[0].voice.content.split(',')[1],'base64')});
     }
+    if(path.endsWith('/dispatch') && req.method()==='GET')return ok({
+      id:'',version:0,workers:[{id:'W',name:'وليد',inside:true}],vehicles:[],files:[]
+    });
     if(req.method()==='GET')return ok(data);
     sent.push(req.postDataJSON());
     return ok({id:String(sent.length)});
@@ -124,6 +127,37 @@ async function run(browser){
   await page.evaluate(()=>testMic.grant());
   await released();
   assert.equal(sent.length,3);
+
+  // A coordinator may also send a voice-only assignment. Deselecting the
+  // recording closes the microphone and restores the availability checks.
+  await page.evaluate(()=>{testMic.delay=false;OperationsDispatch.open();});
+  const direct=page.locator('.od-dialog[open]'),voice=direct.locator('[name=shareVoice]');
+  const assign=direct.locator('button[type=submit]');
+  await voice.check();
+  assert(await assign.isDisabled()); // no vehicles
+  await direct.locator('label:has([value=services])').click();
+  await direct.locator('[name=workerId]').selectOption('W');
+  await direct.locator('[data-or=voice-start]').click();
+  await direct.locator('[data-or=voice-stop]').waitFor();
+  assert(await assign.isDisabled());
+  await voice.uncheck();
+  await released();
+  assert(await assign.isEnabled());
+  await voice.check();
+  await direct.locator('[data-or=voice-start]').click();
+  await direct.locator('[data-or=voice-stop]').waitFor();
+  const start=await page.evaluate(()=>testMic.context.currentTime);
+  await page.waitForFunction(t=>testMic.context.currentTime>t+0.5,start);
+  await direct.locator('[data-or=voice-stop]').click();
+  await direct.locator('[data-or=voice-play]').waitFor();
+  await released();
+  assert(await direct.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await assign.click();
+  await direct.waitFor({state:'detached'});
+  assert.equal(sent.length,4);
+  assert.equal(sent.at(-1).shareVoice,true);
+  assert.equal(sent.at(-1).details,'');
+  assert.equal(sent.at(-1).voice.name,'voice.webm');
   assert.deepEqual(errors,[]);
 }
 (async()=>{

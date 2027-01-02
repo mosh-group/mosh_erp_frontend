@@ -28,8 +28,8 @@ async function staffBoard(browser,app,department){
   await page.waitForFunction(()=>window.OperationsRequests&&!document.getElementById('moshEntry36'));
   await page.evaluate(app=>goApp(app),app);
   const board=page.locator('#'+app+'App.auth38-task-only #auth38EmployeeTasksHost_'+app+' [data-operations-board="'+type+'"] .or-root');
-  await board.locator('[data-or-row="submitted"] [data-or="take"]').waitFor();
-  assert.equal(await board.locator('.or-column').count(),3);
+  await board.locator('[data-or-row="submitted"] [data-or="'+(type==='logistics'?'assign':'take')+'"]').waitFor();
+  assert.equal(await board.locator('.or-column').count(),type==='logistics'?2:3);
   assert.equal(await board.locator('[data-or="direct"]').count(),1);
   assert.equal(await board.locator('[name="filter"],[data-or="dispatch-settings"],[data-or="finance-settings"]').count(),0);
   assert.deepEqual(errors,[]);
@@ -103,7 +103,10 @@ async function run(browser){
   const dialog=page.locator('#operationsRequestDialog');
   const formButton=dialog.locator('button[type=submit]');
   const ranks=await host.locator('.or-column').evaluateAll(cols=>cols.map(c=>Array.from(c.querySelectorAll('.or-card'),r=>r.dataset.orRow)));
-  assert.deepEqual(ranks,[['1'],['3','2','5'],['4']]);
+  assert.deepEqual(ranks,[['1'],['3','2','4','5']]);
+  assert.equal(await card('4').evaluate(el=>el.classList.contains('or-today')),true);
+  assert.equal(await btn(card('1'),'assign').count(),1);
+  assert.equal(await btn(card('1'),'take').count(),0);
   assert.equal(await card('3').getAttribute('data-rank'),'2');
   assert.equal(await card('2').getAttribute('data-rank'),'1');
   assert.equal(await btn(card('5'),'done').count(),0);
@@ -120,7 +123,7 @@ async function run(browser){
   await card('3').locator('[name=due]').fill('2027-01-03');
   await card('3').locator('[name=reason]').fill('تغيّر الموعد');
   await card('3').locator('[type=submit]').click();
-  await host.locator('.or-column').nth(2).locator('[data-or-row="3"]').waitFor();
+  await host.locator('.or-column').nth(1).locator('.or-today[data-or-row="3"]').waitFor();
   assert.equal(writes.at(-1).reason,'تغيّر الموعد');
   await btn(card('1'),'transfer').click();
   await card('1').locator('textarea').fill('بحاجة لشراء');
@@ -128,6 +131,7 @@ async function run(browser){
   await card('1').waitFor({state:'detached'});
   assert.equal(writes.at(-1).reason,'بحاجة لشراء');
   await page.evaluate(()=>OperationsRequests.board('purchase',document.querySelector('#test-queue')));
+  assert.equal(await host.locator('.or-column').count(),3);
   assert.equal(await btn(host,'finance-settings').count(),1);
   data.canConfigure=false;
   await page.evaluate(()=>OperationsRequests.refresh());

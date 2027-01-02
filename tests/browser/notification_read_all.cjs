@@ -64,6 +64,21 @@ async function readable(control) {
     await readable(strip);
     const list = page.locator('#moshNoticeStrip52 .r19-notice-list');
     const displayed = list.locator('button[data-r19-alert-open]');
+    const toggle = page.locator('#moshNoticeStrip52 .r19-notice-toggle');
+    await readable(toggle);
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await toggle.getAttribute('aria-controls'),await list.getAttribute('id'));
+    assert.equal(await list.isVisible(),false);
+    assert.match(await toggle.innerText(),/13/);
+    await toggle.click();
+    await list.waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    await toggle.press('Space');
+    await list.waitFor({state:'hidden'});
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(requests.length,0);
+    await toggle.press('Enter');
+    await list.waitFor();
     assert.deepEqual((await displayed.evaluateAll(nodes=>nodes.map(n=>n.dataset.r19AlertOpen))).sort(),ids([...announcements,...grouped]));
     assert.ok(await list.evaluate(el=>el.scrollHeight>el.clientHeight && el.scrollWidth<=el.clientWidth+1));
     await displayed.last().scrollIntoViewIfNeeded();
@@ -90,6 +105,7 @@ async function readable(control) {
     await mark.waitFor({state:'hidden'});
     assert.equal(requests.length,1);
     assert.equal(await displayed.count(),11);
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true','An inbox update preserves the open list');
     assert.deepEqual(requests[0].ids.sort(),ids(grouped));
     await search.clear();
     await center.locator('[data-r19-alert-action="next"]').click();
@@ -109,6 +125,10 @@ async function readable(control) {
     assert.equal(await bell.locator('.r19-bell-count').innerText(),'1');
     const closePopup = page.locator('#r19IncomingPopup .r19-popup-close');
     if (await closePopup.isVisible()) await closePopup.click();
+    await readable(toggle);
+    await toggle.click();
+    assert.equal(await list.isVisible(),false);
+    assert.equal(await bell.locator('.r19-bell-count').innerText(),'1');
     await readable(strip);
     const failed = page.waitForResponse(r=>r.url().endsWith('/acknowledge-all') && r.status()===422);
     await strip.click();
@@ -120,6 +140,7 @@ async function readable(control) {
     await waitCount(0);
     await strip.waitFor({state:'hidden'});
     assert.equal(await displayed.count(),0);
+    assert.equal(await toggle.count(),0);
     assert.deepEqual(requests[2].ids,[late.id]);
     assert.deepEqual(requests[3],requests[2],'Retry the same receipt without duplicating it');
     await page.reload();

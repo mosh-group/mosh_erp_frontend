@@ -222,7 +222,7 @@ html[data-mosh-theme=light] .or-root{
 .or-root .or-play svg,.or-root [data-or=voice-stop] svg{fill:currentColor}
 .or-root .or-track{position:relative;flex:1;display:grid;align-items:center;height:38px;direction:ltr}
 .or-root .or-track canvas{width:100%;height:30px;color:var(--dialog-gold);position:absolute;pointer-events:none}
-#operationsRequestDialog .or-track input[type=range]{
+:is(#operationsRequestDialog,.od-panel) .or-track input[type=range]{
   min-height:36px!important;height:36px!important;margin:0;position:relative;cursor:pointer;accent-color:var(--dialog-gold);
   background:transparent!important;padding:0!important;border:0!important
 }
@@ -253,3 +253,39 @@ html[data-mosh-theme=light] .or-root{
 @container (max-width:355px){
   .or-root .or-send .or-attach{flex-basis:100%}
 }
+
+/* Logistics keeps a single lane for all work in progress, including returns. */
+@container (min-width:720px){
+  .or-root .or-columns.or-logistics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .or-root .or-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.or-root .or-overview{display:grid;gap:10px;align-items:start}
+.or-root .or-overview details{border:1px solid var(--or-edge);background:var(--dialog-panel);border-radius:10px;padding:10px 13px}
+.or-root :is(.or-overview summary,.or-unit,.or-flag,.or-count,.or-route summary){
+  display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-size:14px
+}
+.or-root :is(.or-overview,.or-route) summary{cursor:pointer}
+.or-root .or-overview summary::after{content:'⌄';margin-inline-start:auto;color:var(--dialog-gold)}
+.or-root .or-overview [open] summary::after{transform:rotate(180deg)}
+.or-root .or-count{gap:5px;color:var(--dialog-muted)}
+.or-root .or-count.good{color:var(--or-ready)}
+.or-root .or-count.work{color:var(--or-work)}
+.or-root .or-count.late{color:var(--or-late)}
+.or-root .or-count.wait{color:var(--or-alert)}
+.or-root .or-count::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.or-root :is(.or-unit,.or-flag){border-top:1px solid var(--or-edge);padding-top:9px;margin-top:9px}
+.or-root .or-unit button{margin-inline-start:auto}
+.or-root .or-logistics .or-card[data-rank="3"]{--status:var(--or-ready)}
+.or-root .or-logistics .or-card[data-rank="3"] .or-card-title small{color:var(--or-ready);font-weight:bold}
+.or-root .or-card.or-today .or-date{width:fit-content;padding:2px 8px;border-radius:5px;background:color-mix(in srgb,var(--dialog-gold) 12%,transparent)}
+.or-root .or-progress{font-size:14px;color:var(--status,var(--or-work))}
+.or-root .or-progress bdi[dir=ltr]{font-size:14px}
+.or-root .or-flag>div{flex:1 1 135px}
+.or-root .or-flag strong{color:var(--or-alert)}
+.or-root .or-route summary{border:1px solid var(--or-edge);color:var(--dialog-gold);border-radius:8px;padding:6px 11px;font-weight:600}
+.or-root .or-route[open] .or-line{margin-top:8px}
+.or-root .or-report>.or-danger{margin-top:9px}
+.or-root .or-detail details.or-route{padding:0;border:0}
+.or-root[data-or-media]{display:flex;gap:8px;flex-wrap:wrap}
+.or-root[data-or-media] [data-or-voice]{width:100%}
+.or-root[data-or-media] [role=alert]{color:var(--or-late)}

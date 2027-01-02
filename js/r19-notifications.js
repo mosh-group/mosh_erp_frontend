@@ -937,6 +937,7 @@
     syncDesktopAccount();
     if (lastIdentity === identity()) return;
     clearPopups(); clearCirculars(); inboxEpoch++; lastIdentity = identity();
+    setStripExpanded(false);
     acknowledging = false;
     cancelPendingSound(); sounded.clear(); nextSoundAt = 0;
     clearDesktopNotices(); deliveredDesktop.clear(); desktopPermissionRequest = null;
@@ -1505,7 +1506,13 @@
     });
   }
 
-  let stripSignature = '';
+  let stripSignature = '', stripExpanded = false;
+  function setStripExpanded(open) {
+    stripExpanded = open;
+    const list = $('r19DashboardNotices');
+    if (list) list.hidden = !open;
+    $('moshNoticeStrip52')?.querySelector('.r19-notice-toggle')?.setAttribute('aria-expanded', String(open));
+  }
   function homeNotice(n) {
     const number = n.taskNumber ? '<bdi dir="ltr" data-mosh-record>' + E(n.taskNumber) + '</bdi>' : '';
     const name = isLongPrimary(n) ? n.details?.employeeName : n.customer;
@@ -1534,14 +1541,22 @@
       fresh.map(n => [n.id,n.type,n.title,n.urgent,n.taskNumber,n.customer,n.details?.employeeName,n.createdAt])]);
     if (stripSignature !== signature || !content.firstElementChild) {
       const previous = content.querySelector('.r19-notice-list');
+      const toggleFocused = document.activeElement === content.querySelector('.r19-notice-toggle');
+      if (!fresh.length) stripExpanded = false;
       const scroll = previous?.scrollTop || 0;
       const focused = previous?.contains(document.activeElement) && document.activeElement.dataset.r19AlertOpen;
       const count = !loaded ? viewLabel(loadError?'تعذر التحديث':'جارٍ التحميل…')
         : fresh.length ? viewLabel(fresh.length+' غير مقروءة',fresh.length+' unread') : viewLabel('لا يوجد جديد');
-      content.innerHTML = '<div class="r19-notice-head"><div>' + icon + '<h3>' + viewLabel('الإشعارات والتعاميم','Notifications and Circulars') +
-        '</h3><span class="r19-notice-count">' + count + '</span></div>' + readAllControl +
+      const title = viewLabel('الإشعارات والتعاميم','Notifications and Circulars');
+      const counter = '<span class="r19-notice-count">' + count + '</span>';
+      const heading = fresh.length
+        ? '<h3><button type="button" class="r19-notice-toggle" data-r19-alert-action="toggle-strip" aria-controls="r19DashboardNotices" aria-expanded="' + stripExpanded + '">' +
+          icon + title + counter + '<span class="r19-notice-chevron" aria-hidden="true"></span></button></h3>'
+        : icon + '<h3>' + title + '</h3>' + counter;
+      content.innerHTML = '<div class="r19-notice-head"><div>' + heading + '</div>' + readAllControl +
         '<button type="button" data-r19-alert-action="all">' + viewLabel(fresh.length?'عرض الجميع ←':'السجل ←') + '</button></div>' +
-        (fresh.length ? '<div class="r19-notice-list">' + fresh.map(homeNotice).join('') + '</div>' : '');
+        (fresh.length ? '<div class="r19-notice-list" id="r19DashboardNotices"' + (stripExpanded ? '' : ' hidden') + '>' + fresh.map(homeNotice).join('') + '</div>' : '');
+      if (toggleFocused) content.querySelector('.r19-notice-toggle')?.focus({preventScroll:true});
       stripSignature = signature;
       const list = content.querySelector('.r19-notice-list');
       if (list) {
@@ -1606,6 +1621,7 @@
     else if (b.hasAttribute('data-r19-task-urgency')) { const t = task(b.dataset.r19TaskUrgency); setUrgent(t?.id,!isUrgent(t)); }
     else {
       const action = b.dataset.r19AlertAction;
+      if (action === 'toggle-strip') return setStripExpanded(!stripExpanded);
       if (action === 'ack-all') void acknowledgeAll(b);
       if (action === 'distribution') void openDistribution(rows().find(n => n.id === currentId));
       if (action === 'customer-package') void openPackage(rows().find(n => n.id === currentId));
@@ -1634,7 +1650,11 @@
   document.addEventListener('mosh:r19-change',schedule);
   document.addEventListener('mosh:interface-language',() => window.MoshPushNotifications?.updatePreferences(options().sound));
   window.addEventListener('mosh:r19-change',schedule);
+  document.addEventListener('mosh:section-enter', e => {
+    if (stripExpanded && e.detail?.app !== 'dashboard') setStripExpanded(false);
+  });
   ['mosh:session-expired','mosh:logout-complete'].forEach(event => document.addEventListener(event,() => {
+    setStripExpanded(false);
     endedDesktopUser = user(); syncDesktopAccount('');
     clearPopups(); clearCirculars(); cancelPendingSound(); clearDesktopNotices(); desktopPermissionRequest = null;
     $('r19CircularNavigation')?.remove();

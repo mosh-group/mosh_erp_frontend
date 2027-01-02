@@ -53,11 +53,11 @@ const {setup,origin}=require('./manager_distribution.cjs');
       await page.evaluate(area=>goApp(area),area);
       const dashboard=page.locator('#'+area+'App .db9 [data-operations-board]:visible');
       await dashboard.locator('[data-or="direct"]').waitFor();
-      assert.equal(await dashboard.locator('.or-column').count(),3);
+      assert.equal(await dashboard.locator('.or-column').count(),area==='logistics'?2:3);
       await page.evaluate(area=>MoshOps18.open(area,'requests'),area);
       const section=page.locator('#o18Page_'+area);
       await section.locator('[data-or="direct"]').waitFor();
-      assert.equal(await section.locator('.or-column').count(),3);
+      assert.equal(await section.locator('.or-column').count(),area==='logistics'?2:3);
       await section.locator('.ops-previous > summary').click();
       await section.locator('.ops-previous[open] #o18Search').waitFor({state:'attached'});
     }
