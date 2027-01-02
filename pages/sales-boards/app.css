@@ -64,6 +64,18 @@ body.localPage{margin:0;background:#101214;overflow:hidden}
 .inventory .state button.bookedBy,.planGrid .bookedBy{display:block;font-size:14px;color:var(--text);font-weight:600;max-width:180px;text-align:right;white-space:normal;overflow-wrap:anywhere}
 button.bookedBy:is(:hover,:focus-visible){text-decoration:underline;color:var(--gold)}
 .holdInfo{color:var(--orange);font-size:14px;overflow-wrap:anywhere}
+.bookingDuration,.bookingDuration #bookingDates{min-width:0;grid-template-columns:minmax(0,1fr)}
+.bookingDuration #bookingRange{color:var(--gold);font-weight:600}
+.bookingDuration #bookingIssue{overflow-wrap:anywhere}
+.heldDates{font-size:13px;margin-block:3px}
+.maintenance{color:var(--orange);font-weight:700;line-height:1.55;background:#2a2118;border:1px solid #5b462b;border-radius:6px;padding:2px 7px;white-space:normal;width:fit-content;margin-block:3px}
+@media(min-width:480px){dialog .bookingDuration #bookingDates{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr)}}
+@media(max-width:680px){
+ .inventory tr:has(.heldDates,.maintenance){grid-template-columns:27px minmax(0,1fr) 39px}
+ .inventory tr:has(.heldDates,.maintenance) td.state{grid-area:5/2/6/4;margin-top:6px}
+ .inventory tr:has(.heldDates,.maintenance) td.end{grid-area:1/3/4/4}
+ .inventory tr:has(.heldDates,.maintenance) td:is(.place,.loc,.face){grid-column:2/3}
+}
 #review .stack{max-width:250px;gap:4px}
 #review .stack .status{white-space:normal}
 .timeMain,.timeActions,.planItem{display:flex;align-items:center;gap:7px}

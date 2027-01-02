@@ -189,7 +189,7 @@ async function verifyPublic(browser){
   page.on('pageerror',e=>errors.push(e.message));
   await context.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
-   if(u.origin===origin&&['/config.js','preview.html','continuity.js','index.html','app.js','app.css','erp.js','export.js','jspdf.js','jszip.js']
+   if(u.origin===origin&&['/config.js','preview.html','continuity.js','index.html','app.js','app.css','erp.js','export.js','catalogue.js','jspdf.js','jszip.js']
      .some(name=>u.pathname===(name[0]==='/'?name:folder+name))){
     const file=path.join(root,u.pathname);
     return route.fulfill({body:fs.readFileSync(file),contentType:types[path.extname(file)]});
@@ -300,7 +300,231 @@ async function verifyZoom(page,frame,key){
  await search.fill('');
  console.log('PASS zoom',key);
 }
+async function verifyBookingDays(browser){
+ const context=await browser.newContext({viewport:{width:1550,height:1020},offline:true,serviceWorkers:'block',locale:'ar-SY'});
+ try{
+  const page=await context.newPage();
+  page.setDefaultTimeout(10000);
+  const f=await fixture(page,'gm');
+  // Keep the initial stock period stable, irrespective of when this test runs.
+  await page.clock.setFixedTime(new Date('2027-01-03T10:00:00Z'));
+  const item=(face,start,end,status='hold')=>({face,start,end,status,date:'',photo:''});
+  const legacy=(id,...items)=>({id,client:'عميل '+id,offer:'',items});
+  const confirmed=legacy('confirmed',item('b1f0','2027-01-15','2027-01-28','confirmed'));
+  const held=legacy('held',item('b1f0','2027-02-12','2027-02-25'));
+  const cycles=legacy('cycles',item('b3f0','2027-01-01','2027-01-14'),item('b3f0','2027-01-15','2027-01-28'));
+  f.boards.bookings=[confirmed,held,cycles];
+  f.boards.companies.push({...f.boards.companies[0],id:'manual',name:'مالك يدوي',auto:false});
+  f.boards.boards[2].company='manual';
+  f.boards.manual={'manual@2027-01-01':['b3f0'],'manual@2027-01-15':['b3f0']};
+  const frame=page.frameLocator('#salesBoardsWorkspace'),dialog=frame.locator('#dialog'),sub=frame.locator('#sub');
+  const stock=frame.locator('#tabs [data-v="stock"]'),book=frame.locator('#tabs [data-v="book"]');
+  const save=dialog.locator('[data-a="addHold"]'),confirm=dialog.locator('[data-a="confirmBk"]');
+  const yes=sub.locator('[data-a="yes"]'),close=dialog.locator('[data-a="close"]').first();
+  const find=id=>f.boards.bookings.find(b=>b.id===id);
+  const pick=face=>frame.locator('[data-pick="'+face+'"]');
+  const enter=async(form,start,days)=>{
+   await form.locator('#bookingStart').fill(start);
+   await form.locator('#bookingDays').fill(days);
+  };
+  const blocked=async(form,button)=>{
+   assert.ok(await button.isDisabled());
+   assert.ok(await form.locator('#bookingIssue').isVisible());
+   assert.ok((await form.locator('#bookingIssue').innerText()).trim());
+  };
+  const open=async()=>{
+   await page.goto(origin,{waitUntil:'domcontentloaded'});
+   await page.waitForFunction(()=>window.MoshSalesBoards&&window.MoshAuth37?.current()?.id&&!document.getElementById('moshEntry36'));
+   await page.locator('#appSidebar .nav a[href="?section=sales"]').click();
+   await page.locator(byTab('boards')).click();
+   await pick('b1f0').waitFor();
+  };
+  await open();
+  await pick('b1f0').check();
+  await frame.locator('[data-a="makehold"]').click();
+  await dialog.locator('#client').fill('عميل بالأيام');
+  await dialog.locator('#durationMode').selectOption('days');
+  await enter(dialog,'2027-01-31','٣');
+  assert.match(await dialog.locator('#bookingRange').innerText(),/02\/02\/2027/);
+  await save.click();
+  await confirm.waitFor();
+  const direct=f.boards.bookings[0];
+  assert.equal(direct.durationMode,'days');
+  assert.deepEqual(direct.items,[item('b1f0','2027-01-31','2027-02-02')]);
+  await confirm.click();
+  assert.equal(await sub.locator('#durationMode').count(),0);
+  assert.equal(await sub.locator('#bookingStart').inputValue(),'2027-01-31');
+  assert.equal(await sub.locator('#bookingDays').inputValue(),'3');
+  // Both endpoints are inclusive. Adjacent dates remain usable.
+  await enter(sub,'2027-01-28','2');
+  await blocked(sub,yes);
+  assert.ok((await sub.locator('#bookingIssue').innerText()).includes(confirmed.client));
+  await enter(sub,'2027-02-11','2');
+  await blocked(sub,yes);
+  assert.ok((await sub.locator('#bookingIssue').innerText()).includes(held.client));
+  await enter(sub,'2027-01-29','13');
+  await yes.click();
+  await dialog.locator('[data-a="confirmationPdf"]').waitFor();
+  assert.deepEqual(find(direct.id).items,[item('b1f0','2027-01-29','2027-02-10','confirmed')]);
+  assert.deepEqual(find(confirmed.id),confirmed);
+  assert.deepEqual(find(held.id),held);
+  await close.click();
+  await stock.click();
+  await frame.locator('[data-a="next"]').click();
+  await frame.locator('[data-a="next"]').click();
+  await frame.locator('[data-face="b1f0"] [data-a="otherDays"]').click();
+  await dialog.locator('#client').fill('حجز ملاصق');
+  await enter(dialog,'2027-02-10','1');
+  await blocked(dialog,save);
+  await enter(dialog,'2027-02-11','1');
+  await save.click();
+  await confirm.waitFor();
+  assert.deepEqual(f.boards.bookings[0].items,[item('b1f0','2027-02-11','2027-02-11')]);
+  await close.click();
+
+  // Keep the opposite face free. A pending hold has no invented cycle dates,
+  // including after loading the saved record in a fresh workspace.
+  await stock.click();
+  await frame.locator('#draftMode').selectOption('separate');
+  await pick('b2f0').check();
+  await frame.locator('[data-a="makehold"]').click();
+  await dialog.locator('#client').fill('حجز مؤقت');
+  await dialog.locator('#durationMode').selectOption('pending');
+  await save.click();
+  await confirm.waitFor();
+  const pending=f.boards.bookings[0];
+  assert.equal(pending.durationMode,'pending');
+  assert.equal(pending.pairMode,'separate');
+  assert.deepEqual(pending.items,[item('b2f0','','')]);
+  assert.doesNotMatch(await dialog.innerText(),/\d{2}\/\d{2}\/\d{4}/);
+  assert.equal(await dialog.locator('[data-a="ownerpdf"],[data-a="ownerxlsx"]').count(),0);
+  await close.click();
+  await open();
+  await frame.locator('#draftMode').selectOption('separate');
+  await frame.locator('[data-face="b2f0"] .status.hold').waitFor();
+  await frame.locator('[data-face="b2f1"] .status.free').waitFor();
+  await pick('b2f1').check();
+  await frame.locator('[data-a="makehold"]').click();
+  await dialog.locator('#client').fill('طلب آخر');
+  await dialog.locator('#durationMode').selectOption('days');
+  await enter(dialog,'2028-01-01','1');
+  assert.ok(await save.isEnabled());
+  await dialog.locator('#formMode').selectOption('together');
+  await blocked(dialog,save);
+  assert.ok((await dialog.locator('#bookingIssue').innerText()).includes(pending.client));
+  await close.click();
+  await frame.locator('#clearpick').click();
+  await book.click();
+  const openPending=frame.locator('[data-a="confirmBk"][data-v="'+pending.id+'"]');
+  await openPending.click();
+  assert.equal(await sub.locator('#bookingStart').inputValue(),'');
+  assert.equal(await sub.locator('#bookingDays').inputValue(),'');
+  assert.ok(await yes.isDisabled());
+  await enter(sub,'2028-02-29','1');
+  await sub.locator('[data-a="subclose"]').first().click();
+  assert.equal(f.boards.revision,4);
+  assert.deepEqual(find(pending.id),pending);
+  await openPending.click();
+  await enter(sub,'','1');
+  await blocked(sub,yes);
+  await sub.locator('#bookingStart').fill('2027-01-07');
+  for(const invalid of ['','0','-1','1.5','2e3','9999999']){
+   await sub.locator('#bookingDays').fill(invalid);
+   await blocked(sub,yes);
+  }
+  await sub.locator('#bookingDays').fill('١');
+  await yes.click();
+  await openPending.waitFor({state:'detached'});
+  assert.equal(find(pending.id).durationMode,'days');
+  assert.deepEqual(find(pending.id).items,[item('b2f0','2027-01-07','2027-01-07','confirmed')]);
+  await stock.click();
+  await frame.locator('#draftMode').selectOption('separate');
+  assert.ok(await pick('b2f0').isDisabled());
+  assert.ok(await pick('b2f1').isEnabled());
+  await frame.locator('[data-a="next"]').click();
+  assert.ok(await pick('b2f0').isEnabled());
+
+  // Existing cycle holds can switch to calendar days or keep their old
+  // confirmation behavior, including merged consecutive installation runs.
+  await book.click();
+  const existing=id=>frame.locator('#cardlist [data-a="confirmBk"][data-v="'+id+'"]');
+  await existing('held').click();
+  await sub.locator('#durationMode').selectOption('days');
+  await enter(sub,'2028-02-28','16');
+  assert.match(await sub.locator('#bookingRange').innerText(),/14\/03\/2028/);
+  await yes.click();
+  await existing('held').waitFor({state:'detached'});
+  assert.equal(find('held').durationMode,'days');
+  assert.deepEqual(find('held').items,[item('b1f0','2028-02-28','2028-03-14','confirmed')]);
+  await existing('cycles').click();
+  assert.equal(await sub.locator('#durationMode').inputValue(),'cycles');
+  await sub.locator('#durationMode').selectOption('days');
+  await enter(sub,'2027-01-14','15');
+  assert.ok(await yes.isEnabled());
+  await sub.locator('#bookingDays').fill('16');
+  await blocked(sub,yes);
+  await sub.locator('#durationMode').selectOption('cycles');
+  await yes.click();
+  await existing('cycles').waitFor({state:'detached'});
+  assert.deepEqual(find('cycles'),{...cycles,items:[item('b3f0','2027-01-01','2027-01-28','confirmed')]});
+  assert.equal(f.boards.revision,7);
+  assert.deepEqual(f.errors,[]);
+  console.log('PASS calendar days, undated holds, cancellation, conflicts, manual availability and legacy cycles');
+ }finally{await context.close();}
+}
+async function verifyCatalogue(browser){
+ const context=await browser.newContext({offline:true,serviceWorkers:'block',locale:'ar-SY'});
+ try{
+  const page=await context.newPage();page.setDefaultTimeout(10000);
+  const f=await fixture(page,'admin'),state=f.boards;
+  state.boards=inventory().boards;
+  state.companies.push({...state.companies[0],id:'other',name:'مالك آخر'});
+  const untouched=state.boards[2];untouched.company='other';
+  await page.goto(origin,{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>window.MoshSalesBoards&&window.MoshAuth37?.current()?.id&&!document.getElementById('moshEntry36'));
+  await page.locator('#appSidebar .nav a[href="?section=sales"]').click();
+  await page.locator(byTab('boards')).click();
+  const frame=page.frameLocator('#salesBoardsWorkspace'),sub=frame.locator('#sub');
+  await frame.locator('[data-a="settings"]').click();
+  await frame.locator('[data-a="catalogue"]').click();
+  const input=frame.locator('#catalogueFile');
+  assert.ok(await input.isDisabled());
+  const downloaded=page.waitForEvent('download');
+  await frame.locator('[data-a="backupCatalogue"]').click();
+  const file=await downloaded, doc=JSON.parse(fs.readFileSync(await file.path(),'utf8'));
+  assert.deepEqual(doc.boards,state.boards.slice(0,2));
+  doc.boards[0].out=true;doc.boards[1].paired=false;
+  const confirmed={client:'تجربة',durationMode:'cycles',status:'confirmed',start:'2027-01-01',end:'2027-01-28',faces:['M0002/1']};
+  doc.bookings=[confirmed,{...confirmed,client:'حجز سنوي',durationMode:'days',end:'2027-12-31',faces:['M0001/1'],keepMaintenance:true},
+   {client:'انتظار',durationMode:'pending',start:'',end:'',status:'hold',faces:['M0002/2']}];
+  const upload=data=>input.setInputFiles({name:'catalogue.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  for(const [bad,why] of [[{...doc,revision:1},'تختلف الشركة'],[{...doc,bookings:[confirmed,confirmed]},'مكرّر'],
+       [{...doc,bookings:[{...confirmed,faces:['M0001/1']}]},'خارج الخدمة']]){
+   await upload(bad);
+   await frame.locator('#toast').filter({hasText:why}).waitFor();
+   assert.equal(f.boards.revision,0);
+  }
+  await upload(doc);
+  await sub.locator('[data-a="subclose"]').first().click();
+  assert.equal(f.boards.revision,0);
+  await upload(doc);
+  assert.match(await sub.innerText(),/غير جاهز للتركيب/);
+  await sub.locator('[data-a="yes"]').click();
+  await frame.locator('#dialog').waitFor({state:'hidden'});
+  assert.equal(f.boards.revision,1);
+  assert.deepEqual(f.boards.boards.find(b=>b.company==='other'),untouched);
+  assert.equal(f.boards.boards.find(b=>b.out).bookingDuringMaintenance,true);
+  assert.equal(new Set(f.boards.bookings.flatMap(b=>b.items.map(t=>t.face))).size,3);
+  assert.deepEqual(f.boards.bookings.map(b=>b.items[0].end),['2027-01-28','2027-12-31','']);
+  await frame.locator('[data-a="settings"]').click();
+  assert.equal(await frame.locator('[data-a="catalogue"]').count(),0);
+  assert.deepEqual(f.errors,[]);
+  console.log('PASS backup, preview, cancel, revision, maintenance, face mapping and single-company import');
+ }finally{await context.close();}
+}
 async function verify(browser,key){
+ if(key==='catalogue')return verifyCatalogue(browser);
+ if(key==='days')return verifyBookingDays(browser);
  if(key==='public')return verifyPublic(browser);
  if(key==='permissions')return verifyAccountPermission(browser);
  const context=await browser.newContext({viewport:{width:1550,height:1020},offline:true,serviceWorkers:'block',locale:'ar-SY'});
@@ -408,6 +632,6 @@ if(require.main===module)(async()=>{
    args:['--disable-background-networking','--disable-component-update','--disable-domain-reliability','--disable-sync','--no-first-run','--host-resolver-rules=MAP * ~NOTFOUND']});
  try{
   const chosen=process.argv.slice(2);
-  for(const key of chosen.length?chosen:[...Object.keys(profiles),'public','permissions'])await verify(browser,key);
+  for(const key of chosen.length?chosen:[...Object.keys(profiles),'public','permissions','days','catalogue'])await verify(browser,key);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -248,6 +248,7 @@
         if(columns.some(c=>c.key==='address')&&columns.some(c=>c.key==='area'))item.boardName=text(row.boardName);
         // A location image or a saved date alone never confirms installation.
         if(!item.photo)item.date='';
+        if(!item.photo&&row.awaitingInstall===true)item.awaitingInstall=true;
       }
       // Public availability comes from the booking state, never from staff notes.
       if(input.kind==='offer'&&row.availabilityNote)item.availabilityNote=text(row.availabilityNote);
@@ -531,7 +532,7 @@
             const image=await photo(f.photo,f.serial,signal);
             fit(g,image,x+7,y+cap+7,w-14,h-cap-55);
             write('تم التركيب',cx,y+h-22,23,true,'#196044','center',w-24);
-          }else write('سيتم التصوير بعد التركيب قريباً',cx,y+(h+cap)/2,25,true,'#777','center',w-30);
+          }else write(f.awaitingInstall?'بانتظار التركيب':'سيتم التصوير بعد التركيب قريباً',cx,y+(h+cap)/2,25,true,'#777','center',w-30);
         }
         if(cap)rect(M,y+cap,inner,1.5,rule);
         box(M,y,inner,h);
